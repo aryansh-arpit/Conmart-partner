@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Webhooks · Kaarigar Partner{% endblock %}
+{% block body %}
+<h1>Webhook log</h1>
+<p class="lede">Every Hyperzod POST is kept, including repeats. Commission is still applied once. If a coupon key is wrong, fix <code>app/fieldmap.py</code> and reprocess the row.</p>
+<form method="get" class="card" style="padding:0.8rem">
+  <label for="q">Order id, code or result</label>
+  <div class="row-actions">
+    <input id="q" name="q" value="{{ q }}" style="max-width:24rem">
+    <button class="secondary" type="submit">Search</button>
+  </div>
+</form>
+{% if not events %}
+<section class="card"><p class="muted">Hyperzod has not called this URL yet. The ping URL is <code>/webhooks/hyperzod</code>.</p></section>
+{% else %}
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>When</th><th>Event</th><th>Order</th><th>Code</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for event in events %}
+      <tr>
+        <td data-label="When"><a href="/webhooks/{{ event.id }}">{{ event.received_at | ist }}</a></td>
+        <td data-label="Event">{{ event.event_name or "—" }}</td>
+        <td data-label="Order">{{ event.order_id or "—" }}</td>
+        <td data-label="Code">{{ event.coupon_code or "—" }}</td>
+        <td data-label="Result"><span class="badge {{ event.result }}">{{ event.result }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="help">Showing the latest 100.</p>
+</section>
+{% endif %}
+{% endblock %}

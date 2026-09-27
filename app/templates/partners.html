@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Partners · Kaarigar Partner{% endblock %}
+{% block body %}
+<div class="row-actions" style="justify-content:space-between; margin-bottom:0.6rem">
+  <h1>Partners</h1>
+  <a class="btn" href="/partners/new">Add partner</a>
+</div>
+<p class="lede">Electricians, plumbers, painters, carpenters and small contractors. One personal code each.</p>
+<form method="get" action="/partners" class="card" style="padding:0.8rem">
+  <label for="q">Search name, code, phone, area or city</label>
+  <div class="row-actions">
+    <input id="q" name="q" value="{{ q }}" style="max-width:28rem">
+    <button class="secondary" type="submit">Search</button>
+  </div>
+</form>
+{% if not partners %}
+<p class="card muted">No partners match. Yusuf (YUSUF50) is created on first boot.</p>
+{% else %}
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Name</th><th>Code</th><th>Trade</th><th>City</th><th>Phone</th><th>UPI</th><th>Status</th><th>Hyperzod</th><th>Balance</th></tr></thead>
+    <tbody>
+    {% for partner in partners %}
+      <tr>
+        <td data-label="Name"><a href="/partners/{{ partner.id }}">{{ partner.name }}</a></td>
+        <td data-label="Code">{{ partner.code }}</td>
+        <td data-label="Trade">{{ partner.trade or "—" }}</td>
+        <td data-label="City">{{ partner.city }}</td>
+        <td data-label="Phone">{{ partner.phone or "—" }}</td>
+        <td data-label="UPI">{{ partner.upi_id or "—" }}</td>
+        <td data-label="Status"><span class="badge {{ partner.status }}">{{ partner.status }}</span></td>
+        <td data-label="Hyperzod"><span class="badge {{ partner.hyperzod_sync_status }}">{{ partner.hyperzod_sync_status }}</span></td>
+        <td data-label="Balance" class="num">{{ balances.get(partner.id, 0) | inr }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

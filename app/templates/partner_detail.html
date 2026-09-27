@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ partner.name }} · Kaarigar Partner{% endblock %}
+{% block body %}
+<p class="muted small" style="margin:0"><a href="/partners">Partners</a></p>
+<h1>{{ partner.name }}</h1>
+<p class="lede">Code <strong>{{ partner.code }}</strong> · {{ partner.city }} · balance <strong>{{ balance | inr }}</strong></p>
+{% if errors %}<div class="errors"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+
+<section class="card coupon-sync">
+  <div class="row-actions" style="justify-content:space-between">
+    <h2 style="margin:0">Hyperzod coupon</h2>
+    <span class="badge {{ partner.hyperzod_sync_status }}">{{ partner.hyperzod_sync_status }}</span>
+  </div>
+  <p class="help">{{ partner.hyperzod_sync_detail or "Not sent to Hyperzod yet." }}</p>
+  {% if partner.hyperzod_coupon_id %}<p class="small muted">Hyperzod id {{ partner.hyperzod_coupon_id }}</p>{% endif %}
+  <form method="post" action="/partners/{{ partner.id }}/hyperzod" class="sync-actions">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="secondary" type="submit">Retry Hyperzod sync</button>
+  </form>
+  {% if partner.hyperzod_sync_status != "synced" %}
+  <h3>Create this coupon in Hyperzod manually</h3>
+  <p class="help">Use these values if the API key is missing or the last sync failed. Order discount, 1.5%, no cap.</p>
+  <dl class="checklist">
+    {% for label, value in checklist %}
+    <dt>{{ label }}</dt>
+    <dd>{{ value }}</dd>
+    {% endfor %}
+  </dl>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Details</h2>
+  <form method="post" action="/partners/{{ partner.id }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% include "partner_fields.html" %}
+    <button type="submit">Save changes</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Ledger</h2>
+  {% if not ledger %}
+  <p class="muted">No commission yet. It appears here when a delivered order uses {{ partner.code }}.</p>
+  {% else %}
+  <table class="stack">
+    <thead><tr><th>When</th><th>Kind</th><th>Note</th><th>Amount</th><th>Balance</th></tr></thead>
+    <tbody>
+    {% for entry, running in ledger %}
+      <tr>
+        <td data-label="When">{{ entry.occurred_on.strftime('%d %b %Y') }}</td>
+        <td data-label="Kind"><span class="badge {{ entry.kind }}">{{ entry.kind }}</span></td>
+        <td data-label="Note">{{ entry.note }}</td>
+        <td data-label="Amount" class="num {% if entry.amount_paise < 0 %}neg{% else %}pos{% endif %}">{{ entry.amount_paise | paise }}</td>
+        <td data-label="Balance" class="num">{{ running | inr }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <h3 style="margin-top:1rem">Manual adjustment</h3>
+  <p class="help">Use this for a partial return or a correction. Positive adds, negative deducts. It does not send WhatsApp.</p>
+  <form method="post" action="/partners/{{ partner.id }}/adjust" class="fields">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div>
+      <label for="amount">Amount (₹)</label>
+      <input id="amount" name="amount" inputmode="decimal" placeholder="-50 or 25">
+    </div>
+    <div>
+      <label for="note">Note</label>
+      <input id="note" name="note" placeholder="Partial return on order 9001">
+    </div>
+    <div class="wide"><button class="secondary" type="submit">Add adjustment</button></div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Orders</h2>
+  {% if not orders %}
+  <p class="muted">None matched to this partner yet.</p>
+  {% else %}
+  <table class="stack">
+    <thead><tr><th>Order</th><th>Status</th><th>Net</th><th>On books</th></tr></thead>
+    <tbody>
+    {% for order in orders %}
+      <tr>
+        <td data-label="Order"><a href="/orders/{{ order.id }}">{{ order.external_id }}</a></td>
+        <td data-label="Status"><span class="badge {{ order.status }}">{{ order.status }}</span></td>
+        <td data-label="Net" class="num">{{ order.net_paise | paise }}</td>
+        <td data-label="On books" class="num">{{ order.credited_paise | paise }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

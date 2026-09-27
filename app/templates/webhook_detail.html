@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Webhook {{ event.id }} · Kaarigar Partner{% endblock %}
+{% block body %}
+<p class="muted small" style="margin:0"><a href="/webhooks">Webhooks</a></p>
+<h1>Webhook #{{ event.id }}</h1>
+<p class="lede">{{ event.received_at | ist }} · <span class="badge {{ event.result }}">{{ event.result }}</span></p>
+{% if event.error %}<p class="errors">{{ event.error }}</p>{% endif %}
+<section class="card">
+  <h2>What we read</h2>
+  {% if parsed %}
+  <dl class="kv">
+    {% for key in ["event", "order_id", "status", "raw_status", "coupon_code", "subtotal", "discount", "delivery_fee", "delivery_tax", "grand_total", "net", "commission", "discount_assumed", "city"] %}
+    <dt>{{ key }}</dt><dd>{% if parsed[key] is none %}—{% else %}{{ parsed[key] }}{% endif %}</dd>
+    {% endfor %}
+  </dl>
+  {% if parsed.get("warnings") %}
+  <ul>{% for warning in parsed.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% else %}
+  <p class="muted">Nothing was parsed from this body.</p>
+  {% endif %}
+  <form method="post" action="/webhooks/{{ event.id }}/reprocess" style="margin-top:0.8rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="secondary" type="submit">Reprocess with current field map</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Raw body</h2>
+  <pre class="json">{{ pretty }}</pre>
+</section>
+{% endblock %}

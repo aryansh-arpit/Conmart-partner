@@ -1,0 +1,57 @@
+# GitHub-connected Render Blueprint. Render reads this file from the repo root.
+# One instance only — a persistent disk cannot be shared, and SQLite lives on it.
+services:
+  - type: web
+    name: conmart-partner
+    runtime: docker
+    plan: starter
+    branch: main
+    numInstances: 1
+    healthCheckPath: /health
+    domains:
+      - partner.conmart.in
+    disk:
+      name: conmart-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ENV
+        value: production
+      - key: DATABASE_URL
+        value: sqlite:////data/conmart.db
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: MESSAGING_MODE
+        value: dry_run
+      - key: MSG91_AUTHKEY
+        sync: false
+      - key: MSG91_WHATSAPP_NUMBER
+        sync: false
+      - key: MSG91_WHATSAPP_TEMPLATE_NAME
+        sync: false
+      - key: MSG91_WHATSAPP_TEMPLATE_NAMESPACE
+        sync: false
+      - key: MSG91_WHATSAPP_LANGUAGE
+        value: en
+      - key: MSG91_WHATSAPP_PAYOUT_TEMPLATE_NAME
+        sync: false
+      - key: MSG91_WHATSAPP_REVERSAL_TEMPLATE_NAME
+        sync: false
+      - key: MSG91_SMS_TEMPLATE_ID
+        sync: false
+      - key: MSG91_SENDER_ID
+        sync: false
+      - key: APP_BASE_URL
+        value: https://partner.conmart.in
+      - key: COMMISSION_RATE
+        value: "0.01"
+      - key: HYPERZOD_API_KEY
+        sync: false
+      - key: HYPERZOD_TENANT_ID
+        value: "9055"
+      - key: HYPERZOD_API_BASE
+        value: https://api.hyperzod.app

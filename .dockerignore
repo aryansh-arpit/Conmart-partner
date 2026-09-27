@@ -1,0 +1,12 @@
+.venv
+venv
+.git
+.pytest_cache
+__pycache__
+*.db
+.env
+uploads
+agent-tools
+data
+tests
+.cursor

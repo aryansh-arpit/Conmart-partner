@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Payouts · Kaarigar Partner{% endblock %}
+{% block body %}
+<h1>Weekly payout</h1>
+<p class="lede">Monday pays the previous Monday–Sunday. Marking paid reduces the balance and logs the Hinglish statement. Send the UPI yourself — this desk does not move money.</p>
+<div class="week-nav">
+  <a class="btn secondary" href="/payouts?week={{ prev }}">Previous</a>
+  <strong>{{ label }}</strong>
+  <a class="btn secondary" href="/payouts?week={{ nxt }}">Next</a>
+  <a class="btn secondary" href="/payouts?week={{ current }}">This week</a>
+  <a class="btn secondary" href="/payouts.csv?week={{ start.isoformat() }}">Download CSV</a>
+</div>
+{% if open_week %}<p class="callout">This week is still open. You can mark a payout early if you mean to.</p>{% endif %}
+
+{% if not rows %}
+<section class="card"><p class="muted">Nobody is owed for this week, and no balance is waiting. When a code is used on a delivered order, the partner shows up here.</p></section>
+{% else %}
+{% for row in rows %}
+<article class="card payout">
+  <div>
+    <h2 style="margin:0"><a href="/partners/{{ row.partner.id }}">{{ row.partner.name }}</a></h2>
+    <p class="muted" style="margin:0.2rem 0 0.6rem">{{ row.partner.code }} · {{ row.partner.city }} · {{ row.partner.trade or "trade not set" }}</p>
+    <dl class="kv">
+      <dt>This week</dt><dd class="num">{{ row.movement | inr }}</dd>
+      <dt>Pending balance</dt><dd class="num">{{ row.balance | inr }}</dd>
+      <dt>Phone</dt><dd>{{ row.partner.phone or "missing" }}</dd>
+      <dt>UPI</dt><dd>{{ row.partner.upi_id or "missing" }}</dd>
+    </dl>
+  </div>
+  <div>
+    {% if row.payout %}
+      <p><span class="badge completed">Paid</span> {{ row.payout.amount_paise | paise }} on {{ row.payout.paid_on.strftime('%d %b %Y') }}</p>
+      <p class="small muted">UTR: {{ row.payout.utr or "—" }}</p>
+    {% elif not row.can_pay %}
+      <p class="muted">Nothing to send. A reversal this week may already have reduced the balance.</p>
+    {% else %}
+      <form method="post" action="/payouts/paid" onsubmit="return confirm('Mark this UPI payout as paid?')">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="partner_id" value="{{ row.partner.id }}">
+        <input type="hidden" name="week_start" value="{{ start.isoformat() }}">
+        <label for="amount-{{ row.partner.id }}">Amount to mark paid</label>
+        <input id="amount-{{ row.partner.id }}" name="amount" inputmode="decimal" value="{{ row.suggested_input }}">
+        <label for="utr-{{ row.partner.id }}" style="margin-top:0.5rem">UTR / reference</label>
+        <input id="utr-{{ row.partner.id }}" name="utr" placeholder="optional">
+        <div style="height:0.6rem"></div>
+        <button type="submit">Mark paid</button>
+      </form>
+    {% endif %}
+  </div>
+</article>
+{% endfor %}
+{% endif %}
+
+{% if quiet %}
+<section class="card">
+  <h2>No delivered orders</h2>
+  <p class="help">Send the zero-payout WhatsApp note. It does not change the balance.</p>
+  <form method="post" action="/payouts/empty" class="fields">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="week_start" value="{{ start.isoformat() }}">
+    <div>
+      <label for="quiet">Partner</label>
+      <select id="quiet" name="partner_id">
+        {% for partner in quiet %}
+        <option value="{{ partner.id }}">{{ partner.name }} · {{ partner.code }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="align-self:end"><button class="secondary" type="submit">Log no-order note</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

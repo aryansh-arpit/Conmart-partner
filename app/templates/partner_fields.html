@@ -1,0 +1,45 @@
+<div class="fields">
+  <div>
+    <label for="name">Name</label>
+    <input id="name" name="name" required value="{{ values.name }}">
+  </div>
+  <div>
+    <label for="code">Coupon code</label>
+    <input id="code" name="code" required value="{{ values.code }}" autocapitalize="characters" spellcheck="false">
+  </div>
+  <div>
+    <label for="phone">Phone</label>
+    <input id="phone" name="phone" inputmode="tel" value="{{ values.phone }}" placeholder="10-digit mobile">
+  </div>
+  <div>
+    <label for="upi_id">UPI ID</label>
+    <input id="upi_id" name="upi_id" value="{{ values.upi_id }}" placeholder="name@okaxis">
+  </div>
+  <div>
+    <label for="trade">Trade</label>
+    <input id="trade" name="trade" list="trades" value="{{ values.trade }}">
+    <datalist id="trades">{% for trade in trades %}<option value="{{ trade }}">{{ trade }}</option>{% endfor %}</datalist>
+  </div>
+  <div>
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      {% for item in ["active", "paused", "blocked"] %}
+      <option value="{{ item }}" {% if values.status == item %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="city">City</label>
+    <input id="city" name="city" list="cities" required value="{{ values.city }}">
+    <datalist id="cities">{% for city in cities %}<option value="{{ city }}">{{ city }}</option>{% endfor %}</datalist>
+  </div>
+  <div>
+    <label for="area">Area</label>
+    <input id="area" name="area" value="{{ values.area }}" placeholder="Indira Nagar">
+  </div>
+  <div>
+    <label for="pincode">Pincode</label>
+    <input id="pincode" name="pincode" inputmode="numeric" value="{{ values.pincode }}" placeholder="226010">
+  </div>
+</div>
+<p class="help">Paused or blocked partners do not earn on new deliveries. A cancel still reverses commission already credited. Changing the code affects new orders only.</p>

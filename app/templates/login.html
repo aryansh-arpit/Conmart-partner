@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Log in · Kaarigar Partner{% endblock %}
+{% block body %}
+<div class="login-shell">
+  <section class="card login-card">
+    <p class="muted small" style="margin:0 0 0.4rem">Conmart · Lucknow</p>
+    <h1>Kaarigar Partner</h1>
+    <p class="lede">Commission for kaarigars who share a Conmart code. 1% after discount, delivery fee excluded, paid Monday on UPI.</p>
+    {% if settings.admin_password_is_default %}
+    <p class="callout"><strong>Local password:</strong> conmart-local. Set ADMIN_PASSWORD before you deploy.</p>
+    {% endif %}
+    {% if error %}<p class="errors">{{ error }}</p>{% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="nxt" value="{{ request.query_params.get('next', '/') }}">
+      <label for="password">Admin password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+      <div style="height:0.8rem"></div>
+      <button type="submit">Open the desk</button>
+    </form>
+  </section>
+</div>
+<style>
+  .wrap { max-width: none; padding: 0; }
+</style>
+{% endblock %}

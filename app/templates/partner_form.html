@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}New partner · Kaarigar Partner{% endblock %}
+{% block body %}
+<h1>New partner</h1>
+<p class="lede">Saving an active partner creates a 1.5% Hyperzod coupon for this code when the API key is set. Otherwise the next page lists the exact values to enter by hand.</p>
+{% if errors %}<div class="errors"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" action="/partners/new" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% include "partner_fields.html" %}
+  <button type="submit">Save partner</button>
+</form>
+{% endblock %}

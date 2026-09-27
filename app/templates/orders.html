@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Orders · Kaarigar Partner{% endblock %}
+{% block body %}
+<div class="row-actions" style="justify-content:space-between">
+  <h1>Orders</h1>
+  <a class="btn" href="/orders/new">Manual order</a>
+</div>
+<p class="lede">Matched to a partner code. Unmatched rows mean the coupon field was missing or the code is not on the desk yet.</p>
+<form method="get" class="card" style="padding:0.8rem">
+  <div class="fields">
+    <div>
+      <label for="q">Order id or code</label>
+      <input id="q" name="q" value="{{ q }}">
+    </div>
+    <div>
+      <label for="show">Show</label>
+      <select id="show" name="show">
+        <option value="matched" {% if show != 'all' %}selected{% endif %}>Matched to a partner</option>
+        <option value="all" {% if show == 'all' %}selected{% endif %}>All stored orders</option>
+      </select>
+    </div>
+  </div>
+  <button class="secondary" type="submit">Filter</button>
+</form>
+{% if not orders %}
+<section class="card"><p class="muted">Nothing here yet. A completed YUSUF50 order from the simulate script will land with net ₹9,850 and commission ₹98.50.</p></section>
+{% else %}
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Order</th><th>Partner</th><th>Code</th><th>Status</th><th>Net</th><th>Commission</th><th>City</th></tr></thead>
+    <tbody>
+    {% for order in orders %}
+      {% set partner = partners.get(order.partner_id) %}
+      <tr>
+        <td data-label="Order"><a href="/orders/{{ order.id }}">{{ order.external_id }}</a></td>
+        <td data-label="Partner">{% if partner %}<a href="/partners/{{ partner.id }}">{{ partner.name }}</a>{% else %}—{% endif %}</td>
+        <td data-label="Code">{{ order.coupon_code or "—" }}</td>
+        <td data-label="Status"><span class="badge {{ order.status }}">{{ order.status }}</span></td>
+        <td data-label="Net" class="num">{{ order.net_paise | paise }}</td>
+        <td data-label="Commission" class="num">{{ order.commission_paise | paise }}</td>
+        <td data-label="City">{{ order.city or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

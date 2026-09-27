@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Order {{ order.external_id }} · Kaarigar Partner{% endblock %}
+{% block body %}
+<p class="muted small" style="margin:0"><a href="/orders">Orders</a></p>
+<h1>Order {{ order.external_id }}</h1>
+<p class="lede">
+  {% if partner %}<a href="/partners/{{ partner.id }}">{{ partner.name }}</a> · {{ order.coupon_code }}{% else %}{{ order.coupon_code or "No code" }}{% endif %}
+  · <span class="badge {{ order.status }}">{{ order.status }}</span>
+</p>
+<section class="card">
+  <dl class="kv">
+    <dt>Net (commission base)</dt><dd class="num">{{ order.net_paise | paise }}</dd>
+    <dt>Commission (1%)</dt><dd class="num">{{ order.commission_paise | paise }}</dd>
+    <dt>On the books</dt><dd class="num">{{ order.credited_paise | paise }} · {{ order.commission_state }}</dd>
+    <dt>Subtotal</dt><dd class="num">{{ order.subtotal_paise | paise }}</dd>
+    <dt>Discount</dt><dd class="num">{{ order.discount_paise | paise }}{% if order.discount_assumed %} (assumed 1.5%){% endif %}</dd>
+    <dt>Delivery fee</dt><dd class="num">{{ order.delivery_fee_paise | paise }}</dd>
+    <dt>Delivery tax</dt><dd class="num">{{ order.delivery_tax_paise | paise }}</dd>
+    <dt>Grand total</dt><dd class="num">{{ order.grand_total_paise | paise }}</dd>
+    <dt>City</dt><dd>{{ order.city or "—" }}</dd>
+    <dt>Source</dt><dd>{{ order.source }}</dd>
+    <dt>Last event</dt><dd>{{ order.last_event or "—" }} · raw status {{ order.raw_status or "—" }}</dd>
+    <dt>Updated</dt><dd>{{ order.updated_at | ist }}</dd>
+  </dl>
+  {% if order.attention %}<p class="callout" style="margin-top:0.8rem">{{ order.attention }}</p>{% endif %}
+  {% if order.note %}<p class="help">Note: {{ order.note }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Webhook events</h2>
+  {% if not events %}
+  <p class="muted">No stored webhook for this order id. It may have been entered by hand.</p>
+  {% else %}
+  <ul>
+    {% for event in events %}
+    <li><a href="/webhooks/{{ event.id }}">#{{ event.id }}</a> {{ event.event_name or "event" }} · <span class="badge {{ event.result }}">{{ event.result }}</span> · {{ event.received_at | ist }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

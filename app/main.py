@@ -1,0 +1,97 @@
+"""Kaarigar Partner — Conmart referral commission desk."""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.auth import NeedLogin, read_session, safe_next
+from app.config import Settings
+from app.db import init_db, make_engine, session_factory
+from app.hyperzod_coupons import HyperzodCoupons
+from app.messaging import build_notifier
+from app.routes import admin, webhook
+from app.seed import seed
+
+log = logging.getLogger("conmart")
+
+
+def _configure_logging() -> None:
+    if log.handlers:
+        return
+    log.setLevel(logging.INFO)
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(handler)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    _configure_logging()
+    settings = settings or Settings.from_env()
+    engine = make_engine(settings.database_url)
+    init_db(engine)
+    factory = session_factory(engine)
+    with factory() as session:
+        seed(session)
+        session.commit()
+
+    app = FastAPI(title="Kaarigar Partner", docs_url=None, redoc_url=None)
+    app.state.settings = settings
+    app.state.session_factory = factory
+    app.state.notifier = build_notifier(settings)
+    app.state.hyperzod = HyperzodCoupons(settings)
+
+    static_dir = Path(__file__).resolve().parent / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    app.include_router(webhook.router)
+    app.include_router(admin.router)
+
+    @app.middleware("http")
+    async def attach_session(request: Request, call_next):
+        data = read_session(request, settings)
+        request.state.admin = bool(data)
+        request.state.csrf = (data or {}).get("csrf", "")
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if not request.url.path.startswith("/static"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(NeedLogin)
+    async def _login(_request: Request, exc: NeedLogin):
+        return RedirectResponse(f"/login?next={quote(safe_next(exc.nxt))}", status_code=303)
+
+    @app.get("/health")
+    def health():
+        return {"ok": True, "service": "conmart-partner"}
+
+    if settings.admin_password_is_default:
+        log.warning("ADMIN_PASSWORD is unset. Local login password is conmart-local.")
+    if settings.env == "production" and settings.webhook_open:
+        log.warning("WEBHOOK_SECRET is empty. Anyone who can reach the URL can post orders.")
+    log.info("Messaging mode: %s", settings.messaging_mode)
+    return app
+
+
+if "pytest" not in sys.modules:
+    app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "43123")),
+        proxy_headers=True,
+    )

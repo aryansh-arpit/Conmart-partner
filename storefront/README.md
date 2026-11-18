@@ -1,0 +1,146 @@
+# Conmart storefront
+
+The customer shop for [conmart.in](https://conmart.in). It replaces the Hyperzod store. The Kaarigar Partner desk stays in the repo root and is a separate Render service.
+
+Lucknow is live. Kanpur, Gurgaon, Ayodhya and Gorakhpur are in the city list with pincodes, turned off until you enable them.
+
+## Run it locally
+
+Use Node 26 (current LTS). Node 22 also runs the app.
+
+```bash
+cd storefront
+npm ci
+npm test
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:3000
+
+On an empty database the first boot loads `data/catalog.json` (727 products imported from the public Hyperzod catalog) and creates the owner login.
+
+- Email: `owner@conmart.in`
+- Password: `conmart-local` when `ADMIN_PASSWORD` is unset and `ENV` is not `production`
+
+`npm run dev` is the hot-reload server.
+
+Refresh the catalog from Hyperzod:
+
+```bash
+npm run import:hyperzod
+```
+
+That rewrites `data/catalog.json`. Delete `data/storefront.db` and start again if you want a clean load. Re-running the importer against a database that already has products does not happen automatically, so staff edits are kept.
+
+## What it costs on Render
+
+One **starter** web service and a **1 GB disk**. SQLite is the file on that disk. A disk cannot be shared, so the service stays at one instance. There is no separate Postgres bill.
+
+The partner desk stays on its own starter service, because it has its own disk and should keep receiving webhooks if the shop is redeployed. Together that is two starter services plus two small disks. A Render Postgres database would add another monthly database charge, which this shop does not need at Lucknow's current size.
+
+## Deploy
+
+`render.yaml` at the repo root already describes `conmart-storefront`.
+
+1. Merge this branch to `main`.
+2. In Render, open the existing Blueprint and sync it (or New → Blueprint if this repo is not connected yet).
+3. When Render asks, set `ADMIN_PASSWORD`. Leave MSG91, Resend, Razorpay and the partner webhook blank for the first boot. `SECRET_KEY` is generated. `OTP_DEV_MODE` is `false`, so customer login will not send codes until MSG91 is filled in. Guest checkout and cash on delivery still work.
+4. Add the DNS records below at GoDaddy. Render then issues the certificate for `conmart.in` and `www.conmart.in`.
+5. Open `https://conmart.in`, log in at `/admin/login`, and confirm the Lucknow pincodes and the GST legal name before the first real invoice.
+
+Health check: `/api/health`.
+
+## GoDaddy DNS
+
+Render does not publish an IPv6 address. Remove any `AAAA` records and any domain forwarding / parking records on `@` and `www` before you add these.
+
+| Type | Name | Value |
+|---|---|---|
+| A | `@` | `216.24.57.1` |
+| CNAME | `www` | `conmart-storefront.onrender.com` |
+
+Leave the existing `partner` CNAME pointed at the partner service. Do not change it.
+
+If Render shows a different `*.onrender.com` hostname for the storefront service, use that hostname as the `www` CNAME target. TTL can be 600 seconds (or 1 minute) while you are checking.
+
+## Environment
+
+| Variable | Purpose |
+|---|---|
+| `ENV` | `development` or `production`. Production refuses to boot a new database without `ADMIN_PASSWORD`. |
+| `DATABASE_URL` | `file:./data/storefront.db` locally, `file:/data/storefront.db` on Render. |
+| `SECRET_KEY` | Signs OTP hashes. |
+| `APP_BASE_URL` | Public origin, no trailing slash. Used for canonical links and the sitemap. |
+| `ADMIN_EMAIL` | Owner login. Default `owner@conmart.in`. |
+| `ADMIN_PASSWORD` | Owner password. Created only when the staff table is empty. |
+| `OTP_DEV_MODE` | `true` stores the login code in Admin → OTP log and the server log. Forced off in production unless you set it to `true`. The code is never shown on the customer page. |
+| `MSG91_AUTHKEY` | MSG91 auth key for SMS OTP. |
+| `MSG91_OTP_TEMPLATE_ID` | DLT-approved OTP template. OTP SMS is skipped until this is set. |
+| `MSG91_SENDER_ID` | Sender id, when the template needs it. |
+| `MSG91_ORDER_TEMPLATE_ID` | Optional order-status SMS flow. |
+| `RESEND_API_KEY` | Optional. Sends the admin new-order email and email OTP. |
+| `EMAIL_FROM` | From address on that Resend account. |
+| `ADMIN_NOTIFY_EMAIL` | Inbox for new orders. Falls back to the store email in Settings. |
+| `RAZORPAY_KEY_ID` | Razorpay key. Online payment is hidden until both Razorpay values are set. |
+| `RAZORPAY_KEY_SECRET` | Razorpay secret. |
+| `PARTNER_WEBHOOK_URL` | Optional POST to the Kaarigar desk when an order moves, so partner codes such as `YUSUF50` can still earn commission. |
+| `PARTNER_WEBHOOK_SECRET` | Sent as `?secret=` on that URL. |
+| `HYPERZOD_TENANT` | Only used by the import script. Default `conmart.hyperzod.me`. |
+| `HYPERZOD_API_BASE` | Default `https://api.hyperzod.app`. |
+
+## Catalog import
+
+The public Hyperzod routes used, with header `x-tenant: conmart.hyperzod.me`:
+
+- `GET /store/v1/catalog/products?page=`
+- `GET /store/v1/catalog/productCategories?merchant_id=`
+
+Images in that catalog are on `cdn-upload.hyperzod.app`, not Shopify. The import keeps those URLs. Hyperzod's `product_inventory` was `1` on most in-stock rows, which is a flag rather than a count. The import stores that count when it is greater than 1, and opens in-stock rows at 100 on the Lucknow dark store otherwise. Out-of-stock rows start at 0. Change quantities in Admin → Products.
+
+No product in the live catalog had a separate FAQ block. The product page still has an FAQ accordion, and staff can add questions on the product.
+
+CSV and Excel use the same header row. `npm` admin import accepts `.csv` and `.xlsx`. A sample is `data/catalog-sample.csv`.
+
+| Column | Required | Notes |
+|---|---|---|
+| `sku` | recommended | Upsert key when present |
+| `name` | yes | |
+| `category` | yes | Created if the name is new |
+| `price` | yes | Rupees, for example `1030` or `1030.50` |
+| `compare_price` | no | MRP / strike price |
+| `summary` | no | Short text shown first |
+| `details` | no | Longer description, plain text or HTML |
+| `brand` | no | |
+| `size` | no | Variant size |
+| `grade` | no | Variant grade, for example OPC 53 |
+| `image_urls` | no | Pipe-separated `https://` URLs |
+| `in_stock` | no | `true` or `false` |
+| `qty` | no | Quantity at the Lucknow dark store |
+| `gst_rate` | no | Percent. Default 18. Cement category defaults to 28 |
+| `weight_grams` | no | Used for the per-kg delivery slab |
+| `faqs` | no | `Question\|Answer ;; Question\|Answer` |
+| `enabled` | no | `true` or `false` |
+
+## Staff roles
+
+Owner, store manager, support, rider. The owner can open every admin screen. A store manager accepts orders on `/ops` and edits stock for their store. Support updates orders, customers and reads coupons. A rider uses `/rider` on their phone for assigned orders only.
+
+Cash on delivery is on. Razorpay appears only when both keys are set. Khata is available at checkout for a logged-in customer whose limit covers the order.
+
+`YUSUF50` is seeded as a 1.5% coupon, the same rate the partner desk already uses.
+
+## Security
+
+- Production HTTP requests are redirected to HTTPS. The browser is told to stay on HTTPS (HSTS) only when `ENV=production`.
+- Staff, customer, and cart cookies are `HttpOnly` and `SameSite=Lax`. They are marked `Secure` in production.
+- Staff passwords are hashed with Argon2id. Older scrypt hashes are upgraded on the next successful login.
+- Every admin page and action checks the signed-in role on the server. A store manager cannot open owner settings by typing the URL.
+- Login, OTP, and checkout are rate limited. OTP codes are hashed. In production the plain code is not stored unless `OTP_DEV_MODE=true`.
+- Mutations reject a foreign `Origin`. The catalog download rejects cross-site requests.
+- Checkout, login, and OTP inputs are checked with Zod. Prices, delivery, coupons, and stock are read from the database again at checkout. The browser cannot send a price.
+- Razorpay's return signature is checked, then the payment is fetched from Razorpay and the amount must match the order. `POST /api/razorpay/webhook` checks `RAZORPAY_WEBHOOK_SECRET` before it marks an order paid.
+- Responses send a content security policy, `X-Frame-Options: DENY`, `nosniff`, and a locked-down permissions policy.
+- Admin changes, including login failures and two-factor changes, are written to the audit log.
+- The owner can turn on an authenticator-app code under Settings. It stays off until they confirm a code.
+- `npm audit` reports no high or critical issues. SheetJS was removed because its advisories are unfixed. Excel import and export use a small reader and writer instead. The old ESLint plugin tree pulled an unfixed `picomatch` advisory, so linting is `tsc --noEmit`.

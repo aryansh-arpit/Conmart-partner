@@ -1,0 +1,52 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "./db";
+import { settings } from "./db/schema";
+
+export const SETTING_DEFAULTS: Record<string, string> = {
+  store_name: "CONMART",
+  legal_name: "Conmart",
+  tagline: "Construction materials, on site in 60 minutes.",
+  phone: "+918417900834",
+  email: "trade.arpit@gmail.com",
+  whatsapp: "918417900834",
+  address: "Gomti Nagar, Lucknow, Uttar Pradesh 226010",
+  gstin: "",
+  state_name: "Uttar Pradesh",
+  state_code: "09",
+  prices_include_gst: "true",
+  default_gst_bps: "1800",
+  delivery_gst_bps: "1800",
+  delivery_timing: "60 minutes",
+  theme_navy: "#10233f",
+  theme_amber: "#e2a008",
+  logo_url: "/brand/logo.webp",
+  accept_outside_hours: "true",
+  order_seq: "10000",
+};
+
+export function allSettings(): Record<string, string> {
+  const rows = getDb().select().from(settings).all();
+  const map = { ...SETTING_DEFAULTS };
+  for (const row of rows) map[row.key] = row.value;
+  return map;
+}
+
+export function getSetting(key: string): string {
+  return allSettings()[key] ?? "";
+}
+
+export function setSetting(key: string, value: string): void {
+  const db = getDb();
+  const existing = db.select().from(settings).where(eq(settings.key, key)).get();
+  if (existing) db.update(settings).set({ value }).where(eq(settings.key, key)).run();
+  else db.insert(settings).values({ key, value }).run();
+}
+
+export function flag(key: string): boolean {
+  return getSetting(key) === "true";
+}
+
+export function intSetting(key: string, fallback = 0): number {
+  const value = Number(getSetting(key));
+  return Number.isFinite(value) ? value : fallback;
+}

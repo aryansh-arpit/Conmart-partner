@@ -1,0 +1,118 @@
+import { and, eq, gte, sql } from "drizzle-orm";
+import { getDb, many } from "./db";
+import { coupons, inventory } from "./db/schema";
+import { quote, type CouponSpec } from "./pricing";
+import { cartLines, lookupPin, type CartLine, type PinJudge } from "./read";
+import { intSetting } from "./settings";
+
+export type ReadyCheckout = {
+  ok: true;
+  pin: Extract<PinJudge, { status: "ok" }>;
+  lines: CartLine[];
+  store: { id: number; name: string };
+  coupon: { id: number; code: string; spec: CouponSpec } | null;
+  quote: Extract<ReturnType<typeof quote>, { ok: true }>;
+};
+
+export function loadCoupon(code: string, cityId: number): { coupon: { id: number; code: string; spec: CouponSpec } | null; error?: string } {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) return { coupon: null };
+  const row = getDb().select().from(coupons).where(eq(coupons.code, normalized)).get();
+  if (!row || !row.active) return { coupon: null, error: "That coupon is not active." };
+  if (row.cityId && row.cityId !== cityId) return { coupon: null, error: "That coupon is for another city." };
+  if (row.usageLimit != null && row.usedCount >= row.usageLimit) return { coupon: null, error: "That coupon is used up." };
+  const now = new Date().toISOString();
+  if (row.startsAt && row.startsAt > now) return { coupon: null, error: "That coupon has not started." };
+  if (row.endsAt && row.endsAt < now) return { coupon: null, error: "That coupon has expired." };
+  return {
+    coupon: {
+      id: row.id,
+      code: row.code,
+      spec: {
+        type: row.type === "flat" ? "flat" : "percent",
+        value: row.value,
+        minOrderPaise: row.minOrderPaise,
+        maxDiscountPaise: row.maxDiscountPaise,
+      },
+    },
+  };
+}
+
+export function fulfillingStore(cityId: number, lines: { variantId: number; qty: number }[]) {
+  const candidates = many<{ id: number; name: string }>(
+    sql`SELECT id, name FROM stores WHERE city_id = ${cityId} AND enabled = 1 ORDER BY id`,
+  );
+  for (const store of candidates) {
+    const ok = lines.every((line) => {
+      const row = getDb()
+        .select({ qty: inventory.qty, inStock: inventory.inStock })
+        .from(inventory)
+        .where(and(eq(inventory.variantId, line.variantId), eq(inventory.storeId, store.id)))
+        .get();
+      return Boolean(row && row.inStock && row.qty >= line.qty);
+    });
+    if (ok) return store;
+  }
+  return null;
+}
+
+export function prepareCheckout(input: { cartId: string | null; pinRaw: string; couponCode: string }): ReadyCheckout | { ok: false; error: string } {
+  const pin = lookupPin(input.pinRaw);
+  if (pin.status === "invalid") return { ok: false, error: "Enter a 6-digit pincode we can check." };
+  if (pin.status === "unknown") return { ok: false, error: "That pincode is outside our delivery map." };
+  if (pin.status === "soon") return { ok: false, error: `${pin.cityName} is listed, but delivery is not open there yet.` };
+  if (!input.cartId) return { ok: false, error: "Your cart is empty." };
+  const lines = cartLines(input.cartId, pin.cityId);
+  if (!lines.length) return { ok: false, error: "Your cart is empty." };
+  for (const line of lines) {
+    if (line.qty > line.stock) return { ok: false, error: `${line.name} has only ${line.stock} in stock for this city.` };
+  }
+  const store = fulfillingStore(pin.cityId, lines);
+  if (!store) return { ok: false, error: "No single dark store can cover this cart. Reduce quantities or split the order." };
+  const loaded = loadCoupon(input.couponCode, pin.cityId);
+  if (loaded.error) return { ok: false, error: loaded.error };
+  const priced = quote({
+    lines: lines.map((line) => ({
+      unitPaise: line.unitPaise,
+      qty: line.qty,
+      gstRateBps: line.gstRateBps,
+      weightGrams: line.weightGrams,
+    })),
+    coupon: loaded.coupon?.spec ?? null,
+    city: pin.charge,
+    distanceKm: pin.distanceKm,
+    deliveryGstBps: intSetting("delivery_gst_bps", 1800),
+  });
+  if (!priced.ok) return priced;
+  return { ok: true, pin, lines, store, coupon: loaded.coupon, quote: priced };
+}
+
+export function takeStock(storeId: number, lines: { variantId: number; qty: number }[]) {
+  const db = getDb();
+  for (const line of lines) {
+    const result = db
+      .update(inventory)
+      .set({ qty: sql`${inventory.qty} - ${line.qty}` })
+      .where(
+        and(
+          eq(inventory.variantId, line.variantId),
+          eq(inventory.storeId, storeId),
+          eq(inventory.inStock, true),
+          gte(inventory.qty, line.qty),
+        ),
+      )
+      .run();
+    if (result.changes !== 1) throw new Error("Stock changed while placing the order. Please try again.");
+  }
+}
+
+export function returnStock(storeId: number, lines: { variantId: number | null; qty: number }[]) {
+  const db = getDb();
+  for (const line of lines) {
+    if (!line.variantId) continue;
+    db.update(inventory)
+      .set({ qty: sql`${inventory.qty} + ${line.qty}` })
+      .where(and(eq(inventory.variantId, line.variantId), eq(inventory.storeId, storeId)))
+      .run();
+  }
+}

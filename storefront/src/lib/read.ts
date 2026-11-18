@@ -1,0 +1,238 @@
+import { eq } from "drizzle-orm";
+import { bootstrap } from "./bootstrap";
+import { getDb, many, one, sql } from "./db";
+import { cities, pincodes } from "./db/schema";
+import type { CityCharge } from "./pricing";
+
+export type PinJudge =
+  | { status: "invalid"; code: string }
+  | { status: "unknown"; code: string }
+  | { status: "soon"; code: string; cityName: string }
+  | { status: "ok"; code: string; cityId: number; cityName: string; citySlug: string; distanceKm: number; charge: CityCharge; timing: string };
+
+export function normalizePin(raw: string): string {
+  return raw.replace(/\D/g, "").slice(0, 6);
+}
+
+export function lookupPin(raw: string): PinJudge {
+  bootstrap();
+  const code = normalizePin(raw);
+  if (!/^[1-9]\d{5}$/.test(code)) return { status: "invalid", code };
+  const db = getDb();
+  const pin = db.select().from(pincodes).where(eq(pincodes.code, code)).get();
+  if (!pin) return { status: "unknown", code };
+  const city = db.select().from(cities).where(eq(cities.id, pin.cityId)).get();
+  if (!city) return { status: "unknown", code };
+  if (!city.enabled || !pin.enabled) return { status: "soon", code, cityName: city.name };
+  return {
+    status: "ok",
+    code,
+    cityId: city.id,
+    cityName: city.name,
+    citySlug: city.slug,
+    distanceKm: pin.distanceKm,
+    timing: city.deliveryTimeText,
+    charge: {
+      minOrderPaise: city.minOrderPaise,
+      deliveryBasePaise: city.deliveryBasePaise,
+      freeDeliveryAbovePaise: city.freeDeliveryAbovePaise,
+      perKmPaise: city.perKmPaise,
+      includedKm: city.includedKm,
+      perKgPaise: city.perKgPaise,
+      surgePercent: city.surgePercent,
+    },
+  };
+}
+
+export function lucknowId(): number {
+  const city = getDb().select().from(cities).where(eq(cities.slug, "lucknow")).get();
+  if (!city) throw new Error("Lucknow is not configured");
+  return city.id;
+}
+
+export type CategoryCard = { id: number; slug: string; name: string; count: number; gstRateBps: number };
+
+export function listCategories(): CategoryCard[] {
+  bootstrap();
+  return many<CategoryCard>(sql`
+    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps,
+      (SELECT COUNT(*) FROM product_categories pc
+        JOIN products p ON p.id = pc.product_id AND p.enabled = 1
+        WHERE pc.category_id = c.id) as count
+    FROM categories c WHERE c.enabled = 1 ORDER BY c.sort_order, c.name
+  `);
+}
+
+export type ProductCard = {
+  id: number;
+  slug: string;
+  name: string;
+  brand: string;
+  summary: string;
+  pricePaise: number;
+  comparePaise: number | null;
+  image: string | null;
+  qty: number;
+  variantId: number;
+};
+
+export function productCards(input: {
+  cityId: number;
+  categorySlug?: string;
+  query?: string;
+  featured?: boolean;
+  limit: number;
+  offset?: number;
+}): ProductCard[] {
+  bootstrap();
+  const city = input.cityId;
+  const slug = input.categorySlug || "";
+  const featured = input.featured ? 1 : 0;
+  const q = input.query ? `%${input.query.replace(/[%_]/g, "")}%` : "";
+  return many<ProductCard>(sql`
+    SELECT p.id, p.slug, p.name, p.brand, p.summary,
+      v.id as variantId,
+      COALESCE(cp.price_paise, v.price_paise) as pricePaise,
+      v.compare_paise as comparePaise,
+      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
+        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
+      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
+        JOIN stores s ON s.id = inv.store_id
+        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+    FROM products p
+    JOIN variants v ON v.id = (
+      SELECT v2.id FROM variants v2
+      LEFT JOIN city_prices cp2 ON cp2.variant_id = v2.id AND cp2.city_id = ${city}
+      WHERE v2.product_id = p.id AND v2.enabled = 1
+      ORDER BY COALESCE(cp2.price_paise, v2.price_paise)
+      LIMIT 1
+    )
+    LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${city}
+    WHERE p.enabled = 1
+      AND (${featured} = 0 OR p.featured = 1)
+      AND (${q} = '' OR p.name LIKE ${q} OR p.sku LIKE ${q} OR p.brand LIKE ${q} OR p.search_text LIKE ${q})
+      AND (${slug} = '' OR EXISTS (
+        SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id
+        WHERE pc.product_id = p.id AND c.slug = ${slug}
+      ))
+    ORDER BY p.featured DESC, p.name
+    LIMIT ${input.limit} OFFSET ${input.offset || 0}
+  `);
+}
+
+export function categoryBySlug(slug: string) {
+  bootstrap();
+  return one<{ id: number; slug: string; name: string; description: string; gstRateBps: number }>(
+    sql`SELECT id, slug, name, description, gst_rate_bps as gstRateBps FROM categories WHERE slug = ${slug} AND enabled = 1`,
+  );
+}
+
+export type VariantView = {
+  id: number;
+  name: string;
+  sku: string;
+  brand: string;
+  size: string;
+  grade: string;
+  pricePaise: number;
+  comparePaise: number | null;
+  qty: number;
+};
+
+export type ProductView = {
+  id: number;
+  slug: string;
+  name: string;
+  summary: string;
+  detailsHtml: string;
+  brand: string;
+  sku: string;
+  gstRateBps: number;
+  hsn: string;
+  image: string | null;
+  images: { url: string; thumb: string | null }[];
+  faqs: { question: string; answer: string }[];
+  variants: VariantView[];
+  categoryName: string | null;
+  categorySlug: string | null;
+};
+
+export function productBySlug(slug: string, cityId: number): ProductView | null {
+  bootstrap();
+  const product = one<Omit<ProductView, "images" | "faqs" | "variants" | "image" | "categoryName" | "categorySlug">>(sql`
+    SELECT p.id, p.slug, p.name, p.summary, p.details_html as detailsHtml, p.brand, p.sku,
+      p.gst_rate_bps as gstRateBps, p.hsn
+    FROM products p WHERE p.slug = ${slug} AND p.enabled = 1
+  `);
+  if (!product) return null;
+  const images = many<{ url: string; thumb: string | null }>(sql`
+    SELECT url, thumb_url as thumb FROM product_images WHERE product_id = ${product.id} ORDER BY is_cover DESC, sort_order
+  `);
+  const faqs = many<{ question: string; answer: string }>(sql`
+    SELECT question, answer FROM faqs WHERE product_id = ${product.id} ORDER BY sort_order
+  `);
+  const variants = many<VariantView>(sql`
+    SELECT v.id, v.name, v.sku, v.brand, v.size, v.grade,
+      COALESCE(cp.price_paise, v.price_paise) as pricePaise,
+      v.compare_paise as comparePaise,
+      (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv
+        JOIN stores s ON s.id = inv.store_id
+        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+    FROM variants v
+    LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
+    WHERE v.product_id = ${product.id} AND v.enabled = 1
+    ORDER BY pricePaise
+  `);
+  const category = one<{ categoryName: string; categorySlug: string }>(sql`
+    SELECT c.name as categoryName, c.slug as categorySlug FROM categories c
+    JOIN product_categories pc ON pc.category_id = c.id
+    WHERE pc.product_id = ${product.id} ORDER BY c.sort_order LIMIT 1
+  `);
+  return {
+    ...product,
+    image: images[0]?.url || null,
+    images,
+    faqs,
+    variants,
+    categoryName: category?.categoryName || null,
+    categorySlug: category?.categorySlug || null,
+  };
+}
+
+export type CartLine = {
+  itemId: number;
+  variantId: number;
+  productId: number;
+  name: string;
+  slug: string;
+  variantName: string;
+  qty: number;
+  unitPaise: number;
+  gstRateBps: number;
+  weightGrams: number;
+  image: string | null;
+  stock: number;
+};
+
+export function cartLines(cartId: string, cityId: number): CartLine[] {
+  return many<CartLine>(sql`
+    SELECT ci.id as itemId, ci.variant_id as variantId, ci.qty, p.id as productId, p.name, p.slug,
+      v.name as variantName, p.gst_rate_bps as gstRateBps, p.weight_grams as weightGrams,
+      COALESCE(cp.price_paise, v.price_paise) as unitPaise,
+      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC LIMIT 1) as image,
+      (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv JOIN stores s ON s.id = inv.store_id
+        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as stock
+    FROM cart_items ci
+    JOIN carts c ON c.id = ci.cart_id
+    JOIN variants v ON v.id = ci.variant_id
+    JOIN products p ON p.id = v.product_id
+    LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
+    WHERE ci.cart_id = ${cartId} AND p.enabled = 1 AND v.enabled = 1
+  `);
+}
+
+export function cartCount(cartId: string | null): number {
+  if (!cartId) return 0;
+  const row = one<{ n: number }>(sql`SELECT COALESCE(SUM(qty), 0) as n FROM cart_items WHERE cart_id = ${cartId}`);
+  return row?.n || 0;
+}

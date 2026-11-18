@@ -1,0 +1,42 @@
+import type { NextConfig } from "next";
+
+function securityHeaders() {
+  const production = process.env.ENV === "production";
+  const csp = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://cdn-upload.hyperzod.app",
+    "font-src 'self'",
+    "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
+    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+    production ? "upgrade-insecure-requests" : "",
+  ].filter(Boolean).join("; ");
+  const headers = [
+    { key: "Content-Security-Policy", value: csp },
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "X-Frame-Options", value: "DENY" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+  ];
+  if (production) headers.push({ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" });
+  return headers;
+}
+
+const nextConfig: NextConfig = {
+  serverExternalPackages: ["better-sqlite3", "@node-rs/argon2"],
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders() }];
+  },
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "cdn-upload.hyperzod.app", pathname: "/**" }],
+  },
+};
+
+export default nextConfig;

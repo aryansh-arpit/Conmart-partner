@@ -1,0 +1,388 @@
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const cities = sqliteTable("cities", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  minOrderPaise: integer("min_order_paise").notNull().default(49900),
+  deliveryBasePaise: integer("delivery_base_paise").notNull().default(4900),
+  freeDeliveryAbovePaise: integer("free_delivery_above_paise"),
+  perKmPaise: integer("per_km_paise").notNull().default(0),
+  includedKm: integer("included_km").notNull().default(5),
+  perKgPaise: integer("per_kg_paise").notNull().default(0),
+  surgePercent: integer("surge_percent").notNull().default(0),
+  deliveryTimeText: text("delivery_time_text").notNull().default("60 minutes"),
+  serviceRadiusKm: integer("service_radius_km").notNull().default(20),
+});
+
+export const pincodes = sqliteTable(
+  "pincodes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    cityId: integer("city_id")
+      .notNull()
+      .references(() => cities.id),
+    code: text("code").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    distanceKm: integer("distance_km").notNull().default(6),
+  },
+  (table) => [uniqueIndex("pincodes_code").on(table.code)],
+);
+
+export const stores = sqliteTable("stores", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  cityId: integer("city_id")
+    .notNull()
+    .references(() => cities.id),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  address: text("address").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  opensAt: text("opens_at").notNull().default("07:00"),
+  closesAt: text("closes_at").notNull().default("21:00"),
+  radiusKm: integer("radius_km").notNull().default(20),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  isDarkStore: integer("is_dark_store", { mode: "boolean" }).notNull().default(true),
+});
+
+export const categories = sqliteTable("categories", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  hyperzodId: text("hyperzod_id").unique(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  imageUrl: text("image_url"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  parentId: integer("parent_id"),
+  gstRateBps: integer("gst_rate_bps").notNull().default(1800),
+});
+
+export const products = sqliteTable(
+  "products",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    hyperzodId: text("hyperzod_id").unique(),
+    slug: text("slug").notNull().unique(),
+    sku: text("sku").notNull().default(""),
+    name: text("name").notNull(),
+    summary: text("summary").notNull().default(""),
+    detailsHtml: text("details_html").notNull().default(""),
+    brand: text("brand").notNull().default(""),
+    unit: text("unit").notNull().default(""),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    featured: integer("featured", { mode: "boolean" }).notNull().default(false),
+    gstRateBps: integer("gst_rate_bps").notNull().default(1800),
+    weightGrams: integer("weight_grams").notNull().default(0),
+    searchText: text("search_text").notNull().default(""),
+    hsn: text("hsn").notNull().default(""),
+  },
+  (table) => [index("products_name").on(table.name)],
+);
+
+export const productCategories = sqliteTable(
+  "product_categories",
+  {
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+    categoryId: integer("category_id")
+      .notNull()
+      .references(() => categories.id),
+  },
+  (table) => [primaryKey({ columns: [table.productId, table.categoryId] })],
+);
+
+export const productImages = sqliteTable("product_images", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => products.id),
+  url: text("url").notNull(),
+  thumbUrl: text("thumb_url"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isCover: integer("is_cover", { mode: "boolean" }).notNull().default(false),
+});
+
+export const variants = sqliteTable("variants", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => products.id),
+  sku: text("sku").notNull().default(""),
+  name: text("name").notNull().default("Standard"),
+  brand: text("brand").notNull().default(""),
+  size: text("size").notNull().default(""),
+  grade: text("grade").notNull().default(""),
+  pricePaise: integer("price_paise").notNull(),
+  comparePaise: integer("compare_paise"),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+});
+
+export const cityPrices = sqliteTable(
+  "city_prices",
+  {
+    variantId: integer("variant_id")
+      .notNull()
+      .references(() => variants.id),
+    cityId: integer("city_id")
+      .notNull()
+      .references(() => cities.id),
+    pricePaise: integer("price_paise").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.variantId, table.cityId] })],
+);
+
+export const inventory = sqliteTable(
+  "inventory",
+  {
+    variantId: integer("variant_id")
+      .notNull()
+      .references(() => variants.id),
+    storeId: integer("store_id")
+      .notNull()
+      .references(() => stores.id),
+    qty: integer("qty").notNull().default(0),
+    inStock: integer("in_stock", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [primaryKey({ columns: [table.variantId, table.storeId] })],
+);
+
+export const faqs = sqliteTable("faqs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => products.id),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export const customers = sqliteTable("customers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  phone: text("phone").unique(),
+  email: text("email").notNull().default(""),
+  name: text("name").notNull().default(""),
+  gstin: text("gstin").notNull().default(""),
+  khataLimitPaise: integer("khata_limit_paise").notNull().default(0),
+  khataBalancePaise: integer("khata_balance_paise").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+});
+
+export const customerSessions = sqliteTable("customer_sessions", {
+  id: text("id").primaryKey(),
+  customerId: integer("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  expiresAt: text("expires_at").notNull(),
+});
+
+export const staff = sqliteTable("staff", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  phone: text("phone").notNull().default(""),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role").notNull(),
+  storeId: integer("store_id").references(() => stores.id),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  commissionPaise: integer("commission_paise").notNull().default(0),
+  totpSecret: text("totp_secret"),
+  totpEnabled: integer("totp_enabled", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull(),
+});
+
+export const rateLimits = sqliteTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: text("reset_at").notNull(),
+});
+
+export const staffSessions = sqliteTable("staff_sessions", {
+  id: text("id").primaryKey(),
+  staffId: integer("staff_id")
+    .notNull()
+    .references(() => staff.id),
+  expiresAt: text("expires_at").notNull(),
+});
+
+export const otpChallenges = sqliteTable("otp_challenges", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  channel: text("channel").notNull(),
+  destination: text("destination").notNull(),
+  codeHash: text("code_hash").notNull(),
+  devCode: text("dev_code"),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: text("expires_at").notNull(),
+  consumedAt: text("consumed_at"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const coupons = sqliteTable("coupons", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull().unique(),
+  type: text("type").notNull(),
+  value: integer("value").notNull(),
+  minOrderPaise: integer("min_order_paise").notNull().default(0),
+  maxDiscountPaise: integer("max_discount_paise"),
+  cityId: integer("city_id").references(() => cities.id),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  usageLimit: integer("usage_limit"),
+  usedCount: integer("used_count").notNull().default(0),
+  startsAt: text("starts_at"),
+  endsAt: text("ends_at"),
+});
+
+export const banners = sqliteTable("banners", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  subtitle: text("subtitle").notNull().default(""),
+  imageUrl: text("image_url"),
+  href: text("href").notNull().default("/"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  cityId: integer("city_id").references(() => cities.id),
+});
+
+export const carts = sqliteTable("carts", {
+  id: text("id").primaryKey(),
+  customerId: integer("customer_id").references(() => customers.id),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const cartItems = sqliteTable(
+  "cart_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    cartId: text("cart_id")
+      .notNull()
+      .references(() => carts.id),
+    variantId: integer("variant_id")
+      .notNull()
+      .references(() => variants.id),
+    qty: integer("qty").notNull(),
+  },
+  (table) => [uniqueIndex("cart_variant").on(table.cartId, table.variantId)],
+);
+
+export const orders = sqliteTable(
+  "orders",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    number: text("number").notNull().unique(),
+    publicToken: text("public_token").notNull(),
+    customerId: integer("customer_id").references(() => customers.id),
+    guestName: text("guest_name").notNull().default(""),
+    guestPhone: text("guest_phone").notNull().default(""),
+    guestEmail: text("guest_email").notNull().default(""),
+    gstin: text("gstin").notNull().default(""),
+    cityId: integer("city_id")
+      .notNull()
+      .references(() => cities.id),
+    storeId: integer("store_id").references(() => stores.id),
+    riderId: integer("rider_id").references(() => staff.id),
+    addressLine: text("address_line").notNull(),
+    area: text("area").notNull().default(""),
+    pincode: text("pincode").notNull(),
+    landmark: text("landmark").notNull().default(""),
+    status: text("status").notNull().default("placed"),
+    paymentMethod: text("payment_method").notNull(),
+    paymentStatus: text("payment_status").notNull().default("pending"),
+    razorpayOrderId: text("razorpay_order_id"),
+    razorpayPaymentId: text("razorpay_payment_id"),
+    couponCode: text("coupon_code"),
+    subtotalPaise: integer("subtotal_paise").notNull(),
+    discountPaise: integer("discount_paise").notNull().default(0),
+    deliveryPaise: integer("delivery_paise").notNull().default(0),
+    taxPaise: integer("tax_paise").notNull().default(0),
+    totalPaise: integer("total_paise").notNull(),
+    note: text("note").notNull().default(""),
+    cancelReason: text("cancel_reason").notNull().default(""),
+    refundPaise: integer("refund_paise").notNull().default(0),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("orders_status").on(table.status), index("orders_created").on(table.createdAt)],
+);
+
+export const orderItems = sqliteTable("order_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id),
+  variantId: integer("variant_id"),
+  name: text("name").notNull(),
+  sku: text("sku").notNull().default(""),
+  qty: integer("qty").notNull(),
+  unitPaise: integer("unit_paise").notNull(),
+  gstRateBps: integer("gst_rate_bps").notNull().default(1800),
+  weightGrams: integer("weight_grams").notNull().default(0),
+});
+
+export const orderEvents = sqliteTable("order_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id),
+  status: text("status").notNull(),
+  note: text("note").notNull().default(""),
+  actor: text("actor").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+});
+
+export const khataEntries = sqliteTable("khata_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  customerId: integer("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  orderId: integer("order_id").references(() => orders.id),
+  amountPaise: integer("amount_paise").notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+});
+
+export const riderPayouts = sqliteTable("rider_payouts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  riderId: integer("rider_id")
+    .notNull()
+    .references(() => staff.id),
+  amountPaise: integer("amount_paise").notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+});
+
+export const auditLog = sqliteTable("audit_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  staffId: integer("staff_id"),
+  action: text("action").notNull(),
+  entity: text("entity").notNull(),
+  entityId: text("entity_id").notNull().default(""),
+  detail: text("detail").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+});
+
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+export const notificationTemplates = sqliteTable("notification_templates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  key: text("key").notNull().unique(),
+  channel: text("channel").notNull(),
+  name: text("name").notNull(),
+  body: text("body").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+});
+
+export const outbox = sqliteTable("outbox", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  channel: text("channel").notNull(),
+  destination: text("destination").notNull().default(""),
+  templateKey: text("template_key").notNull().default(""),
+  body: text("body").notNull(),
+  status: text("status").notNull(),
+  detail: text("detail").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+});

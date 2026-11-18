@@ -1,0 +1,119 @@
+"use client";
+
+import { useActionState, useEffect, useRef } from "react";
+import { confirmRazorpay, placeOrder, type RazorpayPayload } from "@/lib/actions/store";
+
+type Labels = {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  area: string;
+  landmark: string;
+  gstin: string;
+  notes: string;
+  coupon: string;
+  payment: string;
+  cod: string;
+  razorpay: string;
+  khata: string;
+  place: string;
+  guest: string;
+};
+
+export function CheckoutForm({
+  labels,
+  defaults,
+  razorpay,
+  khata,
+  coupon,
+  pincode,
+}: {
+  labels: Labels;
+  defaults: { name: string; phone: string; email: string; gstin: string };
+  razorpay: boolean;
+  khata: boolean;
+  coupon: string;
+  pincode: string;
+}) {
+  const [state, action, pending] = useActionState(placeOrder, { error: "" });
+  const opened = useRef("");
+  useEffect(() => {
+    const payload = state.razorpay;
+    if (!payload || opened.current === payload.orderId) return;
+    opened.current = payload.orderId;
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => openRazorpay(payload);
+    document.body.appendChild(script);
+  }, [state.razorpay]);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="pincode" value={pincode} />
+      <Field label={labels.name} name="name" required defaultValue={defaults.name} autoComplete="name" />
+      <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="tel" autoComplete="tel" />
+      <Field label={labels.email} name="email" defaultValue={defaults.email} autoComplete="email" />
+      <Field label={labels.address} name="address" required />
+      <Field label={labels.area} name="area" />
+      <Field label={labels.landmark} name="landmark" />
+      <Field label={labels.gstin} name="gstin" defaultValue={defaults.gstin} autoCapitalize="characters" />
+      <Field label={labels.notes} name="note" />
+      <Field label={labels.coupon} name="coupon" defaultValue={coupon} />
+      <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
+        <legend className="px-1 text-sm font-semibold">{labels.payment}</legend>
+        <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {labels.cod}</label>
+        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" /> {labels.razorpay}</label> : null}
+        {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {labels.khata}</label> : null}
+      </fieldset>
+      {state.error ? <p className="text-sm text-bad">{state.error}</p> : null}
+      <p className="text-xs text-steel">{labels.guest}</p>
+      <button disabled={pending} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
+    </form>
+  );
+}
+
+function Field(props: { label: string; name: string; defaultValue?: string; required?: boolean; inputMode?: "tel" | "text"; autoComplete?: string; autoCapitalize?: string }) {
+  return (
+    <label className="block text-sm font-semibold">
+      {props.label}
+      <input
+        name={props.name}
+        required={props.required}
+        defaultValue={props.defaultValue}
+        inputMode={props.inputMode}
+        autoComplete={props.autoComplete}
+        autoCapitalize={props.autoCapitalize}
+        className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal"
+      />
+    </label>
+  );
+}
+
+type RazorpayCheckout = {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+};
+
+function openRazorpay(payload: RazorpayPayload) {
+  const RazorpayCtor = (window as unknown as { Razorpay?: new (options: unknown) => { open: () => void } }).Razorpay;
+  if (!RazorpayCtor) return;
+  const client = new RazorpayCtor({
+    key: payload.key,
+    amount: payload.amount,
+    currency: payload.currency,
+    order_id: payload.orderId,
+    name: payload.name,
+    description: payload.description,
+    prefill: { contact: payload.phone, email: payload.email },
+    handler: (response: RazorpayCheckout) => {
+      const data = new FormData();
+      data.set("number", payload.number);
+      data.set("paymentId", response.razorpay_payment_id);
+      data.set("razorpayOrderId", response.razorpay_order_id);
+      data.set("signature", response.razorpay_signature);
+      void confirmRazorpay(data);
+    },
+  });
+  client.open();
+}

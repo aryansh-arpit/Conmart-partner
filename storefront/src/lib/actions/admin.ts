@@ -1,0 +1,704 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { clearPreauth, loginStaff, logoutStaff, readPreauth, requireStaff, setPreauth } from "../auth";
+import { returnStock } from "../checkout";
+import { getDb, many, nowIso, sql } from "../db";
+import {
+  banners,
+  categories,
+  cities,
+  coupons,
+  customers,
+  faqs,
+  inventory,
+  khataEntries,
+  notificationTemplates,
+  orderEvents,
+  orderItems,
+  orders,
+  pincodes,
+  productCategories,
+  productImages,
+  products,
+  riderPayouts,
+  staff,
+  stores,
+  variants,
+  cityPrices,
+} from "../db/schema";
+import { audit, notifyOrder } from "../notify";
+import { parseRupees, rupeesToPaise } from "../money";
+import { hashPassword, passwordNeedsUpgrade, verifyPassword } from "../passwords";
+import { assertSameOrigin, clientIp, rateLimit } from "../security";
+import { decryptSecret, encryptSecret, newTotpSecret, verifyTotp } from "../totp";
+import { loginSchema } from "../validate";
+import { allowedTargets, isRole, type OrderStatus } from "../permissions";
+import { normalizePhone, validGstin, normalizeGstin } from "../phone";
+import { setSetting } from "../settings";
+import { uniqueSlug } from "../slug";
+import { importCatalogRows, parseCsv, parseWorkbook } from "../tabular";
+
+function go(path: string, message: string) {
+  redirect(`${path}${path.includes("?") ? "&" : "?"}ok=${encodeURIComponent(message)}`);
+}
+
+export async function staffLogin(formData: FormData) {
+  await assertSameOrigin();
+  const parsed = loginSchema.safeParse({
+    email: String(formData.get("email") || ""),
+    password: String(formData.get("password") || ""),
+  });
+  const email = parsed.success ? parsed.data.email.toLowerCase() : "";
+  const password = parsed.success ? parsed.data.password : "";
+  if (!rateLimit(`login:${await clientIp()}:${email}`, 8, 15 * 60 * 1000)) redirect("/admin/login?error=rate");
+  const row = email ? getDb().select().from(staff).where(eq(staff.email, email)).get() : undefined;
+  if (!parsed.success || !row || !row.active || !verifyPassword(password, row.passwordHash) || !isRole(row.role)) {
+    audit(null, "login.fail", "staff", email || "unknown", "rejected");
+    redirect("/admin/login?error=1");
+  }
+  if (passwordNeedsUpgrade(row.passwordHash)) {
+    getDb().update(staff).set({ passwordHash: hashPassword(password) }).where(eq(staff.id, row.id)).run();
+  }
+  if (row.totpEnabled) {
+    await setPreauth(row.id);
+    redirect("/admin/login/2fa");
+  }
+  audit(row.id, "login.ok", "staff", String(row.id), row.role);
+  await loginStaff(row.id);
+  if (row.role === "rider") redirect("/rider");
+  if (row.role === "store_manager") redirect("/ops");
+  redirect("/admin");
+}
+
+export async function verifyStaffTotp(formData: FormData) {
+  await assertSameOrigin();
+  const staffId = await readPreauth();
+  const code = String(formData.get("code") || "");
+  if (!staffId || !rateLimit(`2fa:${staffId}`, 6, 10 * 60 * 1000)) redirect("/admin/login?error=rate");
+  const row = getDb().select().from(staff).where(eq(staff.id, staffId)).get();
+  if (!row || !row.active || !row.totpSecret || !verifyTotp(decryptSecret(row.totpSecret), code)) {
+    audit(staffId, "login.2fa.fail", "staff", String(staffId || ""), "rejected");
+    redirect("/admin/login/2fa?error=1");
+  }
+  await clearPreauth();
+  audit(row.id, "login.ok", "staff", String(row.id), "2fa");
+  await loginStaff(row.id);
+  if (row.role === "rider") redirect("/rider");
+  if (row.role === "store_manager") redirect("/ops");
+  redirect("/admin");
+}
+
+export async function beginTotp() {
+  const user = await requireStaff("settings.manage");
+  const secret = newTotpSecret();
+  getDb().update(staff).set({ totpSecret: encryptSecret(secret), totpEnabled: false }).where(eq(staff.id, user.id)).run();
+  audit(user.id, "2fa.begin", "staff", String(user.id), "secret issued");
+  redirect(`/admin/settings?totp=${secret}`);
+}
+
+export async function confirmTotp(formData: FormData) {
+  const user = await requireStaff("settings.manage");
+  const row = getDb().select().from(staff).where(eq(staff.id, user.id)).get();
+  const code = String(formData.get("code") || "");
+  if (!row?.totpSecret || !verifyTotp(decryptSecret(row.totpSecret), code)) redirect("/admin/settings?error=2fa");
+  getDb().update(staff).set({ totpEnabled: true }).where(eq(staff.id, user.id)).run();
+  audit(user.id, "2fa.enable", "staff", String(user.id), "enabled");
+  redirect("/admin/settings?ok=Two-factor authentication is on");
+}
+
+export async function disableTotp(formData: FormData) {
+  const user = await requireStaff("settings.manage");
+  const row = getDb().select().from(staff).where(eq(staff.id, user.id)).get();
+  const password = String(formData.get("password") || "");
+  const code = String(formData.get("code") || "");
+  if (!row || !verifyPassword(password, row.passwordHash) || !row.totpSecret || !verifyTotp(decryptSecret(row.totpSecret), code)) {
+    redirect("/admin/settings?error=2fa");
+  }
+  getDb().update(staff).set({ totpEnabled: false, totpSecret: null }).where(eq(staff.id, user.id)).run();
+  audit(user.id, "2fa.disable", "staff", String(user.id), "disabled");
+  redirect("/admin/settings?ok=Two-factor authentication is off");
+}
+
+export async function staffLogout() {
+  await logoutStaff();
+  redirect("/admin/login");
+}
+
+export async function setOrderStatus(formData: FormData) {
+  const user = await requireStaff("orders.update");
+  const id = Number(formData.get("id"));
+  const status = String(formData.get("status") || "") as OrderStatus;
+  const note = String(formData.get("note") || "").slice(0, 300);
+  const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
+  if (!order) redirect("/admin/orders?error=missing");
+  if (user.role === "store_manager" && user.storeId && order.storeId !== user.storeId) redirect("/admin/orders?error=not-allowed");
+  if (!allowedTargets(order.status as OrderStatus, user.role).includes(status)) redirect(`/admin/orders/${id}?error=status`);
+  if (status === "cancelled") {
+    const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, id)).all();
+    if (order.storeId) returnStock(order.storeId, items);
+    if (order.couponCode) {
+      const coupon = getDb().select().from(coupons).where(eq(coupons.code, order.couponCode)).get();
+      if (coupon && coupon.usedCount > 0) {
+        getDb().update(coupons).set({ usedCount: coupon.usedCount - 1 }).where(eq(coupons.id, coupon.id)).run();
+      }
+    }
+  }
+  getDb()
+    .update(orders)
+    .set({
+      status,
+      cancelReason: status === "cancelled" ? note : order.cancelReason,
+      paymentStatus: status === "delivered" && order.paymentMethod === "cod" ? "paid" : order.paymentStatus,
+      updatedAt: nowIso(),
+    })
+    .where(eq(orders.id, id))
+    .run();
+  getDb().insert(orderEvents).values({ orderId: id, status, note, actor: user.email, createdAt: nowIso() }).run();
+  audit(user.id, "order.status", "order", String(id), `${order.status} -> ${status}`);
+  await notifyOrder(id);
+  go(`/admin/orders/${id}`, "Status updated");
+}
+
+export async function assignRider(formData: FormData) {
+  const user = await requireStaff("orders.assign");
+  const id = Number(formData.get("id"));
+  const riderId = Number(formData.get("riderId"));
+  const rider = getDb().select().from(staff).where(eq(staff.id, riderId)).get();
+  if (!rider || rider.role !== "rider") redirect(`/admin/orders/${id}?error=rider`);
+  getDb().update(orders).set({ riderId, updatedAt: nowIso() }).where(eq(orders.id, id)).run();
+  getDb().insert(orderEvents).values({ orderId: id, status: "assigned", note: rider.name, actor: user.email, createdAt: nowIso() }).run();
+  audit(user.id, "order.assign", "order", String(id), rider.name);
+  go(`/admin/orders/${id}`, "Rider assigned");
+}
+
+export async function refundOrder(formData: FormData) {
+  const user = await requireStaff("orders.refund");
+  const id = Number(formData.get("id"));
+  const amount = parseRupees(String(formData.get("amount") || ""));
+  const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
+  if (!order || amount == null) redirect(`/admin/orders/${id}?error=refund`);
+  const refundPaise = Math.min(order.totalPaise, amount);
+  let detail = "recorded";
+  if (order.paymentMethod === "razorpay" && order.razorpayPaymentId && process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+    const response = await fetch(`https://api.razorpay.com/v1/payments/${order.razorpayPaymentId}/refund`, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ amount: refundPaise }),
+    });
+    detail = response.ok ? "razorpay" : await response.text();
+  }
+  getDb()
+    .update(orders)
+    .set({
+      refundPaise: order.refundPaise + refundPaise,
+      paymentStatus: order.refundPaise + refundPaise >= order.totalPaise ? "refunded" : "partially_refunded",
+      updatedAt: nowIso(),
+    })
+    .where(eq(orders.id, id))
+    .run();
+  audit(user.id, "order.refund", "order", String(id), `${refundPaise} ${detail.slice(0, 180)}`);
+  go(`/admin/orders/${id}`, "Refund recorded");
+}
+
+export async function saveProduct(formData: FormData) {
+  const user = await requireStaff("products.read");
+  const stockOnly = !user || user.role === "store_manager";
+  const id = Number(formData.get("id") || 0);
+  if (stockOnly && user.role !== "owner") {
+    redirect("/admin/products?error=not-allowed");
+  }
+  await requireStaff("cities.manage");
+  const name = String(formData.get("name") || "").trim();
+  const sku = String(formData.get("sku") || "").trim();
+  if (!name) redirect("/admin/products?error=name");
+  const db = getDb();
+  const slugs = new Set(db.select().from(products).all().map((product) => product.slug));
+  const values = {
+    name,
+    sku,
+    summary: String(formData.get("summary") || ""),
+    detailsHtml: String(formData.get("details") || ""),
+    brand: String(formData.get("brand") || ""),
+    unit: String(formData.get("unit") || ""),
+    hsn: String(formData.get("hsn") || ""),
+    gstRateBps: Math.round(Number(formData.get("gst_rate") || 18) * 100),
+    weightGrams: Number(formData.get("weight_grams") || 0) || 0,
+    enabled: formData.get("enabled") === "on",
+    featured: formData.get("featured") === "on",
+    searchText: `${name} ${sku} ${String(formData.get("brand") || "")}`.toLowerCase(),
+  };
+  let productId = id;
+  if (id) {
+    db.update(products).set(values).where(eq(products.id, id)).run();
+  } else {
+    const price = parseRupees(String(formData.get("price") || "")) ?? 0;
+    const inserted = db.insert(products).values({ ...values, slug: uniqueSlug(sku ? `${name}-${sku}` : name, slugs) }).run();
+    productId = Number(inserted.lastInsertRowid);
+    const variant = db
+      .insert(variants)
+      .values({
+        productId,
+        sku,
+        name: String(formData.get("size") || "Standard"),
+        brand: values.brand,
+        size: String(formData.get("size") || ""),
+        grade: String(formData.get("grade") || ""),
+        pricePaise: price,
+        enabled: true,
+      })
+      .run();
+    const store = db.select().from(stores).where(eq(stores.slug, "lucknow-dark-store")).get();
+    if (store) {
+      db.insert(inventory)
+        .values({ variantId: Number(variant.lastInsertRowid), storeId: store.id, qty: 100, inStock: true })
+        .run();
+    }
+  }
+  const categoryId = Number(formData.get("categoryId") || 0);
+  if (categoryId) {
+    db.delete(productCategories).where(eq(productCategories.productId, productId)).run();
+    db.insert(productCategories).values({ productId, categoryId }).run();
+  }
+  audit(user.id, id ? "product.update" : "product.create", "product", String(productId), name);
+  go(`/admin/products/${productId}`, "Product saved");
+}
+
+export async function saveVariant(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const productId = Number(formData.get("productId"));
+  const price = parseRupees(String(formData.get("price") || ""));
+  if (price == null) redirect(`/admin/products/${productId}?error=price`);
+  const id = Number(formData.get("id") || 0);
+  const values = {
+    sku: String(formData.get("sku") || ""),
+    name: String(formData.get("name") || "Standard"),
+    brand: String(formData.get("brand") || ""),
+    size: String(formData.get("size") || ""),
+    grade: String(formData.get("grade") || ""),
+    pricePaise: price,
+    comparePaise: parseRupees(String(formData.get("compare") || "")),
+    enabled: formData.get("enabled") === "on",
+  };
+  if (id) getDb().update(variants).set(values).where(eq(variants.id, id)).run();
+  else getDb().insert(variants).values({ ...values, productId }).run();
+  audit(user.id, "variant.save", "product", String(productId), values.name);
+  go(`/admin/products/${productId}`, "Variant saved");
+}
+
+export async function saveStock(formData: FormData) {
+  const user = await requireStaff("products.stock");
+  const productId = Number(formData.get("productId"));
+  const variantId = Number(formData.get("variantId"));
+  const storeId = Number(formData.get("storeId"));
+  if (user.role === "store_manager" && user.storeId && user.storeId !== storeId) redirect(`/admin/products/${productId}?error=not-allowed`);
+  const qty = Number(formData.get("qty") || 0);
+  const db = getDb();
+  const current = db.select().from(inventory).all().find((row) => row.variantId === variantId && row.storeId === storeId);
+  if (current) {
+    db.update(inventory)
+      .set({ qty, inStock: formData.get("inStock") === "on" && qty > 0 })
+      .where(and(eq(inventory.variantId, variantId), eq(inventory.storeId, storeId)))
+      .run();
+  } else {
+    db.insert(inventory).values({ variantId, storeId, qty, inStock: qty > 0 }).run();
+  }
+  audit(user.id, "stock.update", "variant", String(variantId), `${storeId}:${qty}`);
+  go(`/admin/products/${productId}`, "Stock saved");
+}
+
+export async function saveCityPrice(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const productId = Number(formData.get("productId"));
+  const variantId = Number(formData.get("variantId"));
+  const cityId = Number(formData.get("cityId"));
+  const raw = String(formData.get("price") || "").trim();
+  const db = getDb();
+  if (!raw) {
+    db.delete(cityPrices).where(and(eq(cityPrices.variantId, variantId), eq(cityPrices.cityId, cityId))).run();
+  } else {
+    const price = parseRupees(raw);
+    if (price == null) redirect(`/admin/products/${productId}?error=price`);
+    const existing = db.select().from(cityPrices).all().find((row) => row.variantId === variantId && row.cityId === cityId);
+    if (existing) {
+      db.update(cityPrices)
+        .set({ pricePaise: price })
+        .where(and(eq(cityPrices.variantId, variantId), eq(cityPrices.cityId, cityId)))
+        .run();
+    } else db.insert(cityPrices).values({ variantId, cityId, pricePaise: price }).run();
+  }
+  audit(user.id, "price.city", "variant", String(variantId), `${cityId}:${raw}`);
+  go(`/admin/products/${productId}`, "City price saved");
+}
+
+export async function addFaq(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const productId = Number(formData.get("productId"));
+  const question = String(formData.get("question") || "").trim();
+  const answer = String(formData.get("answer") || "").trim();
+  if (question && answer) {
+    getDb().insert(faqs).values({ productId, question, answer, sortOrder: 0 }).run();
+    audit(user.id, "faq.add", "product", String(productId), question);
+  }
+  go(`/admin/products/${productId}`, "FAQ saved");
+}
+
+export async function addImage(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const productId = Number(formData.get("productId"));
+  const url = String(formData.get("url") || "").trim();
+  if (url.startsWith("https://") || url.startsWith("/")) {
+    getDb().insert(productImages).values({ productId, url, sortOrder: 9, isCover: formData.get("cover") === "on" }).run();
+    audit(user.id, "image.add", "product", String(productId), url);
+  }
+  go(`/admin/products/${productId}`, "Image saved");
+}
+
+export async function importCatalog(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const file = formData.get("file");
+  if (!(file instanceof File)) redirect("/admin/products?error=file");
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const rows = file.name.toLowerCase().endsWith(".csv") ? parseCsv(buffer.toString("utf8")) : parseWorkbook(buffer);
+  const store = getDb().select().from(stores).where(eq(stores.slug, "lucknow-dark-store")).get();
+  if (!store) redirect("/admin/products?error=store");
+  const result = importCatalogRows(rows, store.id);
+  audit(user.id, "catalog.import", "product", file.name, `${result.created} created, ${result.updated} updated`);
+  go("/admin/products", `Imported ${result.created} new, ${result.updated} updated`);
+}
+
+export async function saveCategory(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const id = Number(formData.get("id") || 0);
+  const name = String(formData.get("name") || "").trim();
+  if (!name) redirect("/admin/categories?error=name");
+  const values = {
+    name,
+    description: String(formData.get("description") || ""),
+    sortOrder: Number(formData.get("sort") || 0) || 0,
+    gstRateBps: Math.round(Number(formData.get("gst_rate") || 18) * 100),
+    enabled: formData.get("enabled") === "on",
+  };
+  if (id) getDb().update(categories).set(values).where(eq(categories.id, id)).run();
+  else {
+    const slugs = new Set(getDb().select().from(categories).all().map((category) => category.slug));
+    getDb().insert(categories).values({ ...values, slug: uniqueSlug(name, slugs) }).run();
+  }
+  audit(user.id, "category.save", "category", String(id || name), name);
+  if (formData.get("apply_gst") === "on" && id) {
+    const ids = many<{ id: number }>(sql`SELECT product_id as id FROM product_categories WHERE category_id = ${id}`);
+    for (const row of ids) getDb().update(products).set({ gstRateBps: values.gstRateBps }).where(eq(products.id, row.id)).run();
+  }
+  go("/admin/categories", "Category saved");
+}
+
+export async function saveCity(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const id = Number(formData.get("id"));
+  const rupee = (key: string) => parseRupees(String(formData.get(key) || "")) ?? 0;
+  getDb()
+    .update(cities)
+    .set({
+      enabled: formData.get("enabled") === "on",
+      minOrderPaise: rupee("min_order"),
+      deliveryBasePaise: rupee("delivery_base"),
+      freeDeliveryAbovePaise: String(formData.get("free_above") || "").trim() ? rupee("free_above") : null,
+      perKmPaise: rupee("per_km"),
+      includedKm: Number(formData.get("included_km") || 0) || 0,
+      perKgPaise: rupee("per_kg"),
+      surgePercent: Number(formData.get("surge") || 0) || 0,
+      deliveryTimeText: String(formData.get("timing") || "60 minutes"),
+      serviceRadiusKm: Number(formData.get("radius") || 20) || 20,
+    })
+    .where(eq(cities.id, id))
+    .run();
+  const lines = String(formData.get("pincodes") || "")
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const db = getDb();
+  db.delete(pincodes).where(eq(pincodes.cityId, id)).run();
+  for (const line of lines) {
+    const [codeRaw, distanceRaw] = line.split(",");
+    const code = (codeRaw || "").replace(/\D/g, "");
+    if (!/^[1-9]\d{5}$/.test(code)) continue;
+    db.insert(pincodes)
+      .values({ cityId: id, code, enabled: true, distanceKm: Number(distanceRaw || 6) || 6 })
+      .onConflictDoUpdate({ target: pincodes.code, set: { cityId: id, distanceKm: Number(distanceRaw || 6) || 6, enabled: true } })
+      .run();
+  }
+  audit(user.id, "city.save", "city", String(id), `${lines.length} pincodes`);
+  go(`/admin/cities/${id}`, "City saved");
+}
+
+export async function saveStore(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const id = Number(formData.get("id") || 0);
+  const name = String(formData.get("name") || "").trim();
+  const values = {
+    name,
+    cityId: Number(formData.get("cityId")),
+    address: String(formData.get("address") || ""),
+    phone: String(formData.get("phone") || ""),
+    opensAt: String(formData.get("opens") || "07:00"),
+    closesAt: String(formData.get("closes") || "21:00"),
+    radiusKm: Number(formData.get("radius") || 20) || 20,
+    enabled: formData.get("enabled") === "on",
+    isDarkStore: formData.get("dark") === "on",
+  };
+  if (id) getDb().update(stores).set(values).where(eq(stores.id, id)).run();
+  else {
+    const slugs = new Set(getDb().select().from(stores).all().map((store) => store.slug));
+    getDb().insert(stores).values({ ...values, slug: uniqueSlug(name, slugs) }).run();
+  }
+  audit(user.id, "store.save", "store", String(id || name), name);
+  go("/admin/stores", "Store saved");
+}
+
+export async function copyStock(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const storeId = Number(formData.get("storeId"));
+  const source = getDb().select().from(stores).where(eq(stores.slug, "lucknow-dark-store")).get();
+  if (!source) redirect("/admin/stores?error=source");
+  const rows = getDb().select().from(inventory).all().filter((row) => row.storeId === source.id);
+  const db = getDb();
+  for (const row of rows) {
+    const existing = db.select().from(inventory).all().find((item) => item.variantId === row.variantId && item.storeId === storeId);
+    if (existing) {
+      db.update(inventory)
+        .set({ qty: row.qty, inStock: row.inStock })
+        .where(and(eq(inventory.variantId, row.variantId), eq(inventory.storeId, storeId)))
+        .run();
+    } else db.insert(inventory).values({ variantId: row.variantId, storeId, qty: row.qty, inStock: row.inStock }).run();
+  }
+  audit(user.id, "stock.copy", "store", String(storeId), `${rows.length} rows`);
+  go("/admin/stores", "Stock copied from Lucknow");
+}
+
+export async function saveCoupon(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const id = Number(formData.get("id") || 0);
+  const type = String(formData.get("type")) === "flat" ? "flat" : "percent";
+  const rawValue = Number(formData.get("value") || 0);
+  const value = type === "percent" ? Math.round(rawValue * 100) : rupeesToPaise(rawValue);
+  const values = {
+    code: String(formData.get("code") || "").trim().toUpperCase(),
+    type,
+    value,
+    minOrderPaise: parseRupees(String(formData.get("min_order") || "0")) ?? 0,
+    maxDiscountPaise: String(formData.get("max_discount") || "").trim() ? parseRupees(String(formData.get("max_discount"))) : null,
+    cityId: Number(formData.get("cityId") || 0) || null,
+    active: formData.get("active") === "on",
+    usageLimit: String(formData.get("usage_limit") || "").trim() ? Number(formData.get("usage_limit")) : null,
+  };
+  if (!values.code) redirect("/admin/coupons?error=code");
+  if (id) getDb().update(coupons).set(values).where(eq(coupons.id, id)).run();
+  else getDb().insert(coupons).values({ ...values, usedCount: 0 }).run();
+  audit(user.id, "coupon.save", "coupon", values.code, type);
+  go("/admin/coupons", "Coupon saved");
+}
+
+export async function saveBanner(formData: FormData) {
+  const user = await requireStaff("content.manage");
+  const id = Number(formData.get("id") || 0);
+  const values = {
+    title: String(formData.get("title") || "").trim(),
+    subtitle: String(formData.get("subtitle") || ""),
+    href: String(formData.get("href") || "/"),
+    imageUrl: String(formData.get("image") || "") || null,
+    sortOrder: Number(formData.get("sort") || 0) || 0,
+    active: formData.get("active") === "on",
+    cityId: Number(formData.get("cityId") || 0) || null,
+  };
+  if (!values.title) redirect("/admin/banners?error=title");
+  if (id) getDb().update(banners).set(values).where(eq(banners.id, id)).run();
+  else getDb().insert(banners).values(values).run();
+  audit(user.id, "banner.save", "banner", String(id || values.title), values.title);
+  go("/admin/banners", "Banner saved");
+}
+
+export async function saveCustomer(formData: FormData) {
+  const user = await requireStaff("customers.write");
+  const id = Number(formData.get("id"));
+  const gstin = normalizeGstin(String(formData.get("gstin") || ""));
+  if (!validGstin(gstin)) redirect(`/admin/customers/${id}?error=gstin`);
+  getDb()
+    .update(customers)
+    .set({
+      name: String(formData.get("name") || ""),
+      email: String(formData.get("email") || ""),
+      gstin,
+      khataLimitPaise: parseRupees(String(formData.get("limit") || "0")) ?? 0,
+    })
+    .where(eq(customers.id, id))
+    .run();
+  const adjust = parseRupees(String(formData.get("adjust") || ""));
+  if (adjust) {
+    const customer = getDb().select().from(customers).where(eq(customers.id, id)).get();
+    if (customer) {
+      getDb().update(customers).set({ khataBalancePaise: customer.khataBalancePaise + adjust }).where(eq(customers.id, id)).run();
+      getDb().insert(khataEntries).values({ customerId: id, amountPaise: adjust, note: String(formData.get("adjust_note") || "Adjustment"), createdAt: nowIso() }).run();
+    }
+  }
+  audit(user.id, "customer.save", "customer", String(id), gstin);
+  go(`/admin/customers/${id}`, "Customer saved");
+}
+
+export async function saveRider(formData: FormData) {
+  const user = await requireStaff("riders.manage");
+  const id = Number(formData.get("id") || 0);
+  const name = String(formData.get("name") || "").trim();
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const phone = normalizePhone(String(formData.get("phone") || "")) || "";
+  const commission = parseRupees(String(formData.get("commission") || "0")) ?? 0;
+  const storeId = Number(formData.get("storeId") || 0) || null;
+  if (id) {
+    getDb().update(staff).set({ name, phone, commissionPaise: commission, storeId, active: formData.get("active") === "on" }).where(eq(staff.id, id)).run();
+  } else {
+    const password = String(formData.get("password") || "");
+    if (password.length < 8) redirect("/admin/riders?error=password");
+    getDb()
+      .insert(staff)
+      .values({
+        name,
+        email,
+        phone,
+        passwordHash: hashPassword(password),
+        role: "rider",
+        storeId,
+        active: true,
+        commissionPaise: commission,
+        createdAt: nowIso(),
+      })
+      .run();
+  }
+  audit(user.id, "rider.save", "staff", email, name);
+  go("/admin/riders", "Rider saved");
+}
+
+export async function payRider(formData: FormData) {
+  const user = await requireStaff("riders.manage");
+  const riderId = Number(formData.get("riderId"));
+  const amount = parseRupees(String(formData.get("amount") || ""));
+  if (!amount) redirect("/admin/riders?error=amount");
+  getDb().insert(riderPayouts).values({ riderId, amountPaise: amount, note: String(formData.get("note") || ""), createdAt: nowIso() }).run();
+  audit(user.id, "rider.payout", "staff", String(riderId), String(amount));
+  go("/admin/riders", "Payout recorded");
+}
+
+export async function saveStaff(formData: FormData) {
+  const user = await requireStaff("staff.manage");
+  const id = Number(formData.get("id") || 0);
+  const role = String(formData.get("role") || "support");
+  if (!isRole(role) || role === "owner" && user.role !== "owner") redirect("/admin/staff?error=role");
+  const name = String(formData.get("name") || "").trim();
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const storeId = Number(formData.get("storeId") || 0) || null;
+  if (id) {
+    getDb().update(staff).set({ name, role, storeId, active: formData.get("active") === "on" }).where(eq(staff.id, id)).run();
+    const password = String(formData.get("password") || "");
+    if (password) {
+      if (password.length < 8) redirect("/admin/staff?error=password");
+      getDb().update(staff).set({ passwordHash: hashPassword(password) }).where(eq(staff.id, id)).run();
+    }
+  } else {
+    const password = String(formData.get("password") || "");
+    if (password.length < 8) redirect("/admin/staff?error=password");
+    getDb()
+      .insert(staff)
+      .values({ name, email, phone: "", passwordHash: hashPassword(password), role, storeId, active: true, commissionPaise: 0, createdAt: nowIso() })
+      .run();
+  }
+  audit(user.id, "staff.save", "staff", email, role);
+  go("/admin/staff", "Staff saved");
+}
+
+export async function saveTemplate(formData: FormData) {
+  const user = await requireStaff("content.manage");
+  const id = Number(formData.get("id"));
+  getDb()
+    .update(notificationTemplates)
+    .set({
+      name: String(formData.get("name") || ""),
+      body: String(formData.get("body") || ""),
+      active: formData.get("active") === "on",
+    })
+    .where(eq(notificationTemplates.id, id))
+    .run();
+  audit(user.id, "template.save", "template", String(id), "");
+  go("/admin/notifications", "Template saved");
+}
+
+export async function saveSettings(formData: FormData) {
+  const user = await requireStaff("settings.manage");
+  const keys = [
+    "store_name",
+    "legal_name",
+    "tagline",
+    "phone",
+    "email",
+    "whatsapp",
+    "address",
+    "gstin",
+    "state_name",
+    "state_code",
+    "delivery_timing",
+    "theme_navy",
+    "theme_amber",
+    "logo_url",
+    "default_gst_bps",
+    "delivery_gst_bps",
+  ];
+  for (const key of keys) setSetting(key, String(formData.get(key) || ""));
+  setSetting("prices_include_gst", formData.get("prices_include_gst") === "on" ? "true" : "false");
+  setSetting("accept_outside_hours", formData.get("accept_outside_hours") === "on" ? "true" : "false");
+  audit(user.id, "settings.save", "settings", "store", getSettingSafe());
+  go("/admin/settings", "Settings saved");
+}
+
+function getSettingSafe() {
+  return "updated";
+}
+
+export async function acceptOrder(formData: FormData) {
+  const user = await requireStaff("orders.accept");
+  const id = Number(formData.get("id"));
+  const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
+  if (!order || order.status !== "placed") redirect("/ops");
+  if (user.storeId && order.storeId && order.storeId !== user.storeId) redirect("/ops?error=not-allowed");
+  getDb()
+    .update(orders)
+    .set({ status: "confirmed", storeId: order.storeId || user.storeId, updatedAt: nowIso() })
+    .where(eq(orders.id, id))
+    .run();
+  getDb().insert(orderEvents).values({ orderId: id, status: "confirmed", note: "Accepted at store", actor: user.email, createdAt: nowIso() }).run();
+  audit(user.id, "order.accept", "order", String(id), order.number);
+  await notifyOrder(id);
+  go("/ops", "Order accepted");
+}
+
+export async function riderStatus(formData: FormData) {
+  const user = await requireStaff("rider");
+  const id = Number(formData.get("id"));
+  const status = String(formData.get("status") || "") as OrderStatus;
+  const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
+  if (!order || order.riderId !== user.id) redirect("/rider?error=not-allowed");
+  if (!allowedTargets(order.status as OrderStatus, "rider").includes(status)) redirect("/rider?error=status");
+  getDb()
+    .update(orders)
+    .set({
+      status,
+      paymentStatus: status === "delivered" && order.paymentMethod === "cod" ? "paid" : order.paymentStatus,
+      updatedAt: nowIso(),
+    })
+    .where(eq(orders.id, id))
+    .run();
+  getDb().insert(orderEvents).values({ orderId: id, status, note: "Rider update", actor: user.email, createdAt: nowIso() }).run();
+  await notifyOrder(id);
+  go("/rider", "Updated");
+}

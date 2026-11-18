@@ -1,0 +1,2 @@
+sku,name,category,price,compare_price,summary,details,brand,size,grade,image_urls,in_stock,qty,gst_rate,weight_grams,faqs,enabled
+SAMPLE-CEMENT,Sample OPC cement,Cement & Binders,380,420,Brand: Sample. A 50 kg bag for slabs.,Use the same day.,Sample,50 kg,OPC 53,,true,40,28,50000,Is this OPC?|Yes. 53 grade.;;How many bags on a bike?|This is a truck item.,true

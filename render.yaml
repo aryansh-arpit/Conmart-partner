@@ -55,3 +55,69 @@ services:
         value: "9055"
       - key: HYPERZOD_API_BASE
         value: https://api.hyperzod.app
+
+  # Customer shop for conmart.in. Separate from the partner desk so a shop
+  # deploy cannot take the commission webhook down. SQLite lives on the disk,
+  # so this stays at one instance. Node 26 is the current LTS.
+  - type: web
+    name: conmart-storefront
+    runtime: node
+    plan: starter
+    branch: main
+    rootDir: storefront
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    numInstances: 1
+    domains:
+      - conmart.in
+      - www.conmart.in
+    disk:
+      name: conmart-store-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "26.13.1"
+      - key: ENV
+        value: production
+      - key: DATABASE_URL
+        value: file:/data/storefront.db
+      - key: APP_BASE_URL
+        value: https://conmart.in
+      - key: OTP_DEV_MODE
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_EMAIL
+        value: owner@conmart.in
+      - key: MSG91_AUTHKEY
+        sync: false
+      - key: MSG91_OTP_TEMPLATE_ID
+        sync: false
+      - key: MSG91_SENDER_ID
+        sync: false
+      - key: MSG91_ORDER_TEMPLATE_ID
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ADMIN_NOTIFY_EMAIL
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: PARTNER_WEBHOOK_URL
+        sync: false
+      - key: PARTNER_WEBHOOK_SECRET
+        sync: false
+      - key: HYPERZOD_TENANT
+        value: conmart.hyperzod.me
+      - key: HYPERZOD_API_BASE
+        value: https://api.hyperzod.app

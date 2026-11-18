@@ -10,3 +10,5 @@ agent-tools
 data
 tests
 .cursor
+storefront/node_modules
+storefront/.next

@@ -11,7 +11,7 @@
   --color-steel: #5d6b80;
   --color-ok: #0f7a4a;
   --color-bad: #b42318;
-  --font-sans: var(--font-geist);
+  --font-sans: var(--font-geist), var(--font-devanagari), sans-serif;
   --font-display: var(--font-display);
 }
 

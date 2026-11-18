@@ -67,7 +67,7 @@ export function CheckoutForm({
       </fieldset>
       {state.error ? <p className="text-sm text-bad">{state.error}</p> : null}
       <p className="text-xs text-steel">{labels.guest}</p>
-      <button disabled={pending} className="h-12 w-full rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
+      <button disabled={pending} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
     </form>
   );
 }

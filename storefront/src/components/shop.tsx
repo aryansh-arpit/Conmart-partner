@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { addToCartForm, checkPincode, setLanguage } from "@/lib/actions/store";
+import { checkPincode, setLanguage } from "@/lib/actions/store";
+import { AddButton } from "@/components/add-button";
 import type { Lang } from "@/lib/i18n";
 import { t } from "@/lib/i18n";
 import { formatInr } from "@/lib/money";
@@ -106,10 +107,7 @@ export function ProductGrid({ products, lang }: { products: ProductCard[]; lang:
             ) : null}
             <p className={`text-xs ${product.qty > 0 ? "text-ok" : "text-bad"}`}>{product.qty > 0 ? t(lang, "in_stock") : t(lang, "out_of_stock")}</p>
             {product.qty > 0 ? (
-              <form action={addToCartForm} className="mt-auto">
-                <input type="hidden" name="variantId" value={product.variantId} />
-                <button className="h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white">{t(lang, "add_to_cart")}</button>
-              </form>
+              <AddButton variantId={product.variantId} label={t(lang, "add_to_cart")} className="mt-auto h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white disabled:opacity-60" />
             ) : null}
           </div>
         </article>

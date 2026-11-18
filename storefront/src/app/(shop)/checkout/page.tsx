@@ -12,8 +12,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const preview = prepareCheckout({ cartId: shop.cartId, pinRaw: shop.pin?.status === "ok" ? shop.pin.code : "", couponCode: coupon });
   const khata = Boolean(shop.customer && shop.customer.khataLimitPaise > 0 && preview.ok && shop.customer.khataBalancePaise + preview.quote.totalPaise <= shop.customer.khataLimitPaise);
   return (
-    <div className="grid gap-6 md:grid-cols-[1.2fr_0.8fr]">
-      <div>
+    <div className="flex flex-col gap-6 md:grid md:grid-cols-[1.2fr_0.8fr]">
+      <div className="order-2 md:order-1">
         <h1 className="display mb-3 text-4xl">{t(shop.lang, "checkout_title")}</h1>
         <CheckoutForm
           labels={{
@@ -45,7 +45,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           pincode={shop.pin?.status === "ok" ? shop.pin.code : ""}
         />
       </div>
-      <aside className="h-fit space-y-2 rounded-2xl border border-line bg-white p-4">
+      <aside className="order-1 h-fit space-y-2 rounded-2xl border border-line bg-white p-4 md:order-2">
         {shop.lines.map((line) => (
           <p key={line.itemId} className="flex justify-between gap-3 text-sm"><span>{line.qty} × {line.name}</span><span>{formatInr(line.unitPaise * line.qty)}</span></p>
         ))}

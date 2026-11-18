@@ -204,6 +204,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   if (!rateLimit(`checkout:${await clientIp()}`, 8, 10 * 60 * 1000)) {
     return { error: "Too many checkout attempts. Wait a few minutes." };
   }
+  const checkoutCartId = await cartId();
   const parsed = checkoutSchema.safeParse({
     name: String(formData.get("name") || ""),
     phone: String(formData.get("phone") || ""),
@@ -219,7 +220,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Check the form and try again." };
   const prepared = prepareCheckout({
-    cartId: await cartId(),
+    cartId: checkoutCartId,
     pinRaw: parsed.data.pincode,
     couponCode: parsed.data.coupon || "",
   });
@@ -343,13 +344,11 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
             .run();
         }
       }
-      tx.delete(cartItems).where(eq(cartItems.cartId, (formData.get("cartId") as string) || "")).run();
+      if (checkoutCartId) tx.delete(cartItems).where(eq(cartItems.cartId, checkoutCartId)).run();
     });
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };
   }
-  const activeCart = await cartId();
-  if (activeCart) getDb().delete(cartItems).where(eq(cartItems.cartId, activeCart)).run();
   if (method === "razorpay") {
     const gateway = await createRazorpayOrder(number, prepared.quote.totalPaise);
     if (!gateway) return { error: "Online payment could not be started. The order is saved as unpaid." };
@@ -371,6 +370,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
     };
   }
   await notifyOrder(orderId);
+  revalidatePath("/", "layout");
   redirect(`/order/${number}?t=${token}`);
 }
 

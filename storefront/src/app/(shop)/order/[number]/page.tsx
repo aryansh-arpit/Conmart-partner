@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
 import { t } from "@/lib/i18n";
 import { formatInr, formatWhen } from "@/lib/money";
+import { displayPhone } from "@/lib/phone";
 import { shopContext } from "@/lib/shop-context";
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string }> }) {
@@ -23,7 +24,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       <p className="text-sm font-semibold text-ok">{t(shop.lang, "order_thanks")}</p>
       <h1 className="display text-4xl">{order.number}</h1>
       <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {order.status.replaceAll("_", " ")} · {order.paymentMethod.toUpperCase()} · {order.paymentStatus}</p>
-      <p>{order.guestName} · {order.guestPhone}</p>
+      <p>{order.guestName} · {displayPhone(order.guestPhone)}</p>
       <p>{order.addressLine}, {order.area} {order.pincode}</p>
       <ul className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm">
         {items.map((item) => <li key={item.id} className="flex justify-between gap-3"><span>{item.qty} × {item.name}</span><span>{formatInr(item.unitPaise * item.qty)}</span></li>)}

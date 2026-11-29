@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { cartId, currentCustomer, readLang, readPin } from "./auth";
 import { bootstrap } from "./bootstrap";
-import { cartCount, cartLines, listCategories, lookupPin, lucknowId } from "./read";
+import { cartCount, cartLines, listRootCategories, lookupPin, lucknowId } from "./read";
 import { allSettings } from "./settings";
 
 export async function shopContext() {
@@ -21,7 +21,7 @@ export async function shopContext() {
     settings,
     count: cartCount(id),
     cartId: id,
-    categories: listCategories(),
+    categories: listRootCategories(),
     lines: id ? cartLines(id, cityId) : [],
   };
 }

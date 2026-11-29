@@ -26,6 +26,7 @@ export const pincodes = sqliteTable(
     code: text("code").notNull(),
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     distanceKm: integer("distance_km").notNull().default(6),
+    etaMinutes: integer("eta_minutes"),
   },
   (table) => [uniqueIndex("pincodes_code").on(table.code)],
 );
@@ -77,6 +78,9 @@ export const products = sqliteTable(
     weightGrams: integer("weight_grams").notNull().default(0),
     searchText: text("search_text").notNull().default(""),
     hsn: text("hsn").notNull().default(""),
+    listing: text("listing").notNull().default("priced"),
+    customConfig: text("custom_config").notNull().default(""),
+    locationFlag: text("location_flag").notNull().default(""),
   },
   (table) => [index("products_name").on(table.name)],
 );
@@ -149,6 +153,34 @@ export const inventory = sqliteTable(
   (table) => [primaryKey({ columns: [table.variantId, table.storeId] })],
 );
 
+export const productFacets = sqliteTable(
+  "product_facets",
+  {
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+    facetKey: text("facet_key").notNull(),
+    facetValue: text("facet_value").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.productId, table.facetKey, table.facetValue] }), index("product_facets_key").on(table.facetKey, table.facetValue)],
+);
+
+export const facetDefs = sqliteTable(
+  "facet_defs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    categoryId: integer("category_id")
+      .notNull()
+      .references(() => categories.id),
+    facetKey: text("facet_key").notNull(),
+    label: text("label").notNull(),
+    kind: text("kind").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [uniqueIndex("facet_defs_cat_key").on(table.categoryId, table.facetKey)],
+);
+
 export const faqs = sqliteTable("faqs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   productId: integer("product_id")
@@ -161,8 +193,9 @@ export const faqs = sqliteTable("faqs", {
 
 export const customers = sqliteTable("customers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  phone: text("phone").unique(),
-  email: text("email").notNull().default(""),
+    phone: text("phone").unique(),
+    googleSub: text("google_sub").unique(),
+    email: text("email").notNull().default(""),
   name: text("name").notNull().default(""),
   gstin: text("gstin").notNull().default(""),
   khataLimitPaise: integer("khata_limit_paise").notNull().default(0),

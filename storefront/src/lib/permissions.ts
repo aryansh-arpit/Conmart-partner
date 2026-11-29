@@ -48,6 +48,8 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/orders", label: "Orders", perm: "orders.read" },
   { href: "/admin/products", label: "Products", perm: "products.read" },
   { href: "/admin/categories", label: "Categories", perm: "categories.read" },
+  { href: "/admin/facets", label: "Facets", perm: "settings.manage" },
+  { href: "/admin/custom", label: "Custom rates", perm: "settings.manage" },
   { href: "/admin/cities", label: "Cities", perm: "cities.manage" },
   { href: "/admin/stores", label: "Stores", perm: "stores.read" },
   { href: "/admin/customers", label: "Customers", perm: "customers.read" },
@@ -64,6 +66,7 @@ export const ADMIN_NAV: NavItem[] = [
 ];
 
 export const ORDER_STATUSES = [
+  "quote",
   "placed",
   "confirmed",
   "out_for_delivery",
@@ -73,6 +76,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 const NEXT: Record<OrderStatus, OrderStatus[]> = {
+  quote: ["confirmed", "cancelled"],
   placed: ["confirmed", "cancelled"],
   confirmed: ["out_for_delivery", "cancelled"],
   out_for_delivery: ["delivered", "cancelled"],

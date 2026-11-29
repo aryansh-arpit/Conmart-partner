@@ -11,6 +11,7 @@ import {
   categories,
   cities,
   coupons,
+  facetDefs,
   customers,
   faqs,
   inventory,
@@ -30,6 +31,8 @@ import {
   cityPrices,
 } from "../db/schema";
 import { audit, notifyOrder } from "../notify";
+import { lowestCustomEstimate } from "../custom-pricing";
+import type { CustomConfig } from "../catalog-import";
 import { parseRupees, rupeesToPaise } from "../money";
 import { hashPassword, passwordNeedsUpgrade, verifyPassword } from "../passwords";
 import { assertSameOrigin, clientIp, rateLimit } from "../security";
@@ -424,12 +427,14 @@ export async function saveCity(formData: FormData) {
   const db = getDb();
   db.delete(pincodes).where(eq(pincodes.cityId, id)).run();
   for (const line of lines) {
-    const [codeRaw, distanceRaw] = line.split(",");
+    const [codeRaw, distanceRaw, etaRaw] = line.split(",");
     const code = (codeRaw || "").replace(/\D/g, "");
     if (!/^[1-9]\d{5}$/.test(code)) continue;
+    const distanceKm = Number(distanceRaw || 6) || 6;
+    const etaMinutes = etaRaw && Number(etaRaw) > 0 ? Math.round(Number(etaRaw)) : null;
     db.insert(pincodes)
-      .values({ cityId: id, code, enabled: true, distanceKm: Number(distanceRaw || 6) || 6 })
-      .onConflictDoUpdate({ target: pincodes.code, set: { cityId: id, distanceKm: Number(distanceRaw || 6) || 6, enabled: true } })
+      .values({ cityId: id, code, enabled: true, distanceKm, etaMinutes })
+      .onConflictDoUpdate({ target: pincodes.code, set: { cityId: id, distanceKm, etaMinutes, enabled: true } })
       .run();
   }
   audit(user.id, "city.save", "city", String(id), `${lines.length} pincodes`);
@@ -701,4 +706,46 @@ export async function riderStatus(formData: FormData) {
   getDb().insert(orderEvents).values({ orderId: id, status, note: "Rider update", actor: user.email, createdAt: nowIso() }).run();
   await notifyOrder(id);
   go("/rider", "Updated");
+}
+
+export async function saveFacetDef(formData: FormData) {
+  const user = await requireStaff("settings.manage");
+  const id = Number(formData.get("id"));
+  const label = String(formData.get("label") || "").trim().slice(0, 80);
+  if (!id || !label) go("/admin/facets", "Missing facet");
+  getDb()
+    .update(facetDefs)
+    .set({ label, enabled: formData.get("enabled") === "on" })
+    .where(eq(facetDefs.id, id))
+    .run();
+  audit(user.id, "facet.save", "facet", String(id), label);
+  go("/admin/facets", "Facet saved");
+}
+
+export async function saveCustomRates(formData: FormData) {
+  const user = await requireStaff("settings.manage");
+  const id = Number(formData.get("id"));
+  const row = getDb().select().from(products).where(eq(products.id, id)).get();
+  if (!row || row.listing !== "custom" || !row.customConfig) {
+    go("/admin/custom", "Missing custom product");
+    return;
+  }
+  const config = JSON.parse(row.customConfig) as CustomConfig;
+  config.formulaEnabled = formData.get("enabled") === "on";
+  config.confirmed = formData.get("confirmed") === "on";
+  for (const rate of config.rates) {
+    const raw = String(formData.get(`rate:${rate.code}`) || "").trim();
+    const paise = parseRupees(raw);
+    if (paise != null) rate.ratePaise = paise;
+  }
+  const minPaise = lowestCustomEstimate({
+    enabled: config.formulaEnabled,
+    measure: config.measure,
+    rates: config.rates,
+    sizes: config.sizes,
+  });
+  getDb().update(products).set({ customConfig: JSON.stringify(config) }).where(eq(products.id, id)).run();
+  getDb().update(variants).set({ pricePaise: minPaise || 0 }).where(eq(variants.productId, id)).run();
+  audit(user.id, "custom.rates", "product", String(id), config.confirmed ? "confirmed" : "defaults");
+  go("/admin/custom", "Rates saved");
 }

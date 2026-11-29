@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
 import { bootstrap } from "./bootstrap";
+import { etaLabel, etaMinutesFor } from "./eta";
 import { getDb, many, one, sql } from "./db";
 import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
+import type { ListingItem } from "./listing";
 
 export type PinJudge =
   | { status: "invalid"; code: string }
@@ -31,7 +33,7 @@ export function lookupPin(raw: string): PinJudge {
     cityName: city.name,
     citySlug: city.slug,
     distanceKm: pin.distanceKm,
-    timing: city.deliveryTimeText,
+    timing: etaLabel(etaMinutesFor(pin.distanceKm, pin.etaMinutes)),
     charge: {
       minOrderPaise: city.minOrderPaise,
       deliveryBasePaise: city.deliveryBasePaise,
@@ -60,6 +62,18 @@ export function listCategories(): CategoryCard[] {
         JOIN products p ON p.id = pc.product_id AND p.enabled = 1
         WHERE pc.category_id = c.id) as count
     FROM categories c WHERE c.enabled = 1 ORDER BY c.sort_order, c.name
+  `);
+}
+
+export function listRootCategories(): CategoryCard[] {
+  bootstrap();
+  return many<CategoryCard>(sql`
+    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps,
+      (SELECT COUNT(DISTINCT p.id) FROM products p
+        JOIN product_categories pc ON pc.product_id = p.id
+        JOIN categories ch ON ch.id = pc.category_id
+        WHERE p.enabled = 1 AND (ch.id = c.id OR ch.parent_id = c.id)) as count
+    FROM categories c WHERE c.enabled = 1 AND c.parent_id IS NULL ORDER BY c.sort_order, c.name
   `);
 }
 
@@ -149,6 +163,8 @@ export type ProductView = {
   sku: string;
   gstRateBps: number;
   hsn: string;
+  listing: string;
+  customConfig: string;
   image: string | null;
   images: { url: string; thumb: string | null }[];
   faqs: { question: string; answer: string }[];
@@ -161,7 +177,8 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
   bootstrap();
   const product = one<Omit<ProductView, "images" | "faqs" | "variants" | "image" | "categoryName" | "categorySlug">>(sql`
     SELECT p.id, p.slug, p.name, p.summary, p.details_html as detailsHtml, p.brand, p.sku,
-      p.gst_rate_bps as gstRateBps, p.hsn
+      p.gst_rate_bps as gstRateBps, p.hsn, COALESCE(p.listing, 'priced') as listing,
+      COALESCE(p.custom_config, '') as customConfig
     FROM products p WHERE p.slug = ${slug} AND p.enabled = 1
   `);
   if (!product) return null;
@@ -212,12 +229,14 @@ export type CartLine = {
   weightGrams: number;
   image: string | null;
   stock: number;
+  listing: string;
 };
 
 export function cartLines(cartId: string, cityId: number): CartLine[] {
   return many<CartLine>(sql`
     SELECT ci.id as itemId, ci.variant_id as variantId, ci.qty, p.id as productId, p.name, p.slug,
       v.name as variantName, p.gst_rate_bps as gstRateBps, p.weight_grams as weightGrams,
+      COALESCE(p.listing, 'priced') as listing,
       COALESCE(cp.price_paise, v.price_paise) as unitPaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC LIMIT 1) as image,
       (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv JOIN stores s ON s.id = inv.store_id
@@ -229,6 +248,96 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
     WHERE ci.cart_id = ${cartId} AND p.enabled = 1 AND v.enabled = 1
   `);
+}
+
+export type ChildCategory = { id: number; slug: string; name: string; count: number };
+
+export function categoryChildren(parentId: number): ChildCategory[] {
+  return many<ChildCategory>(sql`
+    SELECT c.id, c.slug, c.name,
+      (SELECT COUNT(*) FROM product_categories pc JOIN products p ON p.id = pc.product_id AND p.enabled = 1
+        WHERE pc.category_id = c.id) as count
+    FROM categories c WHERE c.parent_id = ${parentId} AND c.enabled = 1 ORDER BY c.name
+  `);
+}
+
+export function categoryNode(slug: string) {
+  bootstrap();
+  return one<{ id: number; slug: string; name: string; description: string; parentId: number | null; parentSlug: string | null; parentName: string | null }>(sql`
+    SELECT c.id, c.slug, c.name, c.description, c.parent_id as parentId, p.slug as parentSlug, p.name as parentName
+    FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
+    WHERE c.slug = ${slug} AND c.enabled = 1
+  `);
+}
+
+type ListingRow = Omit<ListingItem, "facets">;
+
+export function listingItems(input: { cityId: number; categoryId?: number; includeChildren?: boolean; query?: string }): ListingRow[] {
+  bootstrap();
+  const city = input.cityId;
+  const categoryId = input.categoryId || 0;
+  const children = input.includeChildren ? 1 : 0;
+  const q = input.query ? `%${input.query.replace(/[%_]/g, "")}%` : "";
+  return many<ListingRow>(sql`
+    SELECT p.id, p.slug, p.name, p.brand, p.featured as featured,
+      COALESCE(p.listing, 'priced') as listing,
+      v.id as variantId,
+      COALESCE(cp.price_paise, v.price_paise) as pricePaise,
+      v.compare_paise as comparePaise,
+      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
+        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
+      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
+        JOIN stores s ON s.id = inv.store_id
+        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+    FROM products p
+    JOIN variants v ON v.id = (
+      SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
+    )
+    LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${city}
+    WHERE p.enabled = 1
+      AND (${q} = '' OR p.name LIKE ${q} OR p.sku LIKE ${q} OR p.brand LIKE ${q} OR p.search_text LIKE ${q})
+      AND (${categoryId} = 0 OR EXISTS (
+        SELECT 1 FROM product_categories pc
+        JOIN categories c ON c.id = pc.category_id
+        WHERE pc.product_id = p.id AND (c.id = ${categoryId} OR (${children} = 1 AND c.parent_id = ${categoryId}))
+      ))
+    ORDER BY p.name
+  `);
+}
+
+export function facetsFor(productIds: number[]): Map<number, Record<string, string[]>> {
+  const map = new Map<number, Record<string, string[]>>();
+  if (!productIds.length) return map;
+  const rows = many<{ productId: number; facetKey: string; facetValue: string }>(sql`
+    SELECT product_id as productId, facet_key as facetKey, facet_value as facetValue FROM product_facets
+  `);
+  const wanted = new Set(productIds);
+  for (const row of rows) {
+    if (!wanted.has(row.productId)) continue;
+    const bag = map.get(row.productId) || {};
+    const list = bag[row.facetKey] || [];
+    list.push(row.facetValue);
+    bag[row.facetKey] = list;
+    map.set(row.productId, bag);
+  }
+  return map;
+}
+
+export function facetDefsFor(categoryId: number) {
+  return many<{ key: string; label: string; kind: string; enabled: number }>(sql`
+    SELECT facet_key as key, label, kind, enabled FROM facet_defs
+    WHERE category_id = ${categoryId} ORDER BY sort_order, facet_key
+  `);
+}
+
+export function loadListing(input: { cityId: number; categoryId?: number; includeChildren?: boolean; query?: string }): ListingItem[] {
+  const rows = listingItems(input);
+  const facets = facetsFor(rows.map((row) => row.id));
+  return rows.map((row) => ({
+    ...row,
+    featured: Boolean(row.featured),
+    facets: facets.get(row.id) || {},
+  }));
 }
 
 export function cartCount(cartId: string | null): number {

@@ -9,7 +9,7 @@ export default async function OtpPage() {
   return (
     <div>
       <h1 className="display text-4xl">OTP log</h1>
-      <p className="my-2 text-sm">{dev ? "Dev mode is on. Codes are visible here and in the server log. Turn OTP_DEV_MODE off in production." : "Dev mode is off. Codes are not stored in plain text."}</p>
+      <p className="my-2 text-sm">{dev ? "Dev mode is on. Codes are visible only on this page, not on the customer login." : "Dev mode is off. Codes are not stored in plain text."}</p>
       <ul className="space-y-1 text-sm">
         {rows.map((row) => <li key={row.createdAt + row.destination}>{formatWhen(row.createdAt)} · {row.channel} · {row.destination} · {dev ? row.code || "hidden" : "hidden"} · {row.consumedAt ? "used" : "open"}</li>)}
       </ul>

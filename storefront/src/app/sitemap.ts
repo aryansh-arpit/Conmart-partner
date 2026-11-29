@@ -9,9 +9,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const base = process.env.APP_BASE_URL || "https://conmart.in";
   const products = getSqlite().prepare("SELECT slug FROM products WHERE enabled = 1").all() as { slug: string }[];
   const categories = getSqlite().prepare("SELECT slug FROM categories WHERE enabled = 1").all() as { slug: string }[];
+  const policies = ["privacy", "terms", "refunds", "shipping"].map((slug) => ({
+    url: `${base}/policies/${slug}`,
+    changeFrequency: "monthly" as const,
+    priority: 0.3,
+  }));
   return [
     { url: base, changeFrequency: "daily", priority: 1 },
     { url: `${base}/search`, changeFrequency: "weekly", priority: 0.4 },
+    ...policies,
     ...categories.map((category) => ({ url: `${base}/c/${category.slug}`, changeFrequency: "daily" as const, priority: 0.8 })),
     ...products.map((product) => ({ url: `${base}/p/${product.slug}`, changeFrequency: "weekly" as const, priority: 0.6 })),
   ];

@@ -21,6 +21,10 @@ export function otpDevMode(): boolean {
   return (process.env.ENV || "development") !== "production";
 }
 
+export function googleEnabled(): boolean {
+  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+}
+
 export function razorpayEnabled(): boolean {
   return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
 }
@@ -167,11 +171,11 @@ export async function currentCustomer(): Promise<CustomerSession | null> {
   const session = db.select().from(customerSessions).where(eq(customerSessions.id, token)).get();
   if (!session || session.expiresAt < nowIso()) return null;
   const row = db.select().from(customers).where(eq(customers.id, session.customerId)).get();
-  if (!row || !row.phone) return null;
+  if (!row) return null;
   return {
     id: row.id,
     name: row.name,
-    phone: row.phone,
+    phone: row.phone || "",
     email: row.email,
     gstin: row.gstin,
     khataLimitPaise: row.khataLimitPaise,

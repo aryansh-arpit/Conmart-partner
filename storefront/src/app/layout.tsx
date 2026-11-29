@@ -3,9 +3,9 @@ import { Geist, Barlow_Condensed, Noto_Sans_Devanagari } from "next/font/google"
 import { Pwa } from "@/components/pwa";
 import "./globals.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
-const display = Barlow_Condensed({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-display" });
-const hindi = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: ["500", "700"], variable: "--font-devanagari" });
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const display = Barlow_Condensed({ subsets: ["latin"], weight: "700", variable: "--font-display", display: "swap", preload: false });
+const hindi = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: "500", variable: "--font-devanagari", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_BASE_URL || "https://conmart.in"),

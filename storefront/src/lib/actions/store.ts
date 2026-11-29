@@ -20,6 +20,10 @@ import {
   setPin,
 } from "../auth";
 import { prepareCheckout, takeStock } from "../checkout";
+import { customPrice, type CustomMeasure } from "../custom-pricing";
+import type { CustomConfig } from "../catalog-import";
+import { gstFromInclusive } from "../pricing";
+import { lookupPin } from "../read";
 import { getDb, nowIso, one, sql } from "../db";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { checkoutSchema, otpRequestSchema } from "../validate";
@@ -33,6 +37,7 @@ import {
   orderItems,
   orders,
   otpChallenges,
+  products,
 } from "../db/schema";
 import { normalizeGstin, normalizePhone, validGstin } from "../phone";
 import { randomId } from "../passwords";
@@ -53,10 +58,11 @@ export async function checkPincode(formData: FormData) {
 
 export async function addToCartForm(formData: FormData) {
   const variantId = Number(formData.get("variantId"));
-  if (variantId) await addToCart(variantId);
+  const qty = Number(formData.get("qty") || 1);
+  if (variantId) await addToCart(variantId, qty);
 }
 
-export async function addToCart(variantId: number) {
+export async function addToCart(variantId: number, qty = 1) {
   const id = await ensureCartId();
   const db = getDb();
   const existingCart = db.select().from(carts).where(eq(carts.id, id)).get();
@@ -64,11 +70,12 @@ export async function addToCart(variantId: number) {
     const customer = await currentCustomer();
     db.insert(carts).values({ id, customerId: customer?.id ?? null, updatedAt: nowIso() }).run();
   }
+  const amount = Math.min(999, Math.max(1, Math.floor(qty) || 1));
   const existing = db.select().from(cartItems).where(eq(cartItems.cartId, id)).all().find((row) => row.variantId === variantId);
   if (existing) {
-    db.update(cartItems).set({ qty: existing.qty + 1 }).where(eq(cartItems.id, existing.id)).run();
+    db.update(cartItems).set({ qty: Math.min(999, existing.qty + amount) }).where(eq(cartItems.id, existing.id)).run();
   } else {
-    db.insert(cartItems).values({ cartId: id, variantId, qty: 1 }).run();
+    db.insert(cartItems).values({ cartId: id, variantId, qty: amount }).run();
   }
   db.update(carts).set({ updatedAt: nowIso() }).where(eq(carts.id, id)).run();
   revalidatePath("/", "layout");
@@ -83,7 +90,7 @@ export async function updateCartItem(formData: FormData) {
   const item = db.select().from(cartItems).where(eq(cartItems.id, itemId)).get();
   if (!item || item.cartId !== id) return;
   if (!Number.isFinite(qty) || qty <= 0) db.delete(cartItems).where(eq(cartItems.id, itemId)).run();
-  else db.update(cartItems).set({ qty: Math.min(99, Math.floor(qty)) }).where(eq(cartItems.id, itemId)).run();
+  else db.update(cartItems).set({ qty: Math.min(999, Math.floor(qty)) }).where(eq(cartItems.id, itemId)).run();
   revalidatePath("/cart");
 }
 
@@ -122,7 +129,6 @@ export async function requestOtp(formData: FormData): Promise<{ error?: string; 
       createdAt: nowIso(),
     })
     .run();
-  if (dev) console.info(`[conmart otp] ${destination} ${code}`);
   if (channel === "sms" && process.env.MSG91_AUTHKEY && process.env.MSG91_OTP_TEMPLATE_ID && phone) {
     const url = new URL("https://control.msg91.com/api/v5/otp");
     url.searchParams.set("template_id", process.env.MSG91_OTP_TEMPLATE_ID);
@@ -438,4 +444,111 @@ export async function confirmRazorpay(formData: FormData): Promise<{ error?: str
     .run();
   await notifyOrder(order.id);
   redirect(`/order/${number}?t=${order.publicToken}`);
+}
+
+export async function placeCustomOrder(formData: FormData) {
+  await assertSameOrigin();
+  if (!rateLimit(`custom:${await clientIp()}`, 8, 10 * 60 * 1000)) {
+    redirect("/checkout?error=rate");
+  }
+  const productId = Number(formData.get("productId"));
+  const product = getDb().select().from(products).where(eq(products.id, productId)).get();
+  if (!product || product.listing !== "custom" || !product.customConfig) redirect("/");
+  const config = JSON.parse(product.customConfig) as CustomConfig;
+  const rate = config.rates.find((item) => item.code === String(formData.get("rate") || ""));
+  const preset = String(formData.get("presetSize") || "");
+  const [presetW, presetH] = preset.split("x").map((part) => Number(part));
+  const width = Number(formData.get("width") || 0) || (Number.isFinite(presetW) ? presetW : 0);
+  const height = Number(formData.get("height") || 0) || (Number.isFinite(presetH) ? presetH : 0);
+  const length = Number(formData.get("length") || 0);
+  const sides = String(formData.get("sides") || "") === "4" ? "frame4" : config.measure;
+  const measure: CustomMeasure = config.measure === "frame3" && sides === "frame4" ? "frame4" : config.measure;
+  const priced = customPrice({
+    enabled: config.formulaEnabled,
+    measure,
+    ratePaise: rate?.ratePaise || 0,
+    widthFt: width,
+    heightFt: height,
+    lengthFt: length || width,
+    addonsPaise: 0,
+  });
+  const intent = String(formData.get("intent") || "quote") === "order" ? "order" : "quote";
+  const pin = lookupPin(String(formData.get("pincode") || ""));
+  const name = String(formData.get("name") || "").trim();
+  const phone = normalizePhone(String(formData.get("phone") || ""));
+  const address = String(formData.get("address") || "").trim();
+  if (pin.status !== "ok") redirect(`/p/${product.slug}?error=pin`);
+  if (name.length < 2 || !phone || address.length < 8) redirect(`/p/${product.slug}?error=details`);
+  if (intent === "order" && !priced.ok) redirect(`/p/${product.slug}?error=rate`);
+  const provisional = priced.ok ? priced.totalPaise : 0;
+  const note = [
+    `${rate?.label || "Custom"} · ${measure}`,
+    width || length ? `${width || length} ft × ${height || 0} ft` : "",
+    priced.ok ? `Provisional ${provisional / 100} INR` : "Quote only",
+    config.confirmed ? "" : "Default rate, Arpit has not confirmed it.",
+    String(formData.get("note") || "").slice(0, 400),
+  ]
+    .filter(Boolean)
+    .join(". ");
+  const totalPaise = intent === "quote" ? 0 : provisional;
+  const taxPaise = gstFromInclusive(totalPaise, product.gstRateBps);
+  const db = getDb();
+  const number = nextOrderNumber();
+  const token = randomId(12);
+  let customerId: number | null = null;
+  const byPhone = db.select().from(customers).where(eq(customers.phone, phone)).get();
+  if (byPhone) customerId = byPhone.id;
+  else {
+    const inserted = db.insert(customers).values({ phone, email: "", name, createdAt: nowIso() }).run();
+    customerId = Number(inserted.lastInsertRowid);
+  }
+  const inserted = db
+    .insert(orders)
+    .values({
+      number,
+      publicToken: token,
+      customerId,
+      guestName: name,
+      guestPhone: phone,
+      guestEmail: "",
+      cityId: pin.cityId,
+      addressLine: address,
+      area: String(formData.get("area") || ""),
+      pincode: pin.code,
+      status: intent === "quote" ? "quote" : "placed",
+      paymentMethod: intent === "quote" ? "quote" : "cod",
+      paymentStatus: "pending",
+      subtotalPaise: totalPaise,
+      deliveryPaise: 0,
+      taxPaise,
+      totalPaise,
+      note,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    })
+    .run();
+  const orderId = Number(inserted.lastInsertRowid);
+  db.insert(orderItems)
+    .values({
+      orderId,
+      variantId: null,
+      name: `${product.name} · ${rate?.label || "custom"}`,
+      sku: product.sku,
+      qty: 1,
+      unitPaise: totalPaise,
+      gstRateBps: product.gstRateBps,
+      weightGrams: 0,
+    })
+    .run();
+  db.insert(orderEvents)
+    .values({
+      orderId,
+      status: intent === "quote" ? "quote" : "placed",
+      note,
+      actor: name,
+      createdAt: nowIso(),
+    })
+    .run();
+  await notifyOrder(orderId);
+  redirect(`/order/${number}?t=${token}`);
 }

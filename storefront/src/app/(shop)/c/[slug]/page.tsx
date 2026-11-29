@@ -1,30 +1,56 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ProductGrid } from "@/components/shop";
-import { categoryBySlug, productCards } from "@/lib/read";
+import { CatalogBrowser } from "@/components/catalog-browser";
+import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
+import { parseListingQuery } from "@/lib/listing";
+import { categoryChildren, categoryNode, facetDefsFor, loadListing } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const category = categoryBySlug(slug);
+  const category = categoryNode(slug);
   if (!category) return { title: "Category" };
   return {
     title: category.name,
-    description: `Buy ${category.name} from Conmart. About 60-minute delivery in serviceable Lucknow pincodes.`,
+    description: `Buy ${category.name} from Conmart in Lucknow. Delivery time depends on your pincode.`,
   };
 }
 
-export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CategoryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
-  const category = categoryBySlug(slug);
+  const category = categoryNode(slug);
   if (!category) notFound();
   const shop = await shopContext();
-  const products = productCards({ cityId: shop.cityId, categorySlug: slug, limit: 48 });
+  const child = Boolean(category.parentId);
+  const rootId = category.parentId || category.id;
+  const rootName = category.parentName || category.name;
+  const siblings = categoryChildren(child ? category.parentId || category.id : category.id);
+  const chips = [
+    ...(child && category.parentSlug
+      ? [{ href: `/c/${category.parentSlug}`, label: `All ${category.parentName}`, count: siblings.reduce((sum, item) => sum + item.count, 0), active: false }]
+      : []),
+    ...siblings.map((item) => ({ href: `/c/${item.slug}`, label: item.name, count: item.count, active: item.slug === slug })),
+  ];
+  const stored = facetDefsFor(rootId).filter((row) => row.enabled);
+  const defs = stored.length
+    ? stored.map((row) => ({ key: row.key, label: row.label, kind: row.kind as FacetKind }))
+    : facetConfigFor(rootName);
+  const items = loadListing({ cityId: shop.cityId, categoryId: category.id, includeChildren: !child });
   return (
-    <div className="space-y-4">
-      <h1 className="display text-4xl text-navy">{category.name}</h1>
-      {category.description ? <p className="text-steel">{category.description}</p> : null}
-      <ProductGrid products={products} lang={shop.lang} />
-    </div>
+    <CatalogBrowser
+      path={`/c/${slug}`}
+      title={category.name}
+      description={category.description || `${category.name} for Lucknow sites. Open a type, then filter by brand, size and price.`}
+      chips={chips}
+      items={items}
+      defs={defs}
+      query={parseListingQuery(await searchParams)}
+    />
   );
 }

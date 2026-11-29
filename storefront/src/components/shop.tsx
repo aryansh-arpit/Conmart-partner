@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { checkPincode, setLanguage } from "@/lib/actions/store";
-import { AddButton } from "@/components/add-button";
+import Image from "next/image";
+import { addToCartForm, checkPincode, setLanguage } from "@/lib/actions/store";
 import type { Lang } from "@/lib/i18n";
 import { t } from "@/lib/i18n";
 import { formatInr } from "@/lib/money";
@@ -92,7 +92,7 @@ export function ProductGrid({ products, lang }: { products: ProductCard[]; lang:
         <article key={product.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white">
           <Link href={`/p/${product.slug}`} className="block bg-paper">
             {product.image ? (
-              <img src={product.image} alt={product.name} className="aspect-square w-full object-cover" loading="lazy" />
+              <Image src={product.image} alt={product.name} width={480} height={480} sizes="(max-width: 768px) 50vw, 25vw" className="aspect-square w-full object-cover" />
             ) : (
               <div className="grid aspect-square place-items-center text-3xl text-navy/30 display">C</div>
             )}
@@ -107,7 +107,10 @@ export function ProductGrid({ products, lang }: { products: ProductCard[]; lang:
             ) : null}
             <p className={`text-xs ${product.qty > 0 ? "text-ok" : "text-bad"}`}>{product.qty > 0 ? t(lang, "in_stock") : t(lang, "out_of_stock")}</p>
             {product.qty > 0 ? (
-              <AddButton variantId={product.variantId} label={t(lang, "add_to_cart")} className="mt-auto h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white disabled:opacity-60" />
+              <form action={addToCartForm} className="mt-auto">
+                <input type="hidden" name="variantId" value={product.variantId} />
+                <button className="h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white">{t(lang, "add_to_cart")}</button>
+              </form>
             ) : null}
           </div>
         </article>

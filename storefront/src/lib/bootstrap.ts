@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hashPassword } from "./passwords";
 import { applyCatalog } from "./catalog-seed";
+import { applyBuiltSeed } from "./seed-apply";
 import type { CatalogFile } from "./catalog-types";
 import { getDb, nowIso } from "./db";
 import { banners, cities, coupons, notificationTemplates, pincodes, products, settings, staff, stores } from "./db/schema";
@@ -54,6 +55,11 @@ const CITY_SEEDS: CitySeed[] = [
 ];
 
 let started = false;
+let bootError: string | null = null;
+
+export function bootProblem(): string | null {
+  return bootError;
+}
 
 export function bootstrap(): void {
   if (started) return;
@@ -123,7 +129,7 @@ export function bootstrap(): void {
 
   if (!db.select().from(banners).all().length) {
     const rows = [
-      ["Construction materials. On site in 60 minutes.", "Cement, steel, sand, bricks, tiles — Lucknow delivery.", "/c/cement-and-binders"],
+      ["Construction materials, Lucknow.", "Cement, steel, sand, bricks, tiles. ETA depends on your pincode.", "/c/cement-and-binders"],
       ["GST invoice on every order.", "For contractors who need the bill with the material.", "/search?q=cement"],
       ["One cart for the whole site.", "Plumbing, electrical, paint, tools. Check your pincode first.", "/"],
     ];
@@ -148,30 +154,39 @@ export function bootstrap(): void {
   if (existingOwner.length === 0) {
     const env = (process.env.ENV || "development").toLowerCase();
     const password = (process.env.ADMIN_PASSWORD || "").trim();
-    if (!password && env === "production") {
-      throw new Error("ADMIN_PASSWORD is required when ENV=production");
+    const strict = env === "production" || env === "staging";
+    if (!password && strict) {
+      bootError = "ADMIN_PASSWORD is not set. Refusing to create the owner login. Set ADMIN_PASSWORD and ADMIN_EMAIL, then restart.";
+      console.error(bootError);
+    } else {
+      db.insert(staff)
+        .values({
+          name: "Arpit Agarwal",
+          email: ownerEmail,
+          phone: "918417900834",
+          passwordHash: hashPassword(password || "conmart-local"),
+          role: "owner",
+          active: true,
+          commissionPaise: 0,
+          createdAt: nowIso(),
+        })
+        .run();
+      if (!password) console.info(`Storefront owner ${ownerEmail} uses the development password documented in storefront/README.md.`);
     }
-    db.insert(staff)
-      .values({
-        name: "Arpit Agarwal",
-        email: ownerEmail,
-        phone: "918417900834",
-        passwordHash: hashPassword(password || "conmart-local"),
-        role: "owner",
-        active: true,
-        commissionPaise: 0,
-        createdAt: nowIso(),
-      })
-      .run();
-    if (!password) console.info("Storefront owner login: owner@conmart.in / conmart-local");
   }
 
   if (db.select().from(products).all().length === 0) {
-    const filePath = path.join(process.cwd(), "data", "catalog.json");
-    if (fs.existsSync(filePath)) {
-      const file = JSON.parse(fs.readFileSync(filePath, "utf8")) as CatalogFile;
-      const result = applyCatalog(file, "init");
-      console.info(`Seeded catalog: ${result.products} products, ${result.categories} categories`);
+    const seedPath = path.join(process.cwd(), "data", "seed", "catalog-source.json");
+    if (fs.existsSync(seedPath)) {
+      const result = applyBuiltSeed();
+      console.info(`Seeded catalog: ${result.products} construction SKUs, ${result.custom} custom products, ${result.categories} categories`);
+    } else {
+      const filePath = path.join(process.cwd(), "data", "catalog.json");
+      if (fs.existsSync(filePath)) {
+        const file = JSON.parse(fs.readFileSync(filePath, "utf8")) as CatalogFile;
+        const result = applyCatalog(file, "init");
+        console.info(`Seeded legacy catalog.json: ${result.products} products, ${result.categories} categories`);
+      }
     }
   }
 }

@@ -9,7 +9,7 @@ export default async function CityPage({ params, searchParams }: { params: Promi
   const { ok } = await searchParams;
   const city = getSqlite().prepare("SELECT * FROM cities WHERE id = ?").get(Number(id)) as Record<string, number | string | null> | undefined;
   if (!city) notFound();
-  const pins = getSqlite().prepare("SELECT code, distance_km as km FROM pincodes WHERE city_id = ? ORDER BY code").all(city.id) as { code: string; km: number }[];
+  const pins = getSqlite().prepare("SELECT code, distance_km as km, eta_minutes as eta FROM pincodes WHERE city_id = ? ORDER BY code").all(city.id) as { code: string; km: number; eta: number | null }[];
   const rupee = (value: number | string | null) => (Number(value || 0) / 100).toString();
   return (
     <form action={saveCity} className="max-w-xl space-y-3">
@@ -26,8 +26,8 @@ export default async function CityPage({ params, searchParams }: { params: Promi
       <input name="surge" defaultValue={String(city.surge_percent)} placeholder="Surge %" className="h-11 w-full rounded-lg border border-line px-3" />
       <input name="timing" defaultValue={String(city.delivery_time_text)} className="h-11 w-full rounded-lg border border-line px-3" />
       <input name="radius" defaultValue={String(city.service_radius_km)} className="h-11 w-full rounded-lg border border-line px-3" />
-      <label className="block text-sm font-semibold">Pincodes, one per line, optional distance after a comma
-        <textarea name="pincodes" defaultValue={pins.map((pin) => `${pin.code},${pin.km}`).join("\n")} className="mt-1 min-h-48 w-full rounded-lg border border-line p-3 font-normal" />
+      <label className="block text-sm font-semibold">Pincodes, one per line: code, distance km, optional ETA minutes. Blank ETA uses the distance default (45 / 60 / 90 / 120).
+        <textarea name="pincodes" defaultValue={pins.map((pin) => (pin.eta ? `${pin.code},${pin.km},${pin.eta}` : `${pin.code},${pin.km}`)).join("\n")} className="mt-1 min-h-48 w-full rounded-lg border border-line p-3 font-normal" />
       </label>
       <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save city</button>
     </form>

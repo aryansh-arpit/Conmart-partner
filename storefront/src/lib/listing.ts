@@ -1,0 +1,159 @@
+import type { FacetDef } from "./facet-config";
+
+export const PAGE_SIZE = 24;
+
+export const SORTS = ["relevance", "price_asc", "price_desc", "newest", "discount"] as const;
+export type SortKey = (typeof SORTS)[number];
+
+export type ListingItem = {
+  id: number;
+  slug: string;
+  name: string;
+  brand: string;
+  pricePaise: number;
+  comparePaise: number | null;
+  image: string | null;
+  qty: number;
+  variantId: number;
+  listing: string;
+  featured: boolean;
+  facets: Record<string, string[]>;
+};
+
+export type ListingQuery = {
+  facets: Record<string, string[]>;
+  minPaise: number | null;
+  maxPaise: number | null;
+  inStock: boolean;
+  sort: SortKey;
+  page: number;
+};
+
+const RESERVED = new Set(["page", "sort", "min", "max", "stock", "q"]);
+
+export function emptyQuery(): ListingQuery {
+  return { facets: {}, minPaise: null, maxPaise: null, inStock: false, sort: "relevance", page: 1 };
+}
+
+function asList(value: string | string[] | undefined): string[] {
+  if (!value) return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list.map((item) => item.trim()).filter(Boolean);
+}
+
+export function parseListingQuery(params: Record<string, string | string[] | undefined>): ListingQuery {
+  const query = emptyQuery();
+  const sort = Array.isArray(params.sort) ? params.sort[0] : params.sort;
+  if (sort && (SORTS as readonly string[]).includes(sort)) query.sort = sort as SortKey;
+  const page = Number(Array.isArray(params.page) ? params.page[0] : params.page || 1);
+  query.page = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
+  query.inStock = (Array.isArray(params.stock) ? params.stock[0] : params.stock) === "1";
+  const min = rupeesParam(params.min);
+  const max = rupeesParam(params.max);
+  query.minPaise = min;
+  query.maxPaise = max;
+  for (const [key, value] of Object.entries(params)) {
+    if (RESERVED.has(key)) continue;
+    const list = asList(value);
+    if (list.length) query.facets[key] = list;
+  }
+  return query;
+}
+
+function rupeesParam(value: string | string[] | undefined): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw || !raw.trim()) return null;
+  const amount = Number(raw.replace(/[₹,\s]/g, ""));
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  return Math.round(amount * 100);
+}
+
+export function matchesListing(item: ListingItem, query: ListingQuery, ignoreKey?: string): boolean {
+  if (query.inStock && item.qty <= 0 && item.listing !== "custom") return false;
+  if (query.minPaise != null && item.pricePaise < query.minPaise) return false;
+  if (query.maxPaise != null && item.pricePaise > query.maxPaise) return false;
+  for (const [key, values] of Object.entries(query.facets)) {
+    if (!values.length || key === ignoreKey) continue;
+    const have = new Set(item.facets[key] || []);
+    if (!values.some((value) => have.has(value))) return false;
+  }
+  return true;
+}
+
+export function facetCounts(items: ListingItem[], query: ListingQuery, keys: string[]): Record<string, { value: string; count: number }[]> {
+  const out: Record<string, { value: string; count: number }[]> = {};
+  for (const key of keys) {
+    const pool = items.filter((item) => matchesListing(item, query, key));
+    const map = new Map<string, number>();
+    for (const item of pool) {
+      for (const value of item.facets[key] || []) map.set(value, (map.get(value) || 0) + 1);
+    }
+    out[key] = [...map.entries()]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  }
+  return out;
+}
+
+export function visibleFacetDefs(defs: FacetDef[], counts: Record<string, { value: string; count: number }[]>): FacetDef[] {
+  return defs.filter((def) => {
+    if (!def.kind || def.kind === "range" || def.kind === "stock") return true;
+    return (counts[def.key] || []).some((row) => row.count > 0);
+  });
+}
+
+function discountRatio(item: ListingItem): number {
+  if (!item.comparePaise || item.comparePaise <= item.pricePaise) return 0;
+  return (item.comparePaise - item.pricePaise) / item.comparePaise;
+}
+
+export function sortListing(items: ListingItem[], sort: SortKey): ListingItem[] {
+  const copy = [...items];
+  copy.sort((a, b) => {
+    if (sort === "price_asc") return a.pricePaise - b.pricePaise || a.name.localeCompare(b.name);
+    if (sort === "price_desc") return b.pricePaise - a.pricePaise || a.name.localeCompare(b.name);
+    if (sort === "newest") return b.id - a.id;
+    if (sort === "discount") return discountRatio(b) - discountRatio(a) || a.pricePaise - b.pricePaise;
+    return Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name);
+  });
+  return copy;
+}
+
+export function paginate<T>(items: T[], page: number, size = PAGE_SIZE): { page: number; pages: number; slice: T[] } {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(1, page), pages);
+  const start = (current - 1) * size;
+  return { page: current, pages, slice: items.slice(start, start + size) };
+}
+
+export function listingHref(path: string, query: ListingQuery, patch?: Partial<ListingQuery> & { facets?: Record<string, string[]> }): string {
+  const next: ListingQuery = {
+    facets: patch?.facets || query.facets,
+    minPaise: patch && "minPaise" in patch ? patch.minPaise ?? null : query.minPaise,
+    maxPaise: patch && "maxPaise" in patch ? patch.maxPaise ?? null : query.maxPaise,
+    inStock: patch && "inStock" in patch ? Boolean(patch.inStock) : query.inStock,
+    sort: patch?.sort || query.sort,
+    page: patch?.page || 1,
+  };
+  const params = new URLSearchParams();
+  if (next.sort !== "relevance") params.set("sort", next.sort);
+  if (next.page > 1) params.set("page", String(next.page));
+  if (next.inStock) params.set("stock", "1");
+  if (next.minPaise != null) params.set("min", String(next.minPaise / 100));
+  if (next.maxPaise != null) params.set("max", String(next.maxPaise / 100));
+  for (const [key, values] of Object.entries(next.facets)) {
+    for (const value of values) params.append(key, value);
+  }
+  const text = params.toString();
+  if (!text) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}${text}`;
+}
+
+export function toggleFacetHref(path: string, query: ListingQuery, key: string, value: string): string {
+  const current = query.facets[key] || [];
+  const nextValues = current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
+  const facets = { ...query.facets };
+  if (nextValues.length) facets[key] = nextValues;
+  else delete facets[key];
+  return listingHref(path, query, { facets, page: 1 });
+}

@@ -17,14 +17,14 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
       <div className="space-y-3">
         {shop.lines.map((line) => (
           <div key={line.itemId} className="flex gap-3 rounded-2xl border border-line bg-white p-3">
-            {line.image ? <img src={line.image} alt="" className="h-20 w-20 rounded-xl object-cover" /> : null}
+            {line.image ? <img src={line.image.includes("cdn-upload.hyperzod.app") ? `/api/media?src=${encodeURIComponent(line.image)}&w=160` : line.image} alt="" className="h-20 w-20 rounded-xl object-cover" /> : null}
             <div className="min-w-0 flex-1">
               <Link href={`/p/${line.slug}`} className="font-semibold">{line.name}</Link>
               <p className="text-sm">{formatInr(line.unitPaise)}</p>
               <form action={updateCartItem} className="mt-2 flex items-center gap-2">
                 <input type="hidden" name="itemId" value={line.itemId} />
                 <label className="text-xs text-steel">{t(shop.lang, "qty")}</label>
-                <input name="qty" type="number" min={0} max={99} defaultValue={line.qty} className="h-11 w-16 rounded-lg border border-line px-2 text-base" />
+                <input name="qty" type="number" min={0} max={999} defaultValue={line.qty} className="h-11 w-20 rounded-lg border border-line px-2 text-base" />
                 <button className="h-11 rounded-lg border border-line px-3 text-sm">{t(shop.lang, "apply")}</button>
               </form>
             </div>

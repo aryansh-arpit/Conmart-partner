@@ -2,7 +2,25 @@
 
 The customer shop for [conmart.in](https://conmart.in). It replaces the Hyperzod store. The Kaarigar Partner desk stays in the repo root and is a separate Render service.
 
-Lucknow is live. Kanpur, Gurgaon, Ayodhya and Gorakhpur are in the city list with pincodes, turned off until you enable them.
+Lucknow is live. Kanpur, Gurgaon, Ayodhya and Gorakhpur are in the city list with pincodes, turned off until you enable them. Each open pincode has its own ETA. Up to 3 km aims for 45 minutes, up to 8 km for 60, up to 14 km for 90, and up to 20 km for 120. Leave the ETA blank on the city desk to keep that distance default, or type minutes after the distance.
+
+## Staging
+
+Branch `staging/storefront-mvp` is the shop MVP. Do not merge it to `main`. `main` auto-deploys the live partner desk. `render.yaml` is production and is not the staging service. The staging Blueprint is `render.staging.yaml` at the repo root. Create a **new** Blueprint (or a new free web service) with that path. Do not sync it onto the existing production Blueprint, and do not attach a custom domain.
+
+The free service has no disk. `DATABASE_URL` is `file:/tmp/storefront.db`. Every boot with an empty database loads `data/seed/catalog-source.json` (667 construction SKUs from the product workbook) and `data/seed/custom-source.json` (13 made-to-order products). Orders disappear when the free instance restarts. Set `ADMIN_PASSWORD` before the first boot. If it is missing while `ENV` is `production` or `staging`, the process stays up, the owner is not created, and `/api/health` returns 503 with the reason.
+
+`OTP_DEV_MODE=true` stores login codes only in Admin → OTP log. They are not printed in the server log and not shown on the customer page.
+
+Google login is hidden until both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Register this redirect URI, with no trailing slash on the origin:
+
+`{APP_BASE_URL}/api/auth/google/callback`
+
+Product photos are optimized with `next/image`. `/api/media` proxies and caches `cdn-upload.hyperzod.app` (resized when `sharp` is installed) and returns a placeholder if the CDN is down, so the browser does not depend on Hyperzod.
+
+Custom frames, doors, grills, gates, windows and shutters use the default rates from the custom workbook. Admin → Custom rates is where Arpit confirms or edits them. Until confirmed, the product page says the figure is provisional and still offers request-a-quote. Partner webhooks stay off unless `PARTNER_WEBHOOK_URL` is set.
+
+Policy pages under `/policies` are drafts marked for Arpit to review.
 
 ## Run it locally
 
@@ -73,7 +91,7 @@ If Render shows a different `*.onrender.com` hostname for the storefront service
 | `SECRET_KEY` | Signs OTP hashes. |
 | `APP_BASE_URL` | Public origin, no trailing slash. Used for canonical links and the sitemap. |
 | `ADMIN_EMAIL` | Owner login. Default `owner@conmart.in`. |
-| `ADMIN_PASSWORD` | Owner password. Created only when the staff table is empty. |
+| `ADMIN_PASSWORD` | Owner password. Created only when the staff table is empty. Required when `ENV` is `production` or `staging`. |
 | `OTP_DEV_MODE` | `true` stores the login code in Admin → OTP log and the server log. Forced off in production unless you set it to `true`. The code is never shown on the customer page. |
 | `MSG91_AUTHKEY` | MSG91 auth key for SMS OTP. |
 | `MSG91_OTP_TEMPLATE_ID` | DLT-approved OTP template. OTP SMS is skipped until this is set. |
@@ -84,7 +102,9 @@ If Render shows a different `*.onrender.com` hostname for the storefront service
 | `ADMIN_NOTIFY_EMAIL` | Inbox for new orders. Falls back to the store email in Settings. |
 | `RAZORPAY_KEY_ID` | Razorpay key. Online payment is hidden until both Razorpay values are set. |
 | `RAZORPAY_KEY_SECRET` | Razorpay secret. |
-| `PARTNER_WEBHOOK_URL` | Optional POST to the Kaarigar desk when an order moves, so partner codes such as `YUSUF50` can still earn commission. |
+| `GOOGLE_CLIENT_ID` | Google sign-in. Hidden until this and the secret are both set. |
+| `GOOGLE_CLIENT_SECRET` | Google sign-in secret. Redirect URI is `{APP_BASE_URL}/api/auth/google/callback`. |
+| `PARTNER_WEBHOOK_URL` | Optional POST to the Kaarigar desk when an order moves, so partner codes such as `YUSUF50` can still earn commission. Left empty, nothing is sent. |
 | `PARTNER_WEBHOOK_SECRET` | Sent as `?secret=` on that URL. |
 | `HYPERZOD_TENANT` | Only used by the import script. Default `conmart.hyperzod.me`. |
 | `HYPERZOD_API_BASE` | Default `https://api.hyperzod.app`. |

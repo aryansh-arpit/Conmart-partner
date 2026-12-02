@@ -60,9 +60,12 @@ _REMOVED_PREFIXES = (
 )
 
 
-def _removed_desk(path: str) -> bool:
+def _removed_desk(path: str, method: str) -> bool:
     """Pages taken off the purchase desk. Bill entry and posting stay."""
     if path in _REMOVED_EXACT:
+        # POST /purchase/bills creates a bill. Only the register page is gone.
+        if path == "/purchase/bills" and method not in {"GET", "HEAD"}:
+            return False
         return True
     return any(path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + ".") for prefix in _REMOVED_PREFIXES)
 
@@ -121,7 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = request.url.path
         if request.state.must_change and request.state.signed_in and path not in {"/account/password", "/logout", "/login"} and not path.startswith("/static"):
             return RedirectResponse("/account/password", status_code=303)
-        if _removed_desk(path):
+        if _removed_desk(path, request.method):
             return RedirectResponse("/purchase", status_code=303)
         if role == "warehouse" and _warehouse_blocked(path):
             return RedirectResponse("/purchase", status_code=303)

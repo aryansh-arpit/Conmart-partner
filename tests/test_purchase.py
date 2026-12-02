@@ -346,6 +346,7 @@ def test_create_product_dry_run_previews_payload_and_rejects_duplicates(client):
 def test_live_create_sets_initial_stock_without_a_second_add(client):
     fake = FakeStock()
     supplier_id, warehouse_id = _ready(client, fake, dry_run=False)
+    client.app.state.settings.catalog_write_dry_run = False
     session = _open(client)
     draft = create_product(
         session,

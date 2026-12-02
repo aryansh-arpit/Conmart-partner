@@ -11,7 +11,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import csrf_ok, require_purchase
@@ -672,14 +672,58 @@ def _export(request: Request, session: Session, kind: str):
     return Response(body, media_type=media, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+def _catalog_labels(session: Session) -> list:
+    rows = list(_categories(session))
+    by_id = {row.category_id: row for row in rows}
+    for row in rows:
+        parent = by_id.get(row.parent_id or "")
+        row.label = f"{parent.name} / {row.name}" if parent and parent.category_id != row.category_id else row.name
+    return rows
+
+
+def _desk_cities(session: Session) -> list[str]:
+    cities = []
+    for city in session.scalars(select(Warehouse.city).where(Warehouse.active == 1)):
+        text = " ".join((city or "").split())
+        if text and text not in cities:
+            cities.append(text)
+    return cities
+
+
 @router.get("/purchase/products")
 def products_page(request: Request, session: Session = Depends(get_session)):
     require_purchase(request)
-    query = request.query_params.get("q") or ""
-    rows = search_products(session, query, limit=50)
-    categories = _categories(session)
-    drafts = session.scalars(select(ProductDraft).order_by(ProductDraft.id.desc()).limit(12)).all()
-    return render(request, "purchase/products.html", products=rows, categories=categories, drafts=drafts, q=query)
+    query = (request.query_params.get("q") or "").strip()
+    category_id = (request.query_params.get("category") or "").strip()
+    statement = select(CatalogProduct).where(CatalogProduct.active == 1)
+    if category_id:
+        statement = statement.where(CatalogProduct.category_id == category_id)
+    if query:
+        like = f"%{query.replace('%', '').replace('_', '')}%"
+        statement = statement.where(or_(CatalogProduct.name.ilike(like), CatalogProduct.sku.ilike(like)))
+    rows = list(session.scalars(statement.order_by(CatalogProduct.name).limit(80)))
+    return render(
+        request,
+        "purchase/products.html",
+        products=rows,
+        categories=_catalog_labels(session),
+        q=query,
+        category_id=category_id,
+        cities=_desk_cities(session),
+    )
+
+
+@router.get("/purchase/products/new", response_class=HTMLResponse)
+def product_new(request: Request, session: Session = Depends(get_session)):
+    require_purchase(request)
+    return render(
+        request,
+        "purchase/products_new.html",
+        categories=_catalog_labels(session),
+        cities=_desk_cities(session),
+        dry_run=request.app.state.settings.catalog_write_dry_run,
+        stock_dry_run=request.app.state.settings.stock_sync_dry_run,
+    )
 
 
 @router.get("/purchase/products/search")
@@ -776,7 +820,7 @@ async def product_create(request: Request, session: Session = Depends(get_sessio
             request.app.state.stock,
             request.app.state.settings,
             name=str(form.get("name") or ""),
-            category_id=str(form.get("category_id") or ""),
+            category_id=str(form.get("subcategory_id") or form.get("category_id") or ""),
             price_sell=str(form.get("price_sell") or "0"),
             price_buy=str(form.get("price_buy") or "0"),
             price_compare=str(form.get("price_compare") or ""),

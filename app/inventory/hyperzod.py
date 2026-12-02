@@ -411,7 +411,13 @@ def pricing_for_update(current: dict, unit: str = "Pcs") -> dict:
     return pricing
 
 
-def product_update_body(current: dict, *, description_html: str | None = None, images: list | None = None) -> dict:
+def product_update_body(
+    current: dict,
+    *,
+    description_html: str | None = None,
+    images: list | None = None,
+    changes: dict | None = None,
+) -> dict:
     """Start from the fetched product and change only the description or images."""
     if not isinstance(current, dict) or not current:
         raise HyperzodError("The store did not return this product, so it was not updated.")
@@ -453,7 +459,54 @@ def product_update_body(current: dict, *, description_html: str | None = None, i
             for item in images
             if isinstance(item, dict) and item.get("file_url")
         ]
+    if changes:
+        _apply_changes(body, changes)
     return body
+
+
+def _apply_changes(body: dict, changes: dict) -> None:
+    """Overwrite only the keys the desk edited. Everything else stays from the fetch."""
+    if changes.get("sku"):
+        body["sku"] = str(changes["sku"]).strip()
+    if changes.get("name"):
+        rows = body.setdefault("language_translation", [])
+        renamed = False
+        for row in rows:
+            if isinstance(row, dict) and row.get("key") == "name":
+                row["value"] = changes["name"]
+                renamed = True
+        if not renamed:
+            rows.insert(0, {"key": "name", "locale": "en", "value": changes["name"]})
+    pricing = dict(body.get("product_pricing") or {})
+    touched_price = False
+    for key in ("price_sell", "price_buy", "unit", "tax"):
+        if key in changes and changes[key] is not None:
+            pricing[key] = changes[key]
+            touched_price = key in {"price_sell", "price_buy"}
+    if "price_sell_compare" in changes:
+        pricing["price_sell_compare"] = changes["price_sell_compare"]
+    if touched_price:
+        sell = float(pricing.get("price_sell") or 0)
+        buy = float(pricing.get("price_buy") or 0)
+        pricing["profit"] = round(sell - buy, 2)
+        pricing["margin"] = round((pricing["profit"] / sell) * 100, 2) if sell else 0
+    if pricing:
+        body["product_pricing"] = pricing
+    if changes.get("category_ids"):
+        body["product_category"] = [str(item) for item in changes["category_ids"] if str(item).strip()]
+    if changes.get("stock") is not None:
+        body["product_inventory"] = int(changes["stock"])
+        body["is_inventory_enabled"] = True
+    if changes.get("min_quantity") is not None or changes.get("max_quantity") is not None:
+        quantity = dict(body.get("product_quantity") or {})
+        if changes.get("min_quantity") is not None:
+            quantity["min_quantity"] = int(changes["min_quantity"])
+        if changes.get("max_quantity") is not None:
+            quantity["max_quantity"] = int(changes["max_quantity"])
+        body["product_quantity"] = quantity
+        body["is_quantity_enabled"] = True
+    if "status" in changes and changes["status"] is not None:
+        body["status"] = bool(changes["status"])
 
 
 def _translation_rows(current: dict, description_html: str | None) -> list[dict]:

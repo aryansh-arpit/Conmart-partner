@@ -1,0 +1,52 @@
+{% extends "purchase/layout.html" %}
+{% block title %}New product · Conmart{% endblock %}
+{% block body %}
+<p class="muted small"><a href="/purchase/products">Products</a></p>
+<h1>New product <span class="hi">नया सामान</span></h1>
+<p class="lede">SKU continues the PRD series when you leave it blank. The catalog is shared{% if cities %} across {{ cities | join(', ') }}{% endif %}. {% if dry_run %}This stays a preview until catalog writes are turned on.{% else %}This is created on the website and app.{% endif %} {% if stock_dry_run %}Initial stock is not sent while stock sync is in preview.{% endif %}</p>
+<section class="card">
+  <form method="post" action="/purchase/products/create" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Name</label><input name="name" required>
+    <div class="grid-2">
+      <div>
+        <label>Category</label>
+        <select name="category_id" required>
+          <option value="">Choose</option>
+          {% for category in categories if not category.parent_id %}
+          <option value="{{ category.category_id }}">{{ category.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Sub-category</label>
+        <select name="subcategory_id">
+          <option value="">None</option>
+          {% for category in categories if category.parent_id %}
+          <option value="{{ category.category_id }}">{{ category.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div><label>SKU</label><input name="sku" placeholder="PRD-0008"></div>
+      <div><label>Unit</label><input name="unit" value="Pcs"></div>
+      <div><label>GST %</label><input name="gst" value="18"></div>
+    </div>
+    <div class="grid-3">
+      <div><label>Selling price</label><input name="price_sell" required></div>
+      <div><label>MRP / compare</label><input name="price_compare"></div>
+      <div><label>Cost</label><input name="price_buy"></div>
+    </div>
+    <div class="grid-3">
+      <div><label>Initial stock</label><input name="initial_qty" value="0"></div>
+      <div><label>Min qty</label><input name="min_qty" value="1"></div>
+      <div><label>Max qty</label><input name="max_qty" value="10"></div>
+    </div>
+    <label>HSN</label><input name="hsn">
+    <label>Description</label><textarea name="description"></textarea>
+    <label>Photo</label><input type="file" name="photo" accept="image/*">
+    <p class="actions"><button class="btn orange" type="submit">Create</button></p>
+  </form>
+</section>
+{% endblock %}

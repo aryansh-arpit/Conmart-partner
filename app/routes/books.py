@@ -20,6 +20,7 @@ from app.inventory.books import (
     ageing,
     bill_from_grn,
     book_qty,
+    sellable_units,
     cash_book,
     code39_svg,
     day_book,
@@ -37,7 +38,7 @@ from app.inventory.books import (
 )
 from app.inventory.export import csv_bytes, pdf_bytes, xlsx_bytes
 from app.inventory.live import category_choices, last_sync, load_inventory
-from app.inventory.hyperzod import HyperzodError
+from app.inventory.hyperzod import HyperzodError, product_update_body
 from app.inventory.products import refresh_catalog, refresh_categories
 from app.inventory.specs import (
     SPEC_SUGGESTIONS,
@@ -49,9 +50,10 @@ from app.inventory.specs import (
     rows_from_form,
     store_images,
 )
-from app.inventory.math import format_qty
+from app.inventory.math import format_qty, parse_paise, parse_bps
 from app.models import (
     CatalogProduct,
+    CategoryCache,
     DebitNote,
     Godown,
     GoodsReceipt,
@@ -750,18 +752,201 @@ def _can_add_photos(request: Request) -> bool:
     return getattr(request.state, "role", "") == "warehouse" and bool(request.app.state.settings.warehouse_can_add_photos)
 
 
-@router.get("/purchase/catalog/{product_id}", response_class=HTMLResponse)
-def product_copy(request: Request, product_id: str, session: Session = Depends(get_session), tab: str = "specs"):
-    _guard(request)
-    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
-    if product is None:
-        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+def _cities(session: Session) -> list[str]:
+    cities = []
+    for city in session.scalars(select(Warehouse.city).where(Warehouse.active == 1)):
+        text = " ".join((city or "").split())
+        if text and text not in cities:
+            cities.append(text)
+    return cities
+
+
+def _category_labels(session: Session) -> list[dict]:
+    rows = list(session.scalars(select(CategoryCache).order_by(CategoryCache.name)))
+    by_id = {row.category_id: row for row in rows}
+    labeled = []
+    for row in rows:
+        parent = by_id.get(row.parent_id or "")
+        label = f"{parent.name} / {row.name}" if parent and parent.category_id != row.category_id else row.name
+        labeled.append({"id": row.category_id, "name": row.name, "parent_id": row.parent_id or "", "label": label})
+    return labeled
+
+
+def _limits(product: CatalogProduct) -> tuple[int | None, int | None]:
+    if not product.content_json:
+        return None, None
+    try:
+        saved = json.loads(product.content_json)
+    except json.JSONDecodeError:
+        return None, None
+    if not isinstance(saved, dict):
+        return None, None
+    return _as_int(saved.get("min_quantity")), _as_int(saved.get("max_quantity"))
+
+
+def _as_int(value) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _rupee_input(paise: int | None) -> str:
+    if paise is None:
+        return ""
+    text = f"{from_paise(paise):.2f}"
+    return text[:-3] if text.endswith(".00") else text.rstrip("0").rstrip(".")
+
+
+def _remember_description(request: Request, session: Session, product: CatalogProduct) -> None:
+    if (product.description_html or "").strip():
+        return
+    stock = request.app.state.stock
+    if not getattr(stock, "configured", lambda: False)():
+        return
+    try:
+        current = stock.view_product(product.product_id)
+    except Exception:
+        return
+    html_text = ""
+    for item in (current or {}).get("language_translation") or []:
+        if isinstance(item, dict) and item.get("key") == "description" and item.get("value"):
+            html_text = str(item["value"])
+            break
+    if html_text:
+        product.description_html = html_text
+        session.commit()
+
+
+def _money_field(text: str) -> int | None:
+    raw = " ".join(str(text or "").split())
+    if not raw:
+        return None
+    return parse_paise(raw)
+
+
+def _detail_review(product: CatalogProduct, posted: dict) -> list[dict]:
+    review = []
+    pairs = (
+        ("price_sell", "Selling price", product.price_sell_paise),
+        ("price_buy", "Cost", product.price_buy_paise),
+        ("price_compare", "MRP", product.price_compare_paise),
+    )
+    for key, label, old in pairs:
+        new = _money_field(posted.get(key) or "")
+        old_norm = None if old in (None, 0) and key == "price_compare" and not posted.get(key) else old
+        if key == "price_compare" and not str(posted.get(key) or "").strip():
+            new = None
+        if new != old and not (new is None and old in (None, 0) and key == "price_compare"):
+            review.append({"field": key, "label": label, "old": _rupee_input(old) or "—", "new": _rupee_input(new) or "—"})
+    old_stock = product.stock_count
+    new_stock = _as_int(posted.get("stock"))
+    if new_stock is not None and new_stock != old_stock:
+        review.append({"field": "stock", "label": "Stock", "old": "—" if old_stock is None else str(old_stock), "new": str(new_stock)})
+    minimum, maximum = _limits(product)
+    for key, label, old in (("min_qty", "Minimum qty", minimum), ("max_qty", "Maximum qty", maximum)):
+        new = _as_int(posted.get(key))
+        if new is not None and new != old:
+            review.append({"field": key, "label": label, "old": "—" if old is None else str(old), "new": str(new)})
+    return review
+
+
+def _apply_details(request: Request, session: Session, product: CatalogProduct, posted: dict, review: list[dict]) -> None:
+    before = {
+        "name": product.name,
+        "sku": product.sku,
+        "unit": product.unit,
+        "sell": product.price_sell_paise,
+        "buy": product.price_buy_paise,
+        "compare": product.price_compare_paise,
+        "gst": product.gst_bps,
+        "category": product.category_id,
+        "visible": product.store_visible,
+    }
+    name = " ".join(posted.get("name", "").split()).strip() or product.name
+    sku = posted.get("sku", "").strip().upper() or product.sku
+    unit = posted.get("unit", "").strip() or product.unit or "Pcs"
+    sell = _money_field(posted.get("price_sell") or "")
+    buy = _money_field(posted.get("price_buy") or "")
+    compare = _money_field(posted.get("price_compare") or "") if str(posted.get("price_compare") or "").strip() else None
+    gst = parse_bps(posted.get("gst") or "0") if str(posted.get("gst") or "").strip() else product.gst_bps
+    category = posted.get("subcategory_id") or posted.get("category_id") or product.category_id
+    status = posted.get("status") != "hidden"
+    product.name = name[:200]
+    product.sku = sku[:64]
+    product.unit = unit[:24]
+    if sell is not None:
+        product.price_sell_paise = sell
+    if buy is not None:
+        product.price_buy_paise = buy
+    product.price_compare_paise = compare
+    if gst is not None:
+        product.gst_bps = gst
+    if category:
+        product.category_id = category
+    product.store_visible = 1 if status else 0
+    blob = {}
+    if product.content_json:
+        try:
+            loaded = json.loads(product.content_json)
+            if isinstance(loaded, dict):
+                blob = loaded
+        except json.JSONDecodeError:
+            blob = {}
+    minimum = _as_int(posted.get("min_qty"))
+    maximum = _as_int(posted.get("max_qty"))
+    if minimum is not None:
+        blob["min_quantity"] = minimum
+    if maximum is not None:
+        blob["max_quantity"] = maximum
+    product.content_json = json.dumps(blob)
+    changes: dict = {}
+    if product.name != before["name"]:
+        changes["name"] = product.name
+    if product.sku != before["sku"]:
+        changes["sku"] = product.sku
+    if product.unit != before["unit"]:
+        changes["unit"] = product.unit
+    if product.category_id != before["category"]:
+        changes["category_ids"] = [product.category_id] if product.category_id else []
+    if sell is not None and sell != before["sell"]:
+        changes["price_sell"] = float(from_paise(sell))
+    if buy is not None and buy != before["buy"]:
+        changes["price_buy"] = float(from_paise(buy))
+    if compare != before["compare"]:
+        changes["price_sell_compare"] = None if compare is None else float(from_paise(compare))
+    if product.gst_bps != before["gst"] and product.gst_bps is not None:
+        changes["tax"] = product.gst_bps / 100
+    if product.store_visible != before["visible"]:
+        changes["status"] = bool(product.store_visible)
+    if any(row["field"] == "stock" for row in review) and not request.app.state.settings.stock_sync_dry_run:
+        new_stock = _as_int(posted.get("stock"))
+        if new_stock is not None:
+            changes["stock"] = new_stock
+            product.stock_count = new_stock
+    if any(row["field"] == "min_qty" for row in review) and minimum is not None:
+        changes["min_quantity"] = minimum
+    if any(row["field"] == "max_qty" for row in review) and maximum is not None:
+        changes["max_quantity"] = maximum
+    settings = request.app.state.settings
+    if not changes or settings.catalog_write_dry_run or str(product.product_id).startswith("pending:"):
+        return
+    current = request.app.state.stock.view_product(product.product_id)
+    body = product_update_body(current, changes=changes)
+    request.app.state.stock.update_product(body)
+
+
+def _product_page(request: Request, session: Session, product: CatalogProduct, tab: str, review=None, posted=None):
     copy = load_copy(product)
     if not copy["specs"]:
         copy["specs"] = [{"key": key, "value": ""} for key in SPEC_SUGGESTIONS]
     if not copy["faqs"]:
         copy["faqs"] = [{"question": "", "answer": ""}]
-    chosen = tab if tab in {"specs", "qa", "photos"} else "specs"
+    cities = _cities(session)
+    minimum, maximum = _limits(product)
+    chosen = tab if tab in {"details", "specs", "qa", "photos"} else "details"
     return render(
         request,
         "purchase/product.html",
@@ -774,7 +959,60 @@ def product_copy(request: Request, product_id: str, session: Session = Depends(g
         is_admin=getattr(request.state, "role", "") == "admin",
         images=load_images(product),
         dry_run=request.app.state.settings.catalog_write_dry_run,
+        stock_dry_run=request.app.state.settings.stock_sync_dry_run,
+        categories=_category_labels(session),
+        cities=cities,
+        city_stock=[(city, sellable_units(session, product.product_id, city)) for city in cities],
+        sell=_rupee_input(product.price_sell_paise),
+        cost=_rupee_input(product.price_buy_paise),
+        compare=_rupee_input(product.price_compare_paise),
+        gst="" if product.gst_bps is None else _rupee_input(product.gst_bps),
+        min_qty="" if minimum is None else minimum,
+        max_qty="" if maximum is None else maximum,
+        review=review or [],
+        posted=posted or {},
     )
+
+
+@router.get("/purchase/catalog/{product_id}", response_class=HTMLResponse)
+def product_copy(request: Request, product_id: str, session: Session = Depends(get_session), tab: str = "details"):
+    _guard(request)
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    _remember_description(request, session, product)
+    return _product_page(request, session, product, tab)
+
+
+@router.post("/purchase/catalog/{product_id}/details")
+async def save_product_details(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if not _can_edit_copy(request):
+        return _redirect(f"/purchase/catalog/{product_id}", "Accounts can edit the product.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    posted = {key: str(form.get(key) or "") for key in (
+        "name", "sku", "unit", "price_sell", "price_buy", "price_compare", "gst",
+        "category_id", "subcategory_id", "stock", "min_qty", "max_qty", "status",
+    )}
+    try:
+        review = _detail_review(product, posted)
+    except (ValueError, ArithmeticError):
+        return _redirect(f"/purchase/catalog/{product_id}?tab=details", "Check the prices, tax, and quantities.")
+    if review and str(form.get("confirm") or "") != "1":
+        return _product_page(request, session, product, "details", review=review, posted=posted)
+    _apply_details(request, session, product, posted, review)
+    session.commit()
+    note = "Saved."
+    if request.app.state.settings.catalog_write_dry_run:
+        note = "Saved here. The website and app were not changed."
+    if any(row["field"] == "stock" for row in review) and request.app.state.settings.stock_sync_dry_run:
+        note = "Saved. Stock was not sent. Stock sync is still in preview."
+    return _redirect(f"/purchase/catalog/{product_id}?tab=details", note)
 
 
 @router.post("/purchase/catalog/{product_id}")

@@ -1,59 +1,35 @@
 {% extends "purchase/layout.html" %}
 {% block title %}Products · Conmart{% endblock %}
 {% block body %}
-<h1>Products <span class="hi">catalog and new items</span></h1>
+<h1>Products <span class="hi">search, filter, create</span></h1>
+<p class="lede">One catalog{% if cities %} for {{ cities | join(', ') }}{% endif %}. Prices and stock ask you to confirm old → new before they are saved.</p>
+<form class="filters" method="get">
+  <input name="q" value="{{ q }}" placeholder="Name or SKU">
+  <select name="category">
+    <option value="">All categories</option>
+    {% for category in categories %}
+    <option value="{{ category.category_id }}" {% if category_id == category.category_id %}selected{% endif %}>{{ category.label }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn quiet" type="submit">Search</button>
+  <a class="btn orange" href="/purchase/products/new">New product</a>
+</form>
 <div class="actions">
-  <form method="get"><input name="q" value="{{ q }}" placeholder="Name or SKU"><button class="btn quiet" type="submit">Search</button></form>
   <form method="post" action="/purchase/products/refresh"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn quiet">Refresh from the store</button></form>
   <form method="post" action="/purchase/categories/refresh"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn quiet">Load categories</button></form>
 </div>
-<div class="split">
-  <section class="card">
-    <h2>Create product</h2>
-    <p class="small muted">SKU continues the PRD-xxxx series. Duplicate names are refused. Dry run stores the payload and does not call create.</p>
-    <form method="post" action="/purchase/products/create" enctype="multipart/form-data">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <label>Name</label><input name="name" required>
-      <label>Category</label>
-      <select name="category_id" required>
-        <option value="">Choose</option>
-        {% for category in categories %}<option value="{{ category.category_id }}">{{ category.name }}</option>{% endfor %}
-      </select>
-      <div class="grid-3">
-        <div><label>Selling price</label><input name="price_sell" required></div>
-        <div><label>Compare-at</label><input name="price_compare"></div>
-        <div><label>Cost</label><input name="price_buy"></div>
-      </div>
-      <div class="grid-3">
-        <div><label>Unit</label><input name="unit" value="Pcs"></div>
-        <div><label>GST %</label><input name="gst" value="18"></div>
-        <div><label>HSN</label><input name="hsn"></div>
-      </div>
-      <label>Initial stock</label><input name="initial_qty" value="0">
-      <label>Description</label><textarea name="description"></textarea>
-      <label>Photo</label><input type="file" name="photo" accept="image/*">
-      <button class="btn orange" type="submit">Create</button>
-    </form>
-  </section>
-  <section class="card">
-    <h2>Catalog</h2>
-    <table class="stack">
-      {% for product in products %}
-      <tr>
-        <td data-label="SKU">{{ product.sku or "—" }}</td>
-        <td data-label="Name"><a href="/purchase/catalog/{{ product.product_id }}">{{ product.name }}</a>{% if product.pending %} <span class="badge dry_run">preview</span>{% endif %}</td>
-        <td data-label="Stock">{{ product.stock_count if product.stock_count is not none else "—" }}</td>
-      </tr>
-      {% else %}
-      <tr><td>No products cached. Refresh the catalog, or create one.</td></tr>
-      {% endfor %}
-    </table>
-    {% if drafts %}
-    <h3>Recent creates</h3>
-    {% for draft in drafts %}
-    <p class="small"><span class="badge {{ draft.status }}">{{ draft.status }}</span> {{ draft.sku }} {{ draft.name }}</p>
+<section class="card">
+  <table class="stack">
+    {% for product in products %}
+    <tr>
+      <td data-label="SKU">{{ product.sku or "—" }}</td>
+      <td data-label="Name"><a href="/purchase/catalog/{{ product.product_id }}?tab=details">{{ product.name }}</a>{% if product.pending %} <span class="badge dry_run">preview</span>{% endif %}</td>
+      <td data-label="Price">{{ product.price_sell_paise | paise }}</td>
+      <td data-label="Stock">{{ product.stock_count if product.stock_count is not none else "—" }}</td>
+    </tr>
+    {% else %}
+    <tr><td>No products in this search.</td></tr>
     {% endfor %}
-    {% endif %}
-  </section>
-</div>
+  </table>
+</section>
 {% endblock %}

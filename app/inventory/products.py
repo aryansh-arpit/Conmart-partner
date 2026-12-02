@@ -1,0 +1,331 @@
+"""Create Hyperzod products from a supplier line. Dry-run stores the payload only."""
+
+from __future__ import annotations
+
+import json
+import secrets
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.dates import utcnow
+from app.inventory.hyperzod import HyperzodError, HyperzodStock, build_create_payload, product_id_of
+from app.inventory.math import item_key, next_sku, parse_bps, parse_paise, parse_qty_milli, units_for_stock
+from app.inventory.sync import audit
+from app.models import CatalogProduct, CategoryCache, ProductDraft, PurchaseBill, PurchaseLine, SupplierItemMap
+from app.money import from_paise
+
+
+class ProductError(Exception):
+    pass
+
+
+def remember_mapping(session: Session, supplier_id: int, description: str, product_id: str, sku: str, name: str, hsn: str) -> None:
+    key = item_key(description)
+    if not key or not product_id:
+        return
+    row = session.scalar(
+        select(SupplierItemMap).where(SupplierItemMap.supplier_id == supplier_id, SupplierItemMap.item_key == key)
+    )
+    if row is None:
+        row = SupplierItemMap(supplier_id=supplier_id, item_key=key, product_id=product_id)
+        session.add(row)
+    row.sample_text = description[:300]
+    row.product_id = product_id
+    row.sku = sku
+    row.product_name = name
+    row.hsn = hsn
+    row.updated_at = utcnow()
+
+
+def suggest_mapping(session: Session, supplier_id: int, description: str) -> SupplierItemMap | None:
+    key = item_key(description)
+    if not key:
+        return None
+    return session.scalar(
+        select(SupplierItemMap).where(SupplierItemMap.supplier_id == supplier_id, SupplierItemMap.item_key == key)
+    )
+
+
+def _known_skus(session: Session, client: HyperzodStock) -> list[str]:
+    skus = [sku for sku in session.scalars(select(CatalogProduct.sku)).all() if sku]
+    skus.extend(sku for sku in session.scalars(select(ProductDraft.sku)).all() if sku)
+    if client.configured():
+        try:
+            skus.extend(item.sku for item in client.list_products() if item.sku)
+        except HyperzodError:
+            pass
+    return skus
+
+
+def _duplicate(session: Session, client: HyperzodStock, name: str, sku: str) -> CatalogProduct | None:
+    wanted_name = " ".join(name.lower().split())
+    wanted_sku = sku.strip().lower()
+    rows = session.scalars(select(CatalogProduct).where(CatalogProduct.active == 1)).all()
+    for row in rows:
+        if wanted_sku and row.sku.strip().lower() == wanted_sku:
+            return row
+        if wanted_name and " ".join(row.name.lower().split()) == wanted_name:
+            return row
+    if client.configured():
+        try:
+            for item in client.list_products():
+                if wanted_sku and item.sku.strip().lower() == wanted_sku:
+                    return _upsert_catalog(session, item.product_id, item.sku, item.name, item.unit, item)
+                if wanted_name and " ".join(item.name.lower().split()) == wanted_name:
+                    return _upsert_catalog(session, item.product_id, item.sku, item.name, item.unit, item)
+        except HyperzodError:
+            pass
+    return None
+
+
+def _upsert_catalog(session, product_id, sku, name, unit, item=None, **extra) -> CatalogProduct:
+    row = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if row is None:
+        row = CatalogProduct(product_id=product_id, reorder_level=extra.get("reorder_level", 10))
+        session.add(row)
+    row.sku = sku or row.sku
+    row.name = name or row.name
+    row.unit = unit or row.unit or "Pcs"
+    row.active = 1
+    row.updated_at = utcnow()
+    if item is not None:
+        if item.price_sell is not None:
+            row.price_sell_paise = int(round(item.price_sell * 100))
+        if item.price_buy is not None:
+            row.price_buy_paise = int(round(item.price_buy * 100))
+        if item.price_compare is not None:
+            row.price_compare_paise = int(round(item.price_compare * 100))
+        if item.gst_percent is not None:
+            row.gst_bps = int(round(item.gst_percent * 100))
+        if item.inventory_enabled is not None:
+            row.inventory_enabled = 1 if item.inventory_enabled else 0
+        if item.stock_count is not None:
+            row.stock_count = item.stock_count
+            row.stock_read_at = utcnow()
+        if item.hsn:
+            row.hsn = item.hsn
+        if item.category_ids:
+            row.category_id = item.category_ids[0]
+    for key, value in extra.items():
+        if hasattr(row, key) and key != "reorder_level":
+            setattr(row, key, value)
+    session.flush()
+    return row
+
+
+def create_product(
+    session: Session,
+    client: HyperzodStock,
+    settings: Settings,
+    *,
+    name: str,
+    category_id: str,
+    price_sell: str,
+    price_buy: str,
+    price_compare: str,
+    unit: str,
+    gst: str,
+    hsn: str,
+    description: str,
+    initial_qty: str,
+    inventory: bool,
+    actor: str,
+    image_url: str = "",
+    photo_token: str = "",
+    photo_path: str = "",
+    bill_id: int | None = None,
+    sku: str = "",
+) -> ProductDraft:
+    clean_name = " ".join((name or "").split()).strip()
+    if not clean_name:
+        raise ProductError("Product name is required.")
+    if not category_id:
+        raise ProductError("Pick a Hyperzod category.")
+    sell_paise = parse_paise(price_sell or "0")
+    buy_paise = parse_paise(price_buy or "0")
+    compare_paise = parse_paise(price_compare) if str(price_compare or "").strip() else None
+    gst_bps = parse_bps(gst or "0")
+    qty_text = str(initial_qty or "").strip()
+    qty_units = units_for_stock(parse_qty_milli(qty_text)) if qty_text not in {"", "0"} else 0
+    chosen_sku = (sku or "").strip().upper() or next_sku(_known_skus(session, client))
+    duplicate = _duplicate(session, client, clean_name, chosen_sku)
+    if duplicate:
+        raise ProductError(f"Already in the catalog: {duplicate.name} ({duplicate.sku or duplicate.product_id}). Link that product instead.")
+    category = session.scalar(select(CategoryCache).where(CategoryCache.category_id == category_id))
+    sell = float(from_paise(sell_paise))
+    buy = float(from_paise(buy_paise))
+    compare = None if compare_paise is None else float(from_paise(compare_paise))
+    payload = build_create_payload(
+        merchant_id=settings.hyperzod_merchant_id,
+        name=clean_name,
+        sku=chosen_sku,
+        category_id=category_id,
+        price_sell=sell,
+        price_buy=buy,
+        price_compare=compare,
+        unit=unit or "Pcs",
+        gst_percent=gst_bps / 100,
+        hsn=hsn.strip(),
+        description=description.strip() or clean_name,
+        inventory_enabled=inventory,
+        initial_stock=qty_units if inventory else 0,
+        image_url=image_url,
+    )
+    draft = ProductDraft(
+        sku=chosen_sku,
+        name=clean_name,
+        category_id=category_id,
+        category_name=category.name if category else "",
+        price_sell_paise=sell_paise,
+        price_buy_paise=buy_paise,
+        price_compare_paise=compare_paise,
+        unit=unit or "Pcs",
+        gst_bps=gst_bps,
+        hsn=hsn.strip(),
+        description=description.strip(),
+        inventory_enabled=1 if inventory else 0,
+        initial_units=qty_units if inventory else 0,
+        photo_token=photo_token,
+        photo_path=photo_path,
+        payload_json=json.dumps(payload),
+        bill_id=bill_id,
+        actor=actor,
+        status="dry_run",
+    )
+    if settings.stock_sync_dry_run or not client.configured():
+        draft.hyperzod_product_id = f"pending:{chosen_sku}"
+        draft.error = "" if settings.stock_sync_dry_run else "Hyperzod is not configured, so this is a preview only."
+        session.add(draft)
+        _upsert_catalog(
+            session,
+            draft.hyperzod_product_id,
+            chosen_sku,
+            clean_name,
+            draft.unit,
+            reorder_level=settings.low_stock_default,
+        )
+        row = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == draft.hyperzod_product_id))
+        row.pending = 1
+        row.gst_bps = gst_bps
+        row.hsn = draft.hsn
+        row.price_sell_paise = sell_paise
+        row.price_buy_paise = buy_paise
+        row.category_id = category_id
+        row.inventory_enabled = draft.inventory_enabled
+        audit(session, actor, "product.preview", "product", chosen_sku, None, payload, "Dry run. Product was not created in Hyperzod.")
+        return draft
+
+    try:
+        created = client.create_product(payload)
+    except HyperzodError as exc:
+        draft.status = "failed"
+        draft.error = str(exc)
+        session.add(draft)
+        audit(session, actor, "product.create", "product", chosen_sku, None, {"error": str(exc)}, str(exc))
+        raise ProductError(str(exc)) from exc
+    new_id = product_id_of(created) or str(created.get("_id") or created.get("id") or "")
+    if not new_id:
+        draft.status = "failed"
+        draft.error = "Hyperzod did not return a product id."
+        session.add(draft)
+        raise ProductError(draft.error)
+    draft.status = "created"
+    draft.hyperzod_product_id = new_id
+    session.add(draft)
+    row = _upsert_catalog(session, new_id, chosen_sku, clean_name, draft.unit, reorder_level=settings.low_stock_default)
+    row.pending = 0
+    row.gst_bps = gst_bps
+    row.hsn = draft.hsn
+    row.price_sell_paise = sell_paise
+    row.price_buy_paise = buy_paise
+    row.price_compare_paise = compare_paise
+    row.category_id = category_id
+    row.inventory_enabled = 1 if inventory else 0
+    if inventory:
+        row.stock_count = qty_units
+        row.stock_read_at = utcnow()
+    audit(session, actor, "product.create", "product", new_id, None, payload, f"Created {chosen_sku}.")
+    return draft
+
+
+def publish_pending_lines(session, bill: PurchaseBill, client: HyperzodStock, settings: Settings, actor: str) -> None:
+    """When live sync is turned on, create products that were only previewed."""
+    if settings.stock_sync_dry_run or not client.configured():
+        return
+    for line in session.scalars(select(PurchaseLine).where(PurchaseLine.bill_id == bill.id)).all():
+        if not line.product_id.startswith("pending:"):
+            continue
+        draft = session.scalar(select(ProductDraft).where(ProductDraft.hyperzod_product_id == line.product_id))
+        if draft is None or not draft.payload_json:
+            continue
+        payload = json.loads(draft.payload_json)
+        payload["merchant_id"] = settings.hyperzod_merchant_id
+        try:
+            created = client.create_product(payload)
+        except HyperzodError as exc:
+            draft.status = "failed"
+            draft.error = str(exc)
+            line.sync_status = "failed"
+            line.sync_detail = str(exc)
+            continue
+        new_id = product_id_of(created) or str(created.get("_id") or created.get("id") or "")
+        if not new_id:
+            draft.status = "failed"
+            draft.error = "Hyperzod did not return a product id."
+            continue
+        old_id = line.product_id
+        draft.status = "created"
+        draft.hyperzod_product_id = new_id
+        line.product_id = new_id
+        line.stock_seeded = 1 if draft.inventory_enabled else 0
+        line.seeded_units = draft.initial_units if draft.inventory_enabled else 0
+        cached = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == old_id))
+        if cached:
+            cached.product_id = new_id
+            cached.pending = 0
+            cached.stock_count = draft.initial_units if draft.inventory_enabled else cached.stock_count
+        for mapping in session.scalars(select(SupplierItemMap).where(SupplierItemMap.product_id == old_id)).all():
+            mapping.product_id = new_id
+        audit(session, actor, "product.create", "product", new_id, {"pending": old_id}, payload, "Published a dry-run product.")
+
+
+def refresh_categories(session: Session, client: HyperzodStock) -> list[CategoryCache]:
+    items = client.list_categories()
+    for item in items:
+        row = session.scalar(select(CategoryCache).where(CategoryCache.category_id == item.category_id))
+        if row is None:
+            row = CategoryCache(category_id=item.category_id, name=item.name)
+            session.add(row)
+        row.name = item.name or row.name
+        row.parent_id = item.parent_id
+        row.updated_at = utcnow()
+    return list(session.scalars(select(CategoryCache).order_by(CategoryCache.name)).all())
+
+
+def refresh_catalog(session: Session, client: HyperzodStock, reorder_default: int) -> int:
+    items = client.list_products()
+    seen = set()
+    for item in items:
+        seen.add(item.product_id)
+        row = _upsert_catalog(session, item.product_id, item.sku, item.name, item.unit, item, reorder_level=reorder_default)
+        row.pending = 0
+    if items:
+        for row in session.scalars(select(CatalogProduct).where(CatalogProduct.pending == 0)).all():
+            if row.product_id not in seen:
+                row.active = 0
+    return len(items)
+
+
+def search_products(session: Session, query: str, limit: int = 20) -> list[CatalogProduct]:
+    statement = select(CatalogProduct).where(CatalogProduct.active == 1)
+    text = " ".join((query or "").split())
+    if text:
+        like = f"%{text.replace('%', '').replace('_', '')}%"
+        statement = statement.where(or_(CatalogProduct.name.ilike(like), CatalogProduct.sku.ilike(like)))
+    return list(session.scalars(statement.order_by(CatalogProduct.name).limit(limit)).all())
+
+
+def new_photo_token() -> str:
+    return secrets.token_urlsafe(24)

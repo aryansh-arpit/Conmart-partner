@@ -298,6 +298,9 @@ dl.kv { display: grid; grid-template-columns: 9rem 1fr; gap: 0.35rem 0.6rem; mar
 dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; }
 footer.note { color: var(--muted); font-size: 0.85rem; margin-top: 1.5rem; }
+.desk-choice { border: 1px solid var(--line); border-radius: 12px; margin: 0.8rem 0; padding: 0.6rem 0.8rem; }
+.desk-choice legend { padding: 0 0.3rem; color: var(--muted); font-size: 0.8rem; }
+.choice { display: flex; gap: 0.45rem; align-items: center; margin: 0.35rem 0; font-weight: 600; }
 
 @media (max-width: 860px) {
   .stats, .grid-2, .fields, .payout, .checklist { grid-template-columns: 1fr; }

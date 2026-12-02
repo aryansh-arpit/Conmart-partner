@@ -12,12 +12,14 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.auth import NeedLogin, read_session, safe_next
+from app.auth import NeedLogin, NeedPurchase, read_session, safe_next
 from app.config import Settings
 from app.db import init_db, make_engine, session_factory
 from app.hyperzod_coupons import HyperzodCoupons
 from app.messaging import build_notifier
-from app.routes import admin, webhook
+from app.inventory.hyperzod import HyperzodStock
+from app.inventory.sync import start_retry_worker
+from app.routes import admin, purchase, webhook
 from app.seed import seed
 
 log = logging.getLogger("conmart")
@@ -47,16 +49,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = factory
     app.state.notifier = build_notifier(settings)
     app.state.hyperzod = HyperzodCoupons(settings)
+    app.state.stock = HyperzodStock(settings)
 
     static_dir = Path(__file__).resolve().parent / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(webhook.router)
     app.include_router(admin.router)
+    app.include_router(purchase.router)
+    start_retry_worker(app)
 
     @app.middleware("http")
     async def attach_session(request: Request, call_next):
         data = read_session(request, settings)
-        request.state.admin = bool(data)
+        role = (data or {}).get("role") or ""
+        request.state.role = role
+        request.state.admin = role == "admin"
+        request.state.signed_in = role in {"admin", "warehouse"}
+        request.state.actor_name = (data or {}).get("name") or ""
         request.state.csrf = (data or {}).get("csrf", "")
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -69,6 +78,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(NeedLogin)
     async def _login(_request: Request, exc: NeedLogin):
         return RedirectResponse(f"/login?next={quote(safe_next(exc.nxt))}", status_code=303)
+
+    @app.exception_handler(NeedPurchase)
+    async def _purchase(_request: Request, _exc: NeedPurchase):
+        return RedirectResponse("/purchase", status_code=303)
 
     @app.get("/health")
     def health():

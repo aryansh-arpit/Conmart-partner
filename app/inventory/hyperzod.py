@@ -1,0 +1,436 @@
+"""Hyperzod catalog and stock.
+
+Verified live (read-only) against Conmart:
+
+- Headers that work: `x-api-key`, `x-tenant: 9055`, `Accept: application/json`.
+- Product list is Laravel-paginated at `/merchant/v1/catalog/product/list`.
+- Current stock is `product_inventory` on `/merchant/v1/catalog/product/view`
+  (an integer such as 370).
+- Writes use `/merchant/v1/catalog/product/stock/updateCountBulk` with an
+  absolute `stock_count`, at most 200 rows. That write is not sent while
+  `STOCK_SYNC_DRY_RUN` is on.
+
+Bearer auth is available via `HYPERZOD_AUTH_MODE=bearer` for the stock and
+catalog calls. Coupon sync keeps its own `X-API-KEY` client.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+
+import httpx
+
+from app.config import Settings
+
+log = logging.getLogger("conmart.inventory")
+
+LIST_PATH = "/merchant/v1/catalog/product/list"
+VIEW_PATH = "/merchant/v1/catalog/product/view"
+UPDATE_PATH = "/merchant/v1/catalog/product/stock/updateCountBulk"
+CREATE_PATH = "/merchant/v1/catalog/product/create"
+CATEGORY_PATH = "/merchant/v1/catalog/product-category/list"
+STORE_CATEGORY_PATH = "/store/v1/catalog/productCategories"
+BATCH_LIMIT = 200
+
+
+class HyperzodError(Exception):
+    pass
+
+
+@dataclass
+class CatalogItem:
+    product_id: str
+    sku: str
+    name: str
+    unit: str
+    price_sell: float | None
+    price_buy: float | None
+    price_compare: float | None
+    gst_percent: float | None
+    inventory_enabled: bool | None
+    in_stock: bool | None
+    stock_count: int | None
+    category_ids: list[str] = field(default_factory=list)
+    hsn: str = ""
+
+
+@dataclass
+class CategoryItem:
+    category_id: str
+    name: str
+    parent_id: str = ""
+
+
+@dataclass
+class WriteResult:
+    applied: list[str]
+    failed: list[str]
+    error: str = ""
+
+
+def product_name(row: dict) -> str:
+    translations = row.get("language_translation") or []
+    english = ""
+    fallback = ""
+    if isinstance(translations, list):
+        for item in translations:
+            if not isinstance(item, dict) or item.get("key") != "name":
+                continue
+            value = str(item.get("value") or "").strip()
+            if not value:
+                continue
+            if str(item.get("locale") or "").lower() == "en" and not english:
+                english = value
+            elif not fallback:
+                fallback = value
+    return english or fallback or str(row.get("name") or "").strip() or "Unnamed product"
+
+
+def product_id_of(row: dict) -> str:
+    return str(row.get("_id") or row.get("product_id") or row.get("id") or "").strip()
+
+
+def parse_stock_count(row: dict) -> int | None:
+    """`product_inventory` is the live count. Missing means unknown, never zero."""
+    if "product_inventory" not in row:
+        return None
+    inventory = row.get("product_inventory")
+    if inventory is None or isinstance(inventory, bool):
+        return None
+    if isinstance(inventory, dict):
+        for key in ("stock_count", "count", "quantity", "stock", "available"):
+            if inventory.get(key) is not None and not isinstance(inventory.get(key), bool):
+                return _as_int(inventory.get(key))
+        return None
+    return _as_int(inventory)
+
+
+def _as_int(value) -> int | None:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_float(value) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _hsn_of(row: dict) -> str:
+    if row.get("hsn"):
+        return str(row.get("hsn")).strip()
+    meta = row.get("meta")
+    if isinstance(meta, list):
+        for item in meta:
+            if isinstance(item, dict) and str(item.get("key") or "").lower() == "hsn":
+                return str(item.get("value") or "").strip()
+    if isinstance(meta, dict) and meta.get("hsn"):
+        return str(meta.get("hsn")).strip()
+    return ""
+
+
+def parse_product(row: dict) -> CatalogItem | None:
+    if not isinstance(row, dict):
+        return None
+    product_id = product_id_of(row)
+    if not product_id:
+        return None
+    pricing = row.get("product_pricing") if isinstance(row.get("product_pricing"), dict) else {}
+    unit = str(pricing.get("unit") or row.get("unit") or "Pcs").strip() or "Pcs"
+    categories = row.get("product_category") or []
+    if not isinstance(categories, list):
+        categories = []
+    enabled = row.get("is_inventory_enabled")
+    in_stock = row.get("in_stock")
+    return CatalogItem(
+        product_id=product_id,
+        sku=str(row.get("sku") or "").strip(),
+        name=product_name(row),
+        unit=unit,
+        price_sell=_as_float(pricing.get("price_sell") if pricing else row.get("price")),
+        price_buy=_as_float(pricing.get("price_buy")),
+        price_compare=_as_float(pricing.get("price_sell_compare")),
+        gst_percent=_as_float(pricing.get("tax") if pricing.get("tax") is not None else row.get("tax")),
+        inventory_enabled=None if enabled is None else bool(enabled),
+        in_stock=None if in_stock is None else bool(in_stock),
+        stock_count=parse_stock_count(row),
+        category_ids=[str(item) for item in categories if item],
+        hsn=_hsn_of(row),
+    )
+
+
+def parse_category(row: dict) -> CategoryItem | None:
+    if not isinstance(row, dict):
+        return None
+    category_id = str(row.get("category_id") or row.get("_id") or row.get("id") or "").strip()
+    if not category_id:
+        return None
+    return CategoryItem(
+        category_id=category_id,
+        name=product_name(row) if not row.get("name") else str(row.get("name") or product_name(row)),
+        parent_id=str(row.get("parent_id") or "").strip(),
+    )
+
+
+def unwrap_object(payload) -> dict:
+    if not isinstance(payload, dict):
+        return {}
+    data = payload.get("data", payload)
+    if isinstance(data, dict):
+        inner = data.get("data")
+        if isinstance(inner, dict) and any(key in inner for key in ("_id", "id", "product_id", "product_inventory", "sku")):
+            return inner
+        for key in ("product", "item"):
+            if isinstance(data.get(key), dict):
+                return data[key]
+        return data
+    return {}
+
+
+def page_rows(payload) -> tuple[list, dict]:
+    if not isinstance(payload, dict):
+        return [], {}
+    data = payload.get("data", payload)
+    if isinstance(data, dict) and isinstance(data.get("data"), list):
+        return data["data"], data
+    if isinstance(data, list):
+        return data, {}
+    if isinstance(data, dict):
+        for key in ("products", "items", "categories"):
+            if isinstance(data.get(key), list):
+                return data[key], data
+    return [], {}
+
+
+def build_create_payload(
+    *,
+    merchant_id: str,
+    name: str,
+    sku: str,
+    category_id: str,
+    price_sell: float,
+    price_buy: float,
+    price_compare: float | None,
+    unit: str,
+    gst_percent: float,
+    hsn: str,
+    description: str,
+    inventory_enabled: bool,
+    initial_stock: int,
+    image_url: str = "",
+) -> dict:
+    sell = round(float(price_sell), 2)
+    buy = round(float(price_buy), 2)
+    profit = round(sell - buy, 2)
+    margin = round((profit / sell) * 100, 2) if sell else 0
+    body = {
+        "merchant_id": merchant_id,
+        "sku": sku,
+        "language_translation": [
+            {"key": "name", "locale": "en", "value": name},
+            {"key": "description", "locale": "en", "value": description or name},
+        ],
+        "product_category": [category_id],
+        "product_pricing": {
+            "type": "flat",
+            "price_buy": buy,
+            "price_sell": sell,
+            "price_sell_compare": None if price_compare is None else round(float(price_compare), 2),
+            "profit": profit,
+            "margin": margin,
+            "is_tax_chargaeble": gst_percent > 0,
+            "tax": gst_percent,
+            "unit": unit or "Pcs",
+        },
+        "sort_order": 1,
+        "is_featured": False,
+        "status": True,
+        "is_quantity_enabled": False,
+        "is_inventory_enabled": bool(inventory_enabled),
+        "has_product_options": False,
+    }
+    if inventory_enabled:
+        body["product_inventory"] = int(initial_stock)
+    if hsn:
+        body["meta"] = [{"key": "hsn", "value": hsn}]
+        body["hsn"] = hsn
+    if image_url:
+        body["product_images"] = [{"file_url": image_url, "is_cover": True, "thumb_url": image_url}]
+    return body
+
+
+class HyperzodStock:
+    def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None):
+        self.settings = settings
+        self.transport = transport
+
+    def configured(self) -> bool:
+        settings = self.settings
+        return bool(settings.hyperzod_api_key and settings.hyperzod_tenant_id and settings.hyperzod_merchant_id)
+
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Accept": "application/json",
+            "x-tenant": str(self.settings.hyperzod_tenant_id),
+            "x-client-device": "web",
+        }
+        mode = (self.settings.hyperzod_auth_mode or "api_key").strip().lower()
+        if mode == "bearer":
+            headers["Authorization"] = f"Bearer {self.settings.hyperzod_api_key}"
+        else:
+            headers["x-api-key"] = self.settings.hyperzod_api_key
+        return headers
+
+    def _client(self) -> httpx.Client:
+        return httpx.Client(
+            base_url=self.settings.hyperzod_api_base,
+            headers=self._headers(),
+            transport=self.transport,
+            timeout=30,
+        )
+
+    def _require(self) -> None:
+        if not self.configured():
+            raise HyperzodError("Hyperzod API key, tenant, or merchant id is not set.")
+
+    def list_products(self) -> list[CatalogItem]:
+        self._require()
+        found: list[CatalogItem] = []
+        seen: set[str] = set()
+        with self._client() as client:
+            page = 1
+            while page <= 40:
+                response = client.get(
+                    LIST_PATH,
+                    params={
+                        "merchant_id": self.settings.hyperzod_merchant_id,
+                        "page": page,
+                        "page_limit": 100,
+                    },
+                )
+                payload = self._read(response, "list products")
+                rows, meta = page_rows(payload)
+                added = 0
+                for row in rows:
+                    item = parse_product(row)
+                    if item and item.product_id not in seen:
+                        seen.add(item.product_id)
+                        found.append(item)
+                        added += 1
+                if not rows or added == 0:
+                    break
+                current = int(meta.get("current_page") or page)
+                last = meta.get("last_page")
+                if last is not None and current >= int(last):
+                    break
+                if meta.get("next_page_url") in (None, "") and last is None and len(rows) < 100:
+                    break
+                page += 1
+        return found
+
+    def view_product(self, product_id: str) -> dict:
+        self._require()
+        with self._client() as client:
+            response = client.get(
+                VIEW_PATH,
+                params={"id": product_id, "merchant_id": self.settings.hyperzod_merchant_id},
+            )
+            payload = self._read(response, "view product")
+        return unwrap_object(payload)
+
+    def read_stock(self, product_id: str) -> int | None:
+        return parse_stock_count(self.view_product(product_id))
+
+    def update_counts(self, pairs: list[tuple[str, int]]) -> WriteResult:
+        """Absolute stock totals, at most 200 products per request."""
+        self._require()
+        applied: list[str] = []
+        failed: list[str] = []
+        error = ""
+        with self._client() as client:
+            for start in range(0, len(pairs), BATCH_LIMIT):
+                chunk = pairs[start : start + BATCH_LIMIT]
+                body = {
+                    "merchant_id": self.settings.hyperzod_merchant_id,
+                    "stock_counts": [
+                        {"product_id": product_id, "stock_count": int(count)} for product_id, count in chunk
+                    ],
+                }
+                if len(body["stock_counts"]) > BATCH_LIMIT:
+                    raise HyperzodError("Stock batch exceeded 200.")
+                try:
+                    response = client.post(UPDATE_PATH, json=body)
+                    self._read(response, "update stock")
+                    applied.extend(product_id for product_id, _count in chunk)
+                except HyperzodError as exc:
+                    failed.extend(product_id for product_id, _count in chunk)
+                    error = str(exc)
+                    failed.extend(product_id for product_id, _count in pairs[start + BATCH_LIMIT :])
+                    break
+        return WriteResult(applied=applied, failed=failed, error=error)
+
+    def list_categories(self) -> list[CategoryItem]:
+        self._require()
+        with self._client() as client:
+            response = client.get(CATEGORY_PATH, params={"merchant_id": self.settings.hyperzod_merchant_id})
+            try:
+                payload = self._read(response, "list categories")
+            except HyperzodError:
+                response = client.get(
+                    STORE_CATEGORY_PATH,
+                    params={"merchant_id": self.settings.hyperzod_merchant_id},
+                )
+                payload = self._read(response, "list store categories")
+        rows, _meta = page_rows(payload)
+        if not rows and isinstance(payload.get("data"), list):
+            rows = payload["data"]
+        items = []
+        for row in rows:
+            item = parse_category(row)
+            if item:
+                items.append(item)
+        return items
+
+    def create_product(self, payload: dict) -> dict:
+        self._require()
+        with self._client() as client:
+            response = client.post(CREATE_PATH, json=payload)
+            body = self._read(response, "create product")
+        return unwrap_object(body) or body
+
+    def _read(self, response: httpx.Response, action: str) -> dict:
+        if response.status_code >= 300:
+            raise HyperzodError(f"Hyperzod {action} failed ({response.status_code}). {self._message(response)}")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise HyperzodError(f"Hyperzod {action} did not return JSON.") from exc
+        if isinstance(payload, dict) and payload.get("success") is False:
+            raise HyperzodError(f"Hyperzod {action} failed. {payload.get('message') or 'Request was rejected.'}")
+        return payload if isinstance(payload, dict) else {"data": payload}
+
+    def _message(self, response: httpx.Response) -> str:
+        try:
+            payload = response.json()
+        except ValueError:
+            return " ".join(response.text.split())[:280]
+        if isinstance(payload, dict):
+            message = str(payload.get("message") or "")
+            data = payload.get("data")
+            if isinstance(data, dict):
+                bits = []
+                for key, value in data.items():
+                    if isinstance(value, list):
+                        bits.append(f"{key}: {', '.join(str(item) for item in value)}")
+                    elif value:
+                        bits.append(f"{key}: {value}")
+                if bits:
+                    message = f"{message} {' '.join(bits)}".strip()
+            return " ".join(message.split())[:280] or "Request was rejected."
+        return "Request was rejected."

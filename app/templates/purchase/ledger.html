@@ -1,0 +1,35 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Stock ledger · Conmart{% endblock %}
+{% block body %}
+<h1>Stock ledger <span class="hi">every change</span></h1>
+<form method="get" class="filters">
+  <div>
+    <label>Product</label>
+    <select name="product_id">
+      <option value="">All</option>
+      {% for product in products %}
+      <option value="{{ product.product_id }}" {% if product_id == product.product_id %}selected{% endif %}>{{ product.sku }} {{ product.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn" type="submit">Show</button>
+</form>
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>When</th><th>Product</th><th>Kind</th><th>Before</th><th>After</th><th>Status</th><th>Who</th></tr></thead>
+    {% for row in rows %}
+    <tr>
+      <td data-label="When">{{ row.created_at | ist }}</td>
+      <td data-label="Product">{{ row.sku }} {{ row.product_name }}</td>
+      <td data-label="Kind">{{ row.kind }} {{ row.requested_units }}</td>
+      <td data-label="Before">{{ row.stock_before if row.stock_before is not none else "—" }}</td>
+      <td data-label="After">{{ row.stock_after if row.stock_after is not none else "—" }}</td>
+      <td data-label="Status"><span class="badge {{ row.status }}">{{ row.status }}</span><div class="small">{{ row.detail }}</div></td>
+      <td data-label="Who">{{ row.actor }}</td>
+    </tr>
+    {% else %}
+    <tr><td>No movements yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

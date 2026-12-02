@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.auth import clear_session, csrf_ok, require_admin, safe_eq, safe_next, write_session
+from app.auth import clear_session, csrf_ok, require_admin, require_user, safe_eq, safe_next, write_session
 from app.config import CITIES, PARTNER_STATUSES, TRADES, Settings
 from app.dates import IST, format_ist, monday_of, today_ist, week_label, week_range
 from app.engine import apply_parsed
@@ -97,22 +97,41 @@ def _webhook_url(request: Request) -> str:
 def login_form(request: Request):
     if request.state.admin:
         return _redirect("/")
+    if getattr(request.state, "role", "") == "warehouse":
+        return _redirect("/purchase")
     return render(request, "login.html")
 
 
 @router.post("/login")
-def login_submit(request: Request, password: str = Form(""), nxt: str = Form("/")):
+def login_submit(
+    request: Request,
+    password: str = Form(""),
+    nxt: str = Form("/"),
+    desk: str = Form("admin"),
+    name: str = Form(""),
+):
     settings: Settings = request.app.state.settings
+    if desk == "warehouse":
+        if not settings.warehouse_password:
+            return render(request, "login.html", status_code=403, error="Warehouse login is off until WAREHOUSE_PASSWORD is set.")
+        if not safe_eq(password, settings.warehouse_password):
+            return render(request, "login.html", status_code=401, error="That warehouse password did not match.")
+        target = safe_next(nxt)
+        if not target.startswith("/purchase"):
+            target = "/purchase"
+        response = _redirect(target)
+        write_session(response, settings, "warehouse", name)
+        return response
     if not safe_eq(password, settings.admin_password):
         return render(request, "login.html", status_code=401, error="That password did not match.")
     response = _redirect(safe_next(nxt))
-    write_session(response, settings)
+    write_session(response, settings, "admin", name)
     return response
 
 
 @router.post("/logout")
 def logout(request: Request):
-    require_admin(request)
+    require_user(request)
     response = _redirect("/login")
     clear_session(response)
     return response

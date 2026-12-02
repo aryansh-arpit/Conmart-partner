@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0c1b33">
+  <title>{% block title %}Purchase · Conmart{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/purchase.css?v=1">
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="/purchase"><strong>Conmart</strong><em>Purchase</em></a>
+      <span class="top-spacer"></span>
+      <span class="small role-label">{{ role }}</span>
+      {% if admin %}<a class="ghost partner-link" href="/">Partner desk</a>{% endif %}
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="ghost" type="submit">Log out</button>
+      </form>
+    </div>
+    <nav class="nav">
+      <a href="/purchase">Dashboard</a>
+      <a href="/purchase/bills/new">New bill</a>
+      <a href="/purchase/bills">Register</a>
+      <a href="/purchase/products">Products</a>
+      <a href="/purchase/suppliers">Suppliers</a>
+      <a href="/purchase/reports">Reports</a>
+      <a href="/purchase/ledger">Ledger</a>
+      <a href="/purchase/reconcile">Reconcile</a>
+      <a href="/purchase/audit">Audit</a>
+    </nav>
+  </header>
+  {% if settings.stock_sync_dry_run %}
+  <div class="ribbon">Stock sync is in dry run. Bills are saved. Hyperzod stock is not changed until STOCK_SYNC_DRY_RUN=0.</div>
+  {% endif %}
+  <main class="wrap">
+    {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}
+    {% block body %}{% endblock %}
+  </main>
+</body>
+</html>

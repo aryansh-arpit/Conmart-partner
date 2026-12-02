@@ -55,6 +55,18 @@ services:
         value: "9055"
       - key: HYPERZOD_API_BASE
         value: https://api.hyperzod.app
+      - key: HYPERZOD_MERCHANT_ID
+        value: "6aafe99acb3e573746044b52"
+      - key: HYPERZOD_AUTH_MODE
+        value: api_key
+      - key: WAREHOUSE_PASSWORD
+        sync: false
+      - key: STOCK_SYNC_DRY_RUN
+        value: "1"
+      - key: LOW_STOCK_DEFAULT
+        value: "10"
+      - key: BILL_UPLOAD_DIR
+        value: /data/uploads
 
   # Customer shop for conmart.in. Separate from the partner desk so a shop
   # deploy cannot take the commission webhook down. SQLite lives on the disk,

@@ -19,6 +19,10 @@ class NeedLogin(Exception):
         self.nxt = nxt
 
 
+class NeedPurchase(Exception):
+    """A warehouse session asked for the partner commission desk."""
+
+
 def _serializer(settings: Settings) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(settings.secret_key, salt="conmart-partner")
 
@@ -31,14 +35,14 @@ def read_session(request: Request, settings: Settings) -> dict | None:
         data = _serializer(settings).loads(raw, max_age=MAX_AGE)
     except (BadSignature, SignatureExpired):
         return None
-    if not isinstance(data, dict) or data.get("role") != "admin":
+    if not isinstance(data, dict) or data.get("role") not in {"admin", "warehouse"}:
         return None
     return data
 
 
-def write_session(response: Response, settings: Settings) -> None:
+def write_session(response: Response, settings: Settings, role: str = "admin", name: str = "") -> None:
     token = _serializer(settings).dumps(
-        {"role": "admin", "csrf": secrets.token_urlsafe(24)}
+        {"role": role, "name": (name or "")[:80], "csrf": secrets.token_urlsafe(24)}
     )
     response.set_cookie(
         COOKIE,
@@ -69,12 +73,27 @@ def safe_next(value: str | None) -> str:
     return value
 
 
+def _next_path(request: Request) -> str:
+    nxt = request.url.path
+    if request.url.query:
+        nxt = f"{nxt}?{request.url.query}"
+    return nxt
+
+
+def require_user(request: Request) -> None:
+    if getattr(request.state, "role", "") not in {"admin", "warehouse"}:
+        raise NeedLogin(_next_path(request))
+
+
 def require_admin(request: Request) -> None:
+    if getattr(request.state, "role", "") == "warehouse":
+        raise NeedPurchase()
     if not getattr(request.state, "admin", False):
-        nxt = request.url.path
-        if request.url.query:
-            nxt = f"{nxt}?{request.url.query}"
-        raise NeedLogin(nxt)
+        raise NeedLogin(_next_path(request))
+
+
+def require_purchase(request: Request) -> None:
+    require_user(request)
 
 
 def csrf_ok(request: Request, token: str | None) -> bool:

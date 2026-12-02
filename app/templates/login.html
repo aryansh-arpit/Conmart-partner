@@ -7,12 +7,24 @@
     <h1>Kaarigar Partner</h1>
     <p class="lede">Commission for kaarigars who share a Conmart code. 1% after discount, delivery fee excluded, paid Monday on UPI.</p>
     {% if settings.admin_password_is_default %}
-    <p class="callout"><strong>Local password:</strong> conmart-local. Set ADMIN_PASSWORD before you deploy.</p>
+    <p class="callout"><strong>Local partner password:</strong> conmart-local. Set ADMIN_PASSWORD before you deploy.</p>
+    {% endif %}
+    {% if settings.warehouse_password_is_default %}
+    <p class="callout"><strong>Local warehouse password:</strong> warehouse-local. Warehouse staff do not see commissions.</p>
+    {% elif not settings.warehouse_password %}
+    <p class="callout">Warehouse login is off until <strong>WAREHOUSE_PASSWORD</strong> is set. An admin can still open Purchase.</p>
     {% endif %}
     {% if error %}<p class="errors">{{ error }}</p>{% endif %}
     <form method="post" action="/login">
       <input type="hidden" name="nxt" value="{{ request.query_params.get('next', '/') }}">
-      <label for="password">Admin password</label>
+      <label for="name">Your name</label>
+      <input id="name" name="name" autocomplete="name" placeholder="Shown on the stock audit log">
+      <fieldset class="desk-choice">
+        <legend>Open</legend>
+        <label class="choice"><input type="radio" name="desk" value="admin" checked> Partner desk</label>
+        <label class="choice"><input type="radio" name="desk" value="warehouse"> Warehouse · purchase only</label>
+      </fieldset>
+      <label for="password">Password</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
       <div style="height:0.8rem"></div>
       <button type="submit">Open the desk</button>

@@ -56,6 +56,7 @@ _REMOVED_PREFIXES = (
     "/purchase/godowns",
     "/purchase/suppliers",
     "/purchase/ledger",
+    "/purchase/audit",
 )
 
 

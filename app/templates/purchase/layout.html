@@ -18,6 +18,7 @@
       <a class="brand" href="/purchase"><strong>Conmart</strong><em>Purchase</em></a>
       <span class="top-spacer"></span>
       <span class="small role-label">{{ role }}</span>
+      {% if admin %}<a class="ghost settings-link" href="/staff">Settings</a>{% endif %}
       {% if admin %}<a class="ghost partner-link" href="/">Partner desk</a>{% endif %}
       <form method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -34,8 +35,6 @@
       <a href="/purchase/reports">Reports</a>
       {% endif %}
       <a href="/purchase/reconcile">Reconcile</a>
-      <a href="/purchase/audit">Audit</a>
-      {% if role == 'admin' %}<a href="/staff">Staff</a>{% endif %}
     </nav>
   </header>
   {% if settings.stock_sync_dry_run %}

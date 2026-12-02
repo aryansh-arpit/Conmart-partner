@@ -1,0 +1,23 @@
+{% extends "purchase/layout.html" %}
+{% block title %}{{ supplier.name }} ledger · Conmart{% endblock %}
+{% block body %}
+<p class="muted small"><a href="/purchase/outstanding">Outstanding</a></p>
+<h1>{{ supplier.name }} <span class="hi">{{ balance | paise }}</span></h1>
+<p><a class="btn quiet" href="/purchase/party/{{ supplier.id }}.pdf">PDF</a></p>
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Date</th><th>Voucher</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-label="Date">{{ row.date or "Opening" }}</td>
+      <td data-label="Voucher">{{ row.voucher }}</td>
+      <td data-label="Debit" class="num">{{ row.debit | paise }}</td>
+      <td data-label="Credit" class="num">{{ row.credit | paise }}</td>
+      <td data-label="Balance" class="num">{{ row.balance | paise }}</td>
+    </tr>
+    {% else %}<tr><td colspan="5">No ledger lines.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

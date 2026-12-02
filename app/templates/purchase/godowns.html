@@ -1,0 +1,41 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Godowns · Conmart{% endblock %}
+{% block body %}
+<h1>Godowns <span class="hi">गोदाम</span></h1>
+<p class="lede">A transfer changes book stock in both godowns. The store count changes only when the selling godown total changes.</p>
+<section class="card">
+  <h2>Transfer</h2>
+  <form method="post" action="/purchase/godowns/transfer">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grid-3">
+      <div><label>From</label><select name="from_id">{% for item in report %}<option value="{{ item.godown.id }}">{{ item.godown.name }}</option>{% endfor %}</select></div>
+      <div><label>To</label><select name="to_id">{% for item in report %}<option value="{{ item.godown.id }}">{{ item.godown.name }}</option>{% endfor %}</select></div>
+      <div><label>Date</label><input type="date" name="on" value="{{ today }}"></div>
+    </div>
+    <div class="grid-3">
+      <div>
+        <label>Product</label>
+        <input name="product_id" list="product-ids" placeholder="Product id">
+        <datalist id="product-ids">{% for product in products %}<option value="{{ product.product_id }}">{{ product.sku }} {{ product.name }}</option>{% endfor %}</datalist>
+      </div>
+      <div><label>Qty</label><input name="qty"></div>
+      <div><label>Unit</label><select name="unit"><option>piece</option><option>bag</option><option>kg</option></select></div>
+    </div>
+    <button class="btn orange" type="submit">Move stock</button>
+  </form>
+</section>
+{% for item in report %}
+<section class="card">
+  <h2>{{ item.godown.name }} <span class="hi">{{ item.godown.city }} · {{ "selling" if item.godown.sellable else "held" }}</span></h2>
+  {% if item.held %}
+  <ul>{% for held in item.held %}<li>{{ held.sku }} {{ held.name }} · {{ held.qty }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">No book stock in this godown.</p>{% endif %}
+</section>
+{% endfor %}
+<section class="card">
+  <h2>Recent transfers</h2>
+  {% for row in transfers %}
+  <p>{{ row.voucher_no }} · {{ names[row.from_godown_id].name if row.from_godown_id in names else "" }} → {{ names[row.to_godown_id].name if row.to_godown_id in names else "" }} · {{ row.description }} · {{ row.qty_milli | qty }}</p>
+  {% else %}<p class="muted">No transfers yet.</p>{% endfor %}
+</section>
+{% endblock %}

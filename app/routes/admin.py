@@ -17,7 +17,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.auth import clear_session, csrf_ok, require_admin, require_user, safe_eq, safe_next, write_session
+from app.auth import clear_session, csrf_ok, require_admin, require_user, write_session
+from app.staffing import authenticate
 from app.config import CITIES, PARTNER_STATUSES, TRADES, Settings
 from app.dates import IST, format_ist, monday_of, today_ist, week_label, week_range
 from app.engine import apply_parsed
@@ -95,9 +96,11 @@ def _webhook_url(request: Request) -> str:
 
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
+    if getattr(request.state, "must_change", False):
+        return _redirect("/account/password")
     if request.state.admin:
         return _redirect("/")
-    if getattr(request.state, "role", "") == "warehouse":
+    if getattr(request.state, "role", "") in {"warehouse", "accountant"}:
         return _redirect("/purchase")
     return render(request, "login.html")
 
@@ -107,25 +110,35 @@ def login_submit(
     request: Request,
     password: str = Form(""),
     nxt: str = Form("/"),
-    desk: str = Form("admin"),
+    desk: str = Form(""),
     name: str = Form(""),
+    username: str = Form(""),
+    session: Session = Depends(get_session),
 ):
     settings: Settings = request.app.state.settings
-    if desk == "warehouse":
-        if not settings.warehouse_password:
-            return render(request, "login.html", status_code=403, error="Warehouse login is off until WAREHOUSE_PASSWORD is set.")
-        if not safe_eq(password, settings.warehouse_password):
-            return render(request, "login.html", status_code=401, error="That warehouse password did not match.")
-        target = safe_next(nxt)
-        if not target.startswith("/purchase"):
-            target = "/purchase"
-        response = _redirect(target)
-        write_session(response, settings, "warehouse", name)
-        return response
-    if not safe_eq(password, settings.admin_password):
-        return render(request, "login.html", status_code=401, error="That password did not match.")
-    response = _redirect(safe_next(nxt))
-    write_session(response, settings, "admin", name)
+    result = authenticate(
+        request,
+        session,
+        username=username,
+        password=password,
+        desk=desk,
+        nxt=nxt,
+        settings=settings,
+    )
+    if not result.ok:
+        return render(request, "login.html", status_code=result.status, error=result.error)
+    response = _redirect(result.target)
+    display = name.strip() or result.name
+    write_session(
+        response,
+        settings,
+        result.role,
+        display,
+        staff_id=result.staff_id,
+        godown_ids=result.godown_ids,
+        city=result.city,
+        must_change=result.must_change,
+    )
     return response
 
 

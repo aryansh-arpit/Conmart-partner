@@ -1,0 +1,31 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Goods receipts · Conmart{% endblock %}
+{% block body %}
+<h1>Goods receipts <span class="hi">GRN</span></h1>
+<p class="lede">Partial receipts stay open on the order. Stock moves here only when the desk is set to receive on GRN. Otherwise the bill posts it once.</p>
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Voucher</th><th>Supplier</th><th>Godown</th><th>Stock</th><th></th></tr></thead>
+    <tbody>
+    {% for receipt in receipts %}
+    <tr>
+      <td data-label="Voucher">{{ receipt.voucher_no }}</td>
+      <td data-label="Supplier">{{ suppliers[receipt.supplier_id].name if receipt.supplier_id in suppliers else "—" }}</td>
+      <td data-label="Godown">{{ godowns[receipt.godown_id].name if receipt.godown_id in godowns else "—" }}</td>
+      <td data-label="Stock"><span class="badge {{ receipt.stock_effect or 'draft' }}">{{ receipt.stock_effect or "saved" }}</span></td>
+      <td>
+        {% if role != 'warehouse' and receipt.id not in billed %}
+        <form method="post" action="/purchase/grn/{{ receipt.id }}/bill">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn quiet" type="submit">Make bill</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5">No receipts yet. Open an order and receive part of it.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

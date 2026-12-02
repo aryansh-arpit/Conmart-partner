@@ -156,6 +156,8 @@ class Supplier(Base):
     state_name: Mapped[str] = mapped_column(String(60), default="")
     state_code: Mapped[str] = mapped_column(String(2), default="")
     active: Mapped[int] = mapped_column(Integer, default=1)
+    opening_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    credit_days: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -207,6 +209,14 @@ class PurchaseBill(Base):
     amount_words: Mapped[str] = mapped_column(String(240), default="")
     received_by: Mapped[str] = mapped_column(String(120), default="")
     received_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    credit_days: Mapped[int] = mapped_column(Integer, default=0)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    reverse_charge: Mapped[int] = mapped_column(Integer, default=0)
+    po_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    grn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    godown_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stock_held_by: Mapped[str] = mapped_column(String(12), default="")
+    voucher_no: Mapped[str] = mapped_column(String(40), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(16), default="draft", index=True)
     sync_status: Mapped[str] = mapped_column(String(20), default="none")
@@ -277,6 +287,7 @@ class CatalogProduct(Base):
     gst_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     hsn: Mapped[str] = mapped_column(String(16), default="")
     category_id: Mapped[str] = mapped_column(String(64), default="")
+    image_url: Mapped[str] = mapped_column(String(400), default="")
     inventory_enabled: Mapped[int | None] = mapped_column(Integer, nullable=True)
     in_stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
     stock_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -285,6 +296,17 @@ class CatalogProduct(Base):
     active: Mapped[int] = mapped_column(Integer, default=1)
     pending: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CatalogSync(Base):
+    """When the store catalog was last read into this database. Reads only."""
+
+    __tablename__ = "catalog_sync"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    refreshed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    product_count: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[str] = mapped_column(String(200), default="")
 
 
 class CategoryCache(Base):
@@ -343,6 +365,10 @@ class StockMovement(Base):
     qty_milli: Mapped[int] = mapped_column(Integer, default=0)
     requested_units: Mapped[int] = mapped_column(Integer, default=0)
     applied_units: Mapped[int] = mapped_column(Integer, default=0)
+    book_units: Mapped[int] = mapped_column(Integer, default=0)
+    rate_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    godown_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    sellable: Mapped[int] = mapped_column(Integer, default=1)
     stock_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
     stock_intended: Mapped[int | None] = mapped_column(Integer, nullable=True)
     stock_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -400,3 +426,272 @@ class BillAttachment(Base):
     content_type: Mapped[str] = mapped_column(String(80), default="")
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Godown(Base):
+    __tablename__ = "godowns"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    code: Mapped[str] = mapped_column(String(16), default="")
+    city: Mapped[str] = mapped_column(String(60), default="Lucknow")
+    sellable: Mapped[int] = mapped_column(Integer, default=1)
+    active: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class VoucherSeries(Base):
+    __tablename__ = "voucher_series"
+    __table_args__ = (UniqueConstraint("series", "financial_year", name="uq_voucher_series"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    series: Mapped[str] = mapped_column(String(8))
+    financial_year: Mapped[str] = mapped_column(String(9))
+    last_number: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    voucher_no: Mapped[str] = mapped_column(String(40), default="")
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
+    godown_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    order_date: Mapped[date] = mapped_column(Date, index=True)
+    expected_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="open")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    taxable_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    grand_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PurchaseOrderLine(Base):
+    __tablename__ = "purchase_order_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("purchase_orders.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    product_id: Mapped[str] = mapped_column(String(64), default="")
+    sku: Mapped[str] = mapped_column(String(64), default="")
+    description: Mapped[str] = mapped_column(String(300), default="")
+    hsn: Mapped[str] = mapped_column(String(16), default="")
+    unit: Mapped[str] = mapped_column(String(24), default="piece")
+    qty_milli: Mapped[int] = mapped_column(Integer, default=0)
+    received_milli: Mapped[int] = mapped_column(Integer, default=0)
+    rate_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    gst_bps: Mapped[int] = mapped_column(Integer, default=1800)
+
+
+class GoodsReceipt(Base):
+    __tablename__ = "goods_receipts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    voucher_no: Mapped[str] = mapped_column(String(40), default="")
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_orders.id"), nullable=True)
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
+    godown_id: Mapped[int] = mapped_column(ForeignKey("godowns.id"))
+    receipt_date: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    stock_effect: Mapped[str] = mapped_column(String(16), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class GoodsReceiptLine(Base):
+    __tablename__ = "goods_receipt_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    receipt_id: Mapped[int] = mapped_column(ForeignKey("goods_receipts.id"), index=True)
+    order_line_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    product_id: Mapped[str] = mapped_column(String(64), default="")
+    sku: Mapped[str] = mapped_column(String(64), default="")
+    description: Mapped[str] = mapped_column(String(300), default="")
+    hsn: Mapped[str] = mapped_column(String(16), default="")
+    unit: Mapped[str] = mapped_column(String(24), default="piece")
+    qty_milli: Mapped[int] = mapped_column(Integer, default=0)
+    rate_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    gst_bps: Mapped[int] = mapped_column(Integer, default=1800)
+
+
+class DebitNote(Base):
+    __tablename__ = "debit_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    voucher_no: Mapped[str] = mapped_column(String(40), default="")
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    bill_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
+    godown_id: Mapped[int] = mapped_column(ForeignKey("godowns.id"))
+    note_date: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    taxable_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    grand_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    sync_status: Mapped[str] = mapped_column(String(20), default="none")
+    sync_detail: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class DebitNoteLine(Base):
+    __tablename__ = "debit_note_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("debit_notes.id"), index=True)
+    product_id: Mapped[str] = mapped_column(String(64), default="")
+    sku: Mapped[str] = mapped_column(String(64), default="")
+    description: Mapped[str] = mapped_column(String(300), default="")
+    hsn: Mapped[str] = mapped_column(String(16), default="")
+    unit: Mapped[str] = mapped_column(String(24), default="piece")
+    qty_milli: Mapped[int] = mapped_column(Integer, default=0)
+    rate_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    gst_bps: Mapped[int] = mapped_column(Integer, default=1800)
+    taxable_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class MoneyAccount(Base):
+    __tablename__ = "money_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(12))
+    active: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class SupplierPayment(Base):
+    __tablename__ = "supplier_payments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    voucher_no: Mapped[str] = mapped_column(String(40), default="")
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("money_accounts.id"))
+    pay_date: Mapped[date] = mapped_column(Date, index=True)
+    mode: Mapped[str] = mapped_column(String(16))
+    reference: Mapped[str] = mapped_column(String(80), default="")
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    allocated_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PaymentAllocation(Base):
+    __tablename__ = "payment_allocations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("supplier_payments.id"), index=True)
+    bill_id: Mapped[int] = mapped_column(ForeignKey("purchase_bills.id"), index=True)
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+
+
+class StockTransfer(Base):
+    __tablename__ = "stock_transfers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    voucher_no: Mapped[str] = mapped_column(String(40), default="")
+    from_godown_id: Mapped[int] = mapped_column(ForeignKey("godowns.id"))
+    to_godown_id: Mapped[int] = mapped_column(ForeignKey("godowns.id"))
+    product_id: Mapped[str] = mapped_column(String(64), index=True)
+    sku: Mapped[str] = mapped_column(String(64), default="")
+    description: Mapped[str] = mapped_column(String(200), default="")
+    qty_milli: Mapped[int] = mapped_column(Integer, default=0)
+    transfer_date: Mapped[date] = mapped_column(Date, index=True)
+    sync_status: Mapped[str] = mapped_column(String(20), default="none")
+    sync_detail: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class StockAdjustment(Base):
+    __tablename__ = "stock_adjustments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    voucher_no: Mapped[str] = mapped_column(String(40), default="")
+    godown_id: Mapped[int] = mapped_column(ForeignKey("godowns.id"))
+    product_id: Mapped[str] = mapped_column(String(64), index=True)
+    sku: Mapped[str] = mapped_column(String(64), default="")
+    description: Mapped[str] = mapped_column(String(200), default="")
+    book_milli: Mapped[int] = mapped_column(Integer, default=0)
+    counted_milli: Mapped[int] = mapped_column(Integer, default=0)
+    delta_milli: Mapped[int] = mapped_column(Integer, default=0)
+    reason: Mapped[str] = mapped_column(String(200))
+    adjust_date: Mapped[date] = mapped_column(Date, index=True)
+    sync_status: Mapped[str] = mapped_column(String(20), default="none")
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ItemUnit(Base):
+    __tablename__ = "item_units"
+    __table_args__ = (UniqueConstraint("product_id", "unit", name="uq_item_unit"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(64), index=True)
+    unit: Mapped[str] = mapped_column(String(24))
+    to_base: Mapped[int] = mapped_column(Integer, default=1000)
+
+
+class StockLayer(Base):
+    __tablename__ = "stock_layers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(64), index=True)
+    godown_id: Mapped[int] = mapped_column(Integer, index=True)
+    qty_left: Mapped[int] = mapped_column(Integer, default=0)
+    rate_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class Gstr2bRow(Base):
+    __tablename__ = "gstr2b_rows"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    gstin: Mapped[str] = mapped_column(String(20), index=True)
+    invoice_no: Mapped[str] = mapped_column(String(60))
+    invoice_date: Mapped[str] = mapped_column(String(20), default="")
+    taxable_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="missing")
+    detail: Mapped[str] = mapped_column(String(200), default="")
+    imported_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class StaffUser(Base):
+    __tablename__ = "staff_users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    login_key: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    role: Mapped[str] = mapped_column(String(20), default="warehouse")
+    city: Mapped[str] = mapped_column(String(60), default="")
+    password_hash: Mapped[str] = mapped_column(String(200), default="")
+    active: Mapped[int] = mapped_column(Integer, default=1)
+    must_change_password: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class StaffGodown(Base):
+    __tablename__ = "staff_godowns"
+    __table_args__ = (UniqueConstraint("staff_id", "godown_id", name="uq_staff_godown"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    staff_id: Mapped[int] = mapped_column(ForeignKey("staff_users.id"), index=True)
+    godown_id: Mapped[int] = mapped_column(ForeignKey("godowns.id"), index=True)
+
+
+class LoginEvent(Base):
+    __tablename__ = "login_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    login_id: Mapped[str] = mapped_column(String(40), default="", index=True)
+    success: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[str] = mapped_column(String(200), default="")
+    ip: Mapped[str] = mapped_column(String(64), default="")

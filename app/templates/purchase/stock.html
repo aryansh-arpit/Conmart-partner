@@ -1,0 +1,90 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Live inventory · Conmart{% endblock %}
+{% block body %}
+<h1>Live inventory <span class="hi">स्टॉक · read only</span></h1>
+<p class="lede">Every product on the store, with the live count from <span class="small">product inventory</span>. Refresh reads the catalog. It does not change stock.</p>
+<form class="filters" method="get" action="/purchase/stock">
+  <div>
+    <label for="q">Search</label>
+    <input id="q" name="q" value="{{ q }}" placeholder="Name, SKU or category">
+  </div>
+  <div>
+    <label for="category">Category</label>
+    <select id="category" name="category">
+      <option value="">All categories</option>
+      {% for category_row in categories %}
+      <option value="{{ category_row.category_id }}" {% if category == category_row.category_id %}selected{% endif %}>{{ category_row.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="sort">Sort</label>
+    <select id="sort" name="sort">
+      {% for key, label in [("name", "Name"), ("sku", "SKU"), ("stock", "Live stock"), ("price", "Price"), ("rate", "Last purchase rate"), ("category", "Category")] %}
+      <option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <label class="check"><input type="checkbox" name="low" value="1" {% if low %}checked{% endif %}> Low stock only</label>
+  <button class="btn" type="submit">Apply</button>
+</form>
+<div class="actions" style="margin: 0.8rem 0 1rem">
+  <form method="post" action="/purchase/stock/refresh">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn orange" type="submit">Refresh from store</button>
+  </form>
+  <a class="btn quiet" href="/purchase/stock.xlsx?q={{ q | urlencode }}&category={{ category | urlencode }}&low={{ 1 if low else 0 }}&sort={{ sort }}">Excel</a>
+  <span class="small muted">
+    {{ rows | length }} shown · {{ low_count }} at or under reorder
+    {% if sync %} · {{ sync.product_count }} cached {{ sync.refreshed_at | ist }}{% else %} · not loaded from the store yet{% endif %}
+  </span>
+</div>
+<section class="card">
+  <table class="stack">
+    <thead>
+      <tr>
+        <th></th>
+        <th>SKU</th>
+        <th>Name</th>
+        <th>Category</th>
+        <th class="num">Price</th>
+        <th class="num">Live stock</th>
+        <th>Reorder</th>
+        <th class="num">Last rate</th>
+        <th>Godowns</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr class="{{ 'low' if row.low else '' }}">
+        <td data-label="">
+          {% if row.image_url %}
+          <img class="thumb" src="{{ row.image_url }}" alt="">
+          {% else %}
+          <span class="thumb"></span>
+          {% endif %}
+        </td>
+        <td data-label="SKU">{{ row.sku or "—" }}</td>
+        <td data-label="Name">{{ row.name }}{% if row.unit %} <span class="muted small">{{ row.unit }}</span>{% endif %}</td>
+        <td data-label="Category">{{ row.category }}</td>
+        <td data-label="Price" class="num">{{ row.price_paise | paise }}</td>
+        <td data-label="Live stock" class="num">{% if row.stock is none %}—{% else %}{{ row.stock }}{% endif %}</td>
+        <td data-label="Reorder">
+          <form method="post" action="/purchase/reorder" class="actions">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="back" value="/purchase/stock">
+            <input type="hidden" name="product_id" value="{{ row.product_id }}">
+            <input name="level" value="{{ row.reorder }}" style="width:4.5rem">
+            <button class="btn quiet" type="submit">Save</button>
+          </form>
+        </td>
+        <td data-label="Last rate" class="num">{{ row.last_rate | paise }}</td>
+        <td data-label="Godowns">{% if row.godowns %}{{ row.godowns | join(" · ") }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9">No products in this view. Refresh from the store, or clear the filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

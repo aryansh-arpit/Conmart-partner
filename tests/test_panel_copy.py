@@ -27,6 +27,11 @@ PAGES = [
     "/purchase/ledger",
     "/purchase/reconcile",
     "/purchase/audit",
+    "/purchase/stock",
+    "/purchase/po",
+    "/purchase/grn",
+    "/purchase/godowns",
+    "/staff",
 ]
 
 
@@ -76,7 +81,11 @@ def test_panel_pages_hide_vendor_name_and_webhook(client):
     )
     assert signed.status_code == 200
     _assert_clean("/purchase", signed.text)
-    for path in ("/purchase", "/purchase/bills/new", "/purchase/bills"):
+    for path in ("/purchase", "/purchase/grn", "/purchase/stock", "/purchase/godowns"):
         response = client.get(path)
         assert response.status_code == 200, path
         _assert_clean(path, response.text)
+    for path in ("/purchase/bills", "/purchase/payments", "/purchase/ledger", "/staff"):
+        blocked = client.get(path, follow_redirects=False)
+        assert blocked.status_code == 303, path
+        assert blocked.headers["location"].startswith("/purchase")

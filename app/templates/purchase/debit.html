@@ -1,0 +1,58 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Debit note · Conmart{% endblock %}
+{% block body %}
+<h1>Debit note <span class="hi">खरीद वापसी</span></h1>
+<p class="lede">A return reduces the supplier balance and the godown quantity. The store is updated only through the checked stock path.</p>
+<div class="split">
+  <section class="card">
+    <h2>New debit note</h2>
+    <form method="post" action="/purchase/debit">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Supplier</label>
+      <select name="supplier_id">
+        {% for supplier in suppliers.values() %}<option value="{{ supplier.id }}">{{ supplier.name }}</option>{% endfor %}
+      </select>
+      <div class="grid-2">
+        <div>
+          <label>Warehouse</label>
+          <select name="warehouse_id">{% for warehouse in warehouses %}<option value="{{ warehouse.id }}">{{ warehouse.name }}</option>{% endfor %}</select>
+        </div>
+        <div>
+          <label>Godown</label>
+          <select name="godown_id">{% for godown in godowns %}<option value="{{ godown.id }}">{{ godown.name }}</option>{% endfor %}</select>
+        </div>
+      </div>
+      <label>Against bill</label>
+      <select name="bill_id"><option value="">On account</option>{% for bill in posted %}<option value="{{ bill.id }}">{{ bill.bill_no }}</option>{% endfor %}</select>
+      <label>Date</label><input type="date" name="note_date" value="{{ today }}">
+      <label>Reason</label><input name="reason" required placeholder="Damaged, short, or rate difference">
+      <article class="line">
+        <label>Search live stock</label>
+        <div class="search">
+          <input data-live-pick placeholder="Name or SKU">
+          <div class="results" hidden></div>
+        </div>
+        <p class="small live-note muted"></p>
+        <input type="hidden" name="product_id">
+        <input type="hidden" name="sku">
+        <label>Description</label><input name="description">
+        <div class="grid-3">
+          <div><label>Qty</label><input name="qty"></div>
+          <div><label>Rate ₹</label><input name="rate"></div>
+          <div><label>GST %</label><input name="gst" value="18"></div>
+        </div>
+        <input type="hidden" name="unit" value="piece">
+        <input type="hidden" name="hsn">
+      </article>
+      <button class="btn orange" type="submit">Post debit note</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Notes</h2>
+    {% for note in notes %}
+    <p><strong>{{ note.voucher_no }}</strong> · {{ note.note_date }} · {{ note.grand_paise | paise }}<br><span class="small muted">{{ note.reason }}</span></p>
+    {% else %}<p class="muted">No debit notes yet.</p>{% endfor %}
+  </section>
+</div>
+<script src="/static/purchase.js?v=2"></script>
+{% endblock %}

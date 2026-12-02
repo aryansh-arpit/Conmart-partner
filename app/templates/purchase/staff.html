@@ -1,0 +1,73 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Staff · Conmart{% endblock %}
+{% block body %}
+<h1>Staff <span class="hi">टीम</span></h1>
+<p class="lede">Each person signs in with a mobile number. The shared passwords stay only as a bootstrap.</p>
+<div class="split">
+  <section class="card">
+    <h2>New person</h2>
+    <form method="post" action="/staff">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Name</label><input name="name" required>
+      <label>Mobile number</label><input name="mobile" inputmode="numeric" placeholder="10-digit login" required>
+      <div class="grid-2">
+        <div>
+          <label>Role</label>
+          <select name="role">{% for role_name in roles %}<option value="{{ role_name }}">{{ role_name }}</option>{% endfor %}</select>
+        </div>
+        <div><label>City</label><input name="city" value="Lucknow"></div>
+      </div>
+      <label>Godowns</label>
+      <div class="actions">
+        {% for godown in godowns %}
+        <label class="check"><input type="checkbox" name="godown_id" value="{{ godown.id }}"> {{ godown.name }}</label>
+        {% endfor %}
+      </div>
+      <label>Password</label><input name="password" type="password" minlength="8" required>
+      <input type="hidden" name="must_change" value="0">
+      <label class="check"><input type="checkbox" name="must_change" value="1" checked> Ask for a new password at first sign-in</label>
+      <button class="btn orange" type="submit">Create account</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>People</h2>
+    {% for person in people %}
+    <article class="line">
+      <div class="line-top">
+        <strong>{{ person.name }}</strong>
+        <span class="badge {{ 'posted' if person.active else 'voided' }}">{{ person.role }} · {{ "on" if person.active else "off" }}</span>
+      </div>
+      <p class="small">{{ person.login_key }}{% if person.city %} · {{ person.city }}{% endif %}{% if assigned.get(person.id) %} · {{ assigned[person.id] | join(", ") }}{% endif %}</p>
+      <form method="post" action="/staff/{{ person.id }}/password" class="grid-2">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="must_change" value="0">
+        <input name="password" type="password" minlength="8" placeholder="New password">
+        <label class="check"><input type="checkbox" name="must_change" value="1" checked> Force change</label>
+        <button class="btn quiet" type="submit">Reset password</button>
+      </form>
+      <form method="post" action="/staff/{{ person.id }}/active">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="active" value="{{ 0 if person.active else 1 }}">
+        <button class="btn quiet" type="submit">{{ "Switch off" if person.active else "Activate" }}</button>
+      </form>
+    </article>
+    {% else %}<p class="muted">No staff accounts yet.</p>{% endfor %}
+  </section>
+</div>
+<section class="card">
+  <h2>Sign-in log</h2>
+  <table class="stack">
+    <thead><tr><th>When</th><th>Login</th><th>Result</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for event in events %}
+    <tr>
+      <td data-label="When">{{ event.at | ist }}</td>
+      <td data-label="Login">{{ event.login_id or "—" }}</td>
+      <td data-label="Result"><span class="badge {{ 'posted' if event.success else 'failed' }}">{{ "ok" if event.success else "failed" }}</span></td>
+      <td data-label="Detail">{{ event.detail }}</td>
+    </tr>
+    {% else %}<tr><td colspan="4">No sign-ins recorded.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from datetime import timedelta
 from uuid import uuid4
 
@@ -143,6 +144,7 @@ def _ensure_movement(session: Session, bill: PurchaseBill, line: PurchaseLine, k
         kind=kind,
         qty_milli=line.qty_milli if kind == "purchase" else -line.qty_milli,
         requested_units=signed,
+        book_units=signed,
         status="pending",
         idempotency_key=key,
         actor=actor,
@@ -626,6 +628,34 @@ def _fail_job(factory, job_id: int, error: str) -> None:
         session.close()
 
 
+def _refresh_catalog_if_due(app) -> None:
+    """Background read of the store catalog. Never calls the stock write API."""
+    interval = int(getattr(app.state.settings, "catalog_refresh_seconds", 900) or 0)
+    if interval <= 0 or not app.state.stock.configured():
+        return
+    now = time.monotonic()
+    last = float(getattr(app.state, "_catalog_refresh_at", 0) or 0)
+    if last and now - last < interval:
+        return
+    app.state._catalog_refresh_at = now
+    from app.inventory.products import refresh_catalog, refresh_categories
+
+    session = app.state.session_factory()
+    try:
+        try:
+            refresh_categories(session, app.state.stock)
+        except Exception:
+            log.exception("category refresh")
+        count = refresh_catalog(session, app.state.stock, app.state.settings.low_stock_default)
+        session.commit()
+        log.info("cached %s products from the store", count)
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
 def start_retry_worker(app) -> None:
     if app.state.settings.env == "test":
         return
@@ -640,5 +670,9 @@ def start_retry_worker(app) -> None:
                 run_due(app.state.session_factory, app.state.stock, app.state.settings, limit=5)
             except Exception:
                 log.exception("stock retry queue")
+            try:
+                _refresh_catalog_if_due(app)
+            except Exception:
+                log.exception("catalog refresh")
 
     threading.Thread(target=loop, name="stock-retry", daemon=True).start()

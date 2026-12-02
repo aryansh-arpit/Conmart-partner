@@ -1,0 +1,58 @@
+{% extends "purchase/layout.html" %}
+{% block title %}{{ order.voucher_no }} · Conmart{% endblock %}
+{% block body %}
+<p class="muted small"><a href="/purchase/po">Orders</a></p>
+<h1>{{ order.voucher_no }} <span class="hi">{{ order.status }}</span></h1>
+<p class="lede">{{ supplier.name if supplier else "Supplier" }} · {{ order.order_date }} · {{ order.grand_paise | paise }}</p>
+<section class="card">
+  <h2>Receive goods</h2>
+  <p class="small muted">Enter the quantity still open, in the same units shown. Live stock is the store count, not a write.</p>
+  <form method="post" action="/purchase/po/{{ order.id }}/grn">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grid-2">
+      <div>
+        <label>Godown</label>
+        <select name="godown_id">
+          {% for godown in godowns %}<option value="{{ godown.id }}">{{ godown.name }} · {{ godown.city }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Date</label>
+        <input type="date" name="receipt_date" value="{{ today }}">
+      </div>
+    </div>
+    {% for line in lines %}
+    {% set open_qty = line.qty_milli - line.received_milli %}
+    <article class="line">
+      <strong>{{ line.description }}</strong>
+      <p class="small">Open {{ format_qty(open_qty) }} {{ line.unit }} · ordered {{ format_qty(line.qty_milli) }}
+        {% if line.product_id %} · {{ live.get(line.product_id) if live.get(line.product_id) is not none else "—" }} in stock{% endif %}
+      </p>
+      {% if not line.product_id %}
+      <label>Link a live product</label>
+      <div class="search">
+        <input data-live-pick placeholder="Search live stock">
+        <div class="results" hidden></div>
+      </div>
+      <p class="small live-note muted"></p>
+      {% endif %}
+      <input type="hidden" name="line_id" value="{{ line.id }}">
+      <input type="hidden" name="product_id" value="{{ line.product_id }}">
+      <input type="hidden" name="sku" value="{{ line.sku }}">
+      <label>Receive now</label>
+      <input name="qty" inputmode="decimal" placeholder="0" {% if open_qty <= 0 %}disabled{% endif %}>
+    </article>
+    {% endfor %}
+    {% if order.status != 'closed' %}<button class="btn orange" type="submit">Post goods receipt</button>{% endif %}
+  </form>
+</section>
+{% if receipts %}
+<section class="card">
+  <h2>Receipts</h2>
+  {% for receipt in receipts %}
+  <p><a href="/purchase/grn">{{ receipt.voucher_no }}</a> · {{ receipt.receipt_date }} · {{ receipt.stock_effect or "saved" }}</p>
+  {% endfor %}
+</section>
+{% endif %}
+<script src="/static/purchase.js?v=2"></script>
+{% endblock %}

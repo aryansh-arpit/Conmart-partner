@@ -347,8 +347,18 @@ def post_bill(factory, session: Session, bill_id: int, client: HyperzodStock, se
         bill.status = "posted"
         bill.posted_at = utcnow()
         bill.updated_by = actor
+        if not bill.due_date:
+            from datetime import timedelta
+
+            days = int(bill.credit_days or 0)
+            bill.due_date = bill.bill_date + timedelta(days=days)
         audit(session, actor, "bill.post", "bill", bill.id, {"status": "draft"}, {"status": "posted", "grand_paise": bill.grand_paise})
         session.commit()
+    if bill.stock_held_by == "grn":
+        bill.sync_status = "skipped"
+        bill.sync_detail = "Stock was already received on the goods receipt, so this bill does not add it again."
+        session.commit()
+        return bill.sync_detail
     return sync_bill(factory, session, bill, client, settings, actor, "purchase")
 
 

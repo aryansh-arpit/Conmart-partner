@@ -1,6 +1,15 @@
 {% extends "purchase/layout.html" %}
 {% block title %}Purchase dashboard · Conmart{% endblock %}
 {% block body %}
+{% if role == 'warehouse' %}
+<h1>Warehouse <span class="hi">godown · receipt · count</span></h1>
+<p class="lede">Receive goods, move them between your godowns, and read live stock. Payments stay with accounts.</p>
+<div class="actions">
+  <a class="btn" href="/purchase/grn">Goods receipt</a>
+  <a class="btn orange" href="/purchase/stock">Live stock</a>
+  <a class="btn quiet" href="/purchase/godowns">Transfer</a>
+</div>
+{% else %}
 <h1>Purchase <span class="hi">खरीद · Lucknow and the next city</span></h1>
 <p class="lede">Supplier bills in, then live stock is updated after a re-read and a verify. Warehouse staff stay on this desk.</p>
 <section class="kpis">
@@ -73,4 +82,5 @@
   </table>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

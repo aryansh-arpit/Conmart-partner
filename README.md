@@ -140,7 +140,13 @@ Dry run is the default. Posting a bill fills the ledger and does not change Hype
 
 `updateCountBulk` had not been exercised against the live store when this was added, which is why dry run stays on until you do the check above. Product create is held back by the same flag: the screen stores the payload and shows a preview until dry run is off.
 
-Set `WAREHOUSE_PASSWORD` before store staff use the desk. On Render, `BILL_UPLOAD_DIR=/data/uploads` keeps photos on the disk. New tables are created on boot.
+Set `WAREHOUSE_PASSWORD` only as a bootstrap. Day-to-day sign-in is a staff account: name, mobile number, role (warehouse, accountant, or admin), godowns and city, with an Argon2id password. Warehouse staff see receipts, transfers and live stock for their godowns. They do not open payments or the partner desk.
+
+**Live inventory** (`/purchase/stock`) reads the whole store catalog. It walks `catalog/product/list` page by page and uses `product_inventory` (from the list row, or from the product view when the list omits it). The screen shows the photo, SKU, name, category, price, live stock, reorder level, last purchase rate and godown split. Search, category, low-stock and sort apply to that cached copy, and Excel exports the same rows. **Refresh from store** and a background pass every `CATALOG_REFRESH_SECONDS` (default 15 minutes) only read. Purchase orders, goods receipts and bills pick items from this list and show the current count. Stock still changes only through the existing re-read, write and verify path.
+
+`STOCK_POST_ON` is `bill` or `grn` (default `bill`), so a receipt and its bill never both add the same quantity. `STOCK_VALUATION` is `average` or `fifo`.
+
+On Render, `BILL_UPLOAD_DIR=/data/uploads` keeps photos on the disk. New tables are created on boot.
 
 ## MSG91
 

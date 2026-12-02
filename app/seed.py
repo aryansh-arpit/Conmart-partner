@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Partner, Warehouse
+from app.models import Godown, MoneyAccount, Partner, Warehouse
 
 
 def seed(session: Session) -> None:
@@ -39,4 +39,12 @@ def seed(session: Session) -> None:
                 active=1,
             )
         )
+    session.flush()
+    warehouse = session.scalar(select(Warehouse).where(Warehouse.code == "LKO"))
+    if warehouse and not session.scalar(select(Godown).where(Godown.warehouse_id == warehouse.id)):
+        session.add(Godown(warehouse_id=warehouse.id, name="Main store", code="MAIN", city=warehouse.city, sellable=1))
+        session.add(Godown(warehouse_id=warehouse.id, name="Overflow", code="HOLD", city=warehouse.city, sellable=0))
+    if session.scalar(select(MoneyAccount).limit(1)) is None:
+        session.add(MoneyAccount(name="Cash", kind="cash"))
+        session.add(MoneyAccount(name="Bank", kind="bank"))
     session.flush()

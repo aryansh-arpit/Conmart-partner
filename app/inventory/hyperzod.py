@@ -53,6 +53,7 @@ class CatalogItem:
     stock_count: int | None
     category_ids: list[str] = field(default_factory=list)
     hsn: str = ""
+    image_url: str = ""
 
 
 @dataclass
@@ -135,6 +136,31 @@ def _hsn_of(row: dict) -> str:
     return ""
 
 
+def image_url_of(row: dict) -> str:
+    images = row.get("product_images") or row.get("images") or []
+    if isinstance(images, str):
+        return images.strip()
+    if isinstance(images, dict):
+        images = [images]
+    if not isinstance(images, list):
+        return ""
+    chosen = None
+    for image in images:
+        if isinstance(image, str) and image.strip():
+            return image.strip()
+        if isinstance(image, dict) and image.get("is_cover"):
+            chosen = image
+            break
+    if chosen is None:
+        for image in images:
+            if isinstance(image, dict):
+                chosen = image
+                break
+    if not isinstance(chosen, dict):
+        return ""
+    return str(chosen.get("thumb_url") or chosen.get("thumbnail") or chosen.get("file_url") or chosen.get("url") or "").strip()
+
+
 def parse_product(row: dict) -> CatalogItem | None:
     if not isinstance(row, dict):
         return None
@@ -162,6 +188,7 @@ def parse_product(row: dict) -> CatalogItem | None:
         stock_count=parse_stock_count(row),
         category_ids=[str(item) for item in categories if item],
         hsn=_hsn_of(row),
+        image_url=image_url_of(row),
     )
 
 
@@ -305,7 +332,7 @@ class HyperzodStock:
         seen: set[str] = set()
         with self._client() as client:
             page = 1
-            while page <= 40:
+            while page <= 100:
                 response = client.get(
                     LIST_PATH,
                     params={
@@ -327,12 +354,33 @@ class HyperzodStock:
                     break
                 current = int(meta.get("current_page") or page)
                 last = meta.get("last_page")
+                total = meta.get("total")
                 if last is not None and current >= int(last):
+                    break
+                if total is not None and len(found) >= int(total):
                     break
                 if meta.get("next_page_url") in (None, "") and last is None and len(rows) < 100:
                     break
                 page += 1
+                if page > 100:
+                    break
+            self._fill_missing_stock(client, found)
         return found
+
+    def _fill_missing_stock(self, client: httpx.Client, items: list[CatalogItem]) -> None:
+        """List rows sometimes omit product_inventory. The view call is the stock count."""
+        for item in items:
+            if item.stock_count is not None:
+                continue
+            try:
+                response = client.get(
+                    VIEW_PATH,
+                    params={"id": item.product_id, "merchant_id": self.settings.hyperzod_merchant_id},
+                )
+                payload = self._read(response, "view product")
+            except HyperzodError:
+                continue
+            item.stock_count = parse_stock_count(unwrap_object(payload))
 
     def view_product(self, product_id: str) -> dict:
         self._require()

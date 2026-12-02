@@ -1,0 +1,41 @@
+{% extends "purchase/layout.html" %}
+{% block title %}GST · Conmart{% endblock %}
+{% block body %}
+<h1>GST <span class="hi">input tax</span></h1>
+<section class="kpis">
+  <article class="kpi"><span>Taxable</span><strong>{{ totals.taxable | paise }}</strong></article>
+  <article class="kpi"><span>CGST</span><strong>{{ totals.cgst | paise }}</strong></article>
+  <article class="kpi"><span>SGST</span><strong>{{ totals.sgst | paise }}</strong></article>
+  <article class="kpi"><span>IGST</span><strong>{{ totals.igst | paise }}</strong><em>Reverse charge {{ totals.rcm | paise }}</em></article>
+</section>
+<section class="card">
+  <h2>Match a 2B file</h2>
+  <p class="small muted">JSON, CSV or Excel with columns gstin, invoice_no, taxable, tax. Status is matched, missing or mismatch.</p>
+  <form method="post" action="/purchase/gst" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="upload" accept=".json,.csv,.xlsx" required>
+    <button class="btn" type="submit">Match</button>
+  </form>
+  {% if matches %}
+  <table class="stack">
+    <thead><tr><th>GSTIN</th><th>Invoice</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for row in matches %}
+    <tr>
+      <td data-label="GSTIN">{{ row.gstin }}</td>
+      <td data-label="Invoice">{{ row.invoice_no }}</td>
+      <td data-label="Status"><span class="badge {{ row.status }}">{{ row.status }}</span></td>
+      <td data-label="Detail">{{ row.detail }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>Posted bills</h2>
+  {% for bill in bills %}
+  <p>{{ bill.bill_no }} · {{ bill.supplier_name }} · {{ bill.grand_paise | paise }}{% if bill.reverse_charge %} · reverse charge{% endif %}</p>
+  {% else %}<p class="muted">No posted bills.</p>{% endfor %}
+</section>
+{% endblock %}

@@ -15,8 +15,9 @@
   --bad-bg: #fdecea;
   --shadow: 0 1px 2px rgba(26, 36, 33, 0.05), 0 12px 32px rgba(26, 36, 33, 0.05);
   --radius: 16px;
-  --font: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
-  --display: "Fraunces", Georgia, serif;
+  --primary-font: "Poppins", system-ui, sans-serif;
+  --font: var(--primary-font);
+  --display: var(--primary-font);
 }
 
 * { box-sizing: border-box; }
@@ -69,7 +70,7 @@ img { max-width: 100%; }
 }
 .brand strong {
   font-family: var(--display);
-  font-weight: 560;
+  font-weight: 600;
   font-size: 1.35rem;
   letter-spacing: -0.03em;
 }
@@ -79,7 +80,7 @@ img { max-width: 100%; }
   border-radius: 999px;
   padding: 0.1rem 0.5rem;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.02em;
 }
 .pill {
@@ -121,7 +122,7 @@ nav.main a:hover, nav.main a.active { background: rgba(255, 255, 255, 0.12); }
 .stripe { height: 4px; background: linear-gradient(90deg, var(--coral), var(--coral-dark)); }
 
 .wrap { max-width: 1080px; margin: 0 auto; padding: 1.25rem 1.1rem 3rem; }
-h1, h2, h3 { font-family: var(--display); font-weight: 560; letter-spacing: -0.03em; margin: 0 0 0.4rem; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -0.03em; margin: 0 0 0.4rem; }
 h1 { font-size: 2rem; line-height: 1.15; }
 h2 { font-size: 1.35rem; }
 .lede { color: var(--muted); margin: 0 0 1.1rem; max-width: 42rem; }
@@ -152,6 +153,8 @@ h2 { font-size: 1.35rem; }
 .stat .label { color: var(--muted); font-size: 0.8rem; }
 .stat .value {
   font-family: var(--display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: 1.7rem;
   margin-top: 0.15rem;
 }
@@ -177,7 +180,7 @@ h2 { font-size: 1.35rem; }
 }
 
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+th { text-align: left; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 td, th { padding: 0.65rem 0.4rem; vertical-align: top; border-bottom: 1px solid var(--line); }
 tr:last-child td { border-bottom: 0; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -192,7 +195,7 @@ tr:last-child td { border-bottom: 0; }
   border-radius: 999px;
   padding: 0.12rem 0.5rem;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   background: #eef1ee;
   color: var(--ink);
 }
@@ -209,7 +212,7 @@ tr:last-child td { border-bottom: 0; }
   border-radius: 999px;
   padding: 0.65rem 1rem;
   min-height: 44px;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
   text-decoration: none;
   display: inline-flex;
@@ -226,7 +229,7 @@ tr:last-child td { border-bottom: 0; }
 .btn.small, button.small { min-height: 36px; padding: 0.35rem 0.75rem; font-size: 0.88rem; }
 .row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 
-label { display: block; font-size: 0.82rem; font-weight: 650; margin-bottom: 0.25rem; }
+label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem; }
 input, select, textarea {
   width: 100%;
   font: inherit;
@@ -318,5 +321,5 @@ footer.note { color: var(--muted); font-size: 0.85rem; margin-top: 1.5rem; }
   table.stack thead { display: none; }
   table.stack tr { display: block; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 0.7rem; padding: 0.35rem 0.6rem; background: white; }
   table.stack td { display: flex; justify-content: space-between; gap: 1rem; border: 0; padding: 0.4rem 0; }
-  table.stack td::before { content: attr(data-label); color: var(--muted); font-size: 0.78rem; font-weight: 650; }
+  table.stack td::before { content: attr(data-label); color: var(--muted); font-size: 0.78rem; font-weight: 600; }
 }

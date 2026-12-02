@@ -27,15 +27,11 @@
     <nav class="nav">
       <a href="/purchase">Dashboard</a>
       <a href="/purchase/stock">Live stock</a>
-      <a href="/purchase/grn">GRN</a>
-      <a href="/purchase/godowns">Godowns</a>
       {% if role != 'warehouse' %}
+      <a href="/purchase/products">Products</a>
       <a href="/purchase/po">Orders</a>
       <a href="/purchase/bills/new">New bill</a>
-      <a href="/purchase/products">Products</a>
-      <a href="/purchase/suppliers">Suppliers</a>
       <a href="/purchase/reports">Reports</a>
-      <a href="/purchase/ledger">Ledger</a>
       {% endif %}
       <a href="/purchase/reconcile">Reconcile</a>
       <a href="/purchase/audit">Audit</a>
@@ -52,9 +48,7 @@
   {% if role == 'warehouse' %}
   <nav class="dock-nav" aria-label="Warehouse">
     <a href="/purchase">Home</a>
-    <a href="/purchase/grn">Receipts</a>
     <a href="/purchase/stock">Stock</a>
-    <a href="/purchase/godowns">Move</a>
   </nav>
   {% endif %}
 </body>

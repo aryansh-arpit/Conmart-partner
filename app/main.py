@@ -47,7 +47,16 @@ def _warehouse_blocked(path: str) -> bool:
 
 
 _REMOVED_EXACT = {"/purchase/bills", "/purchase/register.csv", "/purchase/register.xlsx"}
-_REMOVED_PREFIXES = ("/purchase/debit", "/purchase/payments", "/purchase/outstanding", "/purchase/gst")
+_REMOVED_PREFIXES = (
+    "/purchase/debit",
+    "/purchase/payments",
+    "/purchase/outstanding",
+    "/purchase/gst",
+    "/purchase/grn",
+    "/purchase/godowns",
+    "/purchase/suppliers",
+    "/purchase/ledger",
+)
 
 
 def _removed_desk(path: str) -> bool:

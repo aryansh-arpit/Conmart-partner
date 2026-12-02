@@ -50,7 +50,7 @@
 <section class="card">
   <h2>Receipts</h2>
   {% for receipt in receipts %}
-  <p><a href="/purchase/grn">{{ receipt.voucher_no }}</a> · {{ receipt.receipt_date }} · {{ receipt.stock_effect or "saved" }}</p>
+  <p>{{ receipt.voucher_no }} · {{ receipt.receipt_date }} · {{ receipt.stock_effect or "saved" }}</p>
   {% endfor %}
 </section>
 {% endif %}

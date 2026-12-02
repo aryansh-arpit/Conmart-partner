@@ -249,5 +249,5 @@ def test_warehouse_cannot_open_payments(client):
     assert signed.status_code == 303
     blocked = client.get("/purchase/payments", follow_redirects=False)
     assert blocked.status_code == 303
-    assert client.get("/purchase/grn").status_code == 200
+    assert client.get("/purchase/grn", follow_redirects=False).status_code == 303
     assert client.get("/purchase/stock").status_code == 200

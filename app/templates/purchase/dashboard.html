@@ -3,11 +3,9 @@
 {% block body %}
 {% if role == 'warehouse' %}
 <h1>Warehouse <span class="hi">godown · receipt · count</span></h1>
-<p class="lede">Receive goods, move them between your godowns, and read live stock. Payments stay with accounts.</p>
+<p class="lede">Read live stock for the products on the store.</p>
 <div class="actions">
-  <a class="btn" href="/purchase/grn">Goods receipt</a>
   <a class="btn orange" href="/purchase/stock">Live stock</a>
-  <a class="btn quiet" href="/purchase/godowns">Transfer</a>
 </div>
 {% else %}
 <h1>Purchase <span class="hi">खरीद · Lucknow and the next city</span></h1>

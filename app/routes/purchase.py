@@ -59,6 +59,7 @@ from app.models import (
     PurchaseBill,
     PurchaseLine,
     StockMovement,
+    Godown,
     Supplier,
     SyncJob,
     Warehouse,
@@ -177,6 +178,37 @@ def _masters(session: Session):
     suppliers = session.scalars(select(Supplier).where(Supplier.active == 1).order_by(Supplier.name)).all()
     warehouses = session.scalars(select(Warehouse).where(Warehouse.active == 1).order_by(Warehouse.city, Warehouse.name)).all()
     return suppliers, warehouses
+
+
+def _remember_godown(session: Session, bill: PurchaseBill, raw: str) -> None:
+    godowns = _godowns_for(session, bill.warehouse_id)
+    chosen = None
+    if raw.strip().isdigit():
+        wanted = int(raw)
+        chosen = next((row for row in godowns if row.id == wanted), None)
+    if chosen is None:
+        fallback = _default_godown_id(godowns)
+        chosen = next((row for row in godowns if row.id == fallback), None)
+    if chosen is not None:
+        bill.godown_id = chosen.id
+
+
+def _godowns_for(session: Session, warehouse_id: int | None = None) -> list[Godown]:
+    statement = select(Godown).where(Godown.active == 1).order_by(Godown.sellable.desc(), Godown.name)
+    if warehouse_id:
+        statement = statement.where(Godown.warehouse_id == warehouse_id)
+    return list(session.scalars(statement).all())
+
+
+def _default_godown_id(godowns: list[Godown]) -> int | None:
+    if not godowns:
+        return None
+    if len(godowns) == 1:
+        return godowns[0].id
+    for godown in godowns:
+        if godown.sellable:
+            return godown.id
+    return godowns[0].id
 
 
 def _sniff(content: bytes, content_type: str) -> str | None:
@@ -301,10 +333,42 @@ def warehouse_save(
     return _redirect("/purchase/suppliers", "Warehouse saved.")
 
 
+@router.post("/purchase/bills/supplier")
+def bill_add_supplier(
+    request: Request,
+    session: Session = Depends(get_session),
+    csrf: str = Form(""),
+    name: str = Form(""),
+    gstin: str = Form(""),
+    city: str = Form("Lucknow"),
+    state_code: str = Form(""),
+):
+    require_purchase(request)
+    if not csrf_ok(request, csrf):
+        return _redirect("/purchase/bills/new", "Form expired. Try again.")
+    try:
+        supplier = save_supplier(
+            session,
+            {"name": name, "gstin": gstin, "city": city, "state_code": state_code},
+            None,
+            actor(request),
+        )
+    except BillError as exc:
+        return _redirect("/purchase/bills/new", str(exc))
+    return _redirect(f"/purchase/bills/new?supplier={supplier.id}", f"{supplier.name} added.")
+
+
 @router.get("/purchase/bills/new", response_class=HTMLResponse)
 def bill_new(request: Request, session: Session = Depends(get_session)):
     require_purchase(request)
     suppliers, warehouses = _masters(session)
+    warehouse_id = warehouses[0].id if len(warehouses) == 1 else next((row.id for row in warehouses if row.code == "LKO"), warehouses[0].id if warehouses else None)
+    godowns = _godowns_for(session, warehouse_id)
+    picked = request.query_params.get("supplier")
+    try:
+        selected_supplier = int(picked) if picked else None
+    except ValueError:
+        selected_supplier = None
     return render(
         request,
         "purchase/bill_form.html",
@@ -313,6 +377,9 @@ def bill_new(request: Request, session: Session = Depends(get_session)):
         lines_payload=[],
         suppliers=suppliers,
         warehouses=warehouses,
+        godowns=godowns,
+        default_godown=_default_godown_id(godowns),
+        selected_supplier=selected_supplier,
         categories=_categories(session),
     )
 
@@ -322,10 +389,11 @@ def bill_edit(request: Request, bill_id: int, session: Session = Depends(get_ses
     require_purchase(request)
     bill = session.get(PurchaseBill, bill_id)
     if bill is None:
-        return _redirect("/purchase/bills", "Bill not found.")
+        return _redirect("/purchase", "Bill not found.")
     if bill.status != "draft":
         return _redirect(f"/purchase/bills/{bill_id}")
     suppliers, warehouses = _masters(session)
+    godowns = _godowns_for(session, bill.warehouse_id)
     lines = session.scalars(select(PurchaseLine).where(PurchaseLine.bill_id == bill.id).order_by(PurchaseLine.position)).all()
     return render(
         request,
@@ -335,6 +403,9 @@ def bill_edit(request: Request, bill_id: int, session: Session = Depends(get_ses
         lines_payload=[_line_payload(line) for line in lines],
         suppliers=suppliers,
         warehouses=warehouses,
+        godowns=godowns,
+        default_godown=bill.godown_id or _default_godown_id(godowns),
+        selected_supplier=bill.supplier_id,
         categories=_categories(session),
     )
 
@@ -434,6 +505,7 @@ async def _store_bill(request: Request, session: Session, form, photo, bill_id: 
     try:
         data = _bill_in(form, _lines(str(form.get("lines_json") or "[]")))
         bill = save_bill(session, data, bill_id, actor(request))
+        _remember_godown(session, bill, str(form.get("godown_id") or ""))
         if photo and photo.filename:
             stored, content_type = _store_photo(request.app.state.settings, photo, "bills")
             session.add(

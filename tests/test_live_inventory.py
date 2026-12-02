@@ -203,7 +203,17 @@ def test_removed_purchase_pages_go_back_to_the_dashboard(client):
     desk = client.get("/purchase")
     assert desk.status_code == 200
     nav = desk.text.replace("/purchase/bills/", "/kept/")
-    for href in ("/purchase/debit", "/purchase/payments", "/purchase/outstanding", "/purchase/gst", "/purchase/bills"):
+    for href in (
+        "/purchase/debit",
+        "/purchase/payments",
+        "/purchase/outstanding",
+        "/purchase/gst",
+        "/purchase/bills",
+        "/purchase/grn",
+        "/purchase/godowns",
+        "/purchase/suppliers",
+        "/purchase/ledger",
+    ):
         assert f'href="{href}"' not in nav
     for path in (
         "/purchase/bills",
@@ -213,6 +223,10 @@ def test_removed_purchase_pages_go_back_to_the_dashboard(client):
         "/purchase/outstanding.xlsx",
         "/purchase/gst",
         "/purchase/register.csv",
+        "/purchase/grn",
+        "/purchase/godowns",
+        "/purchase/suppliers",
+        "/purchase/ledger",
     ):
         blocked = client.get(path, follow_redirects=False)
         assert blocked.status_code == 303, path

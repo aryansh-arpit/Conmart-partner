@@ -123,6 +123,26 @@ def test_update_pricing_keeps_the_selling_price_and_fills_cost():
     assert description == "<p>New description</p>"
 
 
+def test_existing_store_questions_round_trip():
+    html = (
+        '<div class="conmart-pdp-summary"><p>Brand: TASKI Product: R6 cleaner</p></div>'
+        '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Full product details ▾</summary>'
+        '<div style="margin-top:10px"><p>Brand: TASKI Product: R6 cleaner Use On: Toilet bowls only</p></div></details>'
+        '<details style="margin-top:12px;background:#f5f7fb"><summary style="cursor:pointer;font-weight:600">Questions &amp; answers ▾</summary>'
+        '<div><details style="margin:6px 0"><summary style="cursor:pointer;font-weight:600">Do I need to dilute it?</summary>'
+        '<div style="margin-top:8px">No. It is ready to use.</div></details></div></details>'
+    )
+    parsed = parse_copy(html)
+    assert {"key": "Brand", "value": "TASKI"} in parsed["specs"]
+    assert {"key": "Use On", "value": "Toilet bowls only"} in parsed["specs"]
+    assert parsed["faqs"] == [{"question": "Do I need to dilute it?", "answer": "No. It is ready to use."}]
+    rebuilt = build_description_html(parsed["description"], parsed["specs"], parsed["faqs"])
+    again = parse_copy(rebuilt)
+    assert again["faqs"] == parsed["faqs"]
+    assert {"key": "Brand", "value": "TASKI"} in again["specs"]
+    assert rebuilt.count("Do I need to dilute it?") == 1
+
+
 def test_description_html_round_trip():
     html = build_description_html(
         "OPC 53 for slabs.",
@@ -135,8 +155,8 @@ def test_description_html_round_trip():
     assert {"key": "ISI mark", "value": "IS 269"} in parsed["specs"]
     assert parsed["faqs"] == [{"question": "क्या यह ISI है?", "answer": "हाँ, IS 269."}]
     assert 'class="conmart-pdp-summary"' in html
-    assert ">FAQ</summary>" in html
-    assert ">Full product details</summary>" in html
+    assert "Questions &amp; answers" in html
+    assert "Full product details" in html
 
 
 def test_dry_run_saves_locally_and_live_update_sends_description(client):
@@ -196,7 +216,7 @@ def test_dry_run_saves_locally_and_live_update_sends_description(client):
     description = next(item["value"] for item in body["language_translation"] if item["key"] == "description")
     assert "Brand: UltraTech" in description
     assert "Is it ISI marked?" in description
-    assert "FAQ" in description
+    assert "Questions" in description
     assert body["id"] == "p-cem"
     assert body["product_pricing"]["type"] == "flat"
     assert body["product_pricing"]["price_sell"] == 340
@@ -342,3 +362,59 @@ def test_store_error_toast_keeps_the_full_message(client):
     message = unquote(sent.headers["location"])
     assert detail in message
     assert len(detail) > 240
+
+
+def test_price_change_confirms_then_updates_only_that_field(client):
+    login(client)
+    _product(client)
+    session = client.app.state.session_factory()
+    product = session.scalar(__import__("sqlalchemy").select(CatalogProduct).where(CatalogProduct.product_id == "p-cem"))
+    product.price_sell_paise = 34000
+    product.price_buy_paise = 30000
+    product.stock_count = 12
+    product.description_html = (
+        '<div class="conmart-pdp-summary"><p>Brand: TASKI</p></div>'
+        '<details><summary>Questions &amp; answers ▾</summary><div>'
+        '<details><summary>Do I need to dilute it?</summary><div>No. It is ready to use.</div></details>'
+        '</div></details>'
+    )
+    session.commit()
+    session.close()
+    page = client.get("/purchase/catalog/p-cem?tab=qa")
+    assert "Do I need to dilute it?" in page.text
+    token = _csrf(page.text)
+    stock = RecordingStock()
+    client.app.state.stock = stock
+    client.app.state.settings.catalog_write_dry_run = False
+    client.app.state.settings.stock_sync_dry_run = True
+    held = client.post(
+        "/purchase/catalog/p-cem/details",
+        data={"csrf": token, "name": "OPC Cement", "sku": "CEM-1", "unit": "Bag", "gst": "18", "price_sell": "360", "price_buy": "300", "stock": "12", "status": "listed"},
+        follow_redirects=False,
+    )
+    assert held.status_code == 200
+    assert "Selling price" in held.text and "340" in held.text and "360" in held.text
+    assert stock.updates == []
+    sent = client.post(
+        "/purchase/catalog/p-cem/details",
+        data={
+            "csrf": token,
+            "confirm": "1",
+            "name": "OPC Cement",
+            "sku": "CEM-1",
+            "unit": "Bag",
+            "gst": "18",
+            "price_sell": "360",
+            "price_buy": "300",
+            "stock": "20",
+            "status": "listed",
+        },
+        follow_redirects=False,
+    )
+    assert sent.status_code == 303
+    body = stock.updates[-1]
+    assert body["product_pricing"]["price_sell"] == 360
+    assert body["product_inventory"] == 12
+    assert body["product_quantity"]["max_quantity"] == 10
+    description = next(item["value"] for item in body["language_translation"] if item["key"] == "description")
+    assert description == "<p>Old description</p>"

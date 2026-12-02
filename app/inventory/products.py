@@ -203,9 +203,9 @@ def create_product(
         actor=actor,
         status="dry_run",
     )
-    if settings.stock_sync_dry_run or not client.configured():
+    if settings.catalog_write_dry_run or not client.configured():
         draft.hyperzod_product_id = f"pending:{chosen_sku}"
-        draft.error = "" if settings.stock_sync_dry_run else "The store is not configured, so this is a preview only."
+        draft.error = "" if settings.catalog_write_dry_run else "The store is not configured, so this is a preview only."
         session.add(draft)
         _upsert_catalog(
             session,
@@ -226,7 +226,11 @@ def create_product(
         return draft
 
     try:
-        created = client.create_product(payload)
+        outgoing = dict(payload)
+        if settings.stock_sync_dry_run:
+            outgoing.pop("product_inventory", None)
+            outgoing["is_inventory_enabled"] = False
+        created = client.create_product(outgoing)
     except HyperzodError as exc:
         draft.status = "failed"
         draft.error = str(exc)

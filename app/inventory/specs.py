@@ -20,53 +20,62 @@ SPEC_SUGGESTIONS = ("Brand", "Grade", "Weight", "Size", "Material", "ISI mark")
 
 def parse_copy(raw_html: str) -> dict:
     source = raw_html or ""
-    description = _summary_text(source)
-    specs = _spec_rows(source)
     faqs = _faq_rows(source)
+    spec_source = _without_questions(source)
+    specs = _spec_rows(spec_source)
+    description = _prose(spec_source, specs)
     if not description and not specs:
-        description = _plain(source)
+        description = _plain(spec_source)
     return {"description": description, "specs": specs, "faqs": faqs}
 
 
 def load_copy(product: CatalogProduct) -> dict:
+    parsed = parse_copy(product.description_html or "")
     if product.content_json:
         try:
             saved = json.loads(product.content_json)
         except json.JSONDecodeError:
             saved = None
         if isinstance(saved, dict):
-            return {
-                "description": str(saved.get("description") or ""),
-                "specs": _clean_pairs(saved.get("specs"), "key", "value"),
-                "faqs": _clean_pairs(saved.get("faqs"), "question", "answer"),
-            }
-    return parse_copy(product.description_html or "")
+            specs = _clean_pairs(saved.get("specs"), "key", "value")
+            faqs = _clean_pairs(saved.get("faqs"), "question", "answer")
+            description = str(saved.get("description") or "")
+            if specs or faqs or description:
+                return {
+                    "description": description or parsed["description"],
+                    "specs": specs or parsed["specs"],
+                    "faqs": faqs or parsed["faqs"],
+                }
+    return parsed
 
 
 def build_description_html(description: str, specs: list[dict], faqs: list[dict]) -> str:
+    """Same blocks the website already renders: summary, details, then nested questions."""
     spec_lines = [f"{row['key']}: {row['value']}" for row in specs if row.get("key") and row.get("value")]
-    summary_bits = [description.strip(), *spec_lines]
-    summary = " ".join(bit for bit in summary_bits if bit)
+    prose = " ".join((description or "").split()).strip()
+    body = " ".join(bit for bit in [prose, *spec_lines] if bit)
     parts = [
-        f'<div class="conmart-pdp-summary"><p>{_esc(summary)}</p></div>',
+        f'<div class="conmart-pdp-summary"><p>{_esc(body)}</p></div>',
         (
             '<details style="margin-top:12px;border:1px solid #e5e5e5;border-radius:8px;padding:8px 12px;background:#fafafa">'
-            '<summary style="cursor:pointer;font-weight:600">Full product details</summary>'
-            '<div style="margin-top:10px;line-height:1.55">'
+            '<summary style="cursor:pointer;font-weight:600">Full product details ▾</summary>'
+            f'<div style="margin-top:10px;line-height:1.55"><p>{_esc(body)}</p></div></details>'
         ),
     ]
-    for line in spec_lines:
-        parts.append(f"<p>{_esc(line)}</p>")
-    if description.strip():
-        parts.append(f"<p>{_esc(description.strip())}</p>")
-    parts.append("</div></details>")
     if faqs:
         parts.append(
-            '<details style="margin-top:12px;border:1px solid #e5e5e5;border-radius:8px;padding:8px 12px;background:#fafafa">'
-            '<summary style="cursor:pointer;font-weight:600">FAQ</summary><div style="margin-top:10px;line-height:1.55">'
+            '<details style="margin-top:12px;border:1px solid #e5e5e5;border-radius:8px;padding:8px 12px;background:#f5f7fb">'
+            '<summary style="cursor:pointer;font-weight:600">Questions &amp; answers ▾</summary>'
+            '<div style="margin-top:10px;line-height:1.55">'
         )
         for row in faqs:
-            parts.append(f"<p>Q: {_esc(row['question'])}</p><p>A: {_esc(row['answer'])}</p>")
+            if not row.get("question") or not row.get("answer"):
+                continue
+            parts.append(
+                '<details style="margin:6px 0;border:1px solid #eee;border-radius:6px;padding:6px 10px;background:#fff">'
+                f'<summary style="cursor:pointer;font-weight:600">{_esc(row["question"])}</summary>'
+                f'<div style="margin-top:8px">{_esc(row["answer"])}</div></details>'
+            )
         parts.append("</div></details>")
     return "".join(parts)
 
@@ -138,44 +147,128 @@ def _esc(value: str) -> str:
     return html.escape(value or "", quote=True)
 
 
+_COLON = re.compile(r":\s+")
+_LABEL_PREFIXES = {
+    "product",
+    "quick",
+    "full",
+    "key",
+    "physical",
+    "formulation",
+    "use",
+    "surface",
+    "available",
+    "pack",
+    "isi",
+    "active",
+    "critical",
+}
+
+
 def _plain(source: str) -> str:
-    text = re.sub(r"<[^>]+>", " ", source)
-    return " ".join(text.split()).strip()
+    text = re.sub(r"<[^>]+>", " ", source or "")
+    return " ".join(html.unescape(text).split()).strip()
 
 
-def _summary_text(source: str) -> str:
-    match = re.search(r'class="conmart-pdp-summary"[^>]*>\s*<p>([\s\S]*?)</p>', source, re.I)
+def _without_questions(source: str) -> str:
+    match = re.search(r"<details[^>]*>\s*<summary[^>]*>[^<]*(?:questions|faq)[^<]*</summary>", source, re.I)
     if not match:
-        return ""
-    text = _plain(match.group(1))
-    # Drop the spec labels that we also store as rows, leaving the prose.
-    text = re.sub(r"\b(?:Brand|Grade|Weight|Size|Material|ISI mark)\s*:\s*[^.]{0,80}", " ", text, flags=re.I)
-    return " ".join(text.split()).strip()
+        return source
+    return source[: match.start()]
 
 
-def _spec_rows(source: str) -> list[dict]:
+def _word_before(text: str) -> tuple[str, str]:
+    match = re.search(r"(\S+)\s*$", text)
+    if not match:
+        return "", text
+    return match.group(1).strip(".,;()"), text[: match.start()]
+
+
+def _label_before(text: str, colon_at: int) -> tuple[str, int]:
+    closest, _rest = _word_before(text[:colon_at].rstrip())
+    if not closest or not closest[0].isalpha():
+        return "", colon_at
+    words = [closest]
+    prefix = text[:colon_at].rstrip()
+    word_at = prefix.rfind(closest)
+    earlier, _left = _word_before(prefix[:word_at])
+    if earlier and (
+        closest[0].islower()
+        or earlier.lower() in _LABEL_PREFIXES
+    ) and earlier[0].isupper():
+        words.insert(0, earlier)
+        word_at = prefix[:word_at].rstrip().rfind(earlier)
+    if words[0][0].islower():
+        return "", colon_at
+    return " ".join(words), word_at
+
+
+def _labels(text: str) -> list[dict]:
+    marks = []
+    for match in _COLON.finditer(text):
+        key, start = _label_before(text, match.start())
+        if not key or key.lower() in {"q", "a"}:
+            continue
+        marks.append((start, match.end(), key))
     rows = []
-    seen = set()
-    for match in re.finditer(r"<p>\s*([^<:]{1,40})\s*:\s*([\s\S]*?)</p>", source, re.I):
-        key = _plain(match.group(1))
-        value = _plain(match.group(2))
-        if key.lower() in {"q", "a"} or key.lower().startswith("q") and len(key) < 3:
-            continue
-        if not key or not value or key.lower() in seen:
-            continue
-        seen.add(key.lower())
-        rows.append({"key": key[:80], "value": value[:2000]})
+    for index, (start, value_at, key) in enumerate(marks):
+        end = marks[index + 1][0] if index + 1 < len(marks) else len(text)
+        value = " ".join(text[value_at:end].split()).strip(" .")
+        if value:
+            rows.append({"key": key[:80], "value": value[:2000]})
     return rows
 
 
-def _faq_rows(source: str) -> list[dict]:
-    match = re.search(r"<summary[^>]*>[^<]*faq[^<]*</summary>([\s\S]*?)</details>", source, re.I)
-    if not match:
-        return []
-    block = match.group(1)
-    questions = re.findall(r"Q:\s*([\s\S]*?)</p>", block, re.I)
-    answers = re.findall(r"A:\s*([\s\S]*?)</p>", block, re.I)
+def _spec_rows(source: str) -> list[dict]:
+    chunks = [_plain(block) for block in re.findall(r"<p[^>]*>([\s\S]*?)</p>", source, re.I)]
+    if not chunks:
+        chunks = [_plain(source)]
     rows = []
+    seen = set()
+    for text in chunks:
+        for row in _labels(text):
+            if row["key"].lower() in seen:
+                continue
+            seen.add(row["key"].lower())
+            rows.append(row)
+    return rows
+
+
+def _prose(source: str, specs: list[dict]) -> str:
+    text = _plain(source)
+    if not specs:
+        return ""
+    marker = f"{specs[0]['key']}:"
+    index = text.find(marker)
+    if index <= 0:
+        return ""
+    return text[:index].strip()
+
+
+def _faq_rows(source: str) -> list[dict]:
+    rows = []
+    seen = set()
+    for match in re.finditer(
+        r"<details[^>]*>\s*<summary[^>]*>([^<]*)</summary>\s*<div[^>]*>((?:(?!<details).)*?)</div>\s*</details>",
+        source,
+        re.I | re.S,
+    ):
+        question = _plain(match.group(1)).rstrip("▾").strip()
+        answer = _plain(match.group(2))
+        title = question.lower()
+        if title.startswith("question") or title.startswith("full product") or title in {"faq", "faqs"}:
+            continue
+        if not question or not answer or title in seen:
+            continue
+        seen.add(title)
+        rows.append({"question": question[:500], "answer": answer[:2000]})
+    if rows:
+        return rows
+    block = re.search(r"<summary[^>]*>[^<]*(?:faq|questions)[^<]*</summary>([\s\S]*?)</details>", source, re.I)
+    if not block:
+        return []
+    questions = re.findall(r"Q:\s*([\s\S]*?)</p>", block.group(1), re.I)
+    answers = re.findall(r"A:\s*([\s\S]*?)</p>", block.group(1), re.I)
     for question, answer in zip(questions, answers):
         q = _plain(question)
         a = _plain(answer)

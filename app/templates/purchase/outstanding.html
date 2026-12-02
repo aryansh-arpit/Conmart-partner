@@ -1,0 +1,25 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Outstanding · Conmart{% endblock %}
+{% block body %}
+<h1>Outstanding <span class="hi">बकाया · {{ today }}</span></h1>
+<p class="lede">Ageing from the due date. 0–30 includes bills that are not due yet. <a href="/purchase/outstanding.xlsx">Excel</a> · <a href="/purchase/outstanding.csv">CSV</a></p>
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Supplier</th><th class="num">Balance</th><th class="num">0–30</th><th class="num">31–60</th><th class="num">61–90</th><th class="num">90+</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-label="Supplier"><a href="/purchase/party/{{ row.supplier.id }}">{{ row.supplier.name }}</a></td>
+      <td data-label="Balance" class="num">{{ row.balance | paise }}</td>
+      <td data-label="0–30" class="num">{{ row.d30 | paise }}</td>
+      <td data-label="31–60" class="num">{{ row.d60 | paise }}</td>
+      <td data-label="61–90" class="num">{{ row.d90 | paise }}</td>
+      <td data-label="90+" class="num">{{ row.d90p | paise }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No open supplier balance.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

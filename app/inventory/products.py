@@ -13,7 +13,7 @@ from app.dates import utcnow
 from app.inventory.hyperzod import HyperzodError, HyperzodStock, build_create_payload, product_id_of
 from app.inventory.math import item_key, next_sku, parse_bps, parse_paise, parse_qty_milli, units_for_stock
 from app.inventory.sync import audit
-from app.models import CatalogProduct, CategoryCache, ProductDraft, PurchaseBill, PurchaseLine, SupplierItemMap
+from app.models import CatalogProduct, CatalogSync, CategoryCache, ProductDraft, PurchaseBill, PurchaseLine, SupplierItemMap
 from app.money import from_paise
 
 
@@ -108,6 +108,8 @@ def _upsert_catalog(session, product_id, sku, name, unit, item=None, **extra) ->
             row.hsn = item.hsn
         if item.category_ids:
             row.category_id = item.category_ids[0]
+        if getattr(item, "image_url", ""):
+            row.image_url = str(item.image_url)[:400]
     for key, value in extra.items():
         if hasattr(row, key) and key != "reorder_level":
             setattr(row, key, value)
@@ -315,11 +317,18 @@ def refresh_catalog(session: Session, client: HyperzodStock, reorder_default: in
         for row in session.scalars(select(CatalogProduct).where(CatalogProduct.pending == 0)).all():
             if row.product_id not in seen:
                 row.active = 0
+    sync = session.scalar(select(CatalogSync).order_by(CatalogSync.id.desc()).limit(1))
+    if sync is None:
+        sync = CatalogSync()
+        session.add(sync)
+    sync.refreshed_at = utcnow()
+    sync.product_count = len(items)
+    sync.detail = f"{len(items)} products read from the store."
     return len(items)
 
 
 def search_products(session: Session, query: str, limit: int = 20) -> list[CatalogProduct]:
-    statement = select(CatalogProduct).where(CatalogProduct.active == 1)
+    statement = select(CatalogProduct).where(CatalogProduct.active == 1, CatalogProduct.pending == 0)
     text = " ".join((query or "").split())
     if text:
         like = f"%{text.replace('%', '').replace('_', '')}%"

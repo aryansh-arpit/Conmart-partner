@@ -26,14 +26,25 @@
     </div>
     <nav class="nav">
       <a href="/purchase">Dashboard</a>
+      <a href="/purchase/stock">Live stock</a>
+      <a href="/purchase/grn">GRN</a>
+      <a href="/purchase/godowns">Godowns</a>
+      {% if role != 'warehouse' %}
+      <a href="/purchase/po">Orders</a>
       <a href="/purchase/bills/new">New bill</a>
       <a href="/purchase/bills">Register</a>
+      <a href="/purchase/debit">Debit note</a>
+      <a href="/purchase/payments">Payments</a>
+      <a href="/purchase/outstanding">Outstanding</a>
+      <a href="/purchase/gst">GST</a>
       <a href="/purchase/products">Products</a>
       <a href="/purchase/suppliers">Suppliers</a>
       <a href="/purchase/reports">Reports</a>
       <a href="/purchase/ledger">Ledger</a>
+      {% endif %}
       <a href="/purchase/reconcile">Reconcile</a>
       <a href="/purchase/audit">Audit</a>
+      {% if role == 'admin' %}<a href="/staff">Staff</a>{% endif %}
     </nav>
   </header>
   {% if settings.stock_sync_dry_run %}

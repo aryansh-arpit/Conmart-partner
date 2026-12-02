@@ -19,10 +19,31 @@ from app.hyperzod_coupons import HyperzodCoupons
 from app.messaging import build_notifier
 from app.inventory.hyperzod import HyperzodStock
 from app.inventory.sync import start_retry_worker
-from app.routes import admin, purchase, webhook
+from app.routes import admin, books, purchase, staff, webhook
 from app.seed import seed
 
 log = logging.getLogger("conmart")
+
+_WAREHOUSE_PREFIXES = (
+    "/purchase/bills",
+    "/purchase/suppliers",
+    "/purchase/reports",
+    "/purchase/ledger",
+    "/purchase/po",
+    "/purchase/debit",
+    "/purchase/payments",
+    "/purchase/outstanding",
+    "/purchase/gst",
+    "/purchase/day",
+    "/purchase/cash",
+    "/purchase/party",
+    "/purchase/labels",
+    "/staff",
+)
+
+
+def _warehouse_blocked(path: str) -> bool:
+    return any(path == prefix or path.startswith(prefix + "/") for prefix in _WAREHOUSE_PREFIXES)
 
 
 def _configure_logging() -> None:
@@ -56,6 +77,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(webhook.router)
     app.include_router(admin.router)
     app.include_router(purchase.router)
+    app.include_router(books.router)
+    app.include_router(staff.router)
     start_retry_worker(app)
 
     @app.middleware("http")
@@ -64,9 +87,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         role = (data or {}).get("role") or ""
         request.state.role = role
         request.state.admin = role == "admin"
-        request.state.signed_in = role in {"admin", "warehouse"}
+        request.state.signed_in = role in {"admin", "warehouse", "accountant"}
         request.state.actor_name = (data or {}).get("name") or ""
         request.state.csrf = (data or {}).get("csrf", "")
+        request.state.staff_id = (data or {}).get("staff_id")
+        request.state.must_change = bool((data or {}).get("must_change"))
+        request.state.city = (data or {}).get("city") or ""
+        if data and "godown_ids" in data:
+            request.state.godown_ids = [int(item) for item in (data.get("godown_ids") or [])]
+        else:
+            request.state.godown_ids = None
+        path = request.url.path
+        if request.state.must_change and request.state.signed_in and path not in {"/account/password", "/logout", "/login"} and not path.startswith("/static"):
+            return RedirectResponse("/account/password", status_code=303)
+        if role == "warehouse" and _warehouse_blocked(path):
+            return RedirectResponse("/purchase", status_code=303)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

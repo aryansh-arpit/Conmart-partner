@@ -1,4 +1,4 @@
-"""Single shared admin password, stored only in the environment."""
+"""Session cookie. Staff passwords live in the database; env passwords are bootstrap only."""
 
 from __future__ import annotations
 
@@ -35,15 +35,33 @@ def read_session(request: Request, settings: Settings) -> dict | None:
         data = _serializer(settings).loads(raw, max_age=MAX_AGE)
     except (BadSignature, SignatureExpired):
         return None
-    if not isinstance(data, dict) or data.get("role") not in {"admin", "warehouse"}:
+    if not isinstance(data, dict) or data.get("role") not in {"admin", "warehouse", "accountant"}:
         return None
     return data
 
 
-def write_session(response: Response, settings: Settings, role: str = "admin", name: str = "") -> None:
-    token = _serializer(settings).dumps(
-        {"role": role, "name": (name or "")[:80], "csrf": secrets.token_urlsafe(24)}
-    )
+def write_session(
+    response: Response,
+    settings: Settings,
+    role: str = "admin",
+    name: str = "",
+    *,
+    staff_id: int | None = None,
+    godown_ids: list[int] | None = None,
+    city: str = "",
+    must_change: bool = False,
+) -> None:
+    payload: dict = {
+        "role": role,
+        "name": (name or "")[:80],
+        "csrf": secrets.token_urlsafe(24),
+        "must_change": bool(must_change),
+    }
+    if staff_id is not None:
+        payload["staff_id"] = int(staff_id)
+        payload["godown_ids"] = [int(item) for item in (godown_ids or [])]
+        payload["city"] = (city or "")[:60]
+    token = _serializer(settings).dumps(payload)
     response.set_cookie(
         COOKIE,
         token,
@@ -81,15 +99,22 @@ def _next_path(request: Request) -> str:
 
 
 def require_user(request: Request) -> None:
-    if getattr(request.state, "role", "") not in {"admin", "warehouse"}:
+    if getattr(request.state, "role", "") not in {"admin", "warehouse", "accountant"}:
         raise NeedLogin(_next_path(request))
 
 
 def require_admin(request: Request) -> None:
-    if getattr(request.state, "role", "") == "warehouse":
+    if getattr(request.state, "role", "") in {"warehouse", "accountant"}:
         raise NeedPurchase()
     if not getattr(request.state, "admin", False):
         raise NeedLogin(_next_path(request))
+
+
+def require_accounts(request: Request) -> None:
+    """Payments and ledgers. Warehouse staff stay on receipts and stock."""
+    require_user(request)
+    if getattr(request.state, "role", "") == "warehouse":
+        raise NeedPurchase()
 
 
 def require_purchase(request: Request) -> None:

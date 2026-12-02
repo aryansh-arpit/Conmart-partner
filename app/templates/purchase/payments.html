@@ -1,0 +1,46 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Payments · Conmart{% endblock %}
+{% block body %}
+<h1>Supplier payments <span class="hi">भुगतान</span></h1>
+<p class="lede">Cash, bank, UPI or cheque. Allocate to open bills, or leave the rest on account. <a href="/purchase/outstanding">Outstanding and ageing</a> · <a href="/purchase/day">Day book</a> · <a href="/purchase/cash">Cash book</a></p>
+<div class="split">
+  <section class="card">
+    <h2>Pay</h2>
+    <form method="post" action="/purchase/payments">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Supplier</label>
+      <select name="supplier_id">{% for supplier in suppliers %}<option value="{{ supplier.id }}">{{ supplier.name }}</option>{% endfor %}</select>
+      <div class="grid-2">
+        <div>
+          <label>Account</label>
+          <select name="account_id">{% for account in accounts %}<option value="{{ account.id }}">{{ account.name }}</option>{% endfor %}</select>
+        </div>
+        <div>
+          <label>Mode</label>
+          <select name="mode">{% for mode in ["cash", "bank", "upi", "cheque"] %}<option>{{ mode }}</option>{% endfor %}</select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div><label>Amount ₹</label><input name="amount" required></div>
+        <div><label>Date</label><input type="date" name="pay_date" value="{{ today }}"></div>
+      </div>
+      <label>Reference</label><input name="reference" placeholder="UTR, cheque no.">
+      {% if open_bills %}
+      <h3>Allocate</h3>
+      {% for item in open_bills %}
+      <div class="grid-2">
+        <div><label>{{ item.bill.bill_no }} · open {{ item.due | paise }}</label><input type="hidden" name="bill_id" value="{{ item.bill.id }}"><input name="alloc" placeholder="0"></div>
+      </div>
+      {% endfor %}
+      {% endif %}
+      <button class="btn orange" type="submit">Save payment</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Recent</h2>
+    {% for payment in payments %}
+    <p><strong>{{ payment.voucher_no }}</strong> · {{ named[payment.supplier_id].name if payment.supplier_id in named else "" }} · {{ payment.mode }} · {{ payment.amount_paise | paise }}</p>
+    {% else %}<p class="muted">No payments yet.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

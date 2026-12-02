@@ -61,8 +61,16 @@ services:
         value: api_key
       - key: WAREHOUSE_PASSWORD
         sync: false
+      - key: ACCOUNTANT_PASSWORD
+        sync: false
       - key: STOCK_SYNC_DRY_RUN
         value: "1"
+      - key: STOCK_POST_ON
+        value: bill
+      - key: STOCK_VALUATION
+        value: average
+      - key: CATALOG_REFRESH_SECONDS
+        value: "900"
       - key: LOW_STOCK_DEFAULT
         value: "10"
       - key: BILL_UPLOAD_DIR

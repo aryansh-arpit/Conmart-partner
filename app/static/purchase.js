@@ -6,6 +6,10 @@
   const form = document.getElementById("bill-form");
   let timer = null;
 
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
   function blank() {
     return { description: "", batch_no: "", hsn: "", qty: "1", unit: "Pcs", rate: "", discount_pct: "0", gst: "18", stock: true, product_id: "", sku: "", product_name: "", stock_seeded: false, seeded_units: 0 };
   }
@@ -92,7 +96,8 @@
       box.textContent = "Not stocked · stock will not change";
       return;
     }
-    box.textContent = line.product_id ? `Linked · ${line.sku || ""} ${line.product_name || line.product_id}` : "Not linked yet";
+    const stock = line.live_stock == null || line.live_stock === "" ? "—" : line.live_stock;
+    box.textContent = line.product_id ? `Linked · ${line.sku || ""} ${line.product_name || line.product_id} · ${stock} in stock` : "Not linked yet. Search the live list.";
   }
 
   async function search(query, results, index, node) {
@@ -103,12 +108,14 @@
     (data.products || []).forEach((product) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = `${product.sku || "—"} · ${product.name} · stock ${product.stock ?? "—"}`;
+      const stockLabel = product.stock == null ? "—" : product.stock;
+      button.textContent = `${product.sku || "—"} · ${product.name} · ${stockLabel} in stock`;
       button.onclick = () => {
         const line = lines[index];
         line.product_id = product.product_id;
         line.sku = product.sku || "";
         line.product_name = product.name;
+        line.live_stock = product.stock;
         line.stock = true;
         line.description = line.description || product.name;
         if (!line.rate && product.price != null) line.rate = String(product.price);
@@ -191,8 +198,53 @@
     document.getElementById("lines_json").value = JSON.stringify(lines);
   });
   render();
+})();
 
-  function esc(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+(function () {
+  document.querySelectorAll("[data-live-pick]").forEach((input) => {
+    const wrap = input.closest(".search");
+    if (!wrap) return;
+    const results = wrap.querySelector(".results");
+    const line = input.closest(".line") || wrap;
+    let timer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => lookup(input.value, results, line), 180);
+    });
+  });
+
+  async function lookup(query, results, line) {
+    if (!results) return;
+    if (!query || query.trim().length < 2) {
+      results.hidden = true;
+      return;
+    }
+    const response = await fetch("/purchase/products/search?q=" + encodeURIComponent(query.trim()));
+    const data = await response.json();
+    results.innerHTML = "";
+    (data.products || []).forEach((product) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      const stock = product.stock == null ? "—" : product.stock;
+      button.textContent = `${product.sku || "—"} · ${product.name} · ${stock} in stock`;
+      button.onclick = () => {
+        const set = (name, value) => {
+          const field = line.querySelector(`[name="${name}"]`);
+          if (field) field.value = value;
+        };
+        set("product_id", product.product_id);
+        set("sku", product.sku || "");
+        set("description", product.name || "");
+        const rate = line.querySelector("[name=rate]");
+        if (rate && !rate.value && product.last_rate != null) rate.value = String(product.last_rate);
+        set("hsn", product.hsn || line.querySelector("[name=hsn]")?.value || "");
+        set("unit", product.unit || "piece");
+        const note = line.querySelector(".live-note");
+        if (note) note.textContent = `${product.sku || "Item"} · ${stock} in stock`;
+        results.hidden = true;
+      };
+      results.appendChild(button);
+    });
+    results.hidden = !(data.products || []).length;
   }
 })();

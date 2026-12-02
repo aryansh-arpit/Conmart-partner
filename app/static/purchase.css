@@ -147,7 +147,20 @@ td, th { padding: 0.6rem 0.35rem; border-bottom: 1px solid var(--line); vertical
 .badge.verified, .badge.posted, .badge.created { background: var(--good-bg); color: var(--good); }
 .badge.dry_run, .badge.draft, .badge.queued { background: var(--warn-bg); color: var(--warn); }
 .badge.failed, .badge.mismatch, .badge.voided, .badge.dead { background: var(--bad-bg); color: var(--bad); }
-.badge.skipped, .badge.unverified { background: #e7eef8; color: var(--navy-2); }
+.badge.skipped, .badge.unverified, .badge.booked { background: #e7eef8; color: var(--navy-2); }
+.badge.matched, .badge.open { background: var(--good-bg); color: var(--good); }
+.badge.missing, .badge.partial { background: var(--warn-bg); color: var(--warn); }
+.thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #efe6da;
+  display: block;
+}
+tr.low td { background: #fff7f2; }
+.filters .check { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; }
+.filters .check input { width: auto; min-height: 0; }
 .btn, button.btn {
   background: var(--navy);
   color: white;

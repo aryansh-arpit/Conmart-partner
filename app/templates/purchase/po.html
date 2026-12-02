@@ -1,0 +1,85 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Purchase orders · Conmart{% endblock %}
+{% block body %}
+<h1>Purchase orders <span class="hi">खरीद आदेश</span></h1>
+<p class="lede">An order does not change stock. Pick items from the live list. The count shown is the current store stock.</p>
+<div class="split">
+  <section class="card">
+    <h2>New order</h2>
+    {% if not suppliers %}
+    <p class="muted">Add a supplier first.</p>
+    {% else %}
+    <form method="post" action="/purchase/po">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="grid-2">
+        <div>
+          <label>Supplier</label>
+          <select name="supplier_id" required>
+            {% for supplier in suppliers.values() %}<option value="{{ supplier.id }}">{{ supplier.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Warehouse</label>
+          <select name="warehouse_id">
+            {% for warehouse in warehouses %}<option value="{{ warehouse.id }}">{{ warehouse.name }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <label>Date</label>
+      <input type="date" name="order_date" value="{{ today }}">
+      {% for n in [1, 2] %}
+      <article class="line">
+        <strong>Item {{ n }}</strong>
+        <label>Search live stock</label>
+        <div class="search">
+          <input data-live-pick placeholder="Name or SKU">
+          <div class="results" hidden></div>
+        </div>
+        <p class="small live-note muted"></p>
+        <input type="hidden" name="product_id">
+        <input type="hidden" name="sku">
+        <label>Description</label>
+        <input name="description" placeholder="Item name">
+        <div class="grid-3">
+          <div><label>Qty</label><input name="qty" inputmode="decimal"></div>
+          <div><label>Rate ₹</label><input name="rate" inputmode="decimal"></div>
+          <div>
+            <label>Unit</label>
+            <select name="unit">
+              {% for unit in ["piece", "bag", "kg", "ton", "box", "sq ft"] %}<option>{{ unit }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div><label>GST %</label><input name="gst" value="18"></div>
+          <div><label>HSN</label><input name="hsn"></div>
+        </div>
+      </article>
+      {% endfor %}
+      <label>Notes</label>
+      <textarea name="notes"></textarea>
+      <button class="btn orange" type="submit">Save order</button>
+    </form>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>Orders</h2>
+    <table class="stack">
+      <thead><tr><th>Voucher</th><th>Supplier</th><th>Status</th><th class="num">Grand</th></tr></thead>
+      <tbody>
+      {% for order in orders %}
+      <tr>
+        <td data-label="Voucher"><a href="/purchase/po/{{ order.id }}">{{ order.voucher_no }}</a></td>
+        <td data-label="Supplier">{{ suppliers[order.supplier_id].name if order.supplier_id in suppliers else "—" }}</td>
+        <td data-label="Status"><span class="badge {{ order.status }}">{{ order.status }}</span></td>
+        <td data-label="Grand" class="num">{{ order.grand_paise | paise }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">No orders yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+<script src="/static/purchase.js?v=2"></script>
+{% endblock %}

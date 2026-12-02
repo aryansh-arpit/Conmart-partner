@@ -1,0 +1,23 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Day book · Conmart{% endblock %}
+{% block body %}
+<h1>Day book</h1>
+<form class="filters" method="get">
+  <div><label>Date</label><input type="date" name="on" value="{{ chosen }}"></div>
+  <button class="btn" type="submit">Show</button>
+</form>
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Voucher</th><th>Kind</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-label="Voucher">{{ row.voucher }}</td>
+      <td data-label="Kind">{{ row.kind }}</td>
+      <td data-label="Amount" class="num">{{ row.amount | paise }}</td>
+    </tr>
+    {% else %}<tr><td colspan="3">Nothing on this date.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

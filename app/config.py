@@ -44,6 +44,11 @@ class Settings:
     warehouse_password_is_default: bool = False
     low_stock_default: int = 10
     bill_upload_dir: str = ""
+    stock_post_on: str = "bill"
+    stock_valuation: str = "average"
+    accountant_password: str = ""
+    accountant_password_is_default: bool = False
+    catalog_refresh_seconds: int = 900
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -74,6 +79,23 @@ class Settings:
             low_stock = int(os.getenv("LOW_STOCK_DEFAULT", "10").strip() or "10")
         except ValueError:
             low_stock = 10
+        post_on = os.getenv("STOCK_POST_ON", "bill").strip().lower() or "bill"
+        if post_on not in {"bill", "grn"}:
+            post_on = "bill"
+        valuation = os.getenv("STOCK_VALUATION", "average").strip().lower() or "average"
+        if valuation not in {"average", "fifo"}:
+            valuation = "average"
+        accountant = os.getenv("ACCOUNTANT_PASSWORD", "").strip()
+        accountant_default = False
+        if not accountant and env != "production":
+            accountant = "accountant-local"
+            accountant_default = True
+        try:
+            refresh_seconds = int(os.getenv("CATALOG_REFRESH_SECONDS", "900").strip() or "900")
+        except ValueError:
+            refresh_seconds = 900
+        if refresh_seconds < 0:
+            refresh_seconds = 0
         return cls(
             env=env,
             database_url=os.getenv("DATABASE_URL", "sqlite:///./data/conmart.db").strip(),
@@ -104,6 +126,11 @@ class Settings:
             warehouse_password_is_default=warehouse_default,
             low_stock_default=low_stock,
             bill_upload_dir=os.getenv("BILL_UPLOAD_DIR", "").strip(),
+            stock_post_on=post_on,
+            stock_valuation=valuation,
+            accountant_password=accountant,
+            accountant_password_is_default=accountant_default,
+            catalog_refresh_seconds=refresh_seconds,
         )
 
     @property

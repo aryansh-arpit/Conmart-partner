@@ -74,9 +74,48 @@ def _ensure_partner_sync_columns(engine: Engine) -> None:
             connection.execute(text(f"ALTER TABLE partners ADD COLUMN {name} {ddl}"))
 
 
+_BOOK_COLUMNS = {
+    "suppliers": (
+        ("opening_paise", "BIGINT DEFAULT 0"),
+        ("credit_days", "INTEGER DEFAULT 0"),
+    ),
+    "purchase_bills": (
+        ("credit_days", "INTEGER DEFAULT 0"),
+        ("due_date", "DATE"),
+        ("reverse_charge", "INTEGER DEFAULT 0"),
+        ("po_id", "INTEGER"),
+        ("grn_id", "INTEGER"),
+        ("godown_id", "INTEGER"),
+        ("stock_held_by", "VARCHAR(12) DEFAULT ''"),
+        ("voucher_no", "VARCHAR(40) DEFAULT ''"),
+    ),
+    "stock_movements": (
+        ("book_units", "INTEGER DEFAULT 0"),
+        ("rate_paise", "BIGINT DEFAULT 0"),
+        ("godown_id", "INTEGER"),
+        ("sellable", "INTEGER DEFAULT 1"),
+    ),
+    "catalog_products": (("image_url", "VARCHAR(400) DEFAULT ''"),),
+}
+
+
+def _ensure_book_columns(engine: Engine) -> None:
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    with engine.begin() as connection:
+        for table, columns in _BOOK_COLUMNS.items():
+            if table not in tables:
+                continue
+            present = {column["name"] for column in inspector.get_columns(table)}
+            for name, ddl in columns:
+                if name not in present:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
 def init_db(engine: Engine) -> None:
     Base.metadata.create_all(engine)
     _ensure_partner_sync_columns(engine)
+    _ensure_book_columns(engine)
 
 
 def session_factory(engine: Engine):

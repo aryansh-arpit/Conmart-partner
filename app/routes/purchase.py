@@ -614,6 +614,11 @@ def products_page(request: Request, session: Session = Depends(get_session)):
 def product_search(request: Request, session: Session = Depends(get_session), q: str = ""):
     require_purchase(request)
     rows = search_products(session, q, limit=20)
+    from app.inventory.live import latest_rates
+    from app.models import CategoryCache
+
+    rates = latest_rates(session)
+    categories = {row.category_id: row.name for row in session.scalars(select(CategoryCache)).all()}
     return JSONResponse(
         {
             "products": [
@@ -623,9 +628,12 @@ def product_search(request: Request, session: Session = Depends(get_session), q:
                     "name": row.name,
                     "unit": row.unit,
                     "price": None if row.price_sell_paise is None else float(from_paise(row.price_sell_paise)),
+                    "last_rate": None if rates.get(row.product_id) is None else float(from_paise(rates[row.product_id])),
                     "gst": None if row.gst_bps is None else row.gst_bps / 100,
                     "hsn": row.hsn,
                     "stock": row.stock_count,
+                    "category": categories.get(row.category_id or "", ""),
+                    "image": row.image_url or "",
                     "pending": bool(row.pending),
                 }
                 for row in rows
@@ -893,14 +901,22 @@ def audit_page(request: Request, session: Session = Depends(get_session)):
 
 
 @router.post("/purchase/reorder")
-def reorder(request: Request, session: Session = Depends(get_session), csrf: str = Form(""), product_id: str = Form(""), level: str = Form("10")):
+def reorder(
+    request: Request,
+    session: Session = Depends(get_session),
+    csrf: str = Form(""),
+    product_id: str = Form(""),
+    level: str = Form("10"),
+    back: str = Form(""),
+):
     require_purchase(request)
+    target = back if back.startswith("/purchase") and not back.startswith("//") else "/purchase"
     if not csrf_ok(request, csrf):
-        return _redirect("/purchase", "Form expired.")
+        return _redirect(target, "Form expired.")
     row = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
     if row:
         try:
             row.reorder_level = max(0, int(level))
         except ValueError:
-            return _redirect("/purchase", "Reorder level should be a number.")
-    return _redirect("/purchase", "Reorder level saved.")
+            return _redirect(target, "Reorder level should be a number.")
+    return _redirect(target, "Reorder level saved.")

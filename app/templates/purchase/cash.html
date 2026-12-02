@@ -1,0 +1,26 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Cash book · Conmart{% endblock %}
+{% block body %}
+<h1>Cash and bank</h1>
+<p class="actions">
+  {% for account in accounts %}
+  <a class="btn {% if current and account.id == current.id %}orange{% else %}quiet{% endif %}" href="/purchase/cash?account={{ account.id }}">{{ account.name }}</a>
+  {% endfor %}
+</p>
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th class="num">Out</th><th class="num">Balance</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-label="Date">{{ row.date }}</td>
+      <td data-label="Voucher">{{ row.voucher }}</td>
+      <td data-label="Party">{{ row.party }}</td>
+      <td data-label="Out" class="num">{{ row.out | paise }}</td>
+      <td data-label="Balance" class="num">{{ row.balance | paise }}</td>
+    </tr>
+    {% else %}<tr><td colspan="5">No payments on this account.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

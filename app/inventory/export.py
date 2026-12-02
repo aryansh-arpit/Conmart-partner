@@ -92,3 +92,40 @@ def xlsx_bytes(headers: list[str], rows: list[list], sheet: str = "Register") ->
         book.writestr("xl/styles.xml", styles)
         book.writestr("xl/worksheets/sheet1.xml", sheet_xml)
     return buffer.getvalue()
+
+
+def pdf_bytes(title: str, lines: list[str]) -> bytes:
+    """One-page text PDF. No extra dependency."""
+
+    def esc(value: str) -> str:
+        cleaned = "".join(ch if 32 <= ord(ch) < 127 else " " for ch in value)
+        return cleaned.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    commands = ["BT", "/F1 16 Tf", "50 800 Td", f"({esc(title[:80])}) Tj", "/F1 11 Tf"]
+    y = 770
+    for line in lines[:42]:
+        commands.append(f"1 0 0 1 50 {y} Tm ({esc(line[:100])}) Tj")
+        y -= 16
+    commands.append("ET")
+    stream = "\n".join(commands).encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    chunks = [b"%PDF-1.4\n"]
+    offsets = [0]
+    for number, body in enumerate(objects, start=1):
+        offsets.append(sum(len(chunk) for chunk in chunks))
+        chunks.append(f"{number} 0 obj\n".encode("ascii") + body + b"\nendobj\n")
+    xref = sum(len(chunk) for chunk in chunks)
+    xref_rows = ["xref", f"0 {len(objects) + 1}", "0000000000 65535 f "]
+    xref_rows.extend(f"{offset:010d} 00000 n " for offset in offsets[1:])
+    trailer = (
+        "\n".join(xref_rows)
+        + f"\ntrailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+    )
+    chunks.append(trailer.encode("ascii"))
+    return b"".join(chunks)

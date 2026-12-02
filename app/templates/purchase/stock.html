@@ -3,10 +3,11 @@
 {% block body %}
 <h1>Live inventory <span class="hi">स्टॉक · read only</span></h1>
 <p class="lede">Every product on the store, with the live count from <span class="small">product inventory</span>. Refresh reads the catalog. It does not change stock.</p>
-<form class="filters" method="get" action="/purchase/stock">
-  <div>
-    <label for="q">Search</label>
-    <input id="q" name="q" value="{{ q }}" placeholder="Name, SKU or category">
+<form class="filters" method="get" action="/purchase/stock" autocomplete="off">
+  <div class="search">
+    <label for="cm-stock-find">Search</label>
+    <input id="cm-stock-find" type="search" name="cm_stock_find" value="{{ q }}" placeholder="Name, SKU or category" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-catalog-suggest data-suggest-mode="filter" aria-autocomplete="list">
+    <div class="results" hidden></div>
   </div>
   <div>
     <label for="category">Category</label>
@@ -76,4 +77,5 @@
     </tbody>
   </table>
 </section>
+<script src="/static/purchase.js?v=3"></script>
 {% endblock %}

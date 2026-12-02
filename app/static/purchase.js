@@ -30,7 +30,7 @@
       </div>
       <label>Description · माल</label>
       <div class="search">
-        <input class="desc" value="${esc(line.description)}" placeholder="Search name or SKU, or type the supplier’s text">
+        <input class="desc" type="search" name="cm_bill_find_${index}" value="${esc(line.description)}" placeholder="Search name or SKU, or type the supplier’s text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-autocomplete="list">
         <div class="results" hidden></div>
       </div>
       <p class="small link"></p>
@@ -201,9 +201,18 @@
 })();
 
 (function () {
+  function arm(input) {
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("autocorrect", "off");
+    input.setAttribute("autocapitalize", "off");
+    input.setAttribute("spellcheck", "false");
+    if (!input.getAttribute("type") || input.getAttribute("type") === "text") input.type = "search";
+  }
+
   document.querySelectorAll("[data-live-pick]").forEach((input) => {
     const wrap = input.closest(".search");
     if (!wrap) return;
+    arm(input);
     const results = wrap.querySelector(".results");
     const line = input.closest(".line") || wrap;
     let timer = null;
@@ -212,6 +221,48 @@
       timer = setTimeout(() => lookup(input.value, results, line), 180);
     });
   });
+
+  document.querySelectorAll("[data-catalog-suggest]").forEach((input) => {
+    const wrap = input.closest(".search");
+    if (!wrap) return;
+    arm(input);
+    const results = wrap.querySelector(".results");
+    const mode = input.getAttribute("data-suggest-mode") || "open";
+    let timer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => suggest(input.value, results, input, mode), 180);
+    });
+  });
+
+  async function suggest(query, results, input, mode) {
+    if (!results) return;
+    if (!query || query.trim().length < 2) {
+      results.hidden = true;
+      return;
+    }
+    const response = await fetch("/purchase/products/search?q=" + encodeURIComponent(query.trim()));
+    const data = await response.json();
+    results.innerHTML = "";
+    (data.products || []).forEach((product) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      const stock = product.stock == null ? "—" : product.stock;
+      button.textContent = `${product.sku || "—"} · ${product.name} · ${stock} in stock`;
+      button.onclick = () => {
+        if (mode === "filter") {
+          input.value = product.sku || product.name || "";
+          results.hidden = true;
+          const form = input.closest("form");
+          if (form) form.requestSubmit();
+          return;
+        }
+        window.location.href = "/purchase/catalog/" + encodeURIComponent(product.product_id) + "?tab=details";
+      };
+      results.appendChild(button);
+    });
+    results.hidden = !(data.products || []).length;
+  }
 
   async function lookup(query, results, line) {
     if (!results) return;

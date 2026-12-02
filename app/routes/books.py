@@ -572,7 +572,7 @@ def transfer(
 def _inventory_query(request: Request) -> dict:
     sort = request.query_params.get("sort") or "name"
     return {
-        "q": request.query_params.get("q") or "",
+        "q": request.query_params.get("cm_stock_find") or request.query_params.get("q") or "",
         "category": request.query_params.get("category") or "",
         "sort": sort,
     }

@@ -31,7 +31,7 @@
       {% if not line.product_id %}
       <label>Link a live product</label>
       <div class="search">
-        <input data-live-pick placeholder="Search live stock">
+        <input data-live-pick type="search" name="cm_order_line_find" placeholder="Search live stock" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-autocomplete="list">
         <div class="results" hidden></div>
       </div>
       <p class="small live-note muted"></p>

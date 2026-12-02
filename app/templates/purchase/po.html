@@ -32,7 +32,7 @@
         <strong>Item {{ n }}</strong>
         <label>Search live stock</label>
         <div class="search">
-          <input data-live-pick placeholder="Name or SKU">
+          <input data-live-pick type="search" name="cm_order_find_{{ n }}" placeholder="Name or SKU" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-autocomplete="list">
           <div class="results" hidden></div>
         </div>
         <p class="small live-note muted"></p>
@@ -81,5 +81,5 @@
     </table>
   </section>
 </div>
-<script src="/static/purchase.js?v=2"></script>
+<script src="/static/purchase.js?v=3"></script>
 {% endblock %}

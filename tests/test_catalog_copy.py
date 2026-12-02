@@ -3,6 +3,7 @@
 import json
 import re
 
+from app.inventory.hyperzod import pricing_for_update
 from app.inventory.specs import build_description_html, parse_copy
 from app.models import CatalogProduct
 from tests.conftest import login
@@ -22,7 +23,7 @@ class RecordingStock:
             "name": "OPC Cement",
             "language_translation": [{"key": "name", "locale": "en", "value": "OPC Cement"}],
             "product_category": ["cement"],
-            "product_pricing": {"type": "flat", "price_sell": 340, "price_buy": 300, "unit": "Bag", "tax": 18},
+            "product_pricing": {"type": "flat", "price_sell": 340, "unit": "Bag", "tax": 18},
             "status": True,
             "sort_order": 1,
             "is_featured": False,
@@ -38,6 +39,28 @@ class RecordingStock:
 
 def _csrf(page: str) -> str:
     return re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+
+
+def test_update_pricing_keeps_the_selling_price_and_fills_cost():
+    kept = pricing_for_update(
+        {"product_pricing": {"type": "flat", "price_sell": 340, "price_buy": 300, "profit": 40, "unit": "Bag", "tax": 18}}
+    )
+    assert kept["price_sell"] == 340
+    assert kept["price_buy"] == 300
+    assert kept["profit"] == 40
+    assert kept["tax"] == 18
+    missing = pricing_for_update({"product_pricing": {"type": "flat", "price_sell": 340, "unit": "Bag"}})
+    assert missing["price_sell"] == 340
+    assert missing["price_buy"] == 340
+    assert missing["profit"] == 0
+    from_price = pricing_for_update({"product_pricing": {"type": "flat", "price": 255}})
+    assert from_price["price"] == 255
+    assert from_price["price_sell"] == 255
+    assert from_price["price_buy"] == 255
+    assert from_price["profit"] == 0
+    computed = pricing_for_update({"product_pricing": {"type": "flat", "price_sell": 340, "price_buy": 300}})
+    assert computed["price_sell"] == 340
+    assert computed["profit"] == 40
 
 
 def test_description_html_round_trip():
@@ -115,11 +138,28 @@ def test_dry_run_saves_locally_and_live_update_sends_description(client):
     assert "Is it ISI marked?" in description
     assert "FAQ" in description
     assert body["id"] == "p-cem"
+    assert body["product_pricing"]["type"] == "flat"
+    assert body["product_pricing"]["price_sell"] == 340
+    assert body["product_pricing"]["price_buy"] == 340
+    assert body["product_pricing"]["profit"] == 0
+    assert body["product_pricing"]["tax"] == 18
     session = client.app.state.session_factory()
     product = session.get(CatalogProduct, session.scalar(__import__("sqlalchemy").select(CatalogProduct.id)))
     stored = json.loads(product.content_json)
     assert stored["faqs"][0]["question"] == "Is it ISI marked?"
     session.close()
+    qa_live = client.post(
+        "/purchase/catalog/p-cem",
+        data={"csrf": token, "tab": "qa", "faq_question": "Lead time?", "faq_answer": "Two days."},
+        follow_redirects=False,
+    )
+    assert qa_live.status_code == 303
+    qa_body = stock.updates[-1]
+    qa_description = next(item["value"] for item in qa_body["language_translation"] if item["key"] == "description")
+    assert "Lead time?" in qa_description
+    assert qa_body["product_pricing"]["price_sell"] == 340
+    assert qa_body["product_pricing"]["price_buy"] == 340
+    assert qa_body["product_pricing"]["profit"] == 0
 
 
 def _product(client, sku="CEM-1"):
@@ -181,9 +221,15 @@ def test_photos_and_delete_stay_local_until_catalog_writes_are_on(client):
     assert stock.uploads
     assert stock.updates[-1]["sku"] == "CEM-1"
     assert stock.updates[-1]["product_images"][0]["file_url"] == "https://assets.example/a.jpg"
-    assert stock.updates[-1]["product_pricing"]["price_sell"] == 340
+    pricing = stock.updates[-1]["product_pricing"]
+    assert pricing["price_sell"] == 340
+    assert pricing["price_buy"] == 340
+    assert pricing["profit"] == 0
+    assert pricing["type"] == "flat"
+    assert pricing["unit"] == "Bag"
     client.post("/purchase/catalog/p-cem/hide", data={"csrf": token}, follow_redirects=False)
     assert stock.hidden == [("p-cem", False)]
+    assert len(stock.updates) == 1
     client.post("/purchase/catalog/p-cem/delete", data={"csrf": token, "confirm": "CEM-1"}, follow_redirects=False)
     assert stock.deleted == ["p-cem"]
     session = client.app.state.session_factory()

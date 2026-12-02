@@ -349,6 +349,45 @@ def build_create_payload(
     return body
 
 
+def pricing_for_update(current: dict, unit: str = "Pcs") -> dict:
+    """Copy the store's pricing and fill only the fields a flat update requires.
+
+    Selling price stays as the product already has it. A missing cost falls
+    back to that price, and a missing profit is the difference, or 0.
+    """
+    raw = current.get("product_pricing") if isinstance(current.get("product_pricing"), dict) else {}
+    pricing = dict(raw)
+    sell = _money(pricing.get("price_sell"))
+    listed = _money(pricing.get("price"))
+    known = sell if sell is not None else listed
+    buy = _money(pricing.get("price_buy"))
+    if buy is None:
+        buy = known if known is not None else 0.0
+    profit = _money(pricing.get("profit"))
+    if profit is None:
+        base = known if known is not None else 0.0
+        profit = round(base - buy, 2)
+    pricing["type"] = str(pricing.get("type") or "flat").strip() or "flat"
+    if sell is not None:
+        pricing["price_sell"] = sell
+    elif known is not None and "price_sell" not in pricing:
+        pricing["price_sell"] = known
+    if "price" in pricing and listed is not None:
+        pricing["price"] = listed
+    pricing["price_buy"] = buy
+    pricing["profit"] = profit
+    if not str(pricing.get("unit") or "").strip():
+        pricing["unit"] = (unit or "Pcs").strip() or "Pcs"
+    return pricing
+
+
+def _money(value) -> float | None:
+    number = _as_float(value)
+    if number is None:
+        return None
+    return round(number, 2)
+
+
 class HyperzodStock:
     def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None):
         self.settings = settings

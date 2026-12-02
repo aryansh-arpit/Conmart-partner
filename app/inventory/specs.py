@@ -12,7 +12,7 @@ import html
 import json
 import re
 
-from app.inventory.hyperzod import HyperzodError, HyperzodStock
+from app.inventory.hyperzod import HyperzodError, HyperzodStock, pricing_for_update
 from app.models import CatalogProduct
 
 SPEC_SUGGESTIONS = ("Brand", "Grade", "Weight", "Size", "Material", "ISI mark")
@@ -129,25 +129,13 @@ def _push(client: HyperzodStock, product: CatalogProduct, description_html: str 
         translations.append({"key": "description", "locale": "en", "value": description_html})
     if not any(item.get("key") == "name" and item.get("value") for item in translations):
         translations.insert(0, {"key": "name", "locale": "en", "value": product.name or current.get("name") or "Product"})
-    pricing = current.get("product_pricing") if isinstance(current.get("product_pricing"), dict) else {}
     categories = current.get("product_category") or ([product.category_id] if product.category_id else [])
     body = {
         "id": product.product_id,
         "sku": current.get("sku") or product.sku or "",
         "language_translation": translations,
         "product_category": categories or ["general"],
-        "product_pricing": pricing
-        or {
-            "type": "flat",
-            "price_buy": 0,
-            "price_sell": 0,
-            "price_sell_compare": None,
-            "profit": 0,
-            "margin": 0,
-            "is_tax_chargaeble": False,
-            "tax": 0,
-            "unit": product.unit or "Pcs",
-        },
+        "product_pricing": pricing_for_update(current, unit=product.unit or "Pcs"),
         "sort_order": current.get("sort_order") if current.get("sort_order") is not None else 1,
         "is_featured": bool(current.get("is_featured")),
         "status": current.get("status") is not False,

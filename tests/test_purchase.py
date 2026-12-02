@@ -1,6 +1,7 @@
 """Purchase totals, stock idempotency, reversal, and warehouse separation."""
 
 import json
+import re
 from datetime import datetime, timedelta
 
 from app.dates import utcnow
@@ -459,6 +460,35 @@ def test_warehouse_cannot_see_partner_commissions(client):
     home = client.get("/", follow_redirects=False)
     assert home.status_code == 303
     assert home.headers["location"].startswith("/purchase")
+
+
+def test_new_bill_can_add_a_supplier_and_defaults_a_single_godown(client):
+    login(client)
+    form = client.get("/purchase/bills/new")
+    assert form.status_code == 200
+    assert "Add a supplier" in form.text
+    assert "Godown" in form.text
+    token = re.search(r'name="csrf" value="([^"]+)"', form.text).group(1)
+    created = client.post(
+        "/purchase/bills/supplier",
+        data={"csrf": token, "name": "New Mill", "city": "Lucknow"},
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    assert "supplier=" in created.headers["location"]
+    again = client.get(created.headers["location"])
+    assert "New Mill" in again.text
+    from sqlalchemy import select
+
+    from app.models import Godown
+
+    with client.app.state.session_factory() as session:
+        hold = session.scalar(select(Godown).where(Godown.code == "HOLD"))
+        hold.active = 0
+        session.commit()
+    single = client.get("/purchase/bills/new")
+    assert "Godown · Main store" in single.text
+    assert 'type="hidden" name="godown_id"' in single.text
 
 
 def test_purchase_pages_and_ocr_hook(client):

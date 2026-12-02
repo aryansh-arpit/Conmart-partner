@@ -1,6 +1,7 @@
 """Live inventory reads the store catalog and does not write stock."""
 
 from datetime import date
+import re
 
 import httpx
 from sqlalchemy import select
@@ -203,8 +204,22 @@ def test_removed_purchase_pages_go_back_to_the_dashboard(client):
     desk = client.get("/purchase")
     assert desk.status_code == 200
     nav = desk.text.replace("/purchase/bills/", "/kept/")
-    for href in ("/purchase/debit", "/purchase/payments", "/purchase/outstanding", "/purchase/gst", "/purchase/bills"):
+    for href in (
+        "/purchase/debit",
+        "/purchase/payments",
+        "/purchase/outstanding",
+        "/purchase/gst",
+        "/purchase/bills",
+        "/purchase/grn",
+        "/purchase/godowns",
+        "/purchase/suppliers",
+        "/purchase/ledger",
+        "/purchase/audit",
+    ):
         assert f'href="{href}"' not in nav
+    nav_html = re.search(r'<nav class="nav">.*?</nav>', desk.text, re.S).group(0)
+    assert "/staff" not in nav_html
+    assert 'class="ghost settings-link" href="/staff"' in desk.text
     for path in (
         "/purchase/bills",
         "/purchase/debit",
@@ -213,6 +228,11 @@ def test_removed_purchase_pages_go_back_to_the_dashboard(client):
         "/purchase/outstanding.xlsx",
         "/purchase/gst",
         "/purchase/register.csv",
+        "/purchase/grn",
+        "/purchase/godowns",
+        "/purchase/suppliers",
+        "/purchase/ledger",
+        "/purchase/audit",
     ):
         blocked = client.get(path, follow_redirects=False)
         assert blocked.status_code == 303, path

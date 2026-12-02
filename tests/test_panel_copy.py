@@ -21,15 +21,10 @@ PAGES = [
     "/purchase",
     "/purchase/bills/new",
     "/purchase/products",
-    "/purchase/suppliers",
     "/purchase/reports",
-    "/purchase/ledger",
     "/purchase/reconcile",
-    "/purchase/audit",
     "/purchase/stock",
     "/purchase/po",
-    "/purchase/grn",
-    "/purchase/godowns",
     "/staff",
 ]
 
@@ -80,7 +75,9 @@ def test_panel_pages_hide_vendor_name_and_webhook(client):
     )
     assert signed.status_code == 200
     _assert_clean("/purchase", signed.text)
-    for path in ("/purchase", "/purchase/grn", "/purchase/stock", "/purchase/godowns"):
+    assert "Settings" not in signed.text
+    assert 'href="/staff"' not in signed.text
+    for path in ("/purchase", "/purchase/stock"):
         response = client.get(path)
         assert response.status_code == 200, path
         _assert_clean(path, response.text)

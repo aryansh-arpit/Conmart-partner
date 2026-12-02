@@ -18,6 +18,7 @@
       <a class="brand" href="/purchase"><strong>Conmart</strong><em>Purchase</em></a>
       <span class="top-spacer"></span>
       <span class="small role-label">{{ role }}</span>
+      {% if admin %}<a class="ghost settings-link" href="/staff">Settings</a>{% endif %}
       {% if admin %}<a class="ghost partner-link" href="/">Partner desk</a>{% endif %}
       <form method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -27,19 +28,13 @@
     <nav class="nav">
       <a href="/purchase">Dashboard</a>
       <a href="/purchase/stock">Live stock</a>
-      <a href="/purchase/grn">GRN</a>
-      <a href="/purchase/godowns">Godowns</a>
       {% if role != 'warehouse' %}
+      <a href="/purchase/products">Products</a>
       <a href="/purchase/po">Orders</a>
       <a href="/purchase/bills/new">New bill</a>
-      <a href="/purchase/products">Products</a>
-      <a href="/purchase/suppliers">Suppliers</a>
       <a href="/purchase/reports">Reports</a>
-      <a href="/purchase/ledger">Ledger</a>
       {% endif %}
       <a href="/purchase/reconcile">Reconcile</a>
-      <a href="/purchase/audit">Audit</a>
-      {% if role == 'admin' %}<a href="/staff">Staff</a>{% endif %}
     </nav>
   </header>
   {% if settings.stock_sync_dry_run %}
@@ -52,9 +47,7 @@
   {% if role == 'warehouse' %}
   <nav class="dock-nav" aria-label="Warehouse">
     <a href="/purchase">Home</a>
-    <a href="/purchase/grn">Receipts</a>
     <a href="/purchase/stock">Stock</a>
-    <a href="/purchase/godowns">Move</a>
   </nav>
   {% endif %}
 </body>

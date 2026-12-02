@@ -188,9 +188,9 @@ def _refresh_bill(session: Session, bill: PurchaseBill) -> None:
             line.sync_detail = current.detail
     detail = bill.sync_detail
     if bill.sync_status == "verified":
-        detail = "Hyperzod stock matches the count written for this bill."
+        detail = "Live stock matches the count written for this bill."
     elif bill.sync_status == "dry_run":
-        detail = "Dry run. The ledger has the quantity, and Hyperzod was not changed."
+        detail = "Dry run. The ledger has the quantity, and live stock was not changed."
     bill.sync_detail = detail
     bill.updated_at = utcnow()
 
@@ -280,7 +280,7 @@ def apply_stock(
             purchase = _movement(session, f"purchase:{bill.id}:{line.id}")
             if purchase is None or purchase.status in {"failed", "pending", "skipped"}:
                 movement.status = "skipped"
-                movement.detail = "Purchase never reached Hyperzod, so nothing was subtracted."
+                movement.detail = "The purchase never reached the store, so nothing was subtracted."
                 line.sync_status = "skipped"
                 line.sync_detail = movement.detail
                 continue
@@ -362,7 +362,7 @@ def apply_stock(
         current = live.get(product_id)
         if current is None:
             for line, movement, _delta in items:
-                _mark(movement, line, "failed", None, None, None, read_error or "Hyperzod did not return product_inventory. Refused to overwrite stock.")
+                _mark(movement, line, "failed", None, None, None, read_error or "The store did not return a stock count. Refused to overwrite stock.")
             continue
         cursor = current
         for line, movement, delta in items:
@@ -419,7 +419,7 @@ def apply_stock(
         items = grouped[product_id]
         if product_id not in applied:
             for line, movement, _delta in items:
-                _mark(movement, line, "failed", movement.stock_before, movement.stock_intended, None, result.error or "Hyperzod rejected the stock update.")
+                _mark(movement, line, "failed", movement.stock_before, movement.stock_intended, None, result.error or "The store rejected the stock update.")
             continue
         try:
             read_back = client.read_stock(product_id)
@@ -440,7 +440,7 @@ def apply_stock(
     if bill.sync_status == "verified":
         bill.sync_detail = "Stock updated and verified against product_inventory."
     elif bill.sync_status == "mismatch":
-        bill.sync_detail = "Hyperzod accepted the write but the re-read does not match. It was not sent again."
+        bill.sync_detail = "The store accepted the write but the re-read does not match. It was not sent again."
     elif result.error:
         bill.sync_detail = result.error
     return bill.sync_detail or "Stock sync finished."
@@ -474,9 +474,9 @@ def _finish_dry_run(session, bill, work, live, actor, configured: bool, read_err
         movement.applied_units = 0 if current is None else (intended - current)
         movement.status = "dry_run"
         if not configured:
-            movement.detail = "Dry run. Hyperzod is not configured, so current stock was not read and nothing was written."
+            movement.detail = "Dry run. The store is not configured, so current stock was not read and nothing was written."
         elif current is None:
-            movement.detail = f"Dry run. Stock was not read ({read_error or 'no product_inventory'}). Nothing was written."
+            movement.detail = f"Dry run. Stock was not read ({read_error or 'no stock count'}). Nothing was written."
         else:
             movement.detail = f"Dry run. Would set stock from {current} to {intended}. Nothing was written."
         line.sync_status = "dry_run"
@@ -492,10 +492,10 @@ def _finish_dry_run(session, bill, work, live, actor, configured: bool, read_err
             movement.detail,
         )
     bill.sync_status = "dry_run"
-    bill.sync_detail = "Dry run is on. Hyperzod stock was not changed."
+    bill.sync_detail = "Dry run is on. Live stock was not changed."
     _refresh_bill(session, bill)
     bill.sync_status = "dry_run"
-    bill.sync_detail = "Dry run is on. Hyperzod stock was not changed."
+    bill.sync_detail = "Dry run is on. Live stock was not changed."
     return bill.sync_detail
 
 

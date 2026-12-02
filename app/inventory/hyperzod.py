@@ -297,7 +297,7 @@ class HyperzodStock:
 
     def _require(self) -> None:
         if not self.configured():
-            raise HyperzodError("Hyperzod API key, tenant, or merchant id is not set.")
+            raise HyperzodError("The store API key, tenant, or merchant id is not set.")
 
     def list_products(self) -> list[CatalogItem]:
         self._require()
@@ -406,13 +406,13 @@ class HyperzodStock:
 
     def _read(self, response: httpx.Response, action: str) -> dict:
         if response.status_code >= 300:
-            raise HyperzodError(f"Hyperzod {action} failed ({response.status_code}). {self._message(response)}")
+            raise HyperzodError(f"The store {action} failed ({response.status_code}). {self._message(response)}")
         try:
             payload = response.json()
         except ValueError as exc:
-            raise HyperzodError(f"Hyperzod {action} did not return JSON.") from exc
+            raise HyperzodError(f"The store {action} did not return JSON.") from exc
         if isinstance(payload, dict) and payload.get("success") is False:
-            raise HyperzodError(f"Hyperzod {action} failed. {payload.get('message') or 'Request was rejected.'}")
+            raise HyperzodError(f"The store {action} failed. {payload.get('message') or 'Request was rejected.'}")
         return payload if isinstance(payload, dict) else {"data": payload}
 
     def _message(self, response: httpx.Response) -> str:

@@ -142,7 +142,7 @@ def create_product(
     if not clean_name:
         raise ProductError("Product name is required.")
     if not category_id:
-        raise ProductError("Pick a Hyperzod category.")
+        raise ProductError("Pick a category.")
     sell_paise = parse_paise(price_sell or "0")
     buy_paise = parse_paise(price_buy or "0")
     compare_paise = parse_paise(price_compare) if str(price_compare or "").strip() else None
@@ -196,7 +196,7 @@ def create_product(
     )
     if settings.stock_sync_dry_run or not client.configured():
         draft.hyperzod_product_id = f"pending:{chosen_sku}"
-        draft.error = "" if settings.stock_sync_dry_run else "Hyperzod is not configured, so this is a preview only."
+        draft.error = "" if settings.stock_sync_dry_run else "The store is not configured, so this is a preview only."
         session.add(draft)
         _upsert_catalog(
             session,
@@ -214,7 +214,7 @@ def create_product(
         row.price_buy_paise = buy_paise
         row.category_id = category_id
         row.inventory_enabled = draft.inventory_enabled
-        audit(session, actor, "product.preview", "product", chosen_sku, None, payload, "Dry run. Product was not created in Hyperzod.")
+        audit(session, actor, "product.preview", "product", chosen_sku, None, payload, "Dry run. The product was not created on the website or app.")
         return draft
 
     try:
@@ -228,7 +228,7 @@ def create_product(
     new_id = product_id_of(created) or str(created.get("_id") or created.get("id") or "")
     if not new_id:
         draft.status = "failed"
-        draft.error = "Hyperzod did not return a product id."
+        draft.error = "The store did not return a product id."
         session.add(draft)
         raise ProductError(draft.error)
     draft.status = "created"
@@ -273,7 +273,7 @@ def publish_pending_lines(session, bill: PurchaseBill, client: HyperzodStock, se
         new_id = product_id_of(created) or str(created.get("_id") or created.get("id") or "")
         if not new_id:
             draft.status = "failed"
-            draft.error = "Hyperzod did not return a product id."
+            draft.error = "The store did not return a product id."
             continue
         old_id = line.product_id
         draft.status = "created"

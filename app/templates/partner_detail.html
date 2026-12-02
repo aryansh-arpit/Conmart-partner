@@ -8,17 +8,17 @@
 
 <section class="card coupon-sync">
   <div class="row-actions" style="justify-content:space-between">
-    <h2 style="margin:0">Hyperzod coupon</h2>
+    <h2 style="margin:0">Store coupon</h2>
     <span class="badge {{ partner.hyperzod_sync_status }}">{{ partner.hyperzod_sync_status }}</span>
   </div>
-  <p class="help">{{ partner.hyperzod_sync_detail or "Not sent to Hyperzod yet." }}</p>
-  {% if partner.hyperzod_coupon_id %}<p class="small muted">Hyperzod id {{ partner.hyperzod_coupon_id }}</p>{% endif %}
-  <form method="post" action="/partners/{{ partner.id }}/hyperzod" class="sync-actions">
+  <p class="help">{{ partner.hyperzod_sync_detail or "Not sent to the store yet." }}</p>
+  {% if partner.hyperzod_coupon_id %}<p class="small muted">Coupon id {{ partner.hyperzod_coupon_id }}</p>{% endif %}
+  <form method="post" action="/partners/{{ partner.id }}/coupon" class="sync-actions">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="secondary" type="submit">Retry Hyperzod sync</button>
+    <button class="secondary" type="submit">Retry coupon sync</button>
   </form>
   {% if partner.hyperzod_sync_status != "synced" %}
-  <h3>Create this coupon in Hyperzod manually</h3>
+  <h3>Create this coupon in the store manually</h3>
   <p class="help">Use these values if the API key is missing or the last sync failed. Order discount, 1.5%, no cap.</p>
   <dl class="checklist">
     {% for label, value in checklist %}

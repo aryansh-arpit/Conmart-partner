@@ -666,7 +666,7 @@ def catalog_refresh(request: Request, session: Session = Depends(get_session), c
         count = refresh_catalog(session, request.app.state.stock, request.app.state.settings.low_stock_default)
     except Exception as exc:
         return _redirect("/purchase/products", str(exc))
-    return _redirect("/purchase/products", f"{count} products loaded from Hyperzod.")
+    return _redirect("/purchase/products", f"{count} products loaded from the store.")
 
 
 @router.post("/purchase/products/create")
@@ -729,7 +729,7 @@ async def product_create(request: Request, session: Session = Depends(get_sessio
     }
     if wants_json:
         return JSONResponse(payload)
-    note = "Preview only — Hyperzod was not changed." if draft.status == "dry_run" else f"Created {draft.sku}."
+    note = "Preview only. The website and app were not changed." if draft.status == "dry_run" else f"Created {draft.sku}."
     return _redirect("/purchase/products", note)
 
 
@@ -831,12 +831,12 @@ def _fix_product(request: Request, session: Session, product_id: str, mode: str)
     try:
         figures = expected_stock(session, product_id)
         if not client.configured():
-            return "Hyperzod is not configured."
+            return "The store is not configured."
         if settings.stock_sync_dry_run:
             return "Dry run is on. Turn STOCK_SYNC_DRY_RUN off before writing a correction."
         live = client.read_stock(product_id)
         if live is None:
-            return "Hyperzod did not return product_inventory."
+            return "The store did not return a stock count."
         if mode == "push":
             target = figures["expected"]
             if target is None:
@@ -848,7 +848,7 @@ def _fix_product(request: Request, session: Session, product_id: str, mode: str)
         before = live
         result = client.update_counts([(product_id, int(target))])
         if product_id not in result.applied:
-            return result.error or "Hyperzod did not accept the correction."
+            return result.error or "The store did not accept the correction."
         read_back = client.read_stock(product_id)
         status = "verified" if read_back == target else "mismatch"
         audit(

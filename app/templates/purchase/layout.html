@@ -37,7 +37,7 @@
     </nav>
   </header>
   {% if settings.stock_sync_dry_run %}
-  <div class="ribbon">Stock sync is in dry run. Bills are saved. Hyperzod stock is not changed until STOCK_SYNC_DRY_RUN=0.</div>
+  <div class="ribbon">Stock sync is in preview. Bills are saved. Live stock is not changed until sync is turned on.</div>
   {% endif %}
   <main class="wrap">
     {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}

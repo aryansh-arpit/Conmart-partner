@@ -423,6 +423,7 @@ def partner_update(
     return _redirect(f"/partners/{partner.id}", _sync_message("Partner saved.", partner))
 
 
+@router.post("/partners/{partner_id}/coupon")
 @router.post("/partners/{partner_id}/hyperzod")
 def partner_hyperzod_retry(
     request: Request,
@@ -437,15 +438,15 @@ def partner_hyperzod_retry(
     if partner is None:
         return _redirect("/partners", "Partner not found.")
     request.app.state.hyperzod.sync(partner, force=True)
-    return _redirect(f"/partners/{partner.id}", _sync_message("Tried Hyperzod again.", partner))
+    return _redirect(f"/partners/{partner.id}", _sync_message("Tried the coupon sync again.", partner))
 
 
 def _sync_message(prefix: str, partner: Partner) -> str:
     if partner.hyperzod_sync_status == "synced":
         return f"{prefix} {partner.hyperzod_sync_detail}"
     if partner.hyperzod_sync_status == "manual":
-        return f"{prefix} Hyperzod key is not set, so create the coupon from the checklist on this page."
-    return f"{prefix} Hyperzod coupon was not saved. {partner.hyperzod_sync_detail}"
+        return f"{prefix} The store key is not set, so create the coupon from the checklist on this page."
+    return f"{prefix} The coupon was not saved. {partner.hyperzod_sync_detail}"
 
 
 @router.post("/partners/{partner_id}/adjust")
@@ -802,6 +803,21 @@ def _csv(value: str) -> str:
 
 
 @router.get("/webhooks", response_class=HTMLResponse)
+def webhook_list_redirect():
+    return RedirectResponse("/events", status_code=307)
+
+
+@router.get("/webhooks/{event_id}", response_class=HTMLResponse)
+def webhook_detail_redirect(event_id: int):
+    return RedirectResponse(f"/events/{event_id}", status_code=307)
+
+
+@router.post("/webhooks/{event_id}/reprocess")
+def webhook_reprocess_redirect(event_id: int):
+    return RedirectResponse(f"/events/{event_id}/reprocess", status_code=307)
+
+
+@router.get("/events", response_class=HTMLResponse)
 def webhook_list(request: Request, session: Session = Depends(get_session), q: str = ""):
     require_admin(request)
     stmt = select(WebhookEvent).order_by(WebhookEvent.id.desc()).limit(100)
@@ -812,16 +828,18 @@ def webhook_list(request: Request, session: Session = Depends(get_session), q: s
     return render(request, "webhooks.html", events=events, q=q)
 
 
-@router.get("/webhooks/{event_id}", response_class=HTMLResponse)
+@router.get("/events/{event_id}", response_class=HTMLResponse)
 def webhook_detail(request: Request, event_id: int, session: Session = Depends(get_session)):
     require_admin(request)
     event = session.get(WebhookEvent, event_id)
     if event is None:
-        return _redirect("/webhooks", "Webhook not found.")
+        return _redirect("/events", "Event not found.")
     try:
         pretty = json.dumps(json.loads(event.body), indent=2, ensure_ascii=False)
     except Exception:
         pretty = event.body
+    pretty = re.sub(r"(?i)hyperzod", "store", pretty)
+    pretty = re.sub(r"(?i)webhook", "event", pretty)
     parsed = None
     if event.parsed_json:
         try:
@@ -831,20 +849,20 @@ def webhook_detail(request: Request, event_id: int, session: Session = Depends(g
     return render(request, "webhook_detail.html", event=event, pretty=pretty, parsed=parsed)
 
 
-@router.post("/webhooks/{event_id}/reprocess")
+@router.post("/events/{event_id}/reprocess")
 def webhook_reprocess(request: Request, event_id: int, session: Session = Depends(get_session), csrf: str = Form("")):
     require_admin(request)
     if not csrf_ok(request, csrf):
-        return _redirect(f"/webhooks/{event_id}", "Form expired. Try again.")
+        return _redirect(f"/events/{event_id}", "Form expired. Try again.")
     event = session.get(WebhookEvent, event_id)
     if event is None:
-        return _redirect("/webhooks", "Webhook not found.")
+        return _redirect("/events", "Event not found.")
     try:
         body = json.loads(event.body)
     except Exception as exc:
         event.result = "error"
         event.error = f"Invalid JSON: {exc}"[:1000]
-        return _redirect(f"/webhooks/{event_id}", "Could not parse the stored body.")
+        return _redirect(f"/events/{event_id}", "Could not parse the stored body.")
     parsed = parse_webhook(body)
     result = apply_parsed(
         session,
@@ -861,4 +879,4 @@ def webhook_reprocess(request: Request, event_id: int, session: Session = Depend
     from app.routes.webhook import _snapshot
 
     event.parsed_json = _snapshot(parsed, result)
-    return _redirect(f"/webhooks/{event_id}", f"Reprocessed: {result.outcome.replace('_', ' ')}.")
+    return _redirect(f"/events/{event_id}", f"Reprocessed: {result.outcome.replace('_', ' ')}.")

@@ -48,7 +48,7 @@
         </div>
         <div><label>Stock</label>
           <select class="stock">
-            <option value="1" ${line.stock !== false && line.product_id ? "selected" : ""}>Linked to Hyperzod</option>
+            <option value="1" ${line.stock !== false && line.product_id ? "selected" : ""}>Linked to live stock</option>
             <option value="0" ${line.stock === false || !line.product_id && line.description ? "selected" : ""}>Not stocked</option>
           </select>
         </div>

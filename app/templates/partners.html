@@ -18,7 +18,7 @@
 {% else %}
 <section class="card">
   <table class="stack">
-    <thead><tr><th>Name</th><th>Code</th><th>Trade</th><th>City</th><th>Phone</th><th>UPI</th><th>Status</th><th>Hyperzod</th><th>Balance</th></tr></thead>
+    <thead><tr><th>Name</th><th>Code</th><th>Trade</th><th>City</th><th>Phone</th><th>UPI</th><th>Status</th><th>Coupon</th><th>Balance</th></tr></thead>
     <tbody>
     {% for partner in partners %}
       <tr>
@@ -29,7 +29,7 @@
         <td data-label="Phone">{{ partner.phone or "—" }}</td>
         <td data-label="UPI">{{ partner.upi_id or "—" }}</td>
         <td data-label="Status"><span class="badge {{ partner.status }}">{{ partner.status }}</span></td>
-        <td data-label="Hyperzod"><span class="badge {{ partner.hyperzod_sync_status }}">{{ partner.hyperzod_sync_status }}</span></td>
+        <td data-label="Coupon"><span class="badge {{ partner.hyperzod_sync_status }}">{{ partner.hyperzod_sync_status }}</span></td>
         <td data-label="Balance" class="num">{{ balances.get(partner.id, 0) | inr }}</td>
       </tr>
     {% endfor %}

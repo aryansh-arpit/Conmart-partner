@@ -82,9 +82,9 @@ def _snapshot(parsed, result) -> str:
 def webhook_ping(request: Request):
     settings: Settings = request.app.state.settings
     if not _authorized(request, settings):
-        return PlainTextResponse("Invalid webhook secret.\n", status_code=401)
+        return PlainTextResponse("Invalid secret.\n", status_code=401)
     return PlainTextResponse(
-        "Kaarigar Partner webhook is live. Hyperzod should POST order events here.\n"
+        "Kaarigar Partner is live. POST order events here.\n"
     )
 
 
@@ -92,7 +92,7 @@ def webhook_ping(request: Request):
 async def webhook_receive(request: Request, session: Session = Depends(get_session)):
     settings: Settings = request.app.state.settings
     if not _authorized(request, settings):
-        return JSONResponse({"ok": False, "error": "invalid webhook secret"}, status_code=401)
+        return JSONResponse({"ok": False, "error": "invalid secret"}, status_code=401)
 
     raw = await request.body()
     truncated = len(raw) > 1_000_000

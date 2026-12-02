@@ -2,43 +2,32 @@
 {% block title %}Desk · Kaarigar Partner{% endblock %}
 {% block body %}
 <h1>Kaarigar Partner</h1>
-<p class="lede">Referral commission for Lucknow kaarigars, ready for Kanpur, Gurgaon, Ayodhya and Gorakhpur. Credit lands only when Hyperzod says the order is delivered. Supplier bills and stock live under <a href="/purchase">Purchase</a>.</p>
+<p class="lede">Referral commission for Lucknow kaarigars, ready for Kanpur, Gurgaon, Ayodhya and Gorakhpur. Credit lands only when the order is delivered. Supplier bills and stock live under <a href="/purchase">Purchase</a>.</p>
 
 <section class="stats">
   <article class="stat"><div class="label">Partners</div><div class="value">{{ partner_count }}</div></article>
   <article class="stat"><div class="label">Pending balance</div><div class="value">{{ pending | inr }}</div></article>
   <article class="stat"><div class="label">This week</div><div class="value">{{ week_commission | inr }}</div><div class="small muted">{{ week_label }}</div></article>
-  <article class="stat"><div class="label">Webhooks stored</div><div class="value">{{ webhook_count }}</div></article>
+  <article class="stat"><div class="label"><a href="/events">Events stored</a></div><div class="value">{{ webhook_count }}</div></article>
 </section>
 
 {% if yusuf and (not yusuf.phone or not yusuf.upi_id) %}
 <p class="callout"><strong>Yusuf · YUSUF50</strong> is seeded, but phone and UPI are still blank. <a href="/partners/{{ yusuf.id }}">Add them</a> before Monday’s payout. Messages are logged anyway.</p>
 {% endif %}
 
-<div class="grid-2">
-  <section class="card">
-    <h2>How Monday works</h2>
-    <ol class="steps">
-      <li>Add the kaarigar here. With a Hyperzod API key, the 1.5% coupon is created for you. Without it, the partner page lists the values to enter by hand.</li>
-      <li>Paste the webhook URL into Hyperzod → Settings → Platform Setup → Webhooks &amp; API Keys.</li>
-      <li>On Monday, open Payouts, send UPI for the previous Mon–Sun, and mark it paid. The balance drops and a Hinglish statement is logged.</li>
-    </ol>
-  </section>
-  <section class="card">
-    <h2>Webhook URL</h2>
-    {% if settings.webhook_open %}
-    <p class="small">No WEBHOOK_SECRET is set, so this URL is open. Fine on your laptop. Set a secret before it is public.</p>
-    {% else %}
-    <p class="small">Secret is in the URL. Hyperzod’s form only asks for a URL, so the query string is the lock.</p>
-    {% endif %}
-    <input class="url" readonly value="{{ webhook_url }}" onclick="this.select()">
-  </section>
-</div>
+<section class="card">
+  <h2>How Monday works</h2>
+  <ol class="steps">
+    <li>Add the kaarigar here. With a store API key, the 1.5% coupon is created for you. Without it, the partner page lists the values to enter by hand.</li>
+    <li>Delivered orders show up on this desk, and the commission is added only after delivery.</li>
+    <li>On Monday, open Payouts, send UPI for the previous Mon–Sun, and mark it paid. The balance drops and a Hinglish statement is logged.</li>
+  </ol>
+</section>
 
 <section class="card">
   <h2>Recent orders</h2>
   {% if not orders %}
-  <p class="muted">No orders yet. Run <code>python scripts/simulate_order.py</code> or wait for Hyperzod.</p>
+  <p class="muted">No orders yet. Run <code>python scripts/simulate_order.py</code> or wait for a delivered order.</p>
   {% else %}
   <table class="stack">
     <thead><tr><th>Order</th><th>Code</th><th>Status</th><th>Net</th><th>Commission</th></tr></thead>

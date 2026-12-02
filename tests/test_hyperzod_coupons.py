@@ -112,7 +112,7 @@ def test_create_sends_order_discount_and_marks_synced(client):
     assert status_call[2] == {"id": "coupon-1", "is_active": True}
     page = client.get(response.headers["location"])
     assert "synced" in page.text
-    assert "Create this coupon in Hyperzod manually" not in page.text
+    assert "Create this coupon in the store manually" not in page.text
     assert KEY not in page.text
 
 
@@ -163,7 +163,7 @@ def test_missing_key_shows_manual_checklist_and_does_not_call_api(client):
     response = client.post("/partners/new", data={**_partner_form(), "csrf": token}, follow_redirects=True)
     assert response.status_code == 200
     assert called["n"] == 0
-    assert "Create this coupon in Hyperzod manually" in response.text
+    assert "Create this coupon in the store manually" in response.text
     assert "Kaarigar Partner – Anil" in response.text
     assert "Order discount" in response.text
     assert "1.5%" in response.text
@@ -178,13 +178,13 @@ def test_api_failure_keeps_the_partner_and_retry_succeeds(client):
     response = client.post("/partners/new", data={**_partner_form(), "csrf": token}, follow_redirects=True)
     assert response.status_code == 200
     assert "failed" in response.text
-    assert "Create this coupon in Hyperzod manually" in response.text
+    assert "Create this coupon in the store manually" in response.text
     assert "Anil" in response.text
     fake.fail = None
-    token = re.search(r'action="/partners/(\d+)/hyperzod"', response.text)
+    token = re.search(r'action="/partners/(\d+)/coupon"', response.text)
     partner_id = token.group(1)
     csrf = re.search(r'name="csrf" value="([^"]+)"', response.text).group(1)
-    retried = client.post(f"/partners/{partner_id}/hyperzod", data={"csrf": csrf}, follow_redirects=True)
+    retried = client.post(f"/partners/{partner_id}/coupon", data={"csrf": csrf}, follow_redirects=True)
     assert retried.status_code == 200
     assert "synced" in retried.text
     assert any(call[1] == CREATE_PATH for call in fake.calls)

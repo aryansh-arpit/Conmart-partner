@@ -191,7 +191,7 @@ def compute(bill: BillIn, supplier: Supplier, warehouse: Warehouse):
         if not (line.description or line.product_name):
             continue
         if line.stock and not (line.product_id or "").strip():
-            raise BillError(f"{line.description or 'Line'}: link a Hyperzod product, or mark the line as not stocked.")
+            raise BillError(f"{line.description or 'Line'}: link a catalog product, or mark the line as not stocked.")
         qty = parse_qty_milli(line.qty or "0")
         rate = parse_paise(line.rate or "0")
         discount = parse_bps(line.discount_pct or "0")
@@ -384,7 +384,7 @@ def void_bill(factory, session: Session, bill_id: int, client: HyperzodStock, se
 
     _refresh_bill(session, bill)
     if bill.sync_status == "dry_run":
-        return "Bill voided as a dry run. Hyperzod stock was not changed."
+        return "Bill voided as a dry run. Live stock was not changed."
     return message or "Bill voided and stock reduced."
 
 

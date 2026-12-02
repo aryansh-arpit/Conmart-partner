@@ -49,6 +49,9 @@ class Settings:
     accountant_password: str = ""
     accountant_password_is_default: bool = False
     catalog_refresh_seconds: int = 900
+    catalog_write_dry_run: bool = True
+    warehouse_can_add_photos: bool = False
+    hyperzod_upload_base: str = "https://upload.hyperzod.app"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -96,6 +99,8 @@ class Settings:
             refresh_seconds = 900
         if refresh_seconds < 0:
             refresh_seconds = 0
+        catalog_write_dry_run = _flag(os.getenv("CATALOG_WRITE_DRY_RUN", "1"))
+        upload_base = (os.getenv("HYPERZOD_UPLOAD_BASE", "https://upload.hyperzod.app").strip() or "https://upload.hyperzod.app").rstrip("/")
         return cls(
             env=env,
             database_url=os.getenv("DATABASE_URL", "sqlite:///./data/conmart.db").strip(),
@@ -131,6 +136,9 @@ class Settings:
             accountant_password=accountant,
             accountant_password_is_default=accountant_default,
             catalog_refresh_seconds=refresh_seconds,
+            catalog_write_dry_run=catalog_write_dry_run,
+            warehouse_can_add_photos=_flag(os.getenv("WAREHOUSE_CAN_ADD_PHOTOS", "0"), default=False),
+            hyperzod_upload_base=upload_base,
         )
 
     @property

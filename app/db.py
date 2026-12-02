@@ -95,7 +95,13 @@ _BOOK_COLUMNS = {
         ("godown_id", "INTEGER"),
         ("sellable", "INTEGER DEFAULT 1"),
     ),
-    "catalog_products": (("image_url", "VARCHAR(400) DEFAULT ''"),),
+    "catalog_products": (
+        ("image_url", "VARCHAR(400) DEFAULT ''"),
+        ("description_html", "TEXT DEFAULT ''"),
+        ("content_json", "TEXT DEFAULT ''"),
+        ("images_json", "TEXT DEFAULT ''"),
+        ("store_visible", "INTEGER DEFAULT 1"),
+    ),
 }
 
 

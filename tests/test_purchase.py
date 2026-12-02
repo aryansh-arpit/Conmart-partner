@@ -466,7 +466,9 @@ def test_purchase_pages_and_ocr_hook(client):
     assert client.get("/purchase").status_code == 200
     assert client.get("/purchase/bills/new").status_code == 200
     assert "Invoice no." in client.get("/purchase/bills/new").text
-    assert client.get("/purchase/bills").status_code == 200
+    register = client.get("/purchase/bills", follow_redirects=False)
+    assert register.status_code == 303
+    assert register.headers["location"].startswith("/purchase")
     photo = client.post("/purchase/bills/1/ocr", data={"csrf": "nope"})
     assert photo.status_code in {400, 303}
     set_bill_ocr(BillOcr())

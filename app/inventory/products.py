@@ -83,7 +83,7 @@ def _duplicate(session: Session, client: HyperzodStock, name: str, sku: str) -> 
 def _upsert_catalog(session, product_id, sku, name, unit, item=None, **extra) -> CatalogProduct:
     row = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
     if row is None:
-        row = CatalogProduct(product_id=product_id, reorder_level=extra.get("reorder_level", 10))
+        row = CatalogProduct(product_id=product_id)
         session.add(row)
     row.sku = sku or row.sku
     row.name = name or row.name
@@ -110,6 +110,13 @@ def _upsert_catalog(session, product_id, sku, name, unit, item=None, **extra) ->
             row.category_id = item.category_ids[0]
         if getattr(item, "image_url", ""):
             row.image_url = str(item.image_url)[:400]
+        if getattr(item, "description_html", ""):
+            row.description_html = str(item.description_html)
+        images = getattr(item, "images", None)
+        if images:
+            row.images_json = json.dumps(images)
+            cover = next((item for item in images if item.get("is_cover")), images[0])
+            row.image_url = str(cover.get("thumb_url") or cover.get("file_url") or "")[:400]
     for key, value in extra.items():
         if hasattr(row, key) and key != "reorder_level":
             setattr(row, key, value)
@@ -206,7 +213,6 @@ def create_product(
             chosen_sku,
             clean_name,
             draft.unit,
-            reorder_level=settings.low_stock_default,
         )
         row = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == draft.hyperzod_product_id))
         row.pending = 1
@@ -236,7 +242,7 @@ def create_product(
     draft.status = "created"
     draft.hyperzod_product_id = new_id
     session.add(draft)
-    row = _upsert_catalog(session, new_id, chosen_sku, clean_name, draft.unit, reorder_level=settings.low_stock_default)
+    row = _upsert_catalog(session, new_id, chosen_sku, clean_name, draft.unit)
     row.pending = 0
     row.gst_bps = gst_bps
     row.hsn = draft.hsn
@@ -306,12 +312,12 @@ def refresh_categories(session: Session, client: HyperzodStock) -> list[Category
     return list(session.scalars(select(CategoryCache).order_by(CategoryCache.name)).all())
 
 
-def refresh_catalog(session: Session, client: HyperzodStock, reorder_default: int) -> int:
+def refresh_catalog(session: Session, client: HyperzodStock) -> int:
     items = client.list_products()
     seen = set()
     for item in items:
         seen.add(item.product_id)
-        row = _upsert_catalog(session, item.product_id, item.sku, item.name, item.unit, item, reorder_level=reorder_default)
+        row = _upsert_catalog(session, item.product_id, item.sku, item.name, item.unit, item)
         row.pending = 0
     if items:
         for row in session.scalars(select(CatalogProduct).where(CatalogProduct.pending == 0)).all():

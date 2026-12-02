@@ -1,0 +1,131 @@
+{% extends "purchase/layout.html" %}
+{% block title %}{{ product.name }} · Conmart{% endblock %}
+{% block body %}
+<p class="muted small"><a href="/purchase/stock">Live inventory</a></p>
+<h1>{{ product.name }} <span class="hi">{{ product.sku or "no SKU" }}</span></h1>
+<p class="lede">Specifications and questions are written into the product description, which is what the website and app show. {% if dry_run %}Saving stays on this desk until catalog writes are turned on.{% else %}Saving updates the live product page.{% endif %}</p>
+<nav class="tabs">
+  <a class="{% if tab == 'specs' %}on{% endif %}" href="/purchase/catalog/{{ product.product_id }}?tab=specs">Specifications</a>
+  <a class="{% if tab == 'qa' %}on{% endif %}" href="/purchase/catalog/{{ product.product_id }}?tab=qa">Q&amp;A</a>
+  <a class="{% if tab == 'photos' %}on{% endif %}" href="/purchase/catalog/{{ product.product_id }}?tab=photos">Photos</a>
+</nav>
+{% if tab == 'specs' %}
+<section class="card" id="specs">
+  <h2>Specifications <span class="hi">विशेषताएँ</span></h2>
+  {% if not can_edit %}<p class="muted">You can read these. An admin or accountant can change them.</p>{% endif %}
+  <form method="post" action="/purchase/catalog/{{ product.product_id }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="tab" value="specs">
+    <label for="description">Description</label>
+    <textarea id="description" name="description" {% if not can_edit %}readonly{% endif %}>{{ copy.description }}</textarea>
+    <div id="spec-rows">
+      {% for row in copy.specs %}
+      <div class="grid-2 spec-row">
+        <div><label>Name</label><input name="spec_key" value="{{ row.key }}" {% if not can_edit %}readonly{% endif %}></div>
+        <div><label>Value</label><input name="spec_value" value="{{ row.value }}" {% if not can_edit %}readonly{% endif %}></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if can_edit %}
+    <p class="actions">
+      <button class="btn quiet" type="button" id="add-spec">Add a row</button>
+      <button class="btn orange" type="submit">Save specifications</button>
+    </p>
+    {% endif %}
+  </form>
+</section>
+{% elif tab == 'qa' %}
+<section class="card" id="qa">
+  <h2>Q&amp;A <span class="hi">सवाल-जवाब</span></h2>
+  {% if not can_edit %}<p class="muted">You can read these. An admin or accountant can change them.</p>{% endif %}
+  <form method="post" action="/purchase/catalog/{{ product.product_id }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="tab" value="qa">
+    <div id="faq-rows">
+      {% for row in copy.faqs %}
+      <article class="line faq-row">
+        <label>Question</label>
+        <input name="faq_question" value="{{ row.question }}" {% if not can_edit %}readonly{% endif %}>
+        <label>Answer</label>
+        <textarea name="faq_answer" {% if not can_edit %}readonly{% endif %}>{{ row.answer }}</textarea>
+        {% if can_edit %}
+        <p class="actions">
+          <button class="btn quiet" type="button" data-move="-1">Up</button>
+          <button class="btn quiet" type="button" data-move="1">Down</button>
+          <button class="btn quiet" type="button" data-remove>Remove</button>
+        </p>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% if can_edit %}
+    <p class="actions">
+      <button class="btn quiet" type="button" id="add-faq">Add a question</button>
+      <button class="btn orange" type="submit">Save questions</button>
+    </p>
+    {% endif %}
+  </form>
+</section>
+{% else %}
+<section class="card" id="photos">
+  <h2>Photos <span class="hi">तस्वीरें</span></h2>
+  <p class="small muted">Add from the camera or gallery. Photos are resized on this phone before they are saved. The first photo, or the one you mark, is the cover.</p>
+  {% if not can_add_photos %}<p class="muted">You can look. An admin or accountant changes photos.</p>{% elif not can_edit %}<p class="muted">You can add a photo. Reordering and removing stay with accounts.</p>{% endif %}
+  <form method="post" action="/purchase/catalog/{{ product.product_id }}/photos" enctype="multipart/form-data" id="photo-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="manifest" id="photo-manifest" value="">
+    <div class="photo-grid" id="photo-grid">
+      {% for image in images %}
+      <article class="photo-card" data-url="{{ image.file_url }}">
+        <img src="{{ image.thumb_url or image.file_url }}" alt="">
+        <label class="check"><input type="radio" name="primary" value="{{ image.file_url }}" {% if image.is_cover %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> Cover</label>
+        {% if can_edit %}
+        <p class="actions">
+          <button class="btn quiet" type="button" data-move="-1">Up</button>
+          <button class="btn quiet" type="button" data-move="1">Down</button>
+          <button class="btn quiet" type="button" data-remove>Remove</button>
+        </p>
+        {% endif %}
+      </article>
+      {% else %}
+      <p class="empty" id="photo-empty">No photos yet.</p>
+      {% endfor %}
+    </div>
+    <div id="photo-preview" class="photo-grid"></div>
+    {% if can_add_photos %}
+    <label for="new-photos">Add photos</label>
+    <input id="new-photos" name="photo" type="file" accept="image/*" capture="environment" multiple>
+    <p class="actions"><button class="btn orange" type="submit">Save photos</button></p>
+    {% endif %}
+  </form>
+</section>
+{% if is_admin %}
+<section class="card">
+  <h2>Store listing</h2>
+  <p class="small muted">{% if product.store_visible %}This product is listed.{% else %}This product is hidden on the desk.{% endif %} {% if dry_run %}Hide and delete stay here until catalog writes are turned on.{% endif %}</p>
+  <div class="actions">
+    <form method="post" action="/purchase/catalog/{{ product.product_id }}/hide">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="visible" value="{{ 0 if product.store_visible else 1 }}">
+      <button class="btn quiet" type="submit">{{ "Hide from store" if product.store_visible else "Show on store" }}</button>
+    </form>
+    <button class="btn danger" type="button" id="open-delete">Delete product</button>
+  </div>
+  <dialog id="delete-product">
+    <form method="post" action="/purchase/catalog/{{ product.product_id }}/delete">
+      <h3>Delete {{ product.name }}</h3>
+      <p>This removes it from the website and app. Type <strong>{{ product.sku or product.name }}</strong> to confirm.</p>
+      <label for="confirm">SKU</label>
+      <input id="confirm" name="confirm" autocomplete="off" required>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <p class="actions">
+        <button class="btn quiet" type="button" id="close-delete">Cancel</button>
+        <button class="btn danger" type="submit">Delete</button>
+      </p>
+    </form>
+  </dialog>
+</section>
+{% endif %}
+{% endif %}
+<script src="/static/catalog.js?v=2"></script>
+{% endblock %}

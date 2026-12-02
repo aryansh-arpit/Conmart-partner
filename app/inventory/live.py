@@ -52,7 +52,6 @@ def load_inventory(
     *,
     q: str = "",
     category: str = "",
-    low: bool = False,
     sort: str = "name",
     godown_ids: list[int] | None = None,
 ) -> list[dict]:
@@ -72,10 +71,6 @@ def load_inventory(
         if text and text not in haystack:
             continue
         stock = product.stock_count
-        reorder = int(product.reorder_level or 0)
-        is_low = stock is not None and stock <= reorder
-        if low and not is_low:
-            continue
         rows.append(
             {
                 "product_id": product.product_id,
@@ -86,11 +81,10 @@ def load_inventory(
                 "unit": product.unit or "",
                 "price_paise": product.price_sell_paise,
                 "stock": stock,
-                "reorder": reorder,
-                "low": is_low,
                 "last_rate": rates.get(product.product_id),
                 "godowns": splits.get(product.product_id) or [],
                 "image_url": product.image_url or "",
+                "hidden": not int(getattr(product, "store_visible", 1) or 0),
                 "read_at": product.stock_read_at,
             }
         )

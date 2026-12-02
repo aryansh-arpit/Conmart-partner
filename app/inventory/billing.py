@@ -452,17 +452,6 @@ def dashboard(session: Session, settings: Settings) -> dict:
     top_peak = max([row["paise"] for row in top], default=1) or 1
     for row in top:
         row["pct"] = round(row["paise"] * 100 / top_peak)
-    low = session.scalars(
-        select(CatalogProduct)
-        .where(
-            CatalogProduct.active == 1,
-            CatalogProduct.inventory_enabled == 1,
-            CatalogProduct.stock_count.is_not(None),
-            CatalogProduct.stock_count <= CatalogProduct.reorder_level,
-        )
-        .order_by(CatalogProduct.stock_count, CatalogProduct.name)
-        .limit(12)
-    ).all()
     recent = session.scalars(select(PurchaseBill).order_by(PurchaseBill.id.desc()).limit(6)).all()
     queued = session.scalar(select(func.count()).select_from(SyncJob).where(SyncJob.status.in_(("queued", "running")))) or 0
     attention = session.scalar(
@@ -474,7 +463,6 @@ def dashboard(session: Session, settings: Settings) -> dict:
         "month_label": start.strftime("%B %Y"),
         "months": months,
         "top": top,
-        "low": low,
         "recent": recent,
         "queued": queued,
         "attention": attention,

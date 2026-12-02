@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from urllib.parse import quote
 
@@ -36,7 +37,18 @@ from app.inventory.books import (
 )
 from app.inventory.export import csv_bytes, pdf_bytes, xlsx_bytes
 from app.inventory.live import category_choices, last_sync, load_inventory
+from app.inventory.hyperzod import HyperzodError
 from app.inventory.products import refresh_catalog, refresh_categories
+from app.inventory.specs import (
+    SPEC_SUGGESTIONS,
+    build_description_html,
+    load_copy,
+    load_images,
+    publish_copy,
+    publish_images,
+    rows_from_form,
+    store_images,
+)
 from app.inventory.math import format_qty
 from app.models import (
     CatalogProduct,
@@ -556,12 +568,10 @@ def transfer(
 
 
 def _inventory_query(request: Request) -> dict:
-    low = (request.query_params.get("low") or "") in {"1", "on", "true"}
     sort = request.query_params.get("sort") or "name"
     return {
         "q": request.query_params.get("q") or "",
         "category": request.query_params.get("category") or "",
-        "low": low,
         "sort": sort,
     }
 
@@ -573,12 +583,10 @@ def stock(request: Request, session: Session = Depends(get_session)):
     query = _inventory_query(request)
     ids = None if scope is None else [row.id for row in scope]
     rows = load_inventory(session, godown_ids=ids, **query)
-    low_count = sum(1 for row in rows if row["low"])
     return render(
         request,
         "purchase/stock.html",
         rows=rows,
-        low_count=low_count,
         categories=category_choices(session),
         sync=last_sync(session),
         godowns=_godowns(session, scope),
@@ -593,7 +601,7 @@ def stock_xlsx(request: Request, session: Session = Depends(get_session)):
     query = _inventory_query(request)
     ids = None if scope is None else [row.id for row in scope]
     rows = load_inventory(session, godown_ids=ids, **query)
-    headers = ["SKU", "Name", "Category", "Price", "Live stock", "Reorder", "Last purchase rate", "Godowns", "Unit"]
+    headers = ["SKU", "Name", "Category", "Price", "Live stock", "Last purchase rate", "Godowns", "Unit"]
     table = []
     for row in rows:
         table.append(
@@ -603,7 +611,6 @@ def stock_xlsx(request: Request, session: Session = Depends(get_session)):
                 row["category"],
                 "" if row["price_paise"] is None else float(from_paise(row["price_paise"])),
                 "" if row["stock"] is None else row["stock"],
-                row["reorder"],
                 "" if row["last_rate"] is None else float(from_paise(row["last_rate"])),
                 " · ".join(row["godowns"]),
                 row["unit"],
@@ -627,7 +634,7 @@ def stock_refresh(request: Request, session: Session = Depends(get_session), csr
             refresh_categories(session, request.app.state.stock)
         except Exception:
             pass
-        count = refresh_catalog(session, request.app.state.stock, request.app.state.settings.low_stock_default)
+        count = refresh_catalog(session, request.app.state.stock)
     except Exception as exc:
         return _redirect("/purchase/stock", _public_error(str(exc)))
     return _redirect("/purchase/stock", f"{count} products loaded from the store. Nothing was written back.")
@@ -727,3 +734,264 @@ def label(request: Request, product_id: str, session: Session = Depends(get_sess
     sku = product.sku if product and product.sku else product_id
     name = product.name if product else product_id
     return render(request, "purchase/label.html", name=name, sku=sku, svg=code39_svg(sku))
+
+
+def _can_edit_copy(request: Request) -> bool:
+    return getattr(request.state, "role", "") in {"admin", "accountant"}
+
+
+def _can_edit_photos(request: Request) -> bool:
+    return _can_edit_copy(request)
+
+
+def _can_add_photos(request: Request) -> bool:
+    if _can_edit_photos(request):
+        return True
+    return getattr(request.state, "role", "") == "warehouse" and bool(request.app.state.settings.warehouse_can_add_photos)
+
+
+@router.get("/purchase/catalog/{product_id}", response_class=HTMLResponse)
+def product_copy(request: Request, product_id: str, session: Session = Depends(get_session), tab: str = "specs"):
+    _guard(request)
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    copy = load_copy(product)
+    if not copy["specs"]:
+        copy["specs"] = [{"key": key, "value": ""} for key in SPEC_SUGGESTIONS]
+    if not copy["faqs"]:
+        copy["faqs"] = [{"question": "", "answer": ""}]
+    chosen = tab if tab in {"specs", "qa", "photos"} else "specs"
+    return render(
+        request,
+        "purchase/product.html",
+        product=product,
+        copy=copy,
+        tab=chosen,
+        can_edit=_can_edit_copy(request),
+        can_photos=_can_edit_photos(request),
+        can_add_photos=_can_add_photos(request),
+        is_admin=getattr(request.state, "role", "") == "admin",
+        images=load_images(product),
+        dry_run=request.app.state.settings.catalog_write_dry_run,
+    )
+
+
+@router.post("/purchase/catalog/{product_id}")
+async def save_product_copy(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if not _can_edit_copy(request):
+        return _redirect(f"/purchase/catalog/{product_id}", "Accounts can edit specifications and questions.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    tab = str(form.get("tab") or "specs")
+    if tab not in {"specs", "qa"}:
+        tab = "specs"
+    specs = rows_from_form(list(form.getlist("spec_key")), list(form.getlist("spec_value")), "key", "value")
+    faqs = rows_from_form(list(form.getlist("faq_question")), list(form.getlist("faq_answer")), "question", "answer")
+    description = " ".join(str(form.get("description") or "").split()).strip()
+    if tab == "qa":
+        previous = load_copy(product)
+        description = previous["description"]
+        specs = previous["specs"]
+    else:
+        previous = load_copy(product)
+        faqs = previous["faqs"]
+    description_html = build_description_html(description, specs, faqs)
+    settings = request.app.state.settings
+    sent = False
+    if not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:"):
+        try:
+            publish_copy(request.app.state.stock, product, description_html)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}?tab={tab}", _public_error(str(exc)))
+    product.description_html = description_html
+    product.content_json = json.dumps({"description": description, "specs": specs, "faqs": faqs})
+    from app.inventory.sync import audit
+
+    audit(
+        session,
+        actor(request),
+        "catalog.copy",
+        "product",
+        product.product_id,
+        None,
+        {"specs": len(specs), "faqs": len(faqs), "sent": sent},
+        "Saved on this desk only." if not sent else "Sent to the store product page.",
+    )
+    note = "Saved here. The website and app were not changed." if not sent else "Specifications and questions are on the product page."
+    return _redirect(f"/purchase/catalog/{product_id}?tab={tab}", note)
+
+
+@router.post("/purchase/catalog/{product_id}/photos")
+async def save_photos(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if not _can_add_photos(request):
+        return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "You cannot change photos.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    existing = {item["file_url"]: item for item in load_images(product)}
+    try:
+        manifest = json.loads(str(form.get("manifest") or "[]"))
+    except json.JSONDecodeError:
+        return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "The photo list could not be read.")
+    if not isinstance(manifest, list):
+        manifest = []
+    uploads = [item for item in form.getlist("photo") if getattr(item, "filename", "")]
+    if not _can_edit_photos(request):
+        kept = [item.get("file_url") for item in manifest if isinstance(item, dict) and item.get("file_url")]
+        cover = next((item["file_url"] for item in existing.values() if item.get("is_cover")), "")
+        if kept != list(existing) or (str(form.get("primary") or "") not in {"", cover}):
+            return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "Warehouse staff can add photos, not rearrange them.")
+    settings = request.app.state.settings
+    live = not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:")
+    built = []
+    new_index = 0
+    for item in manifest:
+        if not isinstance(item, dict):
+            continue
+        if item.get("file_url"):
+            prior = existing.get(str(item["file_url"]))
+            if prior:
+                built.append(dict(prior))
+            continue
+        if item.get("new") is None:
+            continue
+        if new_index >= len(uploads):
+            continue
+        upload = uploads[new_index]
+        new_index += 1
+        content = await upload.read()
+        if not content:
+            continue
+        if live:
+            stored = request.app.state.stock.upload_image(content, upload.filename or "photo.jpg", upload.content_type or "image/jpeg")
+        else:
+            stored = _keep_local_photo(settings, content)
+        built.append({"file_url": stored["file_url"], "thumb_url": stored["thumb_url"], "is_cover": False})
+    primary = str(form.get("primary") or "")
+    if primary:
+        for item in built:
+            item["is_cover"] = item["file_url"] == primary
+    if built and not any(item["is_cover"] for item in built):
+        built[0]["is_cover"] = True
+    sent = False
+    if live and built:
+        try:
+            publish_images(request.app.state.stock, product, built)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}?tab=photos", _public_error(str(exc)))
+    store_images(product, built)
+    from app.inventory.sync import audit
+
+    audit(session, actor(request), "catalog.photos", "product", product.product_id, None, {"count": len(built), "sent": sent}, "Photos saved.")
+    note = "Photos saved here. The website and app were not changed." if not sent else "Photos are on the product page."
+    return _redirect(f"/purchase/catalog/{product_id}?tab=photos", note)
+
+
+@router.post("/purchase/catalog/{product_id}/hide")
+async def hide_product(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if getattr(request.state, "role", "") != "admin":
+        return _redirect(f"/purchase/catalog/{product_id}", "Only an admin can hide a product.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    show = str(form.get("visible") or "") == "1"
+    settings = request.app.state.settings
+    sent = False
+    if not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:"):
+        try:
+            request.app.state.stock.set_product_status(product.product_id, show)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}", _public_error(str(exc)))
+    if sent or settings.catalog_write_dry_run:
+        if sent:
+            product.store_visible = 1 if show else 0
+    from app.inventory.sync import audit
+
+    audit(
+        session,
+        actor(request),
+        "catalog.show" if show else "catalog.hide",
+        "product",
+        product.product_id,
+        None,
+        {"sent": sent, "visible": show},
+        "Visibility change.",
+    )
+    if not sent:
+        return _redirect(f"/purchase/catalog/{product_id}", "Not sent. Catalog writes are still in preview.")
+    return _redirect(f"/purchase/catalog/{product_id}", "The product is back on the store." if show else "Hidden from the website and app.")
+
+
+@router.post("/purchase/catalog/{product_id}/delete")
+async def delete_product(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if getattr(request.state, "role", "") != "admin":
+        return _redirect(f"/purchase/catalog/{product_id}", "Only an admin can delete a product.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    typed = str(form.get("confirm") or "").strip()
+    expected = product.sku or product.name
+    if typed != expected:
+        return _redirect(f"/purchase/catalog/{product_id}", f"Type {expected} to confirm.")
+    settings = request.app.state.settings
+    sent = False
+    if not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:"):
+        try:
+            request.app.state.stock.delete_product(product.product_id)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}", _public_error(str(exc)))
+    from app.inventory.sync import audit
+
+    audit(session, actor(request), "catalog.delete", "product", product.product_id, {"name": product.name, "sku": product.sku}, {"sent": sent}, "Delete requested.")
+    if not sent:
+        return _redirect(f"/purchase/catalog/{product_id}", "Not sent. Catalog writes are still in preview.")
+    product.active = 0
+    return _redirect("/purchase/stock", f"{product.name} was deleted from the store.")
+
+
+def _keep_local_photo(settings, content: bytes) -> dict:
+    from uuid import uuid4
+
+    from app.inventory.billing import upload_root
+
+    token = uuid4().hex
+    folder = upload_root(settings) / "catalog"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{token}.jpg").write_bytes(content)
+    url = f"/media/c/{token}"
+    return {"file_url": url, "thumb_url": url}
+
+
+@router.get("/media/c/{token}")
+def catalog_photo(token: str, request: Request):
+    from app.inventory.billing import upload_root
+
+    if not token.isalnum():
+        return Response(status_code=404)
+    path = (upload_root(request.app.state.settings) / "catalog" / f"{token}.jpg").resolve()
+    root = (upload_root(request.app.state.settings) / "catalog").resolve()
+    if path.parent != root or not path.is_file():
+        return Response(status_code=404)
+    return Response(path.read_bytes(), media_type="image/jpeg")

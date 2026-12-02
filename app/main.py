@@ -46,6 +46,17 @@ def _warehouse_blocked(path: str) -> bool:
     return any(path == prefix or path.startswith(prefix + "/") for prefix in _WAREHOUSE_PREFIXES)
 
 
+_REMOVED_EXACT = {"/purchase/bills", "/purchase/register.csv", "/purchase/register.xlsx"}
+_REMOVED_PREFIXES = ("/purchase/debit", "/purchase/payments", "/purchase/outstanding", "/purchase/gst")
+
+
+def _removed_desk(path: str) -> bool:
+    """Pages taken off the purchase desk. Bill entry and posting stay."""
+    if path in _REMOVED_EXACT:
+        return True
+    return any(path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + ".") for prefix in _REMOVED_PREFIXES)
+
+
 def _configure_logging() -> None:
     if log.handlers:
         return
@@ -100,6 +111,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = request.url.path
         if request.state.must_change and request.state.signed_in and path not in {"/account/password", "/logout", "/login"} and not path.startswith("/static"):
             return RedirectResponse("/account/password", status_code=303)
+        if _removed_desk(path):
+            return RedirectResponse("/purchase", status_code=303)
         if role == "warehouse" and _warehouse_blocked(path):
             return RedirectResponse("/purchase", status_code=303)
         response = await call_next(request)

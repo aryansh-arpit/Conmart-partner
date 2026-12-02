@@ -11,7 +11,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import csrf_ok, require_purchase
@@ -693,15 +693,11 @@ def _desk_cities(session: Session) -> list[str]:
 @router.get("/purchase/products")
 def products_page(request: Request, session: Session = Depends(get_session)):
     require_purchase(request)
-    query = (request.query_params.get("q") or "").strip()
+    query = (request.query_params.get("cm_catalog_find") or request.query_params.get("q") or "").strip()
     category_id = (request.query_params.get("category") or "").strip()
-    statement = select(CatalogProduct).where(CatalogProduct.active == 1)
+    rows = search_products(session, query, limit=80, include_pending=True)
     if category_id:
-        statement = statement.where(CatalogProduct.category_id == category_id)
-    if query:
-        like = f"%{query.replace('%', '').replace('_', '')}%"
-        statement = statement.where(or_(CatalogProduct.name.ilike(like), CatalogProduct.sku.ilike(like)))
-    rows = list(session.scalars(statement.order_by(CatalogProduct.name).limit(80)))
+        rows = [row for row in rows if row.category_id == category_id]
     return render(
         request,
         "purchase/products.html",
@@ -729,7 +725,7 @@ def product_new(request: Request, session: Session = Depends(get_session)):
 @router.get("/purchase/products/search")
 def product_search(request: Request, session: Session = Depends(get_session), q: str = ""):
     require_purchase(request)
-    rows = search_products(session, q, limit=20)
+    rows = search_products(session, q, limit=80)
     from app.inventory.live import latest_rates
     from app.models import CategoryCache
 

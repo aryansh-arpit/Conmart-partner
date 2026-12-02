@@ -273,3 +273,41 @@ def test_reorder_controls_are_gone(client):
     assert "Live stock" in xml
     missing = client.post("/purchase/reorder", data={"level": "3", "product_id": "p-low"}, follow_redirects=False)
     assert missing.status_code == 404
+
+
+def test_typeahead_finds_every_cap_and_hides_browser_suggestions(client):
+    login(client)
+    session = client.app.state.session_factory()
+    session.add(Warehouse(name="Kanpur store", city="Kanpur", state_name="Uttar Pradesh", state_code="09", code="KNP", active=1))
+    session.add(Supplier(name="Mill", city="Lucknow", active=1))
+    for product_id, sku, name in (
+        ("p-cap", "PRD-0101", "PVC End Cap 20mm"),
+        ("p-cap2", "PRD-0102", "GI end cap"),
+        ("p-sku", "CAP-9", "Socket"),
+        ("p-hindi", "PRD-0103", "एंड कैप पीवीसी"),
+        ("p-other", "PRD-0199", "Brass tap"),
+    ):
+        session.add(CatalogProduct(product_id=product_id, sku=sku, name=name, unit="Pcs", active=1, pending=0))
+    session.commit()
+    session.close()
+
+    found = client.get("/purchase/products/search?q=CAP").json()
+    names = {row["name"] for row in found["products"]}
+    skus = {row["sku"] for row in found["products"]}
+    assert {"PVC End Cap 20mm", "GI end cap", "एंड कैप पीवीसी"} <= names
+    assert "CAP-9" in skus
+    assert "Brass tap" not in names
+    hindi = {row["name"] for row in client.get("/purchase/products/search?q=कैप").json()["products"]}
+    assert "PVC End Cap 20mm" in hindi and "एंड कैप पीवीसी" in hindi
+
+    page = client.get("/purchase/products")
+    assert 'name="cm_catalog_find"' in page.text
+    assert 'type="search"' in page.text
+    assert 'autocomplete="off"' in page.text
+    assert "Kanpur" in page.text
+    stock = client.get("/purchase/stock")
+    assert 'name="cm_stock_find"' in stock.text and 'autocomplete="off"' in stock.text
+    orders = client.get("/purchase/po")
+    assert 'name="cm_order_find_1"' in orders.text and 'autocomplete="off"' in orders.text
+    script = client.get("/static/purchase.js").text
+    assert "cm_bill_find_" in script and 'autocomplete", "off"' in script

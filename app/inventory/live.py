@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.inventory.products import product_matches
 from app.models import CatalogProduct, CatalogSync, CategoryCache, Godown, PurchaseBill, PurchaseLine, StockMovement
 
 _BOOKED = ("dry_run", "verified", "booked", "skipped")
@@ -58,7 +59,7 @@ def load_inventory(
     categories = {row.category_id: row.name for row in session.scalars(select(CategoryCache)).all()}
     rates = latest_rates(session)
     splits = godown_splits(session, godown_ids)
-    text = " ".join((q or "").split()).lower()
+    text = " ".join((q or "").split())
     rows = []
     products = session.scalars(
         select(CatalogProduct).where(CatalogProduct.active == 1, CatalogProduct.pending == 0)
@@ -67,8 +68,7 @@ def load_inventory(
         category_name = categories.get(product.category_id or "", "")
         if category and (product.category_id or "") != category:
             continue
-        haystack = " ".join((product.name or "", product.sku or "", category_name)).lower()
-        if text and text not in haystack:
+        if text and not product_matches(product.name, product.sku, text, category_name):
             continue
         stock = product.stock_count
         rows.append(

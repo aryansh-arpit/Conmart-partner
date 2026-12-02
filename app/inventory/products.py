@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import secrets
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -337,13 +337,55 @@ def refresh_catalog(session: Session, client: HyperzodStock) -> int:
     return len(items)
 
 
-def search_products(session: Session, query: str, limit: int = 20) -> list[CatalogProduct]:
-    statement = select(CatalogProduct).where(CatalogProduct.active == 1, CatalogProduct.pending == 0)
+# Whole words we can look up in either script. The catalog itself is shared by every city.
+_WORD_PAIRS = (
+    ("cap", "कैप"),
+    ("cement", "सीमेंट"),
+    ("tape", "टेप"),
+    ("pipe", "पाइप"),
+    ("drill", "ड्रिल"),
+    ("paint", "पेंट"),
+    ("screw", "स्क्रू"),
+    ("nail", "कील"),
+    ("hammer", "हथौड़ा"),
+    ("glove", "दस्ताना"),
+    ("cleaner", "क्लीनर"),
+    ("mirror", "शीशा"),
+)
+
+
+def search_needles(query: str) -> list[str]:
+    text = " ".join((query or "").split()).casefold()
+    if not text:
+        return []
+    padded = f" {text} "
+    needles = {text}
+    for english, hindi in _WORD_PAIRS:
+        if f" {english} " in padded or f" {hindi} " in padded or text in {english, hindi}:
+            needles.add(text.replace(english, hindi).replace(hindi, english))
+            needles.add(english)
+            needles.add(hindi)
+    return [needle for needle in needles if needle]
+
+
+def product_matches(name: str, sku: str, query: str, extra: str = "") -> bool:
+    """Case-insensitive substring on name or SKU, plus a Hindi/English word when we know one."""
+    needles = search_needles(query)
+    if not needles:
+        return True
+    haystack = " ".join((name or "", sku or "", extra or "")).casefold()
+    return any(needle.casefold() in haystack for needle in needles)
+
+
+def search_products(session: Session, query: str, limit: int = 50, *, include_pending: bool = False) -> list[CatalogProduct]:
+    statement = select(CatalogProduct).where(CatalogProduct.active == 1).order_by(CatalogProduct.name)
+    if not include_pending:
+        statement = statement.where(CatalogProduct.pending == 0)
+    rows = list(session.scalars(statement).all())
     text = " ".join((query or "").split())
     if text:
-        like = f"%{text.replace('%', '').replace('_', '')}%"
-        statement = statement.where(or_(CatalogProduct.name.ilike(like), CatalogProduct.sku.ilike(like)))
-    return list(session.scalars(statement.order_by(CatalogProduct.name).limit(limit)).all())
+        rows = [row for row in rows if product_matches(row.name, row.sku, text)]
+    return rows[:limit]
 
 
 def new_photo_token() -> str:

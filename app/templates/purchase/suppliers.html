@@ -1,0 +1,51 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Suppliers · Conmart{% endblock %}
+{% block body %}
+<h1>Suppliers <span class="hi">and warehouses</span></h1>
+<div class="split">
+  <section class="card">
+    <h2>Supplier</h2>
+    <form method="post" action="/purchase/suppliers/save">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Name</label><input name="name" required>
+      <div class="grid-2">
+        <div><label>GSTIN</label><input name="gstin" placeholder="09APTPG6455K1ZZ"></div>
+        <div><label>Phone</label><input name="phone"></div>
+      </div>
+      <label>Email</label><input name="email" type="email">
+      <label>Address</label><textarea name="address"></textarea>
+      <div class="grid-3">
+        <div><label>City</label><input name="city" value="Lucknow"></div>
+        <div><label>State code</label><input name="state_code" placeholder="09"></div>
+        <div><label>State</label><input name="state_name" placeholder="Uttar Pradesh"></div>
+      </div>
+      <button class="btn" type="submit">Save supplier</button>
+    </form>
+    <table class="stack">
+      {% for supplier in suppliers %}
+      <tr><td>{{ supplier.name }}<div class="small muted">{{ supplier.gstin }} · {{ supplier.city }} {{ supplier.state_code }}</div></td></tr>
+      {% endfor %}
+    </table>
+  </section>
+  <section class="card">
+    <h2>Warehouse</h2>
+    <form method="post" action="/purchase/warehouses/save">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Name</label><input name="name" required>
+      <label>Code</label><input name="code" placeholder="LKO">
+      <div class="grid-2">
+        <div><label>City</label><input name="city" value="Lucknow"></div>
+        <div><label>State code</label><input name="state_code" value="09"></div>
+      </div>
+      <label>State name</label><input name="state_name" value="Uttar Pradesh">
+      <label>GSTIN</label><input name="gstin">
+      <label>Address</label><textarea name="address"></textarea>
+      <label>Phone</label><input name="phone">
+      <button class="btn" type="submit">Save warehouse</button>
+    </form>
+    {% for warehouse in warehouses %}
+    <p><strong>{{ warehouse.name }}</strong><br><span class="small muted">{{ warehouse.city }} · {{ warehouse.state_code }} · {{ warehouse.gstin }}</span></p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

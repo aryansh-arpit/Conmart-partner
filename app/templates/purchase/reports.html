@@ -1,0 +1,41 @@
+{% extends "purchase/layout.html" %}
+{% block title %}Reports · Conmart{% endblock %}
+{% block body %}
+<h1>Reports <span class="hi">supplier-wise and product-wise</span></h1>
+<form class="filters" method="get">
+  <div><label>From</label><input type="date" name="date_from" value="{{ date_from }}"></div>
+  <div><label>To</label><input type="date" name="date_to" value="{{ date_to }}"></div>
+  <button class="btn" type="submit">Apply</button>
+  <a class="btn quiet" href="/purchase/reports/suppliers.csv?date_from={{ date_from }}&date_to={{ date_to }}">Suppliers CSV</a>
+  <a class="btn quiet" href="/purchase/reports/products.csv?date_from={{ date_from }}&date_to={{ date_to }}">Products CSV</a>
+</form>
+<section class="card">
+  <h2>Suppliers</h2>
+  <table class="stack">
+    <thead><tr><th>Supplier</th><th>Bills</th><th class="num">Taxable</th><th class="num">Tax</th><th class="num">Grand</th></tr></thead>
+    {% for row in suppliers %}
+    <tr>
+      <td data-label="Supplier">{{ row.name }}<div class="small muted">{{ row.gstin }}</div></td>
+      <td data-label="Bills">{{ row.bills }}</td>
+      <td data-label="Taxable" class="num">{{ row.taxable | paise }}</td>
+      <td data-label="Tax" class="num">{{ row.tax | paise }}</td>
+      <td data-label="Grand" class="num">{{ row.grand | paise }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+<section class="card">
+  <h2>Products</h2>
+  <table class="stack">
+    <thead><tr><th>Product</th><th>Qty</th><th class="num">Taxable</th><th class="num">Grand</th></tr></thead>
+    {% for row in products %}
+    <tr>
+      <td data-label="Product">{{ row.name }}<div class="small muted">{{ row.sku }}</div></td>
+      <td data-label="Qty">{{ row.qty }}</td>
+      <td data-label="Taxable" class="num">{{ row.taxable | paise }}</td>
+      <td data-label="Grand" class="num">{{ row.grand | paise }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

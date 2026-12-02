@@ -1,0 +1,99 @@
+{% extends "purchase/layout.html" %}
+{% block title %}{{ bill.bill_no }} · Purchase{% endblock %}
+{% block body %}
+<article class="invoice">
+  <header class="band">
+    <div>
+      <div class="small">Tax invoice</div>
+      <strong>{{ bill.bill_no }}</strong>
+      <div>{{ bill.bill_date.strftime("%d %b %Y") }}{% if bill.eway_bill_no %} · E-way {{ bill.eway_bill_no }}{% endif %}</div>
+    </div>
+    <div>
+      <span class="badge {{ bill.status }}">{{ bill.status }}</span>
+      <span class="badge {{ bill.sync_status }}">{{ bill.sync_status }}</span>
+    </div>
+  </header>
+  <div class="body">
+    <div class="party">
+      <article>
+        <div class="small muted">Supplier</div>
+        <strong>{{ bill.supplier_name }}</strong>
+        <p>{{ bill.supplier_address }}</p>
+        <p>GSTIN {{ bill.supplier_gstin or "—" }} · {{ bill.supplier_state }} {{ bill.supplier_state_code }}</p>
+      </article>
+      <article>
+        <div class="small muted">Buyer · warehouse</div>
+        <strong>{{ bill.buyer_name }}</strong>
+        <p>{{ bill.buyer_address }}</p>
+        <p>GSTIN {{ bill.buyer_gstin or "—" }} · {{ bill.buyer_state }} {{ bill.buyer_state_code }}</p>
+      </article>
+    </div>
+    <p class="small muted">
+      {% if bill.dispatched_through %}Dispatched through {{ bill.dispatched_through }}. {% endif %}
+      {% if bill.destination %}Destination {{ bill.destination }}. {% endif %}
+      {% if bill.buyer_order_no %}Order {{ bill.buyer_order_no }}. {% endif %}
+      {% if bill.payment_terms %}{{ bill.payment_terms }}.{% endif %}
+    </p>
+    <table class="stack">
+      <thead><tr><th>#</th><th>Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Disc</th><th class="num">Amount</th><th>Sync</th></tr></thead>
+      <tbody>
+      {% for line in lines %}
+      <tr>
+        <td data-label="#">{{ loop.index }}</td>
+        <td data-label="Description">{{ line.description }}{% if line.batch_no %}<div class="small muted">Batch {{ line.batch_no }}</div>{% endif %}{% if line.sku %}<div class="small">{{ line.sku }}</div>{% endif %}</td>
+        <td data-label="HSN">{{ line.hsn or "—" }}</td>
+        <td data-label="Qty">{{ line.qty_milli | qty }} {{ line.unit }}</td>
+        <td data-label="Rate">{{ line.rate_paise | paise }}</td>
+        <td data-label="Disc">{{ (line.discount_bps / 100) | round(2) }}%</td>
+        <td data-label="Amount" class="num">{{ line.taxable_paise | paise }}</td>
+        <td data-label="Sync"><span class="badge {{ line.sync_status }}">{{ line.sync_status }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="grid-2">
+      <p class="words">{{ bill.amount_words }} only</p>
+      <table>
+        <tr><td>Taxable</td><td class="num">{{ bill.taxable_paise | paise }}</td></tr>
+        <tr><td>CGST</td><td class="num">{{ bill.cgst_paise | paise }}</td></tr>
+        <tr><td>SGST</td><td class="num">{{ bill.sgst_paise | paise }}</td></tr>
+        <tr><td>IGST</td><td class="num">{{ bill.igst_paise | paise }}</td></tr>
+        <tr><td>Round off</td><td class="num">{{ bill.round_off_paise | paise }}</td></tr>
+        <tr><td><strong>Grand total</strong></td><td class="num"><strong>{{ bill.grand_paise | paise }}</strong></td></tr>
+      </table>
+    </div>
+    <p class="small">Received by {{ bill.received_by or "—" }}{% if bill.received_on %} on {{ bill.received_on.isoformat() }}{% endif %}.</p>
+    {% if bill.sync_detail %}<p class="flash">{{ bill.sync_detail }}</p>{% endif %}
+    {% if movements %}
+    <h3>Stock movements</h3>
+    <table class="stack">
+      <thead><tr><th>When</th><th>Kind</th><th>Before</th><th>Intended</th><th>After</th><th>Status</th><th>Who</th></tr></thead>
+      {% for row in movements %}
+      <tr>
+        <td data-label="When">{{ row.created_at | ist }}</td>
+        <td data-label="Kind">{{ row.kind }} {{ row.requested_units }}</td>
+        <td data-label="Before">{{ row.stock_before if row.stock_before is not none else "—" }}</td>
+        <td data-label="Intended">{{ row.stock_intended if row.stock_intended is not none else "—" }}</td>
+        <td data-label="After">{{ row.stock_after if row.stock_after is not none else "—" }}</td>
+        <td data-label="Status"><span class="badge {{ row.status }}">{{ row.status }}</span><div class="small">{{ row.detail }}</div></td>
+        <td data-label="Who">{{ row.actor }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+    {% for photo in photos %}
+    <p><a href="/purchase/bills/{{ bill.id }}/photo/{{ photo.id }}">{{ photo.original_name or "Bill photo" }}</a></p>
+    {% endfor %}
+    <div class="actions no-print">
+      {% if bill.status == 'draft' %}<a class="btn" href="/purchase/bills/{{ bill.id }}/edit">Edit draft</a>{% endif %}
+      {% if bill.status == 'posted' %}
+      <form method="post" action="/purchase/bills/{{ bill.id }}/retry"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Retry sync</button></form>
+      <form method="post" action="/purchase/bills/{{ bill.id }}/void" onsubmit="return confirm('Void this bill and reverse stock?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger" type="submit">Void</button></form>
+      {% endif %}
+      {% if photos %}
+      <form method="post" action="/purchase/bills/{{ bill.id }}/ocr"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn quiet" type="submit">Read photo (OCR)</button></form>
+      {% endif %}
+    </div>
+  </div>
+</article>
+{% endblock %}

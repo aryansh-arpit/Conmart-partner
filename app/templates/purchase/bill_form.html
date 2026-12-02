@@ -1,0 +1,128 @@
+{% extends "purchase/layout.html" %}
+{% block title %}{% if bill %}Edit {{ bill.bill_no }}{% else %}New purchase bill{% endif %} · Conmart{% endblock %}
+{% block body %}
+<h1>{% if bill %}Edit draft{% else %}Purchase bill{% endif %} <span class="hi">खरीद बिल · tax invoice</span></h1>
+<form id="bill-form" method="post" action="{% if bill %}/purchase/bills/{{ bill.id }}{% else %}/purchase/bills{% endif %}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="lines_json" id="lines_json" value="[]">
+  <section class="card">
+    <div class="grid-2">
+      <div>
+        <label for="supplier_id">Supplier · सप्लायर</label>
+        <select id="supplier_id" name="supplier_id" required>
+          <option value="">Choose</option>
+          {% for supplier in suppliers %}
+          <option value="{{ supplier.id }}" data-state="{{ supplier.state_code }}" {% if bill and bill.supplier_id == supplier.id %}selected{% endif %}>{{ supplier.name }}{% if supplier.gstin %} · {{ supplier.gstin }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="warehouse_id">Warehouse · city</label>
+        <select id="warehouse_id" name="warehouse_id" required>
+          {% for warehouse in warehouses %}
+          <option value="{{ warehouse.id }}" {% if bill and bill.warehouse_id == warehouse.id %}selected{% elif not bill and warehouse.code == 'LKO' %}selected{% endif %}>{{ warehouse.name }} · {{ warehouse.city }} · {{ warehouse.state_code }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div><label>Invoice no.</label><input name="invoice_no" required value="{{ bill.bill_no if bill else '' }}" placeholder="VE/26-27/01199"></div>
+      <div><label>Invoice date</label><input type="date" name="invoice_date" required value="{{ bill.bill_date.isoformat() if bill else today }}"></div>
+      <div><label>E-way bill no.</label><input name="eway_bill_no" value="{{ bill.eway_bill_no if bill else '' }}"></div>
+    </div>
+    <div class="grid-3">
+      <div><label>Buyer’s order no.</label><input name="buyer_order_no" value="{{ bill.buyer_order_no if bill else '' }}"></div>
+      <div><label>Delivery note</label><input name="delivery_note" value="{{ bill.delivery_note if bill else '' }}"></div>
+      <div><label>Delivery note date</label><input type="date" name="delivery_note_date" value="{{ bill.delivery_note_date.isoformat() if bill and bill.delivery_note_date else '' }}"></div>
+    </div>
+    <div class="grid-3">
+      <div><label>Dispatched through</label><input name="dispatched_through" value="{{ bill.dispatched_through if bill else '' }}"></div>
+      <div><label>Destination</label><input name="destination" value="{{ bill.destination if bill else '' }}"></div>
+      <div><label>Dispatch doc no.</label><input name="dispatch_doc_no" value="{{ bill.dispatch_doc_no if bill else '' }}"></div>
+    </div>
+    <div class="grid-3">
+      <div><label>Payment terms</label><input name="payment_terms" value="{{ bill.payment_terms if bill else '' }}"></div>
+      <div><label>Reference no. &amp; date</label><input name="reference_no" value="{{ bill.reference_no if bill else '' }}"></div>
+      <div><label>Reference date</label><input type="date" name="reference_date" value="{{ bill.reference_date.isoformat() if bill and bill.reference_date else '' }}"></div>
+    </div>
+    <div class="grid-2">
+      <div><label>Other references</label><input name="other_references" value="{{ bill.other_references if bill else '' }}"></div>
+      <div><label>Terms of delivery</label><input name="delivery_terms" value="{{ bill.delivery_terms if bill else '' }}"></div>
+    </div>
+    <div class="grid-3">
+      <div>
+        <label>GST split</label>
+        <select name="tax_mode">
+          <option value="auto" {% if not bill or bill.tax_mode == 'auto' %}selected{% endif %}>Auto from GSTIN vs our state</option>
+          <option value="cgst" {% if bill and bill.tax_mode == 'cgst' %}selected{% endif %}>CGST + SGST</option>
+          <option value="igst" {% if bill and bill.tax_mode == 'igst' %}selected{% endif %}>IGST</option>
+        </select>
+      </div>
+      <div>
+        <label>Round off</label>
+        <select name="round_mode">
+          <option value="auto" {% if not bill or bill.round_mode == 'auto' %}selected{% endif %}>Nearest rupee</option>
+          <option value="manual" {% if bill and bill.round_mode == 'manual' %}selected{% endif %}>Manual</option>
+        </select>
+      </div>
+      <div><label>Manual round off ₹</label><input name="round_off" value="{% if bill %}{{ (bill.round_off_paise / 100) | round(2) }}{% endif %}" placeholder="0.24"></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Line items <span class="hi">description, batch, HSN, qty, rate, disc %</span></h2>
+    <div id="lines"></div>
+    <button type="button" class="btn quiet" id="add-line">Add item</button>
+  </section>
+  <section class="card" id="live-totals"><p class="muted">Totals appear as you type.</p></section>
+  <section class="card">
+    <div class="grid-2">
+      <div><label>Received by</label><input name="received_by" value="{{ bill.received_by if bill else '' }}"></div>
+      <div><label>Received on</label><input type="date" name="received_on" value="{{ bill.received_on.isoformat() if bill and bill.received_on else '' }}"></div>
+    </div>
+    <label>Notes</label>
+    <textarea name="notes">{{ bill.notes if bill else '' }}</textarea>
+    <label>Bill photo</label>
+    <input type="file" name="photo" accept="image/*,application/pdf">
+  </section>
+  <div class="dock">
+    <div>
+      <div class="small muted">Grand total</div>
+      <div class="grand" id="dock-grand">{% if bill %}{{ bill.grand_paise | paise }}{% else %}—{% endif %}</div>
+    </div>
+    <div class="actions">
+      <button class="btn quiet" name="action" value="draft">Save draft</button>
+      <button class="btn orange" name="action" value="post">Post</button>
+    </div>
+  </div>
+</form>
+<dialog id="create-product">
+  <form method="dialog">
+    <h2>New product <span class="hi">appears on the website and app when sync is live</span></h2>
+    <label>Name</label><input name="name" required>
+    <label>Category</label>
+    <select name="category_id" required>
+      <option value="">Choose</option>
+      {% for category in categories %}<option value="{{ category.category_id }}">{{ category.name }}</option>{% endfor %}
+    </select>
+    <div class="grid-3">
+      <div><label>Selling price</label><input name="price_sell" inputmode="decimal" required></div>
+      <div><label>Compare-at</label><input name="price_compare" inputmode="decimal"></div>
+      <div><label>Cost (bill rate)</label><input name="price_buy" inputmode="decimal"></div>
+    </div>
+    <div class="grid-3">
+      <div><label>Unit</label><input name="unit" value="Pcs"></div>
+      <div><label>GST %</label><input name="gst" value="18"></div>
+      <div><label>HSN</label><input name="hsn"></div>
+    </div>
+    <label>Initial stock from this bill</label><input name="initial_qty" value="1">
+    <label>Description</label><textarea name="description"></textarea>
+    <input type="hidden" name="inventory" value="1">
+    <div class="actions">
+      <button class="btn orange" value="save">Save product</button>
+      <button class="btn quiet" value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<script id="bill-boot" type="application/json">{{ {"csrf": csrf, "lines": lines_payload} | tojson }}</script>
+<script src="/static/purchase.js?v=1"></script>
+{% endblock %}

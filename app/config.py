@@ -37,6 +37,13 @@ class Settings:
     hyperzod_api_key: str = ""
     hyperzod_tenant_id: str = ""
     hyperzod_api_base: str = "https://api.hyperzod.app"
+    hyperzod_merchant_id: str = "6aafe99acb3e573746044b52"
+    hyperzod_auth_mode: str = "api_key"
+    stock_sync_dry_run: bool = True
+    warehouse_password: str = ""
+    warehouse_password_is_default: bool = False
+    low_stock_default: int = 10
+    bill_upload_dir: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -55,6 +62,18 @@ class Settings:
                 raise RuntimeError("SECRET_KEY is required when ENV=production")
             secret = DEV_SECRET_KEY
         rate_raw = os.getenv("COMMISSION_RATE", "0.01").strip() or "0.01"
+        warehouse = os.getenv("WAREHOUSE_PASSWORD", "").strip()
+        warehouse_default = False
+        if not warehouse and env != "production":
+            warehouse = "warehouse-local"
+            warehouse_default = True
+        auth_mode = os.getenv("HYPERZOD_AUTH_MODE", "api_key").strip().lower() or "api_key"
+        if auth_mode not in {"api_key", "bearer"}:
+            auth_mode = "api_key"
+        try:
+            low_stock = int(os.getenv("LOW_STOCK_DEFAULT", "10").strip() or "10")
+        except ValueError:
+            low_stock = 10
         return cls(
             env=env,
             database_url=os.getenv("DATABASE_URL", "sqlite:///./data/conmart.db").strip(),
@@ -77,6 +96,14 @@ class Settings:
             hyperzod_api_key=os.getenv("HYPERZOD_API_KEY", "").strip(),
             hyperzod_tenant_id=os.getenv("HYPERZOD_TENANT_ID", "").strip(),
             hyperzod_api_base=(os.getenv("HYPERZOD_API_BASE", "https://api.hyperzod.app").strip() or "https://api.hyperzod.app").rstrip("/"),
+            hyperzod_merchant_id=os.getenv("HYPERZOD_MERCHANT_ID", "6aafe99acb3e573746044b52").strip()
+            or "6aafe99acb3e573746044b52",
+            hyperzod_auth_mode=auth_mode,
+            stock_sync_dry_run=_flag(os.getenv("STOCK_SYNC_DRY_RUN", "1")),
+            warehouse_password=warehouse,
+            warehouse_password_is_default=warehouse_default,
+            low_stock_default=low_stock,
+            bill_upload_dir=os.getenv("BILL_UPLOAD_DIR", "").strip(),
         )
 
     @property
@@ -86,6 +113,12 @@ class Settings:
     @property
     def hyperzod_configured(self) -> bool:
         return bool(self.hyperzod_api_key and self.hyperzod_tenant_id)
+
+
+def _flag(value: str | None, default: bool = True) -> bool:
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 CITIES = ["Lucknow", "Kanpur", "Gurgaon", "Ayodhya", "Gorakhpur"]

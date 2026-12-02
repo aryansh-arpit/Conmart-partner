@@ -116,6 +116,32 @@ What the API actually supports:
 
 Without the key, the partner is still saved and the page shows **Create this coupon in Hyperzod manually** with those same values. Sync status on the partner is `manual`, `synced`, or `failed`.
 
+## Purchase and inventory
+
+Open **Purchase** on the desk, or sign in with the warehouse password. Warehouse staff see bills, stock, suppliers and the audit log. They do not see partner commissions, payouts or UPI.
+
+A supplier tax invoice is entered as one bill: supplier (name, address, GSTIN, state), invoice number (unique per supplier), date, e-way bill, buyer’s order, dispatch, and lines with description, batch, HSN, qty, unit, rate, discount % and GST. Tax is CGST+SGST when the supplier’s state code matches the warehouse (Lucknow is `09`, Uttar Pradesh) and IGST otherwise. Round-off goes to the nearest rupee, which is how the sample Vaibhav Enterprises invoice reaches ₹2,74,683. That photo and the field list live in [`docs/samples/`](docs/samples/vaibhav-enterprises-invoice.json). Bill photos are stored on disk. OCR is a hook only (`app/inventory/ocr.py`); it is not called yet.
+
+Lines can be linked to a Hyperzod product, left as non-stock, or created on the spot. A supplier’s item text is remembered, so the next bill suggests the same product. New products continue the `PRD-xxxx` series. Create calls `POST /merchant/v1/catalog/product/create` with category, prices, GST, HSN, and `product_inventory` set to the bill quantity. Categories come from `GET /merchant/v1/catalog/product-category/list`.
+
+Stock writes are absolute. For each product the app re-reads `product_inventory` from `GET /merchant/v1/catalog/product/view`, adds the quantity, and sends `POST /merchant/v1/catalog/product/stock/updateCountBulk` in batches of 200. It then re-reads and marks the line **verified** or **mismatch**. A failed write is queued and retried with backoff (30s, 2m, 10m, 30m, 2h, 6h, up to 8 tries). A timeout is checked before it is written again. Two people posting the same product take a lock so the read-modify-write cannot overlap. Voiding a posted bill subtracts the quantity the same way, and only for lines that actually landed. Every step is in the audit log: who, when, before, after.
+
+The same API key as coupons is sent as `x-api-key`, with `x-tenant: 9055`. `HYPERZOD_AUTH_MODE=bearer` sends `Authorization: Bearer` instead, and does not send both.
+
+### Turn on live stock sync
+
+Dry run is the default. Posting a bill fills the ledger and does not change Hyperzod.
+
+1. Set `HYPERZOD_API_KEY`. Confirm `HYPERZOD_TENANT_ID=9055`, `HYPERZOD_MERCHANT_ID=6aafe99acb3e573746044b52`, and `HYPERZOD_AUTH_MODE=api_key`.
+2. Leave `STOCK_SYNC_DRY_RUN=1`. Post one real bill. The line should say dry run, and the ledger should show current `product_inventory` plus the quantity. Hyperzod’s stock count must be unchanged.
+3. Set `STOCK_SYNC_DRY_RUN=0` and redeploy (or restart locally).
+4. Open that posted bill and press **Retry sync**. The app re-reads stock and adds the quantity once, then re-reads to verify. Pressing it again does not add the quantity a second time.
+5. Void subtracts it. A dry-run bill that was already voided is not pushed live later.
+
+`updateCountBulk` had not been exercised against the live store when this was added, which is why dry run stays on until you do the check above. Product create is held back by the same flag: the screen stores the payload and shows a preview until dry run is off.
+
+Set `WAREHOUSE_PASSWORD` before store staff use the desk. On Render, `BILL_UPLOAD_DIR=/data/uploads` keeps photos on the disk. New tables are created on boot.
+
 ## MSG91
 
 WhatsApp sends a template, not free text. Submit these to Meta through MSG91, then put the approved names in the env vars and set `MESSAGING_MODE=whatsapp`.
@@ -158,6 +184,7 @@ WhatsApp endpoint used: `POST https://control.msg91.com/api/v5/whatsapp/whatsapp
 - **Orders** — matched codes, plus unmatched if you switch the filter. Manual order entry uses the same credit and reversal rules.
 - **Payouts** — who is owed for the selected Mon–Sun week, amount you can edit up to the pending balance, UTR, mark paid, CSV download. One mark-paid per partner per week. A no-order note can be logged without moving money.
 - **Webhooks** — raw body, what was extracted, reprocess.
+- **Purchase** — supplier bills, stock sync, register, reports, reconciliation. Warehouse login cannot open this list.
 
 ## Deploy on Render
 
@@ -187,7 +214,8 @@ app/fieldmap.py      coupon keys and order-status numbers — edit this first
 app/commission.py    1% of (subtotal − discount), delivery excluded
 app/engine.py        credit, reversal, idempotency
 app/messaging.py     dry-run, MSG91 WhatsApp, MSG91 SMS
-app/routes/          desk and webhook
+app/inventory/       purchase bills, Hyperzod stock, product create
+app/routes/          desk, purchase, and webhook
 scripts/simulate_order.py
 ```
 

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Webhooks · Kaarigar Partner{% endblock %}
+{% block title %}Events · Kaarigar Partner{% endblock %}
 {% block body %}
-<h1>Webhook log</h1>
-<p class="lede">Every Hyperzod POST is kept, including repeats. Commission is still applied once. If a coupon key is wrong, fix <code>app/fieldmap.py</code> and reprocess the row.</p>
+<h1>Order events</h1>
+<p class="lede">Every order notice is kept, including repeats. Commission is still applied once. If a coupon key is wrong, fix <code>app/fieldmap.py</code> and reprocess the row.</p>
 <form method="get" class="card" style="padding:0.8rem">
   <label for="q">Order id, code or result</label>
   <div class="row-actions">
@@ -11,7 +11,7 @@
   </div>
 </form>
 {% if not events %}
-<section class="card"><p class="muted">Hyperzod has not called this URL yet. The ping URL is <code>/webhooks/hyperzod</code>.</p></section>
+<section class="card"><p class="muted">No order notices yet.</p></section>
 {% else %}
 <section class="card">
   <table class="stack">
@@ -19,7 +19,7 @@
     <tbody>
     {% for event in events %}
       <tr>
-        <td data-label="When"><a href="/webhooks/{{ event.id }}">{{ event.received_at | ist }}</a></td>
+        <td data-label="When"><a href="/events/{{ event.id }}">{{ event.received_at | ist }}</a></td>
         <td data-label="Event">{{ event.event_name or "—" }}</td>
         <td data-label="Order">{{ event.order_id or "—" }}</td>
         <td data-label="Code">{{ event.coupon_code or "—" }}</td>

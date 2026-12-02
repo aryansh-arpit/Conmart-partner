@@ -2,13 +2,13 @@
 {% block title %}Manual order · Kaarigar Partner{% endblock %}
 {% block body %}
 <h1>Manual order</h1>
-<p class="lede">Use this when a webhook was missed. The same rules apply: commission on completed, reversal on cancel or refund, no double credit.</p>
+<p class="lede">Use this when an order was missed. The same rules apply: commission on completed, reversal on cancel or refund, no double credit.</p>
 {% if errors %}<div class="errors"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
 <form method="post" action="/orders/new" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="fields">
     <div>
-      <label for="order_id">Hyperzod order id</label>
+      <label for="order_id">Order id</label>
       <input id="order_id" name="order_id" required value="{{ values.order_id }}">
     </div>
     <div>
@@ -54,7 +54,7 @@
     </div>
     <div class="wide">
       <label for="note">Note</label>
-      <input id="note" name="note" value="{{ values.note }}" placeholder="Entered from the Hyperzod order screen">
+      <input id="note" name="note" value="{{ values.note }}" placeholder="Entered from the order screen">
     </div>
   </div>
   <button type="submit">Save order</button>

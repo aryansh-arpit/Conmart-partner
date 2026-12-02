@@ -18,7 +18,7 @@
     <dt>Delivery tax</dt><dd class="num">{{ order.delivery_tax_paise | paise }}</dd>
     <dt>Grand total</dt><dd class="num">{{ order.grand_total_paise | paise }}</dd>
     <dt>City</dt><dd>{{ order.city or "—" }}</dd>
-    <dt>Source</dt><dd>{{ order.source }}</dd>
+    <dt>Source</dt><dd>{% if order.source == "webhook" %}Automatic{% else %}{{ order.source }}{% endif %}</dd>
     <dt>Last event</dt><dd>{{ order.last_event or "—" }} · raw status {{ order.raw_status or "—" }}</dd>
     <dt>Updated</dt><dd>{{ order.updated_at | ist }}</dd>
   </dl>
@@ -26,13 +26,13 @@
   {% if order.note %}<p class="help">Note: {{ order.note }}</p>{% endif %}
 </section>
 <section class="card">
-  <h2>Webhook events</h2>
+  <h2>Order events</h2>
   {% if not events %}
-  <p class="muted">No stored webhook for this order id. It may have been entered by hand.</p>
+  <p class="muted">No stored event for this order id. It may have been entered by hand.</p>
   {% else %}
   <ul>
     {% for event in events %}
-    <li><a href="/webhooks/{{ event.id }}">#{{ event.id }}</a> {{ event.event_name or "event" }} · <span class="badge {{ event.result }}">{{ event.result }}</span> · {{ event.received_at | ist }}</li>
+    <li><a href="/events/{{ event.id }}">#{{ event.id }}</a> {{ event.event_name or "event" }} · <span class="badge {{ event.result }}">{{ event.result }}</span> · {{ event.received_at | ist }}</li>
     {% endfor %}
   </ul>
   {% endif %}

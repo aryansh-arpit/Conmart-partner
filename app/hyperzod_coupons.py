@@ -20,6 +20,7 @@ filter, no minimum, unlimited uses, no end date, not combinable.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -53,7 +54,7 @@ def coupon_active(status: str) -> bool:
 def coupon_checklist(partner: Partner) -> list[tuple[str, str]]:
     active = "Yes" if coupon_active(partner.status) else "No — partner is not active, so the coupon should be off"
     return [
-        ("Where", "Hyperzod admin → Promotions → Coupons → Create"),
+        ("Where", "Store admin → Promotions → Coupons → Create"),
         ("Coupon type", "Order discount"),
         ("Code", partner.code),
         ("Title", coupon_title(partner.name)),
@@ -192,6 +193,14 @@ def _rows(payload) -> list[dict]:
     return []
 
 
+def _panel_wording(text: str) -> str:
+    """User-facing copy. Internal names stay in logs and code."""
+    cleaned = re.sub(r"HYPERZOD_[A-Z0-9_]+", "the store setting", text)
+    cleaned = re.sub(r"(?i)hyperzod", "store", cleaned)
+    cleaned = re.sub(r"(?i)webhook", "event", cleaned)
+    return cleaned
+
+
 def _clip(text: str, limit: int = 280) -> str:
     text = " ".join(text.split())
     if len(text) <= limit:
@@ -208,8 +217,8 @@ class HyperzodCoupons:
         if not self.settings.hyperzod_configured:
             partner.hyperzod_sync_status = "manual"
             partner.hyperzod_sync_detail = (
-                "HYPERZOD_API_KEY or HYPERZOD_TENANT_ID is not set, so this coupon was not sent. "
-                "Create it in Hyperzod with the checklist below."
+                "The store API key is not set, so this coupon was not sent. "
+                "Create it from the checklist below."
             )
             return "manual"
         try:
@@ -234,11 +243,11 @@ class HyperzodCoupons:
                 partner.hyperzod_synced_at = utcnow()
                 verb = "updated" if existing else "created"
                 state = "on" if coupon_active(partner.status) else "off"
-                partner.hyperzod_sync_detail = f"Hyperzod coupon {partner.code} {verb} and turned {state}."
+                partner.hyperzod_sync_detail = f"Coupon {partner.code} {verb} and turned {state}."
                 return "synced"
         except HyperzodError as exc:
             partner.hyperzod_sync_status = "failed"
-            partner.hyperzod_sync_detail = _clip(str(exc))
+            partner.hyperzod_sync_detail = _clip(_panel_wording(str(exc)))
             log.warning("Hyperzod coupon sync failed for %s: %s", partner.code, exc)
             return "failed"
 

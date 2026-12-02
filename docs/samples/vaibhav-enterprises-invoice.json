@@ -1,0 +1,110 @@
+{
+  "source": "docs/samples/vaibhav-enterprises-invoice.jpg",
+  "note": "Phase-2 OCR target. A BillOcr reader should return these fields from the photo. Totals are what the purchase math must reproduce.",
+  "supplier": {
+    "name": "VAIBHAV ENTERPRISES",
+    "address": "4/58, Rajni Khand (Bazar), Sharda Nagar, Raibareli Road, Lucknow",
+    "gstin": "09APTPG6455K1ZZ",
+    "state_name": "Uttar Pradesh",
+    "state_code": "09",
+    "phone": "8765025104",
+    "email": "vaibhaventerprisesaiko5@gmail.com"
+  },
+  "buyer": {
+    "name": "ARJIT TRADERS (KURSI LKO)",
+    "address": "19 & 20 Awadhpuri, Sarvodaya Nagar, Lucknow 226016",
+    "gstin": "09ADNPAT7771N1ZV",
+    "state_name": "Uttar Pradesh",
+    "state_code": "09",
+    "phone": "9236053893"
+  },
+  "invoice_no": "VE/26-27/01199",
+  "invoice_date": "2026-11-24",
+  "eway_bill_no": "4118 0174 0352",
+  "buyer_order_no": "",
+  "delivery_note": "",
+  "payment_terms": "",
+  "dispatched_through": "SARVODAY NAGAR OFFICE",
+  "destination": "",
+  "dispatch_doc_no": "",
+  "delivery_terms": "",
+  "lines": [
+    {
+      "description": "MAB 800 MAGNETIC DRILLING MACHINE BDS",
+      "batch_no": "8002505022",
+      "hsn": "84672100",
+      "qty": "2",
+      "unit": "Pcs",
+      "rate": "109850",
+      "discount_pct": "0",
+      "gst": "18",
+      "amount": "219700.00"
+    },
+    {
+      "description": "23.5X55MM TCT ANNULER CUTTER",
+      "batch_no": "8002505018",
+      "hsn": "82075000",
+      "qty": "10",
+      "unit": "Pcs",
+      "rate": "1085",
+      "discount_pct": "0",
+      "gst": "18",
+      "amount": "10850.00"
+    },
+    {
+      "description": "6301 ZZ BEARING SKF",
+      "batch_no": "",
+      "hsn": "8482",
+      "qty": "6",
+      "unit": "Pcs",
+      "rate": "122",
+      "discount_pct": "0",
+      "gst": "18",
+      "amount": "732.00"
+    },
+    {
+      "description": "30 MTR MEASURING TAP FM",
+      "batch_no": "",
+      "hsn": "90178010",
+      "qty": "1",
+      "unit": "Pcs",
+      "rate": "280",
+      "discount_pct": "0",
+      "gst": "18",
+      "amount": "280.00"
+    },
+    {
+      "description": "HEAD SCREEN ALLENKEY SCREW",
+      "batch_no": "",
+      "hsn": "65061010",
+      "qty": "20",
+      "unit": "Pcs",
+      "rate": "8.50",
+      "discount_pct": "0",
+      "gst": "18",
+      "amount": "170.00"
+    },
+    {
+      "description": "801470N CARBON BRUSH KAG24-7",
+      "batch_no": "",
+      "hsn": "85451100",
+      "qty": "5",
+      "unit": "Pcs",
+      "rate": "210",
+      "discount_pct": "0",
+      "gst": "18",
+      "amount": "1050.00"
+    }
+  ],
+  "taxable": "232782.00",
+  "cgst_rate": "9",
+  "cgst": "20950.38",
+  "sgst_rate": "9",
+  "sgst": "20950.38",
+  "igst": "0.00",
+  "round_off": "0.24",
+  "grand_total": "274683.00",
+  "amount_words": "Two Lakh Seventy Four Thousand Six Hundred Eighty Three",
+  "received_by": "",
+  "received_on": "2026-11-24"
+}

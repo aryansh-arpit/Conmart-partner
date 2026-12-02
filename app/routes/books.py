@@ -645,7 +645,7 @@ def _public_error(text: str) -> str:
 
     cleaned = re.sub(r"hyperzod", "the store", text or "", flags=re.I)
     cleaned = re.sub(r"webhook", "event", cleaned, flags=re.I)
-    return cleaned[:240] or "The store could not be read."
+    return cleaned or "The store could not be read."
 
 
 @router.post("/purchase/stock/verify")

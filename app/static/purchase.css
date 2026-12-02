@@ -170,10 +170,14 @@ thead th { position: sticky; top: 7.4rem; background: var(--card); z-index: 2; }
   z-index: 40;
   background: var(--navy);
   color: white;
-  border-radius: 999px;
+  border-radius: 16px;
   padding: 0.75rem 1.1rem;
   box-shadow: var(--shadow);
-  max-width: min(36rem, calc(100% - 2rem));
+  max-width: min(42rem, calc(100% - 2rem));
+  white-space: normal;
+  overflow: visible;
+  text-align: left;
+  line-height: 1.45;
 }
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.8rem; }
 .photo-card { border: 1px solid var(--line); border-radius: 16px; padding: 0.6rem; background: white; }

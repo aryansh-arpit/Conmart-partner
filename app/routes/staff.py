@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,7 +15,17 @@ from app.inventory.sync import audit
 from app.models import Godown, LoginEvent, StaffGodown, StaffUser
 from app.routes.purchase import actor, render
 from app.routes.webhook import get_session
-from app.staffing import ROLES, hash_password, normalize_mobile, scope_godowns, verify_password
+from app.staffing import (
+    ROLES,
+    hash_password,
+    new_totp_secret,
+    normalize_mobile,
+    password_ok,
+    scope_godowns,
+    totp_uri,
+    verify_password,
+    verify_totp,
+)
 
 router = APIRouter()
 
@@ -73,8 +83,9 @@ async def staff_create(request: Request, session: Session = Depends(get_session)
         return _redirect("/staff", "Mobile number should be 10 digits. That is the login id.")
     if role not in ROLES:
         return _redirect("/staff", "Choose warehouse, accountant or admin.")
-    if len(password) < 8:
-        return _redirect("/staff", "Password should be at least 8 characters.")
+    problem = password_ok(password, mobile)
+    if problem:
+        return _redirect("/staff", problem)
     if session.scalar(select(StaffUser).where(StaffUser.login_key == mobile)):
         return _redirect("/staff", "That mobile number is already a login.")
     allowed = {row.id for row in _assignable(request, session)}
@@ -139,9 +150,27 @@ async def staff_active(request: Request, staff_id: int, session: Session = Depen
 
 
 @router.get("/account/password", response_class=HTMLResponse)
-def password_form(request: Request):
+def _totp_serializer(settings):
+    from itsdangerous import URLSafeTimedSerializer
+
+    return URLSafeTimedSerializer(settings.secret_key, salt="conmart-totp")
+
+
+def password_form(request: Request, session: Session = Depends(get_session)):
     require_user(request)
-    return render(request, "purchase/password.html", staff=bool(getattr(request.state, "staff_id", None)))
+    staff = None
+    staff_id = getattr(request.state, "staff_id", None)
+    if staff_id:
+        staff = session.get(StaffUser, int(staff_id))
+    return render(
+        request,
+        "purchase/password.html",
+        staff=bool(staff),
+        totp_on=bool(staff and staff.totp_secret),
+        totp_setup="",
+        totp_uri="",
+        totp_token="",
+    )
 
 
 @router.post("/account/password")
@@ -161,8 +190,9 @@ async def password_save(request: Request, session: Session = Depends(get_session
     confirm = str(form.get("confirm") or "")
     if not verify_password(staff.password_hash, current):
         return render(request, "purchase/password.html", staff=True, error="Current password did not match.", status_code=401)
-    if len(password) < 8:
-        return render(request, "purchase/password.html", staff=True, error="New password should be at least 8 characters.", status_code=400)
+    problem = password_ok(password, staff.login_key)
+    if problem:
+        return render(request, "purchase/password.html", staff=True, totp_on=bool(staff.totp_secret), error=problem, status_code=400)
     if password != confirm:
         return render(request, "purchase/password.html", staff=True, error="Type the new password twice, the same way.", status_code=400)
     staff.password_hash = hash_password(password)
@@ -180,5 +210,81 @@ async def password_save(request: Request, session: Session = Depends(get_session
         godown_ids=list(getattr(request.state, "godown_ids", None) or []),
         city=getattr(request.state, "city", "") or staff.city,
         must_change=False,
+        epoch=int(staff.session_epoch or 0),
     )
     return response
+
+
+def _admin_staff(request: Request, session: Session) -> StaffUser | None:
+    if getattr(request.state, "role", "") != "admin":
+        return None
+    staff_id = getattr(request.state, "staff_id", None)
+    if not staff_id:
+        return None
+    staff = session.get(StaffUser, int(staff_id))
+    if staff is None or not staff.active:
+        return None
+    return staff
+
+
+@router.post("/account/totp/begin")
+def totp_begin(request: Request, session: Session = Depends(get_session), csrf: str = Form("")):
+    require_user(request)
+    if not csrf_ok(request, csrf):
+        return _redirect("/account/password", "That page expired. Open it again.")
+    staff = _admin_staff(request, session)
+    if staff is None:
+        return _redirect("/account/password", "Only the owner can turn on an authenticator app.")
+    secret = new_totp_secret()
+    token = _totp_serializer(request.app.state.settings).dumps({"staff_id": staff.id, "secret": secret})
+    return render(
+        request,
+        "purchase/password.html",
+        staff=True,
+        totp_on=False,
+        totp_setup=secret,
+        totp_uri=totp_uri(secret, staff.login_key),
+        totp_token=token,
+    )
+
+
+@router.post("/account/totp/confirm")
+def totp_confirm(request: Request, session: Session = Depends(get_session), csrf: str = Form(""), token: str = Form(""), code: str = Form("")):
+    require_user(request)
+    if not csrf_ok(request, csrf):
+        return _redirect("/account/password", "That page expired. Open it again.")
+    staff = _admin_staff(request, session)
+    if staff is None:
+        return _redirect("/account/password", "Only the owner can turn on an authenticator app.")
+    try:
+        payload = _totp_serializer(request.app.state.settings).loads(token, max_age=600)
+    except Exception:
+        return _redirect("/account/password", "That setup expired. Start again.")
+    if int(payload.get("staff_id") or 0) != staff.id or not verify_totp(str(payload.get("secret") or ""), code):
+        return _redirect("/account/password", "That code did not match. Start again.")
+    staff.totp_secret = str(payload.get("secret") or "")
+    staff.updated_at = utcnow()
+    audit(session, actor(request), "staff.totp_on", "staff", str(staff.id), None, {"on": 1})
+    return _redirect("/account/password", "Authenticator app is on. No text message is sent.")
+
+
+@router.post("/account/totp/disable")
+def totp_disable(
+    request: Request,
+    session: Session = Depends(get_session),
+    csrf: str = Form(""),
+    current: str = Form(""),
+    code: str = Form(""),
+):
+    require_user(request)
+    if not csrf_ok(request, csrf):
+        return _redirect("/account/password", "That page expired. Open it again.")
+    staff = _admin_staff(request, session)
+    if staff is None or not staff.totp_secret:
+        return _redirect("/account/password", "Authenticator app is already off.")
+    if not verify_password(staff.password_hash, current) or not verify_totp(staff.totp_secret, code):
+        return _redirect("/account/password", "Password or code did not match.")
+    staff.totp_secret = ""
+    staff.updated_at = utcnow()
+    audit(session, actor(request), "staff.totp_off", "staff", str(staff.id), None, {"on": 0})
+    return _redirect("/account/password", "Authenticator app is off.")

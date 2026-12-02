@@ -677,6 +677,8 @@ class StaffUser(Base):
     password_hash: Mapped[str] = mapped_column(String(200), default="")
     active: Mapped[int] = mapped_column(Integer, default=1)
     must_change_password: Mapped[int] = mapped_column(Integer, default=1)
+    session_epoch: Mapped[int] = mapped_column(Integer, default=0)
+    totp_secret: Mapped[str] = mapped_column(String(80), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

@@ -34,7 +34,7 @@
     {% elif not row.can_pay %}
       <p class="muted">Nothing to send. A reversal this week may already have reduced the balance.</p>
     {% else %}
-      <form method="post" action="/payouts/paid" onsubmit="return confirm('Mark this UPI payout as paid?')">
+      <form method="post" action="/payouts/paid" data-confirm="Mark this UPI payout as paid?">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="partner_id" value="{{ row.partner.id }}">
         <input type="hidden" name="week_start" value="{{ start.isoformat() }}">

@@ -5,7 +5,7 @@
   <h1>Orders</h1>
   <a class="btn" href="/orders/new">Manual order</a>
 </div>
-<p class="lede">Matched to a partner code. Unmatched rows mean the coupon field was missing or the code is not on the desk yet.</p>
+<p class="lede">Matched to a partner code. Unmatched rows mean the coupon field was missing or the code is not on the desk yet. Rows marked TEST came from the practice shop and were not sent to the live store.</p>
 <form method="get" class="card" style="padding:0.8rem">
   <div class="fields">
     <div>
@@ -32,7 +32,7 @@
     {% for order in orders %}
       {% set partner = partners.get(order.partner_id) %}
       <tr>
-        <td data-label="Order"><a href="/orders/{{ order.id }}">{{ order.external_id }}</a></td>
+        <td data-label="Order"><a href="/orders/{{ order.id }}">{{ order.external_id }}</a>{% if order.source == "test" %} <span class="badge">TEST</span>{% endif %}</td>
         <td data-label="Partner">{% if partner %}<a href="/partners/{{ partner.id }}">{{ partner.name }}</a>{% else %}—{% endif %}</td>
         <td data-label="Code">{{ order.coupon_code or "—" }}</td>
         <td data-label="Status"><span class="badge {{ order.status }}">{{ order.status }}</span></td>

@@ -48,6 +48,12 @@ def apply_parsed(
         return ApplyResult("no_order_id", warnings=figures.warnings, figures=figures)
 
     order = _get_or_create(session, parsed.order_id, source)
+    if order.source == "test":
+        return ApplyResult(
+            "test_ignored",
+            order_id=order.external_id,
+            warnings=["Test checkout is stored here only and does not pay commission."],
+        )
     if note:
         order.note = note[:300]
     if parsed.coupon_code:

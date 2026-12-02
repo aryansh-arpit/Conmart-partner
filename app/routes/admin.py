@@ -502,7 +502,7 @@ def order_list(request: Request, session: Session = Depends(get_session), q: str
     require_admin(request)
     stmt = select(Order).order_by(Order.id.desc()).limit(200)
     if show != "all":
-        stmt = stmt.where(Order.partner_id.is_not(None))
+        stmt = stmt.where(or_(Order.partner_id.is_not(None), Order.source == "test"))
     if q.strip():
         term = _like(q.strip())
         stmt = stmt.where(or_(Order.external_id.ilike(term), Order.coupon_code.ilike(term)))
@@ -638,7 +638,12 @@ def order_detail(request: Request, order_id: int, session: Session = Depends(get
     events = session.scalars(
         select(WebhookEvent).where(WebhookEvent.order_id == order.external_id).order_by(WebhookEvent.id.desc()).limit(20)
     ).all()
-    return render(request, "order_detail.html", order=order, partner=partner, events=events)
+    lines = []
+    if order.source == "test":
+        from app.models import TryOrderLine
+
+        lines = session.scalars(select(TryOrderLine).where(TryOrderLine.order_id == order.id)).all()
+    return render(request, "order_detail.html", order=order, partner=partner, events=events, lines=lines)
 
 
 @router.get("/payouts", response_class=HTMLResponse)

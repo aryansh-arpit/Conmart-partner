@@ -66,6 +66,19 @@ class Order(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class TryOrderLine(Base):
+    """Lines for a /try checkout. These orders are not sent to Hyperzod."""
+
+    __tablename__ = "test_order_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    product_id: Mapped[str] = mapped_column(String(64), default="")
+    name: Mapped[str] = mapped_column(String(200))
+    qty: Mapped[int] = mapped_column(Integer)
+    unit_paise: Mapped[int] = mapped_column(Integer)
+
+
 class LedgerEntry(Base):
     __tablename__ = "ledger_entries"
     __table_args__ = (UniqueConstraint("idempotency_key", name="uq_ledger_idempotency"),)

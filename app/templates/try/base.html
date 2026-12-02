@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Conmart test shop{% endblock %}</title>
+  <link rel="stylesheet" href="/static/try.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="mark" href="/try">Conmart <em>test</em></a>
+    <a class="cart" href="/try/cart">Cart{% if count %} ({{ count }}){% endif %}</a>
+  </header>
+  <form class="pin" method="post" action="/try/pin">
+    <label class="sr" for="pin">Pincode</label>
+    <input id="pin" name="pincode" inputmode="numeric" maxlength="6" value="{{ pin.code if pin.code is defined else '' }}" placeholder="Pincode">
+    <button type="submit">Check</button>
+    <p>
+      {% if pin.status == 'ok' %}We deliver test orders to {{ pin.code }}, {{ pin.city.name }}.{% elif pin.status == 'soon' %}{{ pin.city.name }} is listed. Test ordering is open in Lucknow only.{% elif pin.status == 'unknown' %}We do not deliver a test order to {{ pin.code }}.{% elif pin.status == 'invalid' %}Enter a 6-digit pincode.{% else %}Check a pincode. Lucknow is the live test city.{% endif %}
+    </p>
+  </form>
+  <p class="banner">Practice shop. Orders stay on this desk as TEST. They are not sent to www.conmart.in. Payment is Cash on delivery (test).</p>
+  <main>
+    {% block body %}{% endblock %}
+  </main>
+</body>
+</html>

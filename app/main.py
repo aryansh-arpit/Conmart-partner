@@ -19,7 +19,7 @@ from app.hyperzod_coupons import HyperzodCoupons
 from app.messaging import build_notifier
 from app.inventory.hyperzod import HyperzodStock
 from app.inventory.sync import start_retry_worker
-from app.routes import admin, books, purchase, staff, webhook
+from app.routes import admin, books, purchase, staff, tryshop, webhook
 from app.seed import seed
 
 log = logging.getLogger("conmart")
@@ -99,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     static_dir = Path(__file__).resolve().parent / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(webhook.router)
+    app.include_router(tryshop.router)
     app.include_router(admin.router)
     app.include_router(purchase.router)
     app.include_router(books.router)

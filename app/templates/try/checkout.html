@@ -1,0 +1,25 @@
+{% extends "try/base.html" %}
+{% block title %}Checkout · Conmart test shop{% endblock %}
+{% block body %}
+<h1>Checkout</h1>
+{% if priced and priced.ok %}
+<section class="totals">
+  <p>Subtotal <strong>{{ rupee(priced.subtotal) }}</strong></p>
+  <p>Discount <strong>{{ rupee(priced.discount) }}</strong></p>
+  <p>Delivery <strong>{{ rupee(priced.delivery) }}</strong></p>
+  <p>Total <strong>{{ rupee(priced.total) }}</strong></p>
+</section>
+{% elif priced %}
+<p class="error">{{ priced.error }}</p>
+{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/try/checkout" class="sheet">
+  <label>Name <input name="name" required value="{{ values.name }}"></label>
+  <label>Phone <input name="phone" inputmode="tel" required value="{{ values.phone }}"></label>
+  <label>Site address <input name="address" required value="{{ values.address }}"></label>
+  <label>Coupon <input name="coupon" value="{{ coupon }}"></label>
+  <p class="pay">{{ payment }}</p>
+  <button class="wide" type="submit">Place test order</button>
+</form>
+<p class="fine">This saves a TEST row on the partner desk. It does not charge a card and it does not tell the live store.</p>
+{% endblock %}

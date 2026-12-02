@@ -52,6 +52,7 @@ class Settings:
     catalog_write_dry_run: bool = True
     warehouse_can_add_photos: bool = False
     hyperzod_upload_base: str = "https://upload.hyperzod.app"
+    test_shop_password: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -139,6 +140,7 @@ class Settings:
             catalog_write_dry_run=catalog_write_dry_run,
             warehouse_can_add_photos=_flag(os.getenv("WAREHOUSE_CAN_ADD_PHOTOS", "0"), default=False),
             hyperzod_upload_base=upload_base,
+            test_shop_password=os.getenv("TEST_SHOP_PASSWORD", "").strip(),
         )
 
     @property

@@ -1,0 +1,29 @@
+{% extends "try/base.html" %}
+{% block title %}Cart · Conmart test shop{% endblock %}
+{% block body %}
+<h1>Your cart</h1>
+{% if not lines %}<p>The cart is empty.</p>{% endif %}
+{% for line in lines %}
+<section class="line">
+  <a href="/try/p/{{ line.id }}">{{ line.name }}</a>
+  <p>{{ rupee(line.price_paise) }}</p>
+  <form method="post" action="/try/cart/qty">
+    <input type="hidden" name="product_id" value="{{ line.id }}">
+    <label>Qty <input name="qty" type="number" min="0" max="99" value="{{ line.qty }}"></label>
+    <button type="submit">Update</button>
+  </form>
+</section>
+{% endfor %}
+{% if priced and priced.ok %}
+<section class="totals">
+  <p>Subtotal <strong>{{ rupee(priced.subtotal) }}</strong></p>
+  <p>Delivery <strong>{{ rupee(priced.delivery) }}</strong></p>
+  <p>Total <strong>{{ rupee(priced.total) }}</strong></p>
+</section>
+{% elif priced %}
+<p class="error">{{ priced.error }}</p>
+{% elif lines and pin.status != 'ok' %}
+<p>Check a Lucknow pincode before checkout.</p>
+{% endif %}
+{% if lines %}<a class="wide link" href="/try/checkout">Checkout</a>{% endif %}
+{% endblock %}

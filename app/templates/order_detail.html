@@ -23,8 +23,19 @@
     <dt>Updated</dt><dd>{{ order.updated_at | ist }}</dd>
   </dl>
   {% if order.attention %}<p class="callout" style="margin-top:0.8rem">{{ order.attention }}</p>{% endif %}
+  {% if order.source == "test" %}<p class="callout" style="margin-top:0.8rem">TEST order. Cash on delivery (test). Not sent to the live store, and no message was sent.</p>{% endif %}
   {% if order.note %}<p class="help">Note: {{ order.note }}</p>{% endif %}
 </section>
+{% if lines %}
+<section class="card">
+  <h2>Items</h2>
+  <ul>
+    {% for line in lines %}
+    <li>{{ line.qty }} × {{ line.name }} · {{ line.unit_paise | paise }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <section class="card">
   <h2>Order events</h2>
   {% if not events %}

@@ -71,8 +71,8 @@ services:
         value: average
       - key: CATALOG_REFRESH_SECONDS
         value: "900"
-      - key: LOW_STOCK_DEFAULT
-        value: "10"
+      - key: CATALOG_WRITE_DRY_RUN
+        value: "1"
       - key: BILL_UPLOAD_DIR
         value: /data/uploads
 

@@ -41,7 +41,7 @@
       {% for product in products %}
       <tr>
         <td data-label="SKU">{{ product.sku or "—" }}</td>
-        <td data-label="Name">{{ product.name }}{% if product.pending %} <span class="badge dry_run">preview</span>{% endif %}</td>
+        <td data-label="Name"><a href="/purchase/catalog/{{ product.product_id }}">{{ product.name }}</a>{% if product.pending %} <span class="badge dry_run">preview</span>{% endif %}</td>
         <td data-label="Stock">{{ product.stock_count if product.stock_count is not none else "—" }}</td>
       </tr>
       {% else %}

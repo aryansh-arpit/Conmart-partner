@@ -149,15 +149,12 @@ def test_screen_filters_sorts_exports_and_refresh_is_read_only(client):
     assert "250" in page.text
     assert "hyperzod" not in page.text.lower() and "webhook" not in page.text.lower()
 
-    low = client.get("/purchase/stock?low=1")
-    assert "OPC Cement" in low.text
-    assert "Magnetic drill" not in low.text
     cement = client.get("/purchase/stock?category=cement")
     assert "OPC Cement" in cement.text and "Magnetic drill" not in cement.text
     ordered = client.get("/purchase/stock?sort=stock").text
     assert ordered.find("OPC Cement") < ordered.find("Magnetic drill")
 
-    sheet = client.get("/purchase/stock.xlsx?low=1")
+    sheet = client.get("/purchase/stock.xlsx")
     assert sheet.status_code == 200
     assert sheet.content[:2] == b"PK"
     assert "OPC" in sheet.content.decode("latin-1", "ignore") or sheet.content[:2] == b"PK"
@@ -199,3 +196,38 @@ def test_screen_filters_sorts_exports_and_refresh_is_read_only(client):
     assert refreshed.status_code == 200
     assert "River sand" in refreshed.text
     assert fake.updates == []
+
+
+def test_reorder_controls_are_gone(client):
+    login(client)
+    session = client.app.state.session_factory()
+    session.add(
+        CatalogProduct(
+            product_id="p-low",
+            sku="CEM-1",
+            name="OPC Cement",
+            stock_count=4,
+            reorder_level=10,
+            inventory_enabled=1,
+            active=1,
+            pending=0,
+        )
+    )
+    session.commit()
+    session.close()
+    for path in ("/purchase", "/purchase/stock", "/purchase/reports"):
+        page = client.get(path)
+        assert page.status_code == 200, path
+        lowered = page.text.lower()
+        assert "reorder" not in lowered, path
+        assert "low stock" not in lowered, path
+    import io
+    import zipfile
+
+    sheet = client.get("/purchase/stock.xlsx")
+    with zipfile.ZipFile(io.BytesIO(sheet.content)) as book:
+        xml = book.read("xl/worksheets/sheet1.xml").decode()
+    assert "Reorder" not in xml
+    assert "Live stock" in xml
+    missing = client.post("/purchase/reorder", data={"level": "3", "product_id": "p-low"}, follow_redirects=False)
+    assert missing.status_code == 404

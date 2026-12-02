@@ -646,7 +646,7 @@ def _refresh_catalog_if_due(app) -> None:
             refresh_categories(session, app.state.stock)
         except Exception:
             log.exception("category refresh")
-        count = refresh_catalog(session, app.state.stock, app.state.settings.low_stock_default)
+        count = refresh_catalog(session, app.state.stock)
         session.commit()
         log.info("cached %s products from the store", count)
     except Exception:

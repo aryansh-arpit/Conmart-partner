@@ -28,7 +28,11 @@ log = logging.getLogger("conmart.inventory")
 LIST_PATH = "/merchant/v1/catalog/product/list"
 VIEW_PATH = "/merchant/v1/catalog/product/view"
 UPDATE_PATH = "/merchant/v1/catalog/product/stock/updateCountBulk"
+UPDATE_PRODUCT_PATH = "/merchant/v1/catalog/product/update"
+DELETE_PATH = "/merchant/v1/catalog/product/delete"
+STATUS_PATH = "/merchant/v1/catalog/product/status"
 CREATE_PATH = "/merchant/v1/catalog/product/create"
+UPLOAD_PATH = "/upload"
 CATEGORY_PATH = "/merchant/v1/catalog/product-category/list"
 STORE_CATEGORY_PATH = "/store/v1/catalog/productCategories"
 BATCH_LIMIT = 200
@@ -54,6 +58,8 @@ class CatalogItem:
     category_ids: list[str] = field(default_factory=list)
     hsn: str = ""
     image_url: str = ""
+    images: list[dict] = field(default_factory=list)
+    description_html: str = ""
 
 
 @dataclass
@@ -136,6 +142,55 @@ def _hsn_of(row: dict) -> str:
     return ""
 
 
+def image_entries(row: dict) -> list[dict]:
+    images = row.get("product_images") or row.get("images") or []
+    if isinstance(images, str) and images.strip():
+        url = images.strip()
+        return [{"file_url": url, "thumb_url": url, "is_cover": True}]
+    if isinstance(images, dict):
+        images = [images]
+    if not isinstance(images, list):
+        return []
+    entries = []
+    for image in images:
+        if isinstance(image, str) and image.strip():
+            url = image.strip()
+            entries.append({"file_url": url, "thumb_url": url, "is_cover": False})
+            continue
+        if not isinstance(image, dict):
+            continue
+        file_url = str(image.get("file_url") or image.get("url") or "").strip()
+        thumb = str(image.get("thumb_url") or image.get("thumbnail") or file_url).strip()
+        if not file_url and not thumb:
+            continue
+        entries.append({"file_url": file_url or thumb, "thumb_url": thumb or file_url, "is_cover": bool(image.get("is_cover"))})
+    if entries and not any(item["is_cover"] for item in entries):
+        entries[0]["is_cover"] = True
+    return entries
+
+
+def _upload_urls(payload: dict) -> dict:
+    data = payload.get("data", payload) if isinstance(payload, dict) else {}
+    if isinstance(data, dict) and isinstance(data.get("data"), dict):
+        data = data["data"]
+    if isinstance(data, list) and data:
+        data = data[0]
+    if not isinstance(data, dict):
+        data = {}
+    file_url = str(data.get("file_url") or data.get("url") or data.get("path") or "").strip()
+    thumb = str(data.get("thumb_url") or data.get("thumbnail") or file_url).strip()
+    if not file_url:
+        raise HyperzodError("The store did not return an image address.")
+    return {"file_url": file_url, "thumb_url": thumb or file_url}
+
+
+def _description_html(row: dict) -> str:
+    for item in row.get("language_translation") or []:
+        if isinstance(item, dict) and item.get("key") == "description" and item.get("value"):
+            return str(item.get("value"))
+    return str(row.get("description") or "")
+
+
 def image_url_of(row: dict) -> str:
     images = row.get("product_images") or row.get("images") or []
     if isinstance(images, str):
@@ -189,6 +244,8 @@ def parse_product(row: dict) -> CatalogItem | None:
         category_ids=[str(item) for item in categories if item],
         hsn=_hsn_of(row),
         image_url=image_url_of(row),
+        images=image_entries(row),
+        description_html=_description_html(row),
     )
 
 
@@ -422,6 +479,45 @@ class HyperzodStock:
                     failed.extend(product_id for product_id, _count in pairs[start + BATCH_LIMIT :])
                     break
         return WriteResult(applied=applied, failed=failed, error=error)
+
+    def delete_product(self, product_id: str) -> dict:
+        """POST /merchant/v1/catalog/product/delete. Does not change stock counts."""
+        self._require()
+        body = {"id": product_id, "merchant_id": self.settings.hyperzod_merchant_id}
+        with self._client() as client:
+            response = client.post(DELETE_PATH, json=body)
+            return self._read(response, "delete product")
+
+    def set_product_status(self, product_id: str, visible: bool) -> dict:
+        """POST /merchant/v1/catalog/product/status/{id}. status false hides the product."""
+        self._require()
+        body = {"status": bool(visible), "merchant_id": self.settings.hyperzod_merchant_id}
+        with self._client() as client:
+            response = client.post(f"{STATUS_PATH}/{product_id}", json=body)
+            return self._read(response, "update product status")
+
+    def update_product(self, body: dict) -> dict:
+        """POST /merchant/v1/catalog/product/update. Caller supplies the product fields."""
+        self._require()
+        payload = dict(body)
+        payload["merchant_id"] = self.settings.hyperzod_merchant_id
+        with self._client() as client:
+            response = client.post(UPDATE_PRODUCT_PATH, json=payload)
+            return self._read(response, "update product")
+
+    def upload_image(self, content: bytes, filename: str, content_type: str) -> dict:
+        """POST {upload host}/upload as multipart field `file`."""
+        self._require()
+        base = (getattr(self.settings, "hyperzod_upload_base", "") or "https://upload.hyperzod.app").rstrip("/")
+        headers = self._headers()
+        headers.pop("Accept", None)
+        with httpx.Client(base_url=base, headers=headers, transport=self.transport, timeout=60) as client:
+            response = client.post(
+                UPLOAD_PATH,
+                files={"file": (filename or "photo.jpg", content, content_type or "image/jpeg")},
+            )
+            payload = self._read(response, "upload image")
+        return _upload_urls(payload)
 
     def list_categories(self) -> list[CategoryItem]:
         self._require()

@@ -671,7 +671,7 @@ def catalog_refresh(request: Request, session: Session = Depends(get_session), c
     if not csrf_ok(request, csrf):
         return _redirect("/purchase/products", "Form expired.")
     try:
-        count = refresh_catalog(session, request.app.state.stock, request.app.state.settings.low_stock_default)
+        count = refresh_catalog(session, request.app.state.stock)
     except Exception as exc:
         return _redirect("/purchase/products", str(exc))
     return _redirect("/purchase/products", f"{count} products loaded from the store.")
@@ -738,7 +738,7 @@ async def product_create(request: Request, session: Session = Depends(get_sessio
     if wants_json:
         return JSONResponse(payload)
     note = "Preview only. The website and app were not changed." if draft.status == "dry_run" else f"Created {draft.sku}."
-    return _redirect("/purchase/products", note)
+    return _redirect(f"/purchase/catalog/{draft.hyperzod_product_id}?tab=specs", note)
 
 
 @router.get("/media/p/{token}")
@@ -900,23 +900,3 @@ def audit_page(request: Request, session: Session = Depends(get_session)):
     return render(request, "purchase/audit.html", rows=rows)
 
 
-@router.post("/purchase/reorder")
-def reorder(
-    request: Request,
-    session: Session = Depends(get_session),
-    csrf: str = Form(""),
-    product_id: str = Form(""),
-    level: str = Form("10"),
-    back: str = Form(""),
-):
-    require_purchase(request)
-    target = back if back.startswith("/purchase") and not back.startswith("//") else "/purchase"
-    if not csrf_ok(request, csrf):
-        return _redirect(target, "Form expired.")
-    row = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
-    if row:
-        try:
-            row.reorder_level = max(0, int(level))
-        except ValueError:
-            return _redirect(target, "Reorder level should be a number.")
-    return _redirect(target, "Reorder level saved.")

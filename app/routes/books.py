@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from urllib.parse import quote
 
@@ -36,7 +37,9 @@ from app.inventory.books import (
 )
 from app.inventory.export import csv_bytes, pdf_bytes, xlsx_bytes
 from app.inventory.live import category_choices, last_sync, load_inventory
+from app.inventory.hyperzod import HyperzodError
 from app.inventory.products import refresh_catalog, refresh_categories
+from app.inventory.specs import SPEC_SUGGESTIONS, build_description_html, load_copy, publish_copy, rows_from_form
 from app.inventory.math import format_qty
 from app.models import (
     CatalogProduct,
@@ -556,12 +559,10 @@ def transfer(
 
 
 def _inventory_query(request: Request) -> dict:
-    low = (request.query_params.get("low") or "") in {"1", "on", "true"}
     sort = request.query_params.get("sort") or "name"
     return {
         "q": request.query_params.get("q") or "",
         "category": request.query_params.get("category") or "",
-        "low": low,
         "sort": sort,
     }
 
@@ -573,12 +574,10 @@ def stock(request: Request, session: Session = Depends(get_session)):
     query = _inventory_query(request)
     ids = None if scope is None else [row.id for row in scope]
     rows = load_inventory(session, godown_ids=ids, **query)
-    low_count = sum(1 for row in rows if row["low"])
     return render(
         request,
         "purchase/stock.html",
         rows=rows,
-        low_count=low_count,
         categories=category_choices(session),
         sync=last_sync(session),
         godowns=_godowns(session, scope),
@@ -593,7 +592,7 @@ def stock_xlsx(request: Request, session: Session = Depends(get_session)):
     query = _inventory_query(request)
     ids = None if scope is None else [row.id for row in scope]
     rows = load_inventory(session, godown_ids=ids, **query)
-    headers = ["SKU", "Name", "Category", "Price", "Live stock", "Reorder", "Last purchase rate", "Godowns", "Unit"]
+    headers = ["SKU", "Name", "Category", "Price", "Live stock", "Last purchase rate", "Godowns", "Unit"]
     table = []
     for row in rows:
         table.append(
@@ -603,7 +602,6 @@ def stock_xlsx(request: Request, session: Session = Depends(get_session)):
                 row["category"],
                 "" if row["price_paise"] is None else float(from_paise(row["price_paise"])),
                 "" if row["stock"] is None else row["stock"],
-                row["reorder"],
                 "" if row["last_rate"] is None else float(from_paise(row["last_rate"])),
                 " · ".join(row["godowns"]),
                 row["unit"],
@@ -627,7 +625,7 @@ def stock_refresh(request: Request, session: Session = Depends(get_session), csr
             refresh_categories(session, request.app.state.stock)
         except Exception:
             pass
-        count = refresh_catalog(session, request.app.state.stock, request.app.state.settings.low_stock_default)
+        count = refresh_catalog(session, request.app.state.stock)
     except Exception as exc:
         return _redirect("/purchase/stock", _public_error(str(exc)))
     return _redirect("/purchase/stock", f"{count} products loaded from the store. Nothing was written back.")
@@ -727,3 +725,81 @@ def label(request: Request, product_id: str, session: Session = Depends(get_sess
     sku = product.sku if product and product.sku else product_id
     name = product.name if product else product_id
     return render(request, "purchase/label.html", name=name, sku=sku, svg=code39_svg(sku))
+
+
+def _can_edit_copy(request: Request) -> bool:
+    return getattr(request.state, "role", "") in {"admin", "accountant"}
+
+
+@router.get("/purchase/catalog/{product_id}", response_class=HTMLResponse)
+def product_copy(request: Request, product_id: str, session: Session = Depends(get_session), tab: str = "specs"):
+    _guard(request)
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    copy = load_copy(product)
+    if not copy["specs"]:
+        copy["specs"] = [{"key": key, "value": ""} for key in SPEC_SUGGESTIONS]
+    if not copy["faqs"]:
+        copy["faqs"] = [{"question": "", "answer": ""}]
+    chosen = tab if tab in {"specs", "qa"} else "specs"
+    return render(
+        request,
+        "purchase/product.html",
+        product=product,
+        copy=copy,
+        tab=chosen,
+        can_edit=_can_edit_copy(request),
+        dry_run=request.app.state.settings.catalog_write_dry_run,
+    )
+
+
+@router.post("/purchase/catalog/{product_id}")
+async def save_product_copy(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if not _can_edit_copy(request):
+        return _redirect(f"/purchase/catalog/{product_id}", "Accounts can edit specifications and questions.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    tab = str(form.get("tab") or "specs")
+    if tab not in {"specs", "qa"}:
+        tab = "specs"
+    specs = rows_from_form(list(form.getlist("spec_key")), list(form.getlist("spec_value")), "key", "value")
+    faqs = rows_from_form(list(form.getlist("faq_question")), list(form.getlist("faq_answer")), "question", "answer")
+    description = " ".join(str(form.get("description") or "").split()).strip()
+    if tab == "qa":
+        previous = load_copy(product)
+        description = previous["description"]
+        specs = previous["specs"]
+    else:
+        previous = load_copy(product)
+        faqs = previous["faqs"]
+    description_html = build_description_html(description, specs, faqs)
+    settings = request.app.state.settings
+    sent = False
+    if not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:"):
+        try:
+            publish_copy(request.app.state.stock, product, description_html)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}?tab={tab}", _public_error(str(exc)))
+    product.description_html = description_html
+    product.content_json = json.dumps({"description": description, "specs": specs, "faqs": faqs})
+    from app.inventory.sync import audit
+
+    audit(
+        session,
+        actor(request),
+        "catalog.copy",
+        "product",
+        product.product_id,
+        None,
+        {"specs": len(specs), "faqs": len(faqs), "sent": sent},
+        "Saved on this desk only." if not sent else "Sent to the store product page.",
+    )
+    note = "Saved here. The website and app were not changed." if not sent else "Specifications and questions are on the product page."
+    return _redirect(f"/purchase/catalog/{product_id}?tab={tab}", note)

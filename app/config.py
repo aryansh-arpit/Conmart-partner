@@ -49,6 +49,7 @@ class Settings:
     accountant_password: str = ""
     accountant_password_is_default: bool = False
     catalog_refresh_seconds: int = 900
+    catalog_write_dry_run: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -96,6 +97,7 @@ class Settings:
             refresh_seconds = 900
         if refresh_seconds < 0:
             refresh_seconds = 0
+        catalog_write_dry_run = _flag(os.getenv("CATALOG_WRITE_DRY_RUN", "1"))
         return cls(
             env=env,
             database_url=os.getenv("DATABASE_URL", "sqlite:///./data/conmart.db").strip(),
@@ -131,6 +133,7 @@ class Settings:
             accountant_password=accountant,
             accountant_password_is_default=accountant_default,
             catalog_refresh_seconds=refresh_seconds,
+            catalog_write_dry_run=catalog_write_dry_run,
         )
 
     @property

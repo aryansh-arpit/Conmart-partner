@@ -25,7 +25,6 @@
       {% endfor %}
     </select>
   </div>
-  <label class="check"><input type="checkbox" name="low" value="1" {% if low %}checked{% endif %}> Low stock only</label>
   <button class="btn" type="submit">Apply</button>
 </form>
 <div class="actions" style="margin: 0.8rem 0 1rem">
@@ -33,9 +32,9 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <button class="btn orange" type="submit">Refresh from store</button>
   </form>
-  <a class="btn quiet" href="/purchase/stock.xlsx?q={{ q | urlencode }}&category={{ category | urlencode }}&low={{ 1 if low else 0 }}&sort={{ sort }}">Excel</a>
+  <a class="btn quiet" href="/purchase/stock.xlsx?q={{ q | urlencode }}&category={{ category | urlencode }}&sort={{ sort }}">Excel</a>
   <span class="small muted">
-    {{ rows | length }} shown · {{ low_count }} at or under reorder
+    {{ rows | length }} shown
     {% if sync %} · {{ sync.product_count }} cached {{ sync.refreshed_at | ist }}{% else %} · not loaded from the store yet{% endif %}
   </span>
 </div>
@@ -49,14 +48,13 @@
         <th>Category</th>
         <th class="num">Price</th>
         <th class="num">Live stock</th>
-        <th>Reorder</th>
         <th class="num">Last rate</th>
         <th>Godowns</th>
       </tr>
     </thead>
     <tbody>
       {% for row in rows %}
-      <tr class="{{ 'low' if row.low else '' }}">
+      <tr>
         <td data-label="">
           {% if row.image_url %}
           <img class="thumb" src="{{ row.image_url }}" alt="">
@@ -65,24 +63,15 @@
           {% endif %}
         </td>
         <td data-label="SKU">{{ row.sku or "—" }}</td>
-        <td data-label="Name">{{ row.name }}{% if row.unit %} <span class="muted small">{{ row.unit }}</span>{% endif %}</td>
+        <td data-label="Name"><a href="/purchase/catalog/{{ row.product_id }}">{{ row.name }}</a>{% if row.unit %} <span class="muted small">{{ row.unit }}</span>{% endif %}</td>
         <td data-label="Category">{{ row.category }}</td>
         <td data-label="Price" class="num">{{ row.price_paise | paise }}</td>
         <td data-label="Live stock" class="num">{% if row.stock is none %}—{% else %}{{ row.stock }}{% endif %}</td>
-        <td data-label="Reorder">
-          <form method="post" action="/purchase/reorder" class="actions">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="back" value="/purchase/stock">
-            <input type="hidden" name="product_id" value="{{ row.product_id }}">
-            <input name="level" value="{{ row.reorder }}" style="width:4.5rem">
-            <button class="btn quiet" type="submit">Save</button>
-          </form>
-        </td>
         <td data-label="Last rate" class="num">{{ row.last_rate | paise }}</td>
         <td data-label="Godowns">{% if row.godowns %}{{ row.godowns | join(" · ") }}{% else %}<span class="muted">—</span>{% endif %}</td>
       </tr>
       {% else %}
-      <tr><td colspan="9">No products in this view. Refresh from the store, or clear the filters.</td></tr>
+      <tr><td colspan="8">No products in this view. Refresh from the store, or clear the filters.</td></tr>
       {% endfor %}
     </tbody>
   </table>

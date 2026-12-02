@@ -288,6 +288,8 @@ class CatalogProduct(Base):
     hsn: Mapped[str] = mapped_column(String(16), default="")
     category_id: Mapped[str] = mapped_column(String(64), default="")
     image_url: Mapped[str] = mapped_column(String(400), default="")
+    description_html: Mapped[str] = mapped_column(Text, default="")
+    content_json: Mapped[str] = mapped_column(Text, default="")
     inventory_enabled: Mapped[int | None] = mapped_column(Integer, nullable=True)
     in_stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
     stock_count: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -25,7 +25,7 @@ from app.inventory.math import amount_in_words, calc_bill, next_sku, parse_bps, 
 from app.inventory.ocr import SAMPLE_IMAGE, get_bill_ocr, set_bill_ocr, BillOcr
 from app.inventory.products import ProductError, create_product
 from app.inventory.sync import acquire, backoff_seconds, release, run_due
-from app.models import CatalogProduct, CategoryCache, PurchaseBill, StockMovement, Supplier, SyncJob, Warehouse
+from app.models import CatalogProduct, CategoryCache, Godown, PurchaseBill, StockMovement, Supplier, SyncJob, Warehouse
 from app.money import from_paise
 from tests.conftest import login
 
@@ -489,6 +489,72 @@ def test_new_bill_can_add_a_supplier_and_defaults_a_single_godown(client):
     single = client.get("/purchase/bills/new")
     assert "Godown · Main store" in single.text
     assert 'type="hidden" name="godown_id"' in single.text
+
+
+def test_new_bill_form_posts_supplier_and_godown_in_dry_run(client):
+    from sqlalchemy import select
+
+    login(client)
+    client.app.state.settings.stock_sync_dry_run = True
+    with client.app.state.session_factory() as session:
+        session.add(CatalogProduct(product_id="p-cement", sku="PRD-0001", name="OPC Cement", unit="Bag", inventory_enabled=1, stock_count=40, active=1, pending=0))
+        session.commit()
+        overflow = session.scalar(select(Godown).where(Godown.code == "HOLD"))
+        overflow_id = overflow.id
+    form = client.get("/purchase/bills/new")
+    token = re.search(r'name="csrf" value="([^"]+)"', form.text).group(1)
+    created = client.post(
+        "/purchase/bills/supplier",
+        data={"csrf": token, "name": "New Mill", "gstin": "09APTPG6455K1ZZ", "city": "Lucknow"},
+        follow_redirects=False,
+    )
+    page = client.get(created.headers["location"])
+    assert 'selected' in page.text and "New Mill" in page.text
+    supplier_id = re.search(r'<option value="(\d+)"[^>]*selected', page.text).group(1)
+    warehouse_id = re.search(r'<option value="(\d+)"[^>]*>Arjit', page.text).group(1)
+    posted = client.post(
+        "/purchase/bills",
+        data={
+            "csrf": token,
+            "supplier_id": supplier_id,
+            "warehouse_id": warehouse_id,
+            "godown_id": str(overflow_id),
+            "invoice_no": "NM/26-27/0008",
+            "invoice_date": "2026-12-02",
+            "lines_json": json.dumps(
+                [
+                    {
+                        "description": "OPC Cement",
+                        "qty": "2",
+                        "unit": "Bag",
+                        "rate": "100",
+                        "gst": "18",
+                        "discount_pct": "0",
+                        "stock": True,
+                        "product_id": "p-cement",
+                        "sku": "PRD-0001",
+                        "product_name": "OPC Cement",
+                    }
+                ]
+            ),
+            "action": "post",
+        },
+        follow_redirects=False,
+    )
+    assert posted.status_code == 303
+    assert posted.headers["location"].startswith("/purchase/bills/")
+    detail = client.get(posted.headers["location"])
+    assert detail.status_code == 200
+    assert "dry_run" in detail.text
+    assert "New Mill" in detail.text
+    with client.app.state.session_factory() as session:
+        bill = session.scalar(select(PurchaseBill))
+        movement = session.scalar(select(StockMovement))
+        assert bill.godown_id == overflow_id
+        assert bill.status == "posted"
+        assert bill.sync_status == "dry_run"
+        assert movement.status == "dry_run"
+        assert "nothing was written" in movement.detail
 
 
 def test_purchase_pages_and_ocr_hook(client):

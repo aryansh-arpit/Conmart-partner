@@ -35,7 +35,7 @@ def get_session(request: Request):
 
 def _authorized(request: Request, settings: Settings) -> bool:
     if not settings.webhook_secret:
-        return True
+        return settings.env != "production"
     provided = [request.query_params.get("secret", ""), request.headers.get("x-webhook-secret", "")]
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):

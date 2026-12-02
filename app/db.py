@@ -95,6 +95,10 @@ _BOOK_COLUMNS = {
         ("godown_id", "INTEGER"),
         ("sellable", "INTEGER DEFAULT 1"),
     ),
+    "staff_users": (
+        ("session_epoch", "INTEGER DEFAULT 0"),
+        ("totp_secret", "VARCHAR(80) DEFAULT ''"),
+    ),
     "catalog_products": (
         ("image_url", "VARCHAR(400) DEFAULT ''"),
         ("description_html", "TEXT DEFAULT ''"),

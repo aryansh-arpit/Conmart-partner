@@ -88,7 +88,7 @@
       {% if bill.status == 'draft' %}<a class="btn" href="/purchase/bills/{{ bill.id }}/edit">Edit draft</a>{% endif %}
       {% if bill.status == 'posted' %}
       <form method="post" action="/purchase/bills/{{ bill.id }}/retry"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Retry sync</button></form>
-      <form method="post" action="/purchase/bills/{{ bill.id }}/void" onsubmit="return confirm('Void this bill and reverse stock?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger" type="submit">Void</button></form>
+      <form method="post" action="/purchase/bills/{{ bill.id }}/void" data-confirm="Void this bill and reverse stock?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger" type="submit">Void</button></form>
       {% endif %}
       {% if photos %}
       <form method="post" action="/purchase/bills/{{ bill.id }}/ocr"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn quiet" type="submit">Read photo (OCR)</button></form>

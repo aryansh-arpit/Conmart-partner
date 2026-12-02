@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.auth import clear_session, csrf_ok, require_admin, require_user, write_session
+from app.auth import clear_session, csrf_ok, read_session, require_admin, require_user, revoke_sid, write_session
 from app.staffing import authenticate
 from app.config import CITIES, PARTNER_STATUSES, TRADES, Settings
 from app.dates import IST, format_ist, monday_of, today_ist, week_label, week_range
@@ -88,10 +88,7 @@ def _like(raw: str) -> str:
 def _webhook_url(request: Request) -> str:
     settings: Settings = request.app.state.settings
     base = settings.app_base_url or str(request.base_url).rstrip("/")
-    url = f"{base}/webhooks/hyperzod"
-    if settings.webhook_secret:
-        url += "?secret=" + quote(settings.webhook_secret)
-    return url
+    return f"{base}/webhooks/hyperzod"
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -113,6 +110,7 @@ def login_submit(
     desk: str = Form(""),
     name: str = Form(""),
     username: str = Form(""),
+    totp: str = Form(""),
     session: Session = Depends(get_session),
 ):
     settings: Settings = request.app.state.settings
@@ -124,6 +122,7 @@ def login_submit(
         desk=desk,
         nxt=nxt,
         settings=settings,
+        totp=totp,
     )
     if not result.ok:
         return render(request, "login.html", status_code=result.status, error=result.error)
@@ -138,15 +137,28 @@ def login_submit(
         godown_ids=result.godown_ids,
         city=result.city,
         must_change=result.must_change,
+        epoch=result.epoch,
     )
     return response
 
 
 @router.post("/logout")
-def logout(request: Request):
+def logout(request: Request, session: Session = Depends(get_session), csrf: str = Form("")):
     require_user(request)
+    if not csrf_ok(request, csrf):
+        return _redirect("/login", "That page expired. Open it again.")
+    data = read_session(request, request.app.state.settings)
+    if data and data.get("sid"):
+        revoke_sid(request, str(data["sid"]))
+    staff_id = getattr(request.state, "staff_id", None)
+    if staff_id:
+        from app.models import StaffUser
+
+        staff = session.get(StaffUser, int(staff_id))
+        if staff is not None:
+            staff.session_epoch = int(staff.session_epoch or 0) + 1
     response = _redirect("/login")
-    clear_session(response)
+    clear_session(response, request.app.state.settings)
     return response
 
 

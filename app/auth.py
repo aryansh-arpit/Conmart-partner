@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import time
 
 from fastapi import Request
 from fastapi.responses import Response
@@ -12,6 +13,8 @@ from app.config import Settings
 
 COOKIE = "conmart_session"
 MAX_AGE = 60 * 60 * 24 * 14
+IDLE_SECONDS = 60 * 60 * 8
+REFRESH_SECONDS = 60 * 5
 
 
 class NeedLogin(Exception):
@@ -37,6 +40,13 @@ def read_session(request: Request, settings: Settings) -> dict | None:
         return None
     if not isinstance(data, dict) or data.get("role") not in {"admin", "warehouse", "accountant"}:
         return None
+    sid = str(data.get("sid") or "")
+    revoked = getattr(request.app.state, "revoked_sids", None) or set()
+    if sid and sid in revoked:
+        return None
+    seen = int(data.get("seen") or 0)
+    if seen and time.time() - seen > IDLE_SECONDS:
+        return None
     return data
 
 
@@ -50,12 +60,19 @@ def write_session(
     godown_ids: list[int] | None = None,
     city: str = "",
     must_change: bool = False,
+    csrf: str = "",
+    sid: str = "",
+    epoch: int = 0,
+    seen: int | None = None,
 ) -> None:
     payload: dict = {
         "role": role,
         "name": (name or "")[:80],
-        "csrf": secrets.token_urlsafe(24),
+        "csrf": csrf or secrets.token_urlsafe(24),
         "must_change": bool(must_change),
+        "sid": sid or secrets.token_urlsafe(18),
+        "seen": int(seen if seen is not None else time.time()),
+        "epoch": int(epoch),
     }
     if staff_id is not None:
         payload["staff_id"] = int(staff_id)
@@ -73,8 +90,31 @@ def write_session(
     )
 
 
-def clear_session(response: Response) -> None:
-    response.delete_cookie(COOKIE, path="/")
+def session_is_stale(data: dict | None) -> bool:
+    if not data:
+        return False
+    seen = int(data.get("seen") or 0)
+    return bool(seen) and time.time() - seen > REFRESH_SECONDS
+
+
+def clear_session(response: Response, settings: Settings | None = None) -> None:
+    response.delete_cookie(
+        COOKIE,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=bool(settings and settings.env == "production"),
+    )
+
+
+def revoke_sid(request: Request, sid: str) -> None:
+    if not sid:
+        return
+    revoked = getattr(request.app.state, "revoked_sids", None)
+    if revoked is None:
+        revoked = set()
+        request.app.state.revoked_sids = revoked
+    revoked.add(sid)
 
 
 def safe_eq(left: str, right: str) -> bool:

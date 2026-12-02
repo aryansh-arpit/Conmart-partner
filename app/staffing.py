@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import re
+import struct
 import time
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import safe_eq, safe_next
@@ -40,6 +46,7 @@ class LoginResult:
         self.godown_ids: list[int] | None = None
         self.city = ""
         self.must_change = False
+        self.epoch = 0
         self.target = "/"
 
 
@@ -90,6 +97,66 @@ def _recent(app, key: str) -> list[float]:
 
 def too_many(app, key: str) -> bool:
     return len(_recent(app, key)) >= FAILURE_LIMIT
+
+
+def failures_in_db(session: Session, login_id: str) -> bool:
+    if not login_id:
+        return False
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=WINDOW_SECONDS)
+    count = session.scalar(
+        select(func.count())
+        .select_from(LoginEvent)
+        .where(LoginEvent.login_id == login_id[:40], LoginEvent.success == 0, LoginEvent.at >= since)
+    )
+    return int(count or 0) >= FAILURE_LIMIT
+
+
+def password_ok(password: str, mobile: str = "") -> str:
+    if len(password) < 8 or len(password) > 80:
+        return "Password should be 8 to 80 characters."
+    if password.isdigit():
+        return "Don't use only numbers."
+    if mobile and password == mobile:
+        return "Don't use the mobile number as the password."
+    return ""
+
+
+def new_totp_secret() -> str:
+    return base64.b32encode(secrets_token()).decode("ascii").rstrip("=")
+
+
+def secrets_token() -> bytes:
+    import secrets
+
+    return secrets.token_bytes(20)
+
+
+def _totp_code(secret: str, when: int) -> str:
+    padded = secret.strip().upper() + "=" * ((8 - len(secret.strip()) % 8) % 8)
+    key = base64.b32decode(padded, casefold=True)
+    counter = int(when // 30)
+    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    number = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+    return f"{number % 1_000_000:06d}"
+
+
+def verify_totp(secret: str, code: str) -> bool:
+    import secrets
+
+    digits = re.sub(r"\D", "", code or "")
+    if len(digits) != 6 or not secret:
+        return False
+    now = int(time.time())
+    for step in (-1, 0, 1):
+        if secrets.compare_digest(_totp_code(secret, now + step * 30), digits):
+            return True
+    return False
+
+
+def totp_uri(secret: str, account: str) -> str:
+    label = quote(f"Conmart:{account or 'admin'}")
+    return f"otpauth://totp/{label}?secret={secret}&issuer=Conmart&digits=6&period=30"
 
 
 def note_failure(app, key: str) -> None:
@@ -152,6 +219,7 @@ def authenticate(
     desk: str,
     nxt: str,
     settings: Settings,
+    totp: str = "",
 ) -> LoginResult:
     result = LoginResult()
     ip = _client_ip(request)
@@ -161,7 +229,7 @@ def authenticate(
     keys = [f"id:{login_id or '-'}"]
     if ip:
         keys.append(f"ip:{ip}")
-    if any(too_many(request.app, key) for key in keys):
+    if any(too_many(request.app, key) for key in keys) or failures_in_db(session, login_id):
         _record(session, login_id, False, "Too many tries", ip)
         result.status = 429
         result.error = "Too many tries. Wait 15 minutes."
@@ -183,9 +251,16 @@ def authenticate(
                 note_failure(request.app, key)
             _record(session, mobile, False, "Password did not match", ip)
             return result
+        if staff.totp_secret and not verify_totp(staff.totp_secret, totp):
+            for key in keys:
+                note_failure(request.app, key)
+            _record(session, mobile, False, "Authenticator code did not match", ip)
+            result.error = "Enter the 6-digit code from your authenticator app."
+            return result
         for key in keys:
             clear_failures(request.app, key)
         _record(session, mobile, True, "Staff signed in", ip)
+        result.epoch = int(staff.session_epoch or 0)
         assigned = session.scalars(select(StaffGodown.godown_id).where(StaffGodown.staff_id == staff.id)).all()
         result.staff_id = staff.id
         result.godown_ids = [int(item) for item in assigned]
@@ -205,6 +280,11 @@ def authenticate(
         return result
 
     role = desk if desk in ROLES else (login_id if login_id in ROLES else "admin")
+    if role == "warehouse" and session.scalar(select(StaffUser.id).where(StaffUser.role == "admin", StaffUser.active == 1)):
+        _record(session, login_id or role, False, "Warehouse bootstrap is off", ip)
+        result.status = 403
+        result.error = "The shared warehouse password is off. Sign in with your mobile number."
+        return result
     expected, problem = _bootstrap(settings, role)
     if problem:
         _record(session, login_id or role, False, problem, ip)

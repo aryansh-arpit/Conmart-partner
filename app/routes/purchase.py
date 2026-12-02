@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import csrf_ok, require_purchase
+from app.staffing import owns_godown, scope_godowns
 from app.config import Settings
 from app.dates import format_ist, today_ist
 from app.inventory.billing import (
@@ -229,6 +230,8 @@ def _store_photo(settings: Settings, upload: UploadFile | None, folder: str) -> 
     content = upload.file.read(MAX_PHOTO + 1)
     if len(content) > MAX_PHOTO:
         raise BillError("Photo must be 8 MB or smaller.")
+    if folder not in {"bills", "products"}:
+        raise BillError("That upload is not allowed.")
     ext = _sniff(content, upload.content_type or "")
     if ext is None:
         raise BillError("Photo must be a JPG, PNG, WEBP, or PDF.")
@@ -387,7 +390,7 @@ def bill_new(request: Request, session: Session = Depends(get_session)):
 @router.get("/purchase/bills/{bill_id}/edit", response_class=HTMLResponse)
 def bill_edit(request: Request, bill_id: int, session: Session = Depends(get_session)):
     require_purchase(request)
-    bill = session.get(PurchaseBill, bill_id)
+    bill = _own_bill(request, session, bill_id)
     if bill is None:
         return _redirect("/purchase", "Bill not found.")
     if bill.status != "draft":
@@ -560,12 +563,22 @@ def _filters(request: Request) -> dict:
     }
 
 
+def _own_bill(request: Request, session: Session, bill_id: int) -> PurchaseBill | None:
+    bill = session.get(PurchaseBill, bill_id)
+    if bill is None:
+        return None
+    scope = scope_godowns(session, request)
+    if scope is not None and not owns_godown(scope, bill.godown_id):
+        return None
+    return bill
+
+
 @router.get("/purchase/bills/{bill_id}", response_class=HTMLResponse)
 def bill_detail(request: Request, bill_id: int, session: Session = Depends(get_session)):
     require_purchase(request)
-    bill = session.get(PurchaseBill, bill_id)
+    bill = _own_bill(request, session, bill_id)
     if bill is None:
-        return _redirect("/purchase/bills", "Bill not found.")
+        return _redirect("/purchase", "Bill not found.")
     lines = session.scalars(select(PurchaseLine).where(PurchaseLine.bill_id == bill.id).order_by(PurchaseLine.position)).all()
     movements = session.scalars(select(StockMovement).where(StockMovement.bill_id == bill.id).order_by(StockMovement.id)).all()
     photos = session.scalars(select(BillAttachment).where(BillAttachment.bill_id == bill.id).order_by(BillAttachment.id.desc())).all()
@@ -577,6 +590,8 @@ def bill_void(request: Request, bill_id: int, session: Session = Depends(get_ses
     require_purchase(request)
     if not csrf_ok(request, csrf):
         return _redirect(f"/purchase/bills/{bill_id}", "Form expired.")
+    if _own_bill(request, session, bill_id) is None:
+        return _redirect("/purchase", "Bill not found.")
     try:
         message = void_bill(request.app.state.session_factory, session, bill_id, request.app.state.stock, request.app.state.settings, actor(request))
     except BillError as exc:
@@ -589,6 +604,8 @@ def bill_retry(request: Request, bill_id: int, session: Session = Depends(get_se
     require_purchase(request)
     if not csrf_ok(request, csrf):
         return _redirect(f"/purchase/bills/{bill_id}", "Form expired.")
+    if _own_bill(request, session, bill_id) is None:
+        return _redirect("/purchase", "Bill not found.")
     try:
         message = retry_bill(request.app.state.session_factory, session, bill_id, request.app.state.stock, request.app.state.settings, actor(request))
     except BillError as exc:
@@ -601,6 +618,8 @@ def bill_ocr(request: Request, bill_id: int, session: Session = Depends(get_sess
     require_purchase(request)
     if not csrf_ok(request, csrf):
         return JSONResponse({"ok": False, "error": "Form expired."}, status_code=400)
+    if _own_bill(request, session, bill_id) is None:
+        return JSONResponse({"ok": False, "error": "Bill not found."}, status_code=404)
     photo = session.scalar(select(BillAttachment).where(BillAttachment.bill_id == bill_id).order_by(BillAttachment.id.desc()))
     if photo is None:
         return JSONResponse({"ok": False, "error": "Attach a bill photo first."}, status_code=400)
@@ -615,6 +634,8 @@ def bill_ocr(request: Request, bill_id: int, session: Session = Depends(get_sess
 @router.get("/purchase/bills/{bill_id}/photo/{attachment_id}")
 def bill_photo(request: Request, bill_id: int, attachment_id: int, session: Session = Depends(get_session)):
     require_purchase(request)
+    if _own_bill(request, session, bill_id) is None:
+        return _redirect("/purchase", "Bill not found.")
     photo = session.get(BillAttachment, attachment_id)
     if photo is None or photo.bill_id != bill_id:
         return _redirect(f"/purchase/bills/{bill_id}", "Photo not found.")

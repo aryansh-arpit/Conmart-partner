@@ -12,7 +12,7 @@ import html
 import json
 import re
 
-from app.inventory.hyperzod import HyperzodError, HyperzodStock, pricing_for_update
+from app.inventory.hyperzod import HyperzodError, HyperzodStock, product_update_body
 from app.models import CatalogProduct
 
 SPEC_SUGGESTIONS = ("Brand", "Grade", "Weight", "Size", "Material", "ISI mark")
@@ -109,50 +109,7 @@ def publish_copy(client: HyperzodStock, product: CatalogProduct, description_htm
 
 def _push(client: HyperzodStock, product: CatalogProduct, description_html: str | None = None, images: list[dict] | None = None) -> None:
     current = client.view_product(product.product_id)
-    if not isinstance(current, dict) or not current:
-        raise HyperzodError("The store did not return this product, so it was not updated.")
-    translations = []
-    seen_description = False
-    for item in current.get("language_translation") or []:
-        if not isinstance(item, dict):
-            continue
-        if item.get("key") == "description" and description_html is not None:
-            if seen_description:
-                continue
-            seen_description = True
-            translations.append({"key": "description", "locale": item.get("locale") or "en", "value": description_html})
-            continue
-        translations.append(
-            {"key": item.get("key") or "name", "locale": item.get("locale") or "en", "value": item.get("value") or ""}
-        )
-    if description_html is not None and not seen_description:
-        translations.append({"key": "description", "locale": "en", "value": description_html})
-    if not any(item.get("key") == "name" and item.get("value") for item in translations):
-        translations.insert(0, {"key": "name", "locale": "en", "value": product.name or current.get("name") or "Product"})
-    categories = current.get("product_category") or ([product.category_id] if product.category_id else [])
-    body = {
-        "id": product.product_id,
-        "sku": current.get("sku") or product.sku or "",
-        "language_translation": translations,
-        "product_category": categories or ["general"],
-        "product_pricing": pricing_for_update(current, unit=product.unit or "Pcs"),
-        "sort_order": current.get("sort_order") if current.get("sort_order") is not None else 1,
-        "is_featured": bool(current.get("is_featured")),
-        "status": current.get("status") is not False,
-        "is_quantity_enabled": bool(current.get("is_quantity_enabled")),
-        "is_inventory_enabled": current.get("is_inventory_enabled") is not False,
-        "has_product_options": bool(current.get("has_product_options")),
-    }
-    if images is not None:
-        body["product_images"] = [
-            {"file_url": item["file_url"], "thumb_url": item["thumb_url"], "is_cover": item["is_cover"]} for item in images
-        ]
-    elif current.get("product_images"):
-        body["product_images"] = current["product_images"]
-    if current.get("product_tags"):
-        body["product_tags"] = current["product_tags"]
-    if current.get("meta"):
-        body["meta"] = current["meta"]
+    body = product_update_body(current, description_html=description_html, images=images)
     client.update_product(body)
 
 

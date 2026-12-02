@@ -3,7 +3,7 @@
 import json
 import re
 
-from app.inventory.hyperzod import pricing_for_update
+from app.inventory.hyperzod import HyperzodError, pricing_for_update, product_update_body
 from app.inventory.specs import build_description_html, parse_copy
 from app.models import CatalogProduct
 from tests.conftest import login
@@ -17,24 +17,51 @@ class RecordingStock:
         return True
 
     def view_product(self, product_id):
-        return {
-            "_id": product_id,
-            "sku": "CEM-1",
-            "name": "OPC Cement",
-            "language_translation": [{"key": "name", "locale": "en", "value": "OPC Cement"}],
-            "product_category": ["cement"],
-            "product_pricing": {"type": "flat", "price_sell": 340, "unit": "Bag", "tax": 18},
-            "status": True,
-            "sort_order": 1,
-            "is_featured": False,
-            "is_quantity_enabled": False,
-            "is_inventory_enabled": True,
-            "has_product_options": False,
-        }
+        return realistic_store_product(product_id)
 
     def update_product(self, body):
         self.updates.append(body)
         return {"success": True, "status_code": 200}
+
+
+def realistic_store_product(product_id="p-tape"):
+    """Shape of a fetched store product, including the fields a photo save was dropping."""
+    return {
+        "_id": product_id,
+        "id": product_id,
+        "sku": "PRD-0277",
+        "name": "3M Mirror Mount Tape",
+        "language_translation": [
+            {"key": "name", "locale": "en", "value": "3M Mirror Mount Tape"},
+            {"key": "description", "locale": "en", "value": "<p>Old description</p>"},
+        ],
+        "product_category": ["cat-tape"],
+        "category_sort": [{"cid": "cat-tape", "pos": 4}],
+        "product_pricing": {
+            "type": "flat",
+            "price_sell": 340,
+            "price_sell_compare": 399,
+            "price_display": 340,
+            "unit": None,
+            "is_tax_chargaeble": True,
+            "tax": 18,
+        },
+        "sort_order": 3,
+        "is_featured": False,
+        "status": True,
+        "is_quantity_enabled": True,
+        "product_quantity": {"min_quantity": 1, "max_quantity": 10},
+        "is_inventory_enabled": True,
+        "product_inventory": 12,
+        "has_product_options": False,
+        "product_tags": ["3M", "tape"],
+        "product_images": [
+            {"file_url": "https://assets.example/old.jpg", "thumb_url": "https://assets.example/old.jpg", "is_cover": True}
+        ],
+        "meta": [{"key": "hsn", "value": "3919"}],
+        "created_at": "2026-01-01T00:00:00Z",
+        "price_formatted": "₹340",
+    }
 
 
 def _csrf(page: str) -> str:
@@ -43,11 +70,22 @@ def _csrf(page: str) -> str:
 
 def test_update_pricing_keeps_the_selling_price_and_fills_cost():
     kept = pricing_for_update(
-        {"product_pricing": {"type": "flat", "price_sell": 340, "price_buy": 300, "profit": 40, "unit": "Bag", "tax": 18}}
+        {
+            "product_pricing": {
+                "type": "flat",
+                "price_sell": 340,
+                "price_buy": 300,
+                "profit": 40,
+                "margin": 11.76,
+                "unit": "Bag",
+                "tax": 18,
+            }
+        }
     )
     assert kept["price_sell"] == 340
     assert kept["price_buy"] == 300
     assert kept["profit"] == 40
+    assert kept["margin"] == 11.76
     assert kept["tax"] == 18
     missing = pricing_for_update({"product_pricing": {"type": "flat", "price_sell": 340, "unit": "Bag"}})
     assert missing["price_sell"] == 340
@@ -61,6 +99,28 @@ def test_update_pricing_keeps_the_selling_price_and_fills_cost():
     computed = pricing_for_update({"product_pricing": {"type": "flat", "price_sell": 340, "price_buy": 300}})
     assert computed["price_sell"] == 340
     assert computed["profit"] == 40
+    assert computed["margin"] == round((40 / 340) * 100, 2)
+    fetched = realistic_store_product()
+    images = product_update_body(
+        fetched,
+        images=[{"file_url": "https://assets.example/new.jpg", "thumb_url": "https://assets.example/new.jpg", "is_cover": True}],
+    )
+    assert images["product_images"][0]["file_url"] == "https://assets.example/new.jpg"
+    assert images["product_pricing"]["price_sell"] == 340
+    assert images["product_pricing"]["price_sell_compare"] == 399
+    assert images["product_pricing"]["margin"] == 0
+    assert images["product_inventory"] == 12
+    assert images["product_quantity"] == {"min_quantity": 1, "max_quantity": 10}
+    assert images["category_sort"] == [{"cid": "cat-tape", "pos": 4}]
+    assert images["language_translation"][0]["value"] == "3M Mirror Mount Tape"
+    assert images["language_translation"][1]["value"] == "<p>Old description</p>"
+    assert "created_at" not in images and "price_formatted" not in images
+    copy = product_update_body(fetched, description_html="<p>New description</p>")
+    assert copy["product_images"][0]["file_url"] == "https://assets.example/old.jpg"
+    assert copy["product_inventory"] == 12
+    assert copy["product_pricing"]["price_sell"] == 340
+    description = next(item["value"] for item in copy["language_translation"] if item["key"] == "description")
+    assert description == "<p>New description</p>"
 
 
 def test_description_html_round_trip():
@@ -142,7 +202,10 @@ def test_dry_run_saves_locally_and_live_update_sends_description(client):
     assert body["product_pricing"]["price_sell"] == 340
     assert body["product_pricing"]["price_buy"] == 340
     assert body["product_pricing"]["profit"] == 0
+    assert body["product_pricing"]["margin"] == 0
     assert body["product_pricing"]["tax"] == 18
+    assert body["product_inventory"] == 12
+    assert body["product_quantity"]["min_quantity"] == 1
     session = client.app.state.session_factory()
     product = session.get(CatalogProduct, session.scalar(__import__("sqlalchemy").select(CatalogProduct.id)))
     stored = json.loads(product.content_json)
@@ -219,14 +282,19 @@ def test_photos_and_delete_stay_local_until_catalog_writes_are_on(client):
         follow_redirects=False,
     )
     assert stock.uploads
-    assert stock.updates[-1]["sku"] == "CEM-1"
+    assert stock.updates[-1]["sku"] == "PRD-0277"
+    assert stock.updates[-1]["product_inventory"] == 12
+    assert stock.updates[-1]["product_quantity"]["max_quantity"] == 10
+    assert stock.updates[-1]["product_pricing"]["price_sell"] == 340
     assert stock.updates[-1]["product_images"][0]["file_url"] == "https://assets.example/a.jpg"
     pricing = stock.updates[-1]["product_pricing"]
     assert pricing["price_sell"] == 340
     assert pricing["price_buy"] == 340
     assert pricing["profit"] == 0
     assert pricing["type"] == "flat"
-    assert pricing["unit"] == "Bag"
+    assert pricing["unit"] is None
+    assert pricing["margin"] == 0
+    assert pricing["price_sell_compare"] == 399
     client.post("/purchase/catalog/p-cem/hide", data={"csrf": token}, follow_redirects=False)
     assert stock.hidden == [("p-cem", False)]
     assert len(stock.updates) == 1
@@ -237,3 +305,40 @@ def test_photos_and_delete_stay_local_until_catalog_writes_are_on(client):
     assert product.active == 0
     assert product.store_visible == 0
     session.close()
+
+
+def test_store_error_toast_keeps_the_full_message(client):
+    from urllib.parse import unquote
+
+    login(client)
+    _product(client)
+    page = client.get("/purchase/catalog/p-cem?tab=photos")
+    token = _csrf(page.text)
+    stock = RecordingStock()
+    detail = (
+        "product_pricing.margin: The product pricing.margin field is required. "
+        "product_quantity: The product quantity field is required when is quantity enabled is true. "
+        "product_inventory: The product inventory field is required when is inventory enabled is true. "
+        "product_pricing.price_buy: The product pricing.price buy field is required when product pricing.type is flat."
+    )
+    stock.upload_image = lambda content, filename, content_type: {
+        "file_url": "https://assets.example/a.jpg",
+        "thumb_url": "https://assets.example/a.jpg",
+    }
+
+    def fail(_body):
+        raise HyperzodError(f"The store update product failed (422). Validation Failed {detail}")
+
+    stock.update_product = fail
+    client.app.state.stock = stock
+    client.app.state.settings.catalog_write_dry_run = False
+    sent = client.post(
+        "/purchase/catalog/p-cem/photos",
+        data={"csrf": token, "manifest": json.dumps([{"new": 0}])},
+        files={"photo": ("shot.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        follow_redirects=False,
+    )
+    assert sent.status_code == 303
+    message = unquote(sent.headers["location"])
+    assert detail in message
+    assert len(detail) > 240

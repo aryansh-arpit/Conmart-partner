@@ -16,6 +16,7 @@ catalog calls. Coupon sync keeps its own `X-API-KEY` client.
 
 from __future__ import annotations
 
+import copy
 import logging
 from dataclasses import dataclass, field
 
@@ -349,36 +350,148 @@ def build_create_payload(
     return body
 
 
-def pricing_for_update(current: dict, unit: str = "Pcs") -> dict:
-    """Copy the store's pricing and fill only the fields a flat update requires.
+# Fields POST /merchant/v1/catalog/product/update accepts. Anything else on the
+# view (created_at, price_formatted, taxonomy) is left off the write.
+_UPDATE_FIELDS = (
+    "sku",
+    "language_translation",
+    "product_category",
+    "category_sort",
+    "product_pricing",
+    "sort_order",
+    "is_featured",
+    "status",
+    "is_quantity_enabled",
+    "product_quantity",
+    "is_inventory_enabled",
+    "product_inventory",
+    "has_product_options",
+    "product_options",
+    "product_labels",
+    "product_tags",
+    "product_images",
+    "id",
+    "is_dummy",
+    "import_id",
+    "models_3d",
+    "meta",
+    "product_instruction_enabled",
+    "product_instruction_required",
+    "measurements",
+)
 
-    Selling price stays as the product already has it. A missing cost falls
-    back to that price, and a missing profit is the difference, or 0.
+
+def pricing_for_update(current: dict, unit: str = "Pcs") -> dict:
+    """Copy pricing as stored. Fill only required keys that the product lacks.
+
+    price_sell, price_buy, profit, margin, and tax stay as they are when the
+    store already has them.
     """
     raw = current.get("product_pricing") if isinstance(current.get("product_pricing"), dict) else {}
-    pricing = dict(raw)
-    sell = _money(pricing.get("price_sell"))
-    listed = _money(pricing.get("price"))
-    known = sell if sell is not None else listed
-    buy = _money(pricing.get("price_buy"))
-    if buy is None:
-        buy = known if known is not None else 0.0
-    profit = _money(pricing.get("profit"))
-    if profit is None:
-        base = known if known is not None else 0.0
-        profit = round(base - buy, 2)
-    pricing["type"] = str(pricing.get("type") or "flat").strip() or "flat"
-    if sell is not None:
+    pricing = copy.deepcopy(raw)
+    sell = pricing.get("price_sell")
+    if sell is None and pricing.get("price") is not None:
+        sell = pricing.get("price")
         pricing["price_sell"] = sell
-    elif known is not None and "price_sell" not in pricing:
-        pricing["price_sell"] = known
-    if "price" in pricing and listed is not None:
-        pricing["price"] = listed
-    pricing["price_buy"] = buy
-    pricing["profit"] = profit
-    if not str(pricing.get("unit") or "").strip():
+    if pricing.get("price_buy") is None:
+        pricing["price_buy"] = sell if sell is not None else 0
+    if pricing.get("profit") is None:
+        known = sell if sell is not None else 0
+        pricing["profit"] = round(float(known) - float(pricing.get("price_buy") or 0), 2)
+    if pricing.get("margin") is None:
+        known = float(sell or 0)
+        profit = float(pricing.get("profit") or 0)
+        pricing["margin"] = round((profit / known) * 100, 2) if known else 0
+    if not str(pricing.get("type") or "").strip():
+        pricing["type"] = "flat"
+    if pricing.get("is_tax_chargaeble") is None:
+        pricing["is_tax_chargaeble"] = bool(pricing.get("tax"))
+    if "unit" not in pricing:
         pricing["unit"] = (unit or "Pcs").strip() or "Pcs"
     return pricing
+
+
+def product_update_body(current: dict, *, description_html: str | None = None, images: list | None = None) -> dict:
+    """Start from the fetched product and change only the description or images."""
+    if not isinstance(current, dict) or not current:
+        raise HyperzodError("The store did not return this product, so it was not updated.")
+    body = {}
+    for key in _UPDATE_FIELDS:
+        if key in current and current[key] is not None:
+            body[key] = copy.deepcopy(current[key])
+    body["id"] = product_id_of(current) or body.get("id") or ""
+    body["sku"] = str(current.get("sku") or "")
+    body["language_translation"] = _translation_rows(current, description_html)
+    body["product_category"] = _category_ids(current)
+    body["product_pricing"] = pricing_for_update(current)
+    body["sort_order"] = int(current.get("sort_order") or 0) if current.get("sort_order") is not None else 1
+    body["is_featured"] = bool(current.get("is_featured"))
+    body["status"] = True if "status" not in current or current.get("status") is None else bool(current.get("status"))
+    body["is_quantity_enabled"] = bool(current.get("is_quantity_enabled"))
+    body["is_inventory_enabled"] = bool(current.get("is_inventory_enabled"))
+    body["has_product_options"] = bool(current.get("has_product_options"))
+    if body["is_quantity_enabled"]:
+        quantity = current.get("product_quantity") if isinstance(current.get("product_quantity"), dict) else {}
+        body["product_quantity"] = copy.deepcopy(quantity)
+        if quantity.get("min_quantity") is None or quantity.get("max_quantity") is None:
+            raise HyperzodError("The store did not return the quantity limits, so the product was not updated.")
+    elif isinstance(current.get("product_quantity"), dict):
+        body["product_quantity"] = copy.deepcopy(current["product_quantity"])
+    if body["is_inventory_enabled"] or "product_inventory" in current:
+        count = parse_stock_count(current)
+        if body["is_inventory_enabled"] and count is None:
+            raise HyperzodError("The store did not return the stock count, so the product was not updated.")
+        if count is not None:
+            body["product_inventory"] = count
+    if images is not None:
+        body["product_images"] = [
+            {
+                "file_url": item["file_url"],
+                "thumb_url": item.get("thumb_url") or item["file_url"],
+                "is_cover": bool(item.get("is_cover")),
+            }
+            for item in images
+            if isinstance(item, dict) and item.get("file_url")
+        ]
+    return body
+
+
+def _translation_rows(current: dict, description_html: str | None) -> list[dict]:
+    rows = []
+    seen_description = False
+    for item in current.get("language_translation") or []:
+        if not isinstance(item, dict):
+            continue
+        row = {
+            "key": item.get("key") or "name",
+            "locale": item.get("locale") or "en",
+            "value": item.get("value") if item.get("value") is not None else "",
+        }
+        if description_html is not None and row["key"] == "description":
+            if seen_description:
+                continue
+            seen_description = True
+            row["value"] = description_html
+        rows.append(row)
+    if description_html is not None and not seen_description:
+        rows.append({"key": "description", "locale": "en", "value": description_html})
+    if not any(item.get("key") == "name" and item.get("value") for item in rows):
+        rows.insert(0, {"key": "name", "locale": "en", "value": current.get("name") or "Product"})
+    return rows
+
+
+def _category_ids(current: dict) -> list:
+    raw = current.get("product_category") or []
+    ids = []
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, str) and item.strip():
+                ids.append(item)
+            elif isinstance(item, dict):
+                cid = str(item.get("id") or item.get("_id") or item.get("category_id") or "").strip()
+                if cid:
+                    ids.append(cid)
+    return ids or ["general"]
 
 
 def _money(value) -> float | None:
@@ -602,11 +715,13 @@ class HyperzodStock:
         try:
             payload = response.json()
         except ValueError:
-            return " ".join(response.text.split())[:280]
+            return " ".join(response.text.split())
         if isinstance(payload, dict):
             message = str(payload.get("message") or "")
             data = payload.get("data")
-            if isinstance(data, dict):
+            if isinstance(data, str) and data.strip():
+                message = f"{message} {data}".strip()
+            elif isinstance(data, dict):
                 bits = []
                 for key, value in data.items():
                     if isinstance(value, list):
@@ -615,5 +730,5 @@ class HyperzodStock:
                         bits.append(f"{key}: {value}")
                 if bits:
                     message = f"{message} {' '.join(bits)}".strip()
-            return " ".join(message.split())[:280] or "Request was rejected."
+            return " ".join(message.split()) or "Request was rejected."
         return "Request was rejected."

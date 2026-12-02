@@ -71,8 +71,43 @@ def build_description_html(description: str, specs: list[dict], faqs: list[dict]
     return "".join(parts)
 
 
+def load_images(product: CatalogProduct) -> list[dict]:
+    if product.images_json:
+        try:
+            saved = json.loads(product.images_json)
+        except json.JSONDecodeError:
+            saved = None
+        if isinstance(saved, list) and saved:
+            return [_image_row(item) for item in saved if _image_row(item)]
+    if product.image_url:
+        return [{"file_url": product.image_url, "thumb_url": product.image_url, "is_cover": True}]
+    return []
+
+
+def store_images(product: CatalogProduct, images: list[dict]) -> None:
+    cleaned = []
+    for item in images:
+        row = _image_row(item)
+        if row:
+            cleaned.append(row)
+    if cleaned and not any(item["is_cover"] for item in cleaned):
+        cleaned[0]["is_cover"] = True
+    product.images_json = json.dumps(cleaned)
+    cover = next((item for item in cleaned if item["is_cover"]), None)
+    product.image_url = (cover or {}).get("thumb_url") or (cover or {}).get("file_url") or ""
+
+
+def publish_images(client: HyperzodStock, product: CatalogProduct, images: list[dict]) -> None:
+    """Replace product_images and leave every other field as the store has it."""
+    _push(client, product, images=images)
+
+
 def publish_copy(client: HyperzodStock, product: CatalogProduct, description_html: str) -> None:
-    """Push the description onto the store product. Stock is not touched."""
+    """Push the description onto the store product. Stock and photos stay as they are."""
+    _push(client, product, description_html=description_html)
+
+
+def _push(client: HyperzodStock, product: CatalogProduct, description_html: str | None = None, images: list[dict] | None = None) -> None:
     current = client.view_product(product.product_id)
     if not isinstance(current, dict) or not current:
         raise HyperzodError("The store did not return this product, so it was not updated.")
@@ -81,7 +116,7 @@ def publish_copy(client: HyperzodStock, product: CatalogProduct, description_htm
     for item in current.get("language_translation") or []:
         if not isinstance(item, dict):
             continue
-        if item.get("key") == "description":
+        if item.get("key") == "description" and description_html is not None:
             if seen_description:
                 continue
             seen_description = True
@@ -90,7 +125,7 @@ def publish_copy(client: HyperzodStock, product: CatalogProduct, description_htm
         translations.append(
             {"key": item.get("key") or "name", "locale": item.get("locale") or "en", "value": item.get("value") or ""}
         )
-    if not seen_description:
+    if description_html is not None and not seen_description:
         translations.append({"key": "description", "locale": "en", "value": description_html})
     if not any(item.get("key") == "name" and item.get("value") for item in translations):
         translations.insert(0, {"key": "name", "locale": "en", "value": product.name or current.get("name") or "Product"})
@@ -120,13 +155,27 @@ def publish_copy(client: HyperzodStock, product: CatalogProduct, description_htm
         "is_inventory_enabled": current.get("is_inventory_enabled") is not False,
         "has_product_options": bool(current.get("has_product_options")),
     }
-    if current.get("product_images"):
+    if images is not None:
+        body["product_images"] = [
+            {"file_url": item["file_url"], "thumb_url": item["thumb_url"], "is_cover": item["is_cover"]} for item in images
+        ]
+    elif current.get("product_images"):
         body["product_images"] = current["product_images"]
     if current.get("product_tags"):
         body["product_tags"] = current["product_tags"]
     if current.get("meta"):
         body["meta"] = current["meta"]
     client.update_product(body)
+
+
+def _image_row(item) -> dict | None:
+    if not isinstance(item, dict):
+        return None
+    file_url = str(item.get("file_url") or "").strip()
+    if not file_url:
+        return None
+    thumb = str(item.get("thumb_url") or file_url).strip()
+    return {"file_url": file_url[:500], "thumb_url": thumb[:500], "is_cover": bool(item.get("is_cover"))}
 
 
 def rows_from_form(keys: list[str], values: list[str], left: str, right: str) -> list[dict]:

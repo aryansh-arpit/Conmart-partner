@@ -198,6 +198,28 @@ def test_screen_filters_sorts_exports_and_refresh_is_read_only(client):
     assert fake.updates == []
 
 
+def test_removed_purchase_pages_go_back_to_the_dashboard(client):
+    login(client)
+    desk = client.get("/purchase")
+    assert desk.status_code == 200
+    nav = desk.text.replace("/purchase/bills/", "/kept/")
+    for href in ("/purchase/debit", "/purchase/payments", "/purchase/outstanding", "/purchase/gst", "/purchase/bills"):
+        assert f'href="{href}"' not in nav
+    for path in (
+        "/purchase/bills",
+        "/purchase/debit",
+        "/purchase/payments",
+        "/purchase/outstanding",
+        "/purchase/outstanding.xlsx",
+        "/purchase/gst",
+        "/purchase/register.csv",
+    ):
+        blocked = client.get(path, follow_redirects=False)
+        assert blocked.status_code == 303, path
+        assert blocked.headers["location"].startswith("/purchase")
+    assert client.get("/purchase/bills/new").status_code == 200
+
+
 def test_reorder_controls_are_gone(client):
     login(client)
     session = client.app.state.session_factory()

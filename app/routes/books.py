@@ -39,7 +39,16 @@ from app.inventory.export import csv_bytes, pdf_bytes, xlsx_bytes
 from app.inventory.live import category_choices, last_sync, load_inventory
 from app.inventory.hyperzod import HyperzodError
 from app.inventory.products import refresh_catalog, refresh_categories
-from app.inventory.specs import SPEC_SUGGESTIONS, build_description_html, load_copy, publish_copy, rows_from_form
+from app.inventory.specs import (
+    SPEC_SUGGESTIONS,
+    build_description_html,
+    load_copy,
+    load_images,
+    publish_copy,
+    publish_images,
+    rows_from_form,
+    store_images,
+)
 from app.inventory.math import format_qty
 from app.models import (
     CatalogProduct,
@@ -731,6 +740,16 @@ def _can_edit_copy(request: Request) -> bool:
     return getattr(request.state, "role", "") in {"admin", "accountant"}
 
 
+def _can_edit_photos(request: Request) -> bool:
+    return _can_edit_copy(request)
+
+
+def _can_add_photos(request: Request) -> bool:
+    if _can_edit_photos(request):
+        return True
+    return getattr(request.state, "role", "") == "warehouse" and bool(request.app.state.settings.warehouse_can_add_photos)
+
+
 @router.get("/purchase/catalog/{product_id}", response_class=HTMLResponse)
 def product_copy(request: Request, product_id: str, session: Session = Depends(get_session), tab: str = "specs"):
     _guard(request)
@@ -742,7 +761,7 @@ def product_copy(request: Request, product_id: str, session: Session = Depends(g
         copy["specs"] = [{"key": key, "value": ""} for key in SPEC_SUGGESTIONS]
     if not copy["faqs"]:
         copy["faqs"] = [{"question": "", "answer": ""}]
-    chosen = tab if tab in {"specs", "qa"} else "specs"
+    chosen = tab if tab in {"specs", "qa", "photos"} else "specs"
     return render(
         request,
         "purchase/product.html",
@@ -750,6 +769,10 @@ def product_copy(request: Request, product_id: str, session: Session = Depends(g
         copy=copy,
         tab=chosen,
         can_edit=_can_edit_copy(request),
+        can_photos=_can_edit_photos(request),
+        can_add_photos=_can_add_photos(request),
+        is_admin=getattr(request.state, "role", "") == "admin",
+        images=load_images(product),
         dry_run=request.app.state.settings.catalog_write_dry_run,
     )
 
@@ -803,3 +826,172 @@ async def save_product_copy(request: Request, product_id: str, session: Session 
     )
     note = "Saved here. The website and app were not changed." if not sent else "Specifications and questions are on the product page."
     return _redirect(f"/purchase/catalog/{product_id}?tab={tab}", note)
+
+
+@router.post("/purchase/catalog/{product_id}/photos")
+async def save_photos(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if not _can_add_photos(request):
+        return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "You cannot change photos.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    existing = {item["file_url"]: item for item in load_images(product)}
+    try:
+        manifest = json.loads(str(form.get("manifest") or "[]"))
+    except json.JSONDecodeError:
+        return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "The photo list could not be read.")
+    if not isinstance(manifest, list):
+        manifest = []
+    uploads = [item for item in form.getlist("photo") if getattr(item, "filename", "")]
+    if not _can_edit_photos(request):
+        kept = [item.get("file_url") for item in manifest if isinstance(item, dict) and item.get("file_url")]
+        cover = next((item["file_url"] for item in existing.values() if item.get("is_cover")), "")
+        if kept != list(existing) or (str(form.get("primary") or "") not in {"", cover}):
+            return _redirect(f"/purchase/catalog/{product_id}?tab=photos", "Warehouse staff can add photos, not rearrange them.")
+    settings = request.app.state.settings
+    live = not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:")
+    built = []
+    new_index = 0
+    for item in manifest:
+        if not isinstance(item, dict):
+            continue
+        if item.get("file_url"):
+            prior = existing.get(str(item["file_url"]))
+            if prior:
+                built.append(dict(prior))
+            continue
+        if item.get("new") is None:
+            continue
+        if new_index >= len(uploads):
+            continue
+        upload = uploads[new_index]
+        new_index += 1
+        content = await upload.read()
+        if not content:
+            continue
+        if live:
+            stored = request.app.state.stock.upload_image(content, upload.filename or "photo.jpg", upload.content_type or "image/jpeg")
+        else:
+            stored = _keep_local_photo(settings, content)
+        built.append({"file_url": stored["file_url"], "thumb_url": stored["thumb_url"], "is_cover": False})
+    primary = str(form.get("primary") or "")
+    if primary:
+        for item in built:
+            item["is_cover"] = item["file_url"] == primary
+    if built and not any(item["is_cover"] for item in built):
+        built[0]["is_cover"] = True
+    sent = False
+    if live and built:
+        try:
+            publish_images(request.app.state.stock, product, built)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}?tab=photos", _public_error(str(exc)))
+    store_images(product, built)
+    from app.inventory.sync import audit
+
+    audit(session, actor(request), "catalog.photos", "product", product.product_id, None, {"count": len(built), "sent": sent}, "Photos saved.")
+    note = "Photos saved here. The website and app were not changed." if not sent else "Photos are on the product page."
+    return _redirect(f"/purchase/catalog/{product_id}?tab=photos", note)
+
+
+@router.post("/purchase/catalog/{product_id}/hide")
+async def hide_product(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if getattr(request.state, "role", "") != "admin":
+        return _redirect(f"/purchase/catalog/{product_id}", "Only an admin can hide a product.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    show = str(form.get("visible") or "") == "1"
+    settings = request.app.state.settings
+    sent = False
+    if not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:"):
+        try:
+            request.app.state.stock.set_product_status(product.product_id, show)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}", _public_error(str(exc)))
+    if sent or settings.catalog_write_dry_run:
+        if sent:
+            product.store_visible = 1 if show else 0
+    from app.inventory.sync import audit
+
+    audit(
+        session,
+        actor(request),
+        "catalog.show" if show else "catalog.hide",
+        "product",
+        product.product_id,
+        None,
+        {"sent": sent, "visible": show},
+        "Visibility change.",
+    )
+    if not sent:
+        return _redirect(f"/purchase/catalog/{product_id}", "Not sent. Catalog writes are still in preview.")
+    return _redirect(f"/purchase/catalog/{product_id}", "The product is back on the store." if show else "Hidden from the website and app.")
+
+
+@router.post("/purchase/catalog/{product_id}/delete")
+async def delete_product(request: Request, product_id: str, session: Session = Depends(get_session)):
+    _guard(request)
+    if getattr(request.state, "role", "") != "admin":
+        return _redirect(f"/purchase/catalog/{product_id}", "Only an admin can delete a product.")
+    form = await request.form()
+    if not csrf_ok(request, str(form.get("csrf") or "")):
+        return _redirect(f"/purchase/catalog/{product_id}", "That page expired. Open it again.")
+    product = session.scalar(select(CatalogProduct).where(CatalogProduct.product_id == product_id))
+    if product is None:
+        return _redirect("/purchase/stock", "That product is not in the saved catalog.")
+    typed = str(form.get("confirm") or "").strip()
+    expected = product.sku or product.name
+    if typed != expected:
+        return _redirect(f"/purchase/catalog/{product_id}", f"Type {expected} to confirm.")
+    settings = request.app.state.settings
+    sent = False
+    if not settings.catalog_write_dry_run and not str(product.product_id).startswith("pending:"):
+        try:
+            request.app.state.stock.delete_product(product.product_id)
+            sent = True
+        except (HyperzodError, ValueError) as exc:
+            return _redirect(f"/purchase/catalog/{product_id}", _public_error(str(exc)))
+    from app.inventory.sync import audit
+
+    audit(session, actor(request), "catalog.delete", "product", product.product_id, {"name": product.name, "sku": product.sku}, {"sent": sent}, "Delete requested.")
+    if not sent:
+        return _redirect(f"/purchase/catalog/{product_id}", "Not sent. Catalog writes are still in preview.")
+    product.active = 0
+    return _redirect("/purchase/stock", f"{product.name} was deleted from the store.")
+
+
+def _keep_local_photo(settings, content: bytes) -> dict:
+    from uuid import uuid4
+
+    from app.inventory.billing import upload_root
+
+    token = uuid4().hex
+    folder = upload_root(settings) / "catalog"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{token}.jpg").write_bytes(content)
+    url = f"/media/c/{token}"
+    return {"file_url": url, "thumb_url": url}
+
+
+@router.get("/media/c/{token}")
+def catalog_photo(token: str, request: Request):
+    from app.inventory.billing import upload_root
+
+    if not token.isalnum():
+        return Response(status_code=404)
+    path = (upload_root(request.app.state.settings) / "catalog" / f"{token}.jpg").resolve()
+    root = (upload_root(request.app.state.settings) / "catalog").resolve()
+    if path.parent != root or not path.is_file():
+        return Response(status_code=404)
+    return Response(path.read_bytes(), media_type="image/jpeg")

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/app.css?v=6">
+  <link rel="stylesheet" href="/static/app.css?v=7">
 </head>
 <body>
   {% if admin %}
@@ -37,8 +37,8 @@
   <div class="stripe"></div>
   {% endif %}
   <main class="wrap">
-    {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}
     {% block body %}{% endblock %}
   </main>
+  {% if msg %}<div class="toast" role="status">{{ msg }}</div>{% endif %}
 </body>
 </html>

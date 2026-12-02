@@ -20,7 +20,6 @@ PAGES = [
     "/events",
     "/purchase",
     "/purchase/bills/new",
-    "/purchase/bills",
     "/purchase/products",
     "/purchase/suppliers",
     "/purchase/reports",

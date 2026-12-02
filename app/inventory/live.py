@@ -84,6 +84,7 @@ def load_inventory(
                 "last_rate": rates.get(product.product_id),
                 "godowns": splits.get(product.product_id) or [],
                 "image_url": product.image_url or "",
+                "hidden": not int(getattr(product, "store_visible", 1) or 0),
                 "read_at": product.stock_read_at,
             }
         )

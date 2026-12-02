@@ -112,6 +112,11 @@ def _upsert_catalog(session, product_id, sku, name, unit, item=None, **extra) ->
             row.image_url = str(item.image_url)[:400]
         if getattr(item, "description_html", ""):
             row.description_html = str(item.description_html)
+        images = getattr(item, "images", None)
+        if images:
+            row.images_json = json.dumps(images)
+            cover = next((item for item in images if item.get("is_cover")), images[0])
+            row.image_url = str(cover.get("thumb_url") or cover.get("file_url") or "")[:400]
     for key, value in extra.items():
         if hasattr(row, key) and key != "reorder_level":
             setattr(row, key, value)

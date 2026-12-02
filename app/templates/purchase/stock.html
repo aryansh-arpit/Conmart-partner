@@ -63,7 +63,7 @@
           {% endif %}
         </td>
         <td data-label="SKU">{{ row.sku or "—" }}</td>
-        <td data-label="Name"><a href="/purchase/catalog/{{ row.product_id }}">{{ row.name }}</a>{% if row.unit %} <span class="muted small">{{ row.unit }}</span>{% endif %}</td>
+        <td data-label="Name"><a href="/purchase/catalog/{{ row.product_id }}">{{ row.name }}</a>{% if row.unit %} <span class="muted small">{{ row.unit }}</span>{% endif %}{% if row.hidden %} <span class="badge draft">Hidden</span>{% endif %}</td>
         <td data-label="Category">{{ row.category }}</td>
         <td data-label="Price" class="num">{{ row.price_paise | paise }}</td>
         <td data-label="Live stock" class="num">{% if row.stock is none %}—{% else %}{{ row.stock }}{% endif %}</td>

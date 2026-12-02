@@ -120,3 +120,74 @@ def test_dry_run_saves_locally_and_live_update_sends_description(client):
     stored = json.loads(product.content_json)
     assert stored["faqs"][0]["question"] == "Is it ISI marked?"
     session.close()
+
+
+def _product(client, sku="CEM-1"):
+    session = client.app.state.session_factory()
+    session.add(CatalogProduct(product_id="p-cem", sku=sku, name="OPC Cement", unit="Bag", active=1, pending=0, store_visible=1))
+    session.commit()
+    session.close()
+
+
+def test_photos_and_delete_stay_local_until_catalog_writes_are_on(client):
+    login(client)
+    _product(client)
+    page = client.get("/purchase/catalog/p-cem?tab=photos")
+    assert "Photos" in page.text and "Delete product" in page.text
+    token = _csrf(page.text)
+    stock = RecordingStock()
+    stock.uploads = []
+    stock.deleted = []
+    stock.hidden = []
+    stock.upload_image = lambda content, filename, content_type: stock.uploads.append(content) or {"file_url": "https://assets.example/a.jpg", "thumb_url": "https://assets.example/a.jpg"}
+    stock.delete_product = lambda product_id: stock.deleted.append(product_id)
+    stock.set_product_status = lambda product_id, visible: stock.hidden.append((product_id, visible))
+    client.app.state.stock = stock
+    saved = client.post(
+        "/purchase/catalog/p-cem/photos",
+        data={"csrf": token, "manifest": json.dumps([{"new": 0}])},
+        files={"photo": ("shot.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        follow_redirects=True,
+    )
+    assert saved.status_code == 200
+    assert stock.uploads == [] and stock.updates == []
+    session = client.app.state.session_factory()
+    product = session.scalar(__import__("sqlalchemy").select(CatalogProduct).where(CatalogProduct.product_id == "p-cem"))
+    assert "/media/c/" in product.images_json
+    session.close()
+
+    denied = client.post("/purchase/catalog/p-cem/delete", data={"csrf": token, "confirm": "NOPE"}, follow_redirects=True)
+    assert "Type CEM-1" in denied.text
+    client.post("/purchase/catalog/p-cem/delete", data={"csrf": _csrf(denied.text), "confirm": "CEM-1"}, follow_redirects=True)
+    client.post("/purchase/catalog/p-cem/hide", data={"csrf": token}, follow_redirects=True)
+    assert stock.deleted == [] and stock.hidden == []
+    session = client.app.state.session_factory()
+    product = session.scalar(__import__("sqlalchemy").select(CatalogProduct).where(CatalogProduct.product_id == "p-cem"))
+    assert product.active == 1 and product.store_visible == 1
+    from app.models import AuditEvent
+
+    assert session.scalar(__import__("sqlalchemy").select(AuditEvent).where(AuditEvent.action == "catalog.delete"))
+    session.close()
+
+    client.app.state.settings.catalog_write_dry_run = False
+    page = client.get("/purchase/catalog/p-cem?tab=photos")
+    token = _csrf(page.text)
+    client.post(
+        "/purchase/catalog/p-cem/photos",
+        data={"csrf": token, "manifest": json.dumps([{"new": 0}]), "primary": ""},
+        files={"photo": ("shot.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        follow_redirects=False,
+    )
+    assert stock.uploads
+    assert stock.updates[-1]["sku"] == "CEM-1"
+    assert stock.updates[-1]["product_images"][0]["file_url"] == "https://assets.example/a.jpg"
+    assert stock.updates[-1]["product_pricing"]["price_sell"] == 340
+    client.post("/purchase/catalog/p-cem/hide", data={"csrf": token}, follow_redirects=False)
+    assert stock.hidden == [("p-cem", False)]
+    client.post("/purchase/catalog/p-cem/delete", data={"csrf": token, "confirm": "CEM-1"}, follow_redirects=False)
+    assert stock.deleted == ["p-cem"]
+    session = client.app.state.session_factory()
+    product = session.scalar(__import__("sqlalchemy").select(CatalogProduct).where(CatalogProduct.product_id == "p-cem"))
+    assert product.active == 0
+    assert product.store_visible == 0
+    session.close()

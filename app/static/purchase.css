@@ -161,7 +161,42 @@ td, th { padding: 0.6rem 0.35rem; border-bottom: 1px solid var(--line); vertical
 .tabs { display: flex; gap: 0.4rem; margin: 0.8rem 0 1rem; }
 .tabs a { text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 0.9rem; background: white; }
 .tabs a.on { background: var(--navy); color: white; border-color: var(--navy); }
-thead th { position: sticky; top: 0; background: var(--card); }
+thead th { position: sticky; top: 7.4rem; background: var(--card); z-index: 2; }
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.2rem;
+  transform: translateX(-50%);
+  z-index: 40;
+  background: var(--navy);
+  color: white;
+  border-radius: 999px;
+  padding: 0.75rem 1.1rem;
+  box-shadow: var(--shadow);
+  max-width: min(36rem, calc(100% - 2rem));
+}
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.8rem; }
+.photo-card { border: 1px solid var(--line); border-radius: 16px; padding: 0.6rem; background: white; }
+.photo-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: #efe6da; }
+.empty { color: var(--muted); background: white; border: 1px dashed var(--line); border-radius: 16px; padding: 1rem; }
+.skeleton { height: 12px; border-radius: 8px; margin: 0.45rem 0; background: linear-gradient(90deg, #efe6da, #fffdf8, #efe6da); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.dock-nav {
+  display: none;
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 30;
+  background: var(--navy);
+  color: white;
+  justify-content: space-around;
+  padding: 0.45rem 0.4rem calc(0.45rem + env(safe-area-inset-bottom));
+}
+.dock-nav a { color: white; text-decoration: none; font-size: 0.82rem; font-weight: 600; padding: 0.45rem; }
+@media (max-width: 860px) {
+  .dock-nav { display: flex; }
+  body { padding-bottom: 4.2rem; }
+  .toast { bottom: 4.6rem; }
+}
 .filters .check { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; }
 .filters .check input { width: auto; min-height: 0; }
 .btn, button.btn {

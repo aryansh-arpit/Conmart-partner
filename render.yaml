@@ -73,6 +73,10 @@ services:
         value: "900"
       - key: CATALOG_WRITE_DRY_RUN
         value: "1"
+      - key: WAREHOUSE_CAN_ADD_PHOTOS
+        value: "0"
+      - key: HYPERZOD_UPLOAD_BASE
+        value: https://upload.hyperzod.app
       - key: BILL_UPLOAD_DIR
         value: /data/uploads
 

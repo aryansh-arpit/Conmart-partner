@@ -1,0 +1,231 @@
+https://conmart.hyperzod.app/settings/notification
+6 days left in your free trial. Start your plan and keep enjoying uninterrupted servicesStart My PlanBook a demo 
+Search...
+⌘ K
+Ask North
+8.89
+AA
+Dashboard
+Orders
+Merchants
+Customers
+Promotions
+Analytics
+Theme
+Settings
+Apps
+Plans
+AUTOZOD
+
+Automatic order assignment
+
+User Guide
+Visit My Store
+Get Demo App
+ Notification Settings
+Select Locale
+English
+Template Settings
+Channel Settings
+Sound Settings
+Live Activity
+iOS Only
+EVENTS
+SETTINGS
+iOS Live Activity 
+
+Real-time order updates, right on your customer’s Lock Screen and Dynamic Island.
+
+Admin Notifications
+EVENTS	SMS	EMAIL	NOTIFICATIONS	
+
+
+Order Placed
+
+When an order gets placed.	
+	
+	
+	
+
+
+Order Accepted
+
+When an order is processing.	
+	
+	
+	
+
+
+Order Ready
+
+When an order is ready.	
+	
+	
+	
+
+
+Order Picked
+
+When an order gets picked.	
+	
+	
+	
+
+
+Order Cancelled
+
+When an order gets cancelled.	
+	
+	
+	
+
+
+Order Completed
+
+When an order gets completed.	
+	
+	
+	
+
+
+User Invitation
+
+When an invitation is sent to a new user.	NA	
+	NA	
+Customer Notifications
+EVENTS	SMS	EMAIL	NOTIFICATIONS	
+
+
+Order Placed
+
+When an order gets placed.	
+	
+	
+	
+
+
+Order Accepted
+
+When an order is processing.	
+	
+	
+	
+
+
+Order Ready
+
+When an order is ready.	
+	
+	
+	
+
+
+Order Picked
+
+When an order gets picked.	
+	
+	
+	
+
+
+Order Cancelled
+
+When an order gets cancelled.	
+	
+	
+	
+
+
+Order Completed
+
+When an order gets completed.	
+	
+	
+	
+
+
+Welcome Email
+
+When a welcome email is sent to a new user.	NA	
+	NA	
+
+
+Login OTP
+
+When the customer logs in.	
+	
+	NA	
+
+
+Abandoned Cart
+
+Notification sent when a customer abandons their cart	
+	
+	
+	
+Merchant Notifications
+EVENTS	SMS	EMAIL	NOTIFICATIONS	
+
+
+Order Placed
+
+When an order gets placed.	
+	
+	
+	
+
+
+Order Accepted
+
+When an order is processing.	
+	
+	
+	
+
+
+Order Ready
+
+When an order is ready.	
+	
+	
+	
+
+
+Order Picked
+
+When an order gets picked.	
+	
+	
+	
+
+
+Order Cancelled
+
+When an order gets cancelled.	
+	
+	
+	
+
+
+Order Completed
+
+When an order gets completed.	
+	
+	
+	
+
+
+Invite Accepted
+
+When the merchant accepts an invite.	NA	
+	NA	
+Refer to User Guide
+Live Activity
+Admin Notifications
+Customer Notifications
+Merchant Notifications
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+listing produ
+North AI is in Beta. Always double-check its responses.

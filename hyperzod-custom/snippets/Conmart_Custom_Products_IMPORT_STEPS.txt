@@ -1,0 +1,27 @@
+Conmart — Customize Your Stuff — Hyperzod import steps
+Store was not changed in the research/generation pass. Import only when you are ready.
+Test on https://conmart.hyperzod.me. Do not turn Accept Orders on unless Arpit says so.
+
+File to upload: /workspace/Conmart_Custom_Products_import.csv
+
+1. Open https://conmart.hyperzod.app. Go to Merchants and use Auto-Login to open the CONMART LKO merchant panel.
+   Source: help.hyperzod.com/csv-product-import
+
+2. Create the category first. In the merchant panel go to Catalog and create a Product Category named exactly:
+   Customize Your Stuff
+   (help.hyperzod.com/add-a-product: you can create a category from the product flow; creating it first is safer for CSV import.)
+
+3. In the merchant panel go to Catalogue and click Import. Choose CSV import.
+   Source: help.hyperzod.com/csv-product-import
+
+4. Upload Conmart_Custom_Products_import.csv. Product.ID is already blank (required for new products).
+   Prefer not to re-save this file from Excel — Excel can break nested { } option syntax.
+
+5. On the Review & Edit screen check all 13 products, then Confirm Import. Fix any highlighted errors first.
+
+6. AFTER import, open each of the 13 products and enable Product Instructions (not a documented CSV column).
+   Also confirm inventory tracking is OFF, quantity 1 to 10, and required addons are required.
+
+7. Optional: Admin > Merchants > Edit Merchant > Custom Checkout Fields — a required opening-photo / size-note field scoped only to this category.
+
+8. Test on https://conmart.hyperzod.me only. Do not place a live order while Accept Orders is off.

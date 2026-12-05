@@ -1,0 +1,22 @@
+<script id="conmart-search-anim">
+(function(){
+  if(window.__cmSearchAnim)return; window.__cmSearchAnim=1;
+  var st=document.createElement('style');
+  st.textContent='#merchant-search-box .non-multi-merchant[data-cm-hint]::before{content:attr(data-cm-hint) !important;}';
+  document.head.appendChild(st);
+  var words=["cement","tiles","wires","TMT bars","paint","pipes","plywood","switches","sand","bricks"];
+  var i=0,c=0,del=false;
+  function tick(){
+    var w=words[i], txt='Search for '+w.slice(0,c);
+    document.querySelectorAll('#navSearchBar input, .web-main-search input, #MerchantStickyHeader input').forEach(function(el){
+      if(document.activeElement!==el && !el.value){ el.setAttribute('placeholder',txt); }
+    });
+    document.querySelectorAll('#merchant-search-box .non-multi-merchant').forEach(function(el){ el.setAttribute('data-cm-hint',txt); });
+    var d=90;
+    if(!del){ if(c<w.length){c++;} else {del=true; d=1400;} }
+    else { if(c>0){c--; d=45;} else {del=false; i=(i+1)%words.length; d=300;} }
+    setTimeout(tick,d);
+  }
+  setTimeout(tick,800);
+})();
+</script>

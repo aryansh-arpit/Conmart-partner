@@ -1,0 +1,147 @@
+https://conmart.hyperzod.app/settings
+6 days left in your free trial. Start your plan and keep enjoying uninterrupted servicesStart My PlanBook a demo 
+Search...
+⌘ K
+Ask North
+8.89
+AA
+Dashboard
+Orders
+Merchants
+Customers
+Promotions
+Analytics
+Theme
+Settings
+Apps
+Plans
+AUTOZOD
+
+Automatic order assignment
+
+User Guide
+Visit My Store
+Get Demo App
+Settings
+Language
+Amharic
+Arabic
+German
+English
+Spanish
+French
+Greek
+Hindi
+Italian
+Turkish
+Azerbaijani
+Finnish
+Croatian
+Dutch
+Faroese
+Haitian Creole
+Hebrew
+Korean
+Malay
+Portuguese
+Russian
+Somali
+Thai
+Turkmen
+Macedonian
+Swedish
+Clear Dummy Data
+Clear Cache
+General Settings
+General
+
+Manage basic site details, SEO, contact info, & more
+
+Language
+
+Set preferred language & translate content
+
+Custom Pages
+
+Set up custom pages for website & app
+
+Maintenance
+
+Toggle maintenance mode or apply platform updates
+
+Chat
+
+Manage chat settings and customer conversations
+
+Membership
+
+Create membership plans and manage their benefits
+
+Loyalty & Wallet
+
+Manage loyalty programs, gift cards, points and referrals
+
+North AI
+
+Manage AI recommendations and the shopping assistant
+
+Order Settings
+Order
+
+Configure all order-related actions and behaviours
+
+Payment Methods
+
+Enable and manage payment gateways
+
+Notifications
+
+Set up notifications for admins, merchants, & customers
+
+Transactions
+
+Access detailed logs of order related transactions
+
+Payouts
+
+Configure how merchants receive their payouts
+
+Access & Roles
+Users & Permissions
+
+Control who can access and manage the platform
+
+Authentication
+
+Set rules for user sign-up and login verification
+
+Platform Setup
+Mobile Apps
+
+Build and manage iOS and Android apps
+
+Serviceable Zones
+
+Control where your services are available
+
+Google Map
+
+Manage Google Maps integration and search coverage
+
+Domain
+
+Configure store and admin URLs for white-labeled access
+
+Webhooks & API Keys
+
+Set up integrations via webhooks and secure API keys
+
+Zone Management
+
+Create zones for user management and access control
+
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+your store.
+North AI is in Beta. Always double-check its responses.

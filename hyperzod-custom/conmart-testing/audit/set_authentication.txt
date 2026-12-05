@@ -1,0 +1,79 @@
+https://conmart.hyperzod.app/settings/authentication
+6 days left in your free trial. Start your plan and keep enjoying uninterrupted servicesStart My PlanBook a demo 
+Search...
+⌘ K
+Ask North
+8.89
+AA
+Dashboard
+Orders
+Merchants
+Customers
+Promotions
+Analytics
+Theme
+Settings
+Apps
+Plans
+AUTOZOD
+
+Automatic order assignment
+
+User Guide
+Visit My Store
+Get Demo App
+ Authentication
+Save
+User Auth
+Merchant Auth
+User Registration
+
+Toggle this setting to enable/disable user registration.
+
+DISABLE
+ENABLE
+
+Login Via Verification Code
+
+Enable this feature to allow users login via verification code
+
+DISABLE
+ENABLE
+
+User Agreement at Registration
+
+Enable this feature to include a consent checkbox that must be confirmed during sign-up.
+
+DISABLE
+ENABLE
+
+User Register Custom Fields
+
+Manage custom fields during user registration.
+
+Disable
+Enable
+Create 
+ID
+	
+TYPE
+	
+No custom fields found.
+Google reCAPTCHA
+
+Protect your customer login, registration and password reset forms with your own Google reCAPTCHA v3 keys.
+
+DISABLE
+ENABLE
+
+Refer to User Guide
+User Registration
+Login via Verification Code
+User Agreement
+Custom Form
+reCAPTCHA
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+listing produ
+North AI is in Beta. Always double-check its responses.

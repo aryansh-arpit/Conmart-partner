@@ -1,0 +1,54 @@
+{
+  "samples": [
+    {
+      "old": "Maha PPC Cement, 50 Kg Bag",
+      "new": "Maha PPC cement (50 kg bag)",
+      "sku": "HYZ-PRD-0001",
+      "changed": true
+    },
+    {
+      "old": "Maha Cement OPC 53 Grade Cement, 50 Kg Bag",
+      "new": "Maha Cement OPC 53-grade cement (50 kg bag)",
+      "sku": "HYZ-PRD-0002",
+      "changed": true
+    },
+    {
+      "old": "VIP Metal Fan Box, 19mm (0.75\"), Powder Coated, Red",
+      "new": "VIP Metal ceiling fan box, 19mm (0.75\") \u2014 powder-coated \u2014 Red",
+      "sku": "HYZ-PRD-0005",
+      "changed": true
+    },
+    {
+      "old": "Asian Paints SmartCare Tile Adhesive, Grey, 30 Kg Bag",
+      "new": "Asian Paints SmartCare tile fixing adhesive, Grey (30 kg bag)",
+      "sku": "HYZ-PRD-0021",
+      "changed": true
+    },
+    {
+      "old": "Dr. Fixit 112 Pidifin 2K Waterproof Coating",
+      "new": "Dr. Fixit 112 Pidifin 2K waterproof coating compound",
+      "sku": "HYZ-PRD-0051",
+      "changed": true
+    },
+    {
+      "old": "Ashirvad FlowGuard Plus CPVC Reducer Tee",
+      "new": "Ashirvad FlowGuard Plus CPVC reducing tee fitting",
+      "sku": "HYZ-PRD-0101",
+      "changed": true
+    },
+    {
+      "old": "Jaquar Florentine Prime 2 Way Bib Cock with Wall Flange, FLP-CHR-5041PM",
+      "new": "Jaquar Florentine Prime 2 Way bib cock tap with Wall Flange, FLP-CHR-5041PM",
+      "sku": "HYZ-PRD-0201",
+      "changed": true
+    },
+    {
+      "old": "Ozone Glass Top Patch Fitting OPF-2 STD SSS",
+      "new": "Ozone Glass Top glass patch fitting OPF-2 STD SSS",
+      "sku": "HYZ-PRD-0401",
+      "changed": true
+    }
+  ],
+  "changed": 667,
+  "total": 667
+}

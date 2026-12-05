@@ -1,0 +1,3 @@
+
+/* CM-BANNER-NOCLICK: banners are not clickable */
+#HomePageBanners .swiper-slide > .v-card, #HomePageBanners .swiper-slide > .v-card *{pointer-events:none !important;cursor:default !important;}

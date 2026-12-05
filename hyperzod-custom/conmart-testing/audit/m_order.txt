@@ -1,0 +1,123 @@
+https://conmart.hyperzod.app/m/6aafe99acb3e573746044b52/settings/order
+Search...
+⌘ K
+Ask North
+Accepting Orders
+AA
+Dashboard
+Orders
+Catalog
+Coupons
+Reviews
+Reports
+Settings
+CONMART LKO
+View
+Share
+ Order
+Save
+Order Scheduling
+
+Note: Please enable business hours to use order scheduling.
+
+Disable
+Enable
+Order Configurations
+
+Set your order configurations
+
+Minimum Order value
+₹
+Maximum Order value
+₹
+Subtotal by Distance
+
+Set minimum subtotal amounts based on distance
+
+Auto Reject Order
+
+If the Order is not accepted within X minutes, it would be rejected automatically
+
+Minutes
+Auto Accept Order
+Accept all the incoming orders automatically
+Default Preparation Time
+
+Set the typical preparation time in minutes. This can be modified for each order.
+
+Minutes
+Pickup Time Text
+
+Set the typical pickup time.
+
+Custom Order Type Text
+
+Set a custom order type text.
+
+Notification
+
+Set your notification email.
+
+Enter Email
+
+
+Input email addresses separated by comma
+
+Enter Mobile Number
+
++1
+▼
+Add
+Custom Charges
+CHARGE NAME	STATUS	
+There are no records to show
+Order Scheduling
+Order Configurations
+Notification
+Custom Charges
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+customi
+North AI is in Beta. Always double-check its responses.
+
+=====FORM=====
+   [x] checkbox
+L: Accepting Orders
+## Order
+L: Language
+   select=English
+## Order Scheduling
+## Disable
+   [ ] checkbox
+L: Enable
+## Order Configurations
+L: Minimum Order value
+   val=0
+L: Maximum Order value
+   val=0
+## Subtotal by Distance
+   [ ] checkbox
+## Auto Reject Order
+   [ ] checkbox
+   val=0
+## Minutes
+## Auto Accept Order
+   [ ] checkbox
+## Default Preparation Time
+   [ ] checkbox
+   val=0
+## Minutes
+## Pickup Time Text
+   [ ] checkbox
+   val= ph=30 minutes...
+## Custom Order Type Text
+   [ ] checkbox
+   val= ph=Custom text...
+## Notification
+L: Enter Email
+   val= ph=Input Email
+L: Enter Mobile Number
+   val= ph=Enter mobile number
+## Custom Charges
+   val= ph=Ask anything...

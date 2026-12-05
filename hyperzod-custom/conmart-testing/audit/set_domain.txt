@@ -1,0 +1,53 @@
+https://conmart.hyperzod.app/settings/domain
+6 days left in your free trial. Start your plan and keep enjoying uninterrupted servicesStart My PlanBook a demo 
+Search...
+⌘ K
+Ask North
+8.89
+AA
+Dashboard
+Orders
+Merchants
+Customers
+Promotions
+Analytics
+Theme
+Settings
+Apps
+Plans
+AUTOZOD
+
+Automatic order assignment
+
+User Guide
+Visit My Store
+Get Demo App
+This section is locked. Please reach out to support to unlock it. Upgrade
+ Domains
+Save
+Store Domain
+
+Link custom domain to your store frontend
+
+Domain Name*
+Edit
+Admin Domain
+
+Link custom domain to hyperzod admin panel
+
+Domain Name*
+Edit
+
+We require the following DNS records to be set before routing traffic from your custom domain. Contact support for help.
+
+TYPE	HOSTNAME	TARGET
+CNAME	conmart.hyperzod.me	shop.hyperzod.app
+CNAME		t.hyperzod.app
+Store Domain
+Admin Domain
+DNS records
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+listing prod
+North AI is in Beta. Always double-check its responses.

@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><link rel="shortcut icon" href="https://cdn-upload.hyperzod.app/public/9055/images/dbd2b685-30ed-4b00-9067-15280af4b1a2.webp" type="image/x-icon"><title>CONMART - Online Delivery</title><meta name="title" content="CONMART - Online Delivery"><meta name="description" content="Online Delivery"><meta name="keywords" content=""><meta name="og:title" content="CONMART - Online Delivery"><meta name="og:description" content="Online Delivery"><meta name="og:image" content=""><meta charset="utf-8"/><script>
+			// Preload media assets early (called by dynamic components for LCP)
+			window.preloadMediaAsset = function (src, type) {
+				if (!src) return;
+				var asType = type || "image";
+				var existing = document.querySelector(
+					'link[rel="preload"][as="' + asType + '"][href="' + src + '"]'
+				);
+				if (existing) return;
+				var link = document.createElement("link");
+				link.rel = "preload";
+				link.as = asType;
+				link.href = src;
+				link.fetchPriority = "high";
+				document.head.appendChild(link);
+			};
+		</script><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no"/><meta http-equiv="X-UA-Compatible" content="IE=edge"/><script>
+			window.isNativeApp = function () {
+				return window.ReactNativeWebView != undefined;
+			};
+
+			function addJsForElementWithID(ID, closure) {
+				// This function will be called repeatedly at set intervals
+				let checkForID = function () {
+					// Query the document for elements with the specified ID
+					let element = document.getElementById(ID);
+					if (element) {
+						// If the element is found
+						closure(element); // Execute the closure, passing in the found element
+						clearInterval(intervalId); // Stop the interval from running
+					} else if (checkCount >= 100) {
+						// If the element hasn't been found after 100 checks
+						clearInterval(intervalId); // Stop the interval from running
+					}
+					checkCount++;
+				};
+				// Set the interval to repeatedly check for the ID
+				let checkCount = 0;
+				let intervalId = setInterval(checkForID, 200); // Check every 200 milliseconds
+			}
+		</script><link rel="icon" id="favicon" href=""/><!-- Font preconnect with DNS prefetch for faster loading --><link rel="preconnect" href="https://api.hyperzod.app" crossorigin/><link rel="preconnect" href="https://cdn-store.hyperzod.app" crossorigin/><link rel="preconnect" href="https://cdn-upload.hyperzod.app" crossorigin/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="dns-prefetch" href="https://api.hyperzod.app"/><link rel="dns-prefetch" href="https://cdn-store.hyperzod.app"/><link rel="dns-prefetch" href="https://cdn-upload.hyperzod.app"/><link rel="dns-prefetch" href="https://fonts.googleapis.com"/><link rel="dns-prefetch" href="https://fonts.gstatic.com"/><!-- Default font (will be replaced dynamically if needed) --><!-- Using font-display=swap for better performance --><link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&amp;display=swap" rel="stylesheet" data-dynamic-font="true" media="print" onload="this.media = 'all'"/><noscript><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet" data-dynamic-font="true"/></noscript><!-- CSS Variables for fonts --><style>:root{--primary-font:"Poppins",sans-serif}body{font-family:var(--primary-font)}</style><style id="native"></style><script type="module" crossorigin src="https://cdn-store.hyperzod.app/assets/index-BiqKPIRc.js"></script><link rel="modulepreload" crossorigin href="https://cdn-store.hyperzod.app/assets/vendor-vue-CgCWSsuI.js"><link rel="modulepreload" crossorigin href="https://cdn-store.hyperzod.app/assets/vendor-vuex-B0ozRb88.js"><link rel="modulepreload" crossorigin href="https://cdn-store.hyperzod.app/assets/vendor-lodash-BumMsZID.js"><link rel="modulepreload" crossorigin href="https://cdn-store.hyperzod.app/assets/vendor-router-X65TbrtQ.js"><link rel="modulepreload" crossorigin href="https://cdn-store.hyperzod.app/assets/vendor-vuetify-dj7g-rrw.js"><link rel="stylesheet" crossorigin href="https://cdn-store.hyperzod.app/assets/vendor-vuetify-BKOVgWqu.css"><link rel="stylesheet" crossorigin href="https://cdn-store.hyperzod.app/assets/index-C9qeK-op.css"><base href="//conmart.hyperzod.me"><meta name="ssr-checksum" content="1789967347"></head><body class="tw-bg-white"><div id="BlankDiv"></div><!-- <div id="overlay">
+  <div class="progressbar"></div>
+</div> --><div id="app"></div><!-- built files will be auto injected --><script>(function(){var S={"226001":1,"226002":1,"226003":1,"226004":1,"226005":1,"226006":1,"226007":1,"226008":1,"226009":1,"226010":1,"226011":1,"226012":1,"226013":1,"226014":1,"226015":1,"226016":1,"226017":1,"226018":1,"226019":1,"226020":1,"226021":1,"226022":1,"226023":1,"226024":1,"226025":1,"226026":1,"226027":1,"226028":1,"226029":1,"226030":1,"226031":1,"226101":1,"226102":1,"226103":1,"226104":1,"226201":1,"226202":1,"226203":1,"226301":1,"226302":1,"226303":1,"227105":1,"227107":1,"227111":1,"227115":1,"227116":1,"227125":1,"227305":1,"227405":1,"227809":1};function init(){var f=document.getElementById('cm-pin-form'),i=document.getElementById('cm-pin-input'),m=document.getElementById('cm-pin-msg');if(!f||!i||!m){setTimeout(init,500);return}if(f.dataset.cmBound)return;f.dataset.cmBound='1';f.addEventListener('submit',function(e){e.preventDefault();var p=(i.value||'').replace(/\D/g,'').slice(0,6);i.value=p;if(p.length!==6){m.className='cm-pin-msg cm-pin-bad';m.textContent='Please enter a valid 6-digit pincode.'}else if(S[p]){m.className='cm-pin-msg cm-pin-ok';m.textContent='✓ We deliver to '+p+' — CONMART LKO (Lucknow, typically within 20 km / same-day where available).';try{localStorage.setItem('conmart_serviceable_pincode',p)}catch(e){}}else if(/^226/.test(p)){m.className='cm-pin-msg cm-pin-ok';m.textContent='✓ '+p+' looks like Lucknow — we likely deliver. Confirm exact address at checkout.'}else{m.className='cm-pin-msg cm-pin-bad';m.textContent='✗ Sorry, '+p+' is outside our Lucknow service area right now.'}})}init()})();</script></body></html>

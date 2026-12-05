@@ -1,0 +1,24 @@
+Conmart QA fixes report
+
+Logo:
+- Uploaded /workspace/catalog/brand/conmart-logo-wordmark.png in Theme > Logo for Desktop Site Logo, Mobile Site Logo, Favicon Logo, and Footer Image.
+- Published via page builder Save; confirmation: Changes saved successfully; Page and settings changes are now live.
+- Hard-refreshed live store; header/footer show Site logo and live title CONMART.
+- Screenshot: /workspace/conmart-logo-live.png
+
+Payments:
+- Admin path: Settings > Payment Methods (/settings/paymentmode).
+- COD is enabled (checked).
+- Razorpay is listed under Online Payment Methods and was not enabled/configured; no live keys touched.
+- Screenshots: /workspace/qa/fixes/payment-methods.png and /workspace/qa/fixes/payment-methods-full.png
+
+Search:
+- Live URL /en/search?q=cement returned 5+ Results (not blank).
+- No search-index/Algolia/rebuild control was present in Settings or Apps, so no rebuild action was taken.
+- Screenshot: /workspace/qa/fixes/search-cement.png
+
+Guest checkout:
+- Checked Settings > Order and Settings > Authentication; no guest-checkout toggle found. No unrelated auth setting changed.
+
+Store profile:
+- Merchant edit page has no store/profile image upload slot exposed; no profile image changed.

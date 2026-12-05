@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conmart Guide</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#F5F6F4; color:#1c1c1c; margin:0; }
+  .wrap { max-width:520px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#555; margin:0 0 20px; }
+  .log { background:#fff; border-radius:16px; min-height:280px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .msg { margin:0 0 12px; line-height:1.45; }
+  .msg b { color:#0F6B68; }
+  .you b { color:#B8422B; }
+  button { width:100%; margin-top:16px; background:#E45B3C; color:#fff; border:0; border-radius:999px; padding:16px; font-size:18px; font-weight:600; }
+  button.stop { background:#0F6B68; }
+  .hint { color:#666; font-size:14px; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Conmart Guide</h1>
+  <p class="sub">Civil construction. Bolo, main sununga.</p>
+  <div class="log" id="log"></div>
+  <button id="btn">Mic dabao aur bolo</button>
+  <p class="hint">Try: cement ka ratio, 1000 sq ft plaster, brick kitni, curing kitne din.</p>
+</div>
+<script>
+const log = document.getElementById("log");
+const btn = document.getElementById("btn");
+function add(who, text) {
+  const p = document.createElement("p");
+  p.className = "msg " + (who === "Aap" ? "you" : "");
+  p.innerHTML = "<b>" + who + ":</b> " + text;
+  log.appendChild(p);
+  log.scrollTop = log.scrollHeight;
+}
+function hindiVoice() {
+  const vs = speechSynthesis.getVoices();
+  return vs.find(v => /hi[-_]IN/i.test(v.lang)) || vs.find(v => /^hi/i.test(v.lang)) || null;
+}
+function speak(text) {
+  const u = new SpeechSynthesisUtterance(text);
+  const v = hindiVoice();
+  if (v) { u.voice = v; u.lang = v.lang; }
+  else u.lang = "hi-IN";
+  u.rate = 0.95;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+speechSynthesis.onvoiceschanged = () => {};
+const kb = [
+  [/ratio|cement.*sand|m20|m15|mix/, "घर के स्लैब और बीम के लिए एम ट्वेंटी, एक सीमेंट, डेढ़ रेत, तीन बजरी। प्लास्टर के लिए एक सीमेंट और चार से छह रेत। नीचे की फर्श के लिए एम फिफ्टीन। पानी कम रखो।"],
+  [/plaster|putty/, "बारह मिलीमीटर अंदरूनी प्लास्टर में एक हजार स्क्वायर फुट पर करीब पंद्रह से अठारह बोरी सीमेंट लगती है, एक अनुपात छह में। बाहर एक अनुपात चार। पुट्टी बाद में, गीली दीवार पर मत लगाओ।"],
+  [/brick|eent/, "नौ इंच दीवार में सौ स्क्वायर फुट पर करीब एक हजार ईंट। साढ़े चार इंच में करीब पाँच सौ। मसाला एक सीमेंट छह रेत। ईंट लगाने से पहले पानी में भिगो दो।"],
+  [/curing|paani.*din|cure/, "स्लैब और कॉलम पर कम से कम सात दिन, बेहतर चौदह दिन, पानी से क्योरिंग। सीमेंट प्लास्टर पर सात दिन। गर्मी में सुबह शाम दोनों बार गीला रखो।"],
+  [/sariya|steel|bar|tmt/, "स्लैब में आम तौर पर आठ और दस मिलीमीटर सरिया, बीम और कॉलम में बारह से बीस मिलीमीटर, ड्राइंग के हिसाब से। कवर स्लैब पंद्रह, बीम पच्चीस, कॉलम चालीस मिलीमीटर।"],
+  [/sand|bajri|aggregate/, "प्लास्टर के लिए मीडियम नदी की रेत लो। कंक्रीट के लिए बीस मिलीमीटर बजरी, और एक हिस्सा दस मिलीमीटर। समुद्र की रेत या मिट्टी वाली रेत मत लो।"],
+  [/tile|flooring/, "फर्श की टाइल के नीचे बीस से पच्चीस मिलीमीटर सीमेंट मसाला, एक अनुपात चार। सतह साफ और लेवल रखो। स्पेसर रखो, चौबीस घंटे बाद ग्राउट करो।"],
+  [/waterproof|damp|seelan/, "स्लैब पर स्क्रीड से पहले वाटरप्रूफ कोट लगाओ, फिर ढलान नाली की तरफ। बाथरूम में नीचे से एक फुट ऊपर तक। दरार पर सिर्फ पेंट से काम नहीं चलेगा।"],
+  [/hello|namaste|hi\b|kaise/, "नमस्ते। मैं कॉनमार्ट का गाइड हूँ। सीमेंट, प्लास्टर, ईंट, सरिया या क्योरिंग, जो पूछना हो बोलो।"]
+];
+function answer(q) {
+  const s = q.toLowerCase();
+  for (const [re, a] of kb) if (re.test(s)) return a;
+  return "यह सवाल मेरे बेसिक गाइड में नहीं है। सीमेंट रेशियो, प्लास्टर, ईंट, सरिया, क्योरिंग, टाइल या वाटरप्रूफिंग पूछो। साइट पर इंजीनियर की ड्राइंग फाइनल मानी जाएगी।";
+}
+add("Guide", "नमस्ते। माइक दबाओ और अपना सवाल बोलो।");
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) add("Guide", "Is browser me mic nahi chalta. Chrome kholo.");
+let rec = null, on = false;
+btn.onclick = () => {
+  if (!SR) return;
+  if (on && rec) { rec.stop(); return; }
+  rec = new SR();
+  rec.lang = "hi-IN";
+  rec.interimResults = false;
+  rec.onstart = () => { on = true; btn.textContent = "Sun raha hoon... band karne ke liye dabao"; btn.className = "stop"; };
+  rec.onend = () => { on = false; btn.textContent = "Mic dabao aur bolo"; btn.className = ""; };
+  rec.onerror = () => add("Guide", "Mic nahi mila. Permission do aur dubara dabao.");
+  rec.onresult = (e) => {
+    const q = e.results[0][0].transcript;
+    add("Aap", q);
+    const a = answer(q);
+    if (!hindiVoice()) add("Guide", "(Is Chrome me Hindi voice nahi hai. Mac Settings, Accessibility, Spoken Content, System voice me Hindi add karo.)");
+    add("Guide", a);
+    speak(a);
+  };
+  rec.start();
+};
+</script>
+</body>
+</html>

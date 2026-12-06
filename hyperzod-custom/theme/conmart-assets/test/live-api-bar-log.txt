@@ -1,0 +1,49 @@
+{"ms":29,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":266,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":399,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":905,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":1149,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":1399,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":1649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":1899,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":2149,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":2399,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":2649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":2899,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":3149,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":3399,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":3649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":3899,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":4149,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t cm-o","lang":0,"h":36,"op":"0.166118"}
+{"ms":4399,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"0.767004"}
+{"ms":4649,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":4899,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":5149,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":5399,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":5649,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":5899,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":6149,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":6399,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":6649,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":6899,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":7149,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":7399,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":7649,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":7899,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":8149,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":1,"h":36,"op":"1"}
+{"ms":8399,"text":"🌧️ Rain may delay delivery by 15–30 min. Thanks for your patience!","cls":"cm-wx-rain cm-wx-in / cm-wx-t cm-o","lang":1,"h":36,"op":"0.232726"}
+{"ms":8649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"0.767328"}
+{"ms":8899,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":9149,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":9399,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":9649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":9899,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":10149,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":10399,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":10649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":10899,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":11149,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":11399,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":11649,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}
+{"ms":11899,"text":"🌧️ Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain","cls":"cm-wx-rain cm-wx-in / cm-wx-t","lang":0,"h":36,"op":"1"}

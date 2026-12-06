@@ -1,0 +1,15 @@
+
+<script id="conmart-banner-noclick">
+(function(){
+  if (window.cmBannerNoClick) return; window.cmBannerNoClick = 1;
+  function block(e){
+    var t = e.target; if (!t || !t.closest) return;
+    var root = t.closest('#HomePageBanners'); if (!root) return;
+    if (t.closest('.slider-prev-btn, .slider-next-btn, [id^="custom-swiper-button-"], .swiper-button-prev, .swiper-button-next, .swiper-pagination')) return;
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault(); /* also cancels any <a> navigation */
+    e.stopImmediatePropagation(); e.stopPropagation();
+  }
+  ['click', 'auxclick', 'dblclick', 'keydown'].forEach(function(type){ window.addEventListener(type, block, true); });
+})();
+</script>

@@ -1,0 +1,50 @@
+https://conmart.hyperzod.app/m/6aafe99acb3e573746044b52/settings/serviceable_zones
+Search...
+⌘ K
+Ask North
+Accepting Orders
+AA
+Dashboard
+Orders
+Catalog
+Coupons
+Reviews
+Reports
+Settings
+CONMART LKO
+View
+Share
+ Merchant Serviceable Zone
+Save
+Merchant Address
+Serviceable Area Type*
+Radius
+Geofence
+ 
+KM
+Mi
+Map data ©2026
+Terms
+Report a map error
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+customiza
+North AI is in Beta. Always double-check its responses.
+
+=====FORM=====
+   [x] checkbox
+L: Accepting Orders
+## Merchant Serviceable Zone
+L: Language
+   select=English
+L: Merchant Address
+   val= ph=Search Location
+L: Serviceable Area Type*
+   [x] radio name=__BVID__97
+L: Radius
+   [ ] radio name=__BVID__97
+L: Geofence
+   val=20 ph=Enter Radius
+   select=KM
+   val= ph=Ask anything...

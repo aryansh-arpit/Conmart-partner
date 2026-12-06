@@ -1,0 +1,89 @@
+https://conmart.hyperzod.app/m/6aafe99acb3e573746044b52/settings/store_timing
+Search...
+⌘ K
+Ask North
+Accepting Orders
+AA
+Dashboard
+Orders
+Catalog
+Coupons
+Reviews
+Reports
+Settings
+CONMART LKO
+View
+Share
+ Store Timing
+Save
+Store Timing
+
+Set your Open timings.
+
+Enable Business Hours
+
+Disabling business hours will automatically disable order scheduling
+
+DAYS
+Store Timing
+Monday
+to
+ Add Shift
+Tuesday
+to
+ Add Shift
+Wednesday
+to
+ Add Shift
+Thursday
+to
+ Add Shift
+Friday
+to
+ Add Shift
+Saturday
+to
+ Add Shift
+Sunday
+to
+ Add Shift
+Store Timing
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+customizati
+North AI is in Beta. Always double-check its responses.
+
+=====FORM=====
+   [x] checkbox
+L: Accepting Orders
+## Store Timing
+L: Language
+   select=English
+## Store Timing
+## Enable Business Hours
+   [ ] checkbox
+## DAYS
+## Store Timing
+   val=00:00
+   val=23:59
+   [x] checkbox
+   val=00:00
+   val=23:59
+   [x] checkbox
+   val=00:00
+   val=23:59
+   [x] checkbox
+   val=00:00
+   val=23:59
+   [x] checkbox
+   val=00:00
+   val=23:59
+   [x] checkbox
+   val=00:00
+   val=23:59
+   [x] checkbox
+   val=00:00
+   val=23:59
+   [x] checkbox
+   val= ph=Ask anything...

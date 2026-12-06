@@ -1,0 +1,183 @@
+/* Conmart quick-commerce refresh — brand palette: coral #E45B3C + teal #0F6B68 */
+:root {
+  --conmart-primary: #E45B3C;
+  --conmart-primary-dark: #B8422B;
+  --conmart-accent: #0F6B68;
+  --conmart-ink: #252525;
+  --conmart-muted: #6B6B6B;
+  --conmart-surface: #F5F6F4;
+  --conmart-border: #E5E6E3;
+}
+
+/* Keep the existing one-slide carousel fix above this block intact. */
+body {
+  background: var(--conmart-surface) !important;
+  color: var(--conmart-ink) !important;
+  font-family: Inter, Poppins, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+/* Slim availability notice and branded header */
+[role="alert"] {
+  background: var(--conmart-accent) !important;
+  color: #fff !important;
+  min-height: 34px !important;
+  font-size: 13px !important;
+  letter-spacing: .01em !important;
+}
+[role="banner"] {
+  background: #fff !important;
+  border-bottom: 1px solid var(--conmart-border) !important;
+  box-shadow: 0 2px 12px rgba(34,56,50,.06) !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 40 !important;
+}
+[role="banner"] input,
+[role="banner"] [role="textbox"] {
+  background: #F7F8F6 !important;
+  border: 1.5px solid #D9DEDA !important;
+  border-radius: 999px !important;
+  min-height: 44px !important;
+  padding: 0 20px !important;
+  font-size: 14px !important;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.02) !important;
+}
+[role="banner"] input:focus,
+[role="banner"] [role="textbox"]:focus {
+  border-color: var(--conmart-primary) !important;
+  outline: 3px solid rgba(228,91,60,.14) !important;
+}
+[role="banner"] button {
+  border-radius: 999px !important;
+  font-weight: 650 !important;
+}
+[role="banner"] button:last-child {
+  background: var(--conmart-primary) !important;
+  color: #fff !important;
+  padding-inline: 16px !important;
+}
+
+/* Content frame and section rhythm */
+main, #root > div, body > div {
+  box-sizing: border-box !important;
+}
+main {
+  background: var(--conmart-surface) !important;
+}
+main > * {
+  max-width: 1440px !important;
+}
+
+/* Banner carousel: soft corners and clean breathing room */
+#HomePageBanners {
+  margin: 14px auto 18px !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  box-shadow: 0 4px 16px rgba(29,45,38,.08) !important;
+}
+#HomePageBanners img,
+#HomePageBanners .swiper-slide > * {
+  border-radius: 16px !important;
+}
+#HomePageBanners .slider-prev-btn,
+#HomePageBanners .slider-next-btn {
+  background: rgba(255,255,255,.92) !important;
+  color: var(--conmart-accent) !important;
+  border-radius: 50% !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,.15) !important;
+}
+
+/* Category navigation: dense, tile-like and horizontally scrollable on small screens */
+[id*="category"], [class*="category"] {
+  scrollbar-width: thin !important;
+}
+[id*="category"] a, [class*="category"] a {
+  background: #fff !important;
+  border: 1px solid var(--conmart-border) !important;
+  border-radius: 12px !important;
+  color: var(--conmart-ink) !important;
+  font-weight: 650 !important;
+  transition: transform .18s ease, box-shadow .18s ease !important;
+}
+[id*="category"] a:hover, [class*="category"] a:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 5px 14px rgba(15,107,104,.12) !important;
+}
+
+/* Product rows/cards: compact white retail cards */
+main h3, main h2, main h1 {
+  color: var(--conmart-ink) !important;
+  letter-spacing: -.02em !important;
+}
+main h3 {
+  font-size: 20px !important;
+  margin: 18px 0 10px !important;
+}
+main h4 {
+  color: var(--conmart-ink) !important;
+  font-size: 14px !important;
+  line-height: 1.28 !important;
+  font-weight: 700 !important;
+}
+main p {
+  color: var(--conmart-muted) !important;
+  font-size: 12px !important;
+}
+main h4, main p {
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 2 !important;
+  overflow: hidden !important;
+}
+main button[aria-label="Add"],
+main button[aria-label="add"],
+main button:has(+ *) {
+  font-weight: 800 !important;
+}
+main button {
+  border-radius: 10px !important;
+}
+/* The product tiles are direct children in Hyperzod's generated row */
+main [class*="product"] {
+  border-radius: 14px !important;
+}
+main [class*="product"] img {
+  border-radius: 10px !important;
+}
+main button[aria-label="Add"],
+main button[aria-label="add"] {
+  border: 1.5px solid var(--conmart-primary) !important;
+  background: #fff !important;
+  color: var(--conmart-primary-dark) !important;
+  min-width: 60px !important;
+  min-height: 32px !important;
+}
+main button[aria-label="Add"]:hover,
+main button[aria-label="add"]:hover {
+  background: var(--conmart-primary) !important;
+  color: #fff !important;
+}
+
+/* Floating/sticky checkout affordance when present */
+main button[aria-label*="Cart"],
+main button[aria-label*="cart"],
+main a[href*="cart"] {
+  background: var(--conmart-accent) !important;
+  color: #fff !important;
+  border-color: var(--conmart-accent) !important;
+  box-shadow: 0 6px 18px rgba(15,107,104,.25) !important;
+}
+
+/* Preserve usable touch targets */
+button, a, input { min-height: 36px; }
+
+@media (min-width: 900px) {
+  [role="banner"] input, [role="banner"] [role="textbox"] { min-width: 360px !important; width: min(42vw, 560px) !important; }
+}
+@media (max-width: 700px) {
+  [role="banner"] { position: sticky !important; }
+  [role="banner"] input, [role="banner"] [role="textbox"] { min-height: 40px !important; width: 100% !important; }
+  #HomePageBanners { margin: 8px 8px 14px !important; border-radius: 12px !important; }
+  #HomePageBanners img { border-radius: 12px !important; }
+  main h3 { font-size: 17px !important; }
+}

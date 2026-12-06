@@ -1,0 +1,76 @@
+https://conmart.hyperzod.app/settings/webhooks
+6 days left in your free trial. Start your plan and keep enjoying uninterrupted servicesStart My PlanBook a demo 
+Search...
+⌘ K
+Ask North
+8.89
+AA
+Dashboard
+Orders
+Merchants
+Customers
+Promotions
+Analytics
+Theme
+Settings
+Apps
+Plans
+AUTOZOD
+
+Automatic order assignment
+
+User Guide
+Visit My Store
+Get Demo App
+ Webhooks & API Keys
+Webhooks
+Webhook Logs
+Create New
+NAME
+(CLICK TO SORT ASCENDING)
+	
+URL
+	
+STATUS
+	
+EVENTS
+	
+ACTION
+
+Marketing App	
+https://marketing.apps.hyperzod.com/webhooks/hyperzod
+	
+	2	
+Delivery Integrations	
+https://delivery.apps.hyperzod.com/api/v1/9055/webhook/order/hyperzod
+	
+	7	
+Thermal Printer Auto Print	
+https://thermal-printer.apps.hyperzod.com/api/9055/webhook/print/hyperzod
+	
+	1	
+Update Order Delivery Provider	
+https://delivery.apps.hyperzod.com/api/v1/9055/webhook/order/update-delivery-provider/hyperzod
+	
+	1	
+API Keys
+Create New
+Tenant ID: 9055
+NAME
+	
+CREATED AT
+	
+CREATED BY
+	
+ACTION
+
+
+There are no records to show
+Refer to User Guide
+Webhooks
+Api Keys
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+listing produc
+North AI is in Beta. Always double-check its responses.

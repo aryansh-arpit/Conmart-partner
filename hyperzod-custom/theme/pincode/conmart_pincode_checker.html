@@ -1,0 +1,62 @@
+<!-- Conmart pincode availability checker — paste into Theme Custom HTML (homepage top) -->
+<style>
+  .cm-pin-wrap{font-family:inherit;background:#111827;color:#fff;padding:14px 16px;border-radius:0;width:100%;box-sizing:border-box}
+  .cm-pin-inner{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  .cm-pin-label{font-size:14px;font-weight:600;letter-spacing:.01em}
+  .cm-pin-label span{font-weight:400;opacity:.85;margin-left:6px}
+  .cm-pin-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .cm-pin-input{width:140px;padding:10px 12px;border-radius:8px;border:1px solid #374151;background:#fff;color:#111;font-size:15px;outline:none}
+  .cm-pin-btn{padding:10px 16px;border:0;border-radius:8px;background:#c2410c;color:#fff;font-weight:600;cursor:pointer;font-size:14px}
+  .cm-pin-btn:hover{background:#9a3412}
+  .cm-pin-msg{font-size:13px;min-height:18px;width:100%;margin-top:6px}
+  .cm-pin-ok{color:#86efac}
+  .cm-pin-bad{color:#fca5a5}
+</style>
+<div class="cm-pin-wrap" id="conmart-pincode-checker">
+  <div class="cm-pin-inner">
+    <div class="cm-pin-label">Check delivery availability <span>Enter your pincode</span></div>
+    <form class="cm-pin-form" id="cm-pin-form" action="javascript:void(0)">
+      <input class="cm-pin-input" id="cm-pin-input" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="e.g. 226001" aria-label="Pincode" />
+      <button class="cm-pin-btn" type="submit">Check</button>
+    </form>
+    <div class="cm-pin-msg" id="cm-pin-msg" aria-live="polite"></div>
+  </div>
+</div>
+<script>
+(function(){
+  // Lucknow / CONMART LKO serviceable pincodes (city core + common suburbs)
+  var SERVICEABLE = {
+    "226001":1,"226002":1,"226003":1,"226004":1,"226005":1,"226006":1,"226007":1,"226008":1,"226009":1,"226010":1,
+    "226011":1,"226012":1,"226013":1,"226014":1,"226015":1,"226016":1,"226017":1,"226018":1,"226019":1,"226020":1,
+    "226021":1,"226022":1,"226023":1,"226024":1,"226025":1,"226026":1,"226027":1,"226028":1,"226029":1,"226030":1,
+    "226031":1,"226101":1,"226102":1,"226103":1,"226104":1,"226201":1,"226202":1,"226203":1,"226301":1,"226302":1,
+    "226303":1,"227105":1,"227107":1,"227111":1,"227115":1,"227116":1,"227125":1,"227305":1,"227405":1,"227809":1
+  };
+  var form=document.getElementById('cm-pin-form');
+  var input=document.getElementById('cm-pin-input');
+  var msg=document.getElementById('cm-pin-msg');
+  if(!form||!input||!msg) return;
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var pin=(input.value||'').replace(/\D/g,'').slice(0,6);
+    input.value=pin;
+    if(pin.length!==6){
+      msg.className='cm-pin-msg cm-pin-bad';
+      msg.textContent='Please enter a valid 6-digit pincode.';
+      return;
+    }
+    if(SERVICEABLE[pin]){
+      msg.className='cm-pin-msg cm-pin-ok';
+      msg.textContent='✓ We deliver to '+pin+' — CONMART LKO (Lucknow, typically within 20 km / same-day where available).';
+      try{ localStorage.setItem('conmart_serviceable_pincode', pin); }catch(err){}
+    } else if(/^226/.test(pin)){
+      msg.className='cm-pin-msg cm-pin-ok';
+      msg.textContent='✓ '+pin+' looks like Lucknow — we likely deliver. Confirm exact address at checkout.';
+      try{ localStorage.setItem('conmart_serviceable_pincode', pin); }catch(err){}
+    } else {
+      msg.className='cm-pin-msg cm-pin-bad';
+      msg.textContent='✗ Sorry, '+pin+' is outside our Lucknow service area right now.';
+    }
+  });
+})();
+</script>

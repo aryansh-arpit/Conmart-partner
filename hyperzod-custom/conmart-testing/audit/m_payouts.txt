@@ -1,0 +1,41 @@
+https://conmart.hyperzod.app/m/6aafe99acb3e573746044b52/settings/payout
+Search...
+⌘ K
+Ask North
+Accepting Orders
+AA
+Dashboard
+Orders
+Catalog
+Coupons
+Reviews
+Reports
+Settings
+CONMART LKO
+View
+Share
+ Payouts Method
+Payouts Methods
+
+Select your desirable Payouts methods
+
+	
+	
+	
+
+
+No Payouts Integration Available
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+customiza
+North AI is in Beta. Always double-check its responses.
+
+=====FORM=====
+   [x] checkbox
+L: Accepting Orders
+## Payouts Method
+L: Language
+   select=English
+## Payouts Methods
+   val= ph=Ask anything...

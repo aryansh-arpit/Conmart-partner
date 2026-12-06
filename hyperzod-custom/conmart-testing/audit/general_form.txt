@@ -1,0 +1,49 @@
+## General
+L: Language
+   select=English
+## Site Settings
+   select=English
+L: Site Title
+   val=CONMART ph=Site Title
+L: Site Tagline
+   val=Online Delivery ph=Site Tagline
+## Search Engine Optimization (SEO)
+## CONMART
+## Site Contact Details
+L: Business Name
+   val=CONMART ph=Business Name
+L: Store Contact Phone
+   val=+91 84179 00834 ph=Store Contact Phone
+L: Store Contact Email
+   val=trade.arpit@gmail.com ph=Store Contact Email
+L: Store Street
+   val= ph=Store Street
+L: Apartment, Suite etc.
+   val= ph=Apartment, Suite etc.
+L: City
+   val=Lucknow ph=City
+L: Postal/Zip Code
+   val=226010 ph=Postal/Zip Code
+L: Country/Region
+   val=IN ph=Country/Region
+L: State
+   val= ph=State
+## Timezone
+L: Timezone
+   select=Asia/Kolkata
+## Currency
+L: Currency
+   select=Indian Rupee (Rs)
+L: Symbol Type
+   select=Symbol Native (₹)
+L: Symbol Direction
+   select=Left
+## Default Distance Unit
+L: Distance Unit
+   select=Kilometers
+## Mobile App Links
+L: App Store
+   val= ph=https://apps.apple.com
+L: Play Store
+   val= ph=https://play.google.com
+   val= ph=Ask anything...

@@ -1,0 +1,72 @@
+## Edit Merchant
+L: Language
+   select=English
+## Details
+L: Merchant Type:
+L: Select Language
+   select=English
+L: Name*
+   val=CONMART LKO ph=Enter Merchant Name
+L: Address
+   val=Hazratganj, Lucknow, Uttar Pradesh, India ph=Enter Address
+L: Instructions
+   val= ph=Enter Instructions
+L: Postal Code
+   val=226016 ph=Enter Postal Code
+L: Country*
+   select=India
+L: City
+   val=LUCKNOW ph=Enter City
+L: Contact Number*
+   val=+91 84179 00834 ph=Enter Phone Number
+L: Contact Email
+   val=trade.arpit@gmail.com ph=Enter Email
+L: Show Merchant's Contact to Customer
+   [ ] checkbox
+L: Category
+   val= ph=Select Option
+L: Order Types*
+   val= ph=Select Option
+L: Default Order Type
+   select=Delivery
+L: Status*
+   select=Active
+L: Delivery By
+   select=Merchant
+L: Zones
+   select=Select Option
+L: Share Customer Detail
+   [x] checkbox
+## Merchant Slug
+L: Slug*
+   val=conmart-lko ph=Enter Merchant Slug
+## Commission
+## Set Commission
+L: Percentage
+   val=5
+L: Fixed
+   val=0
+## Taxes
+L: How Taxes Are Charged
+   [x] checkbox
+L: Include tax in prices
+L: Tax Mode
+   [x] radio
+L: Product Level
+   [ ] radio
+L: Merchant Level
+## Custom Text
+   select=English
+L: Custom Message
+   val=CONMART LKO ph=Enter Custom Message
+L: Custom Message
+   val= ph=Enter Custom Message
+## Search Engine Optimization (SEO)
+## CONMART LKO
+## Checkout Custom Fields
+## Timezone
+L: Timezone
+   select=Select Timezone
+## Payment Settings
+## Merchant Account Deletion
+   val= ph=Ask anything...

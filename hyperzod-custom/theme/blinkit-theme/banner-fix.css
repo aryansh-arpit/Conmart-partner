@@ -1,0 +1,12 @@
+
+/* CM-BANNER-FILL v1: banner image fills its rounded box (one full-width slide) */
+#HomePageBanners .swiper-slide > .v-card{width:100% !important;max-width:100% !important;margin-left:0 !important;margin-right:0 !important;}
+#HomePageBanners .swiper-slide > .v-card > div.cursor-pointer{width:100% !important;height:100% !important;aspect-ratio:auto !important;}
+#HomePageBanners .swiper-slide > .v-card img{display:block !important;width:100% !important;height:100% !important;object-fit:cover !important;object-position:center !important;}
+@media (min-width:1100px){
+  .merchant-page:not(.merchant-mobile-view) > #HomePageBanners{align-self:stretch !important;display:flex !important;flex-direction:column !important;min-height:260px;}
+  .merchant-page:not(.merchant-mobile-view) #HomePageBanners .swiper{flex:1 1 0 !important;min-height:0 !important;width:100% !important;}
+  .merchant-page:not(.merchant-mobile-view) #HomePageBanners .swiper-wrapper,
+  .merchant-page:not(.merchant-mobile-view) #HomePageBanners .swiper-slide{height:100% !important;}
+  .merchant-page:not(.merchant-mobile-view) #HomePageBanners .swiper-slide > .v-card{aspect-ratio:auto !important;height:100% !important;}
+}

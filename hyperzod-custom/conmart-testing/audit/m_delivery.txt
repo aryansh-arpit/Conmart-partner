@@ -1,0 +1,70 @@
+https://conmart.hyperzod.app/m/6aafe99acb3e573746044b52/settings/delivery
+Search...
+⌘ K
+Ask North
+Accepting Orders
+AA
+Dashboard
+Orders
+Catalog
+Coupons
+Reviews
+Reports
+Settings
+CONMART LKO
+View
+Share
+ Delivery
+Save
+Delivery Configurations
+
+set your Delivery configurations
+
+ORDER DELIVERY RATES
+Display delivery time on storefront
+None
+Fixed
+Charges
+₹
+Delivery Time
+Set Slabs(Custom rates based on distance)
+Per unit
+Delivery tax
+
+Percentage of delivery tax per order
+
+Percent Per Order
+New Chat
+Hi Arpit, I'm North!
+I can help you with 
+customizati
+North AI is in Beta. Always double-check its responses.
+
+=====FORM=====
+   [x] checkbox
+L: Accepting Orders
+## Delivery
+L: Language
+   select=English
+## Delivery Configurations
+## ORDER DELIVERY RATES
+## Display delivery time on storefront
+   [x] checkbox
+   [ ] radio name=__BVID__113
+L: None
+   [x] radio name=__BVID__115
+L: Fixed
+L: Charges
+## ₹
+   val=0
+L: Delivery Time
+   val=30 mins
+   [ ] radio name=__BVID__119
+L: Set Slabs(Custom rates based on distance)
+   [ ] radio name=__BVID__122
+L: Per unit
+## Delivery tax
+   [x] checkbox
+   val=0
+L: Percent Per Order
+   val= ph=Ask anything...

@@ -2,6 +2,7 @@
 {% block title %}{{ title }} · Conmart test shop{% endblock %}
 {% block body %}
 <h1>{{ title }}</h1>
+{% if calc %}<p><a href="/try/calculators/{{ calc }}">{{ t('need') }}</a></p>{% endif %}
 <div class="grid">
   {% for product in products %}
   <article>

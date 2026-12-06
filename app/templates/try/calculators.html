@@ -1,0 +1,12 @@
+{% extends "try/base.html" %}
+{% block title %}{{ t('calculators') }} · Conmart test shop{% endblock %}
+{% block body %}
+<h1>{{ t('calculators') }}</h1>
+<p class="fine">{{ t('disclaimer') }}</p>
+<div class="cards">
+  <a href="/try/calculators/cement">{% if lang == 'hi' %}सीमेंट / कंक्रीट{% else %}Cement / concrete{% endif %}</a>
+  <a href="/try/calculators/tmt">{% if lang == 'hi' %}टीएमटी सरिया{% else %}TMT steel{% endif %}</a>
+  <a href="/try/calculators/tiles">{% if lang == 'hi' %}टाइल्स{% else %}Tiles{% endif %}</a>
+  <a href="/try/calculators/paint">{% if lang == 'hi' %}पेंट{% else %}Paint{% endif %}</a>
+</div>
+{% endblock %}

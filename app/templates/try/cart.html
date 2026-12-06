@@ -2,6 +2,18 @@
 {% block title %}Cart · Conmart test shop{% endblock %}
 {% block body %}
 <h1>Your cart</h1>
+{% if nudge %}
+<section class="nudge">
+  <div class="meter" aria-hidden="true"><span style="width: {{ nudge.progress }}%"></span></div>
+  {% if nudge.free %}
+  <p>{{ t('free_yes') }}</p>
+  {% else %}
+  <p>Add ₹{{ nudge.short }} more for free delivery. Delivery fee until then: ₹{{ nudge.fee }}.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% if eta %}<p class="fine">{{ eta }}</p>{% endif %}
+<p><a href="/try/calculators">{{ t('not_sure') }}</a></p>
 {% if not lines %}<p>The cart is empty.</p>{% endif %}
 {% for line in lines %}
 <section class="line">
@@ -9,7 +21,7 @@
   <p>{{ rupee(line.price_paise) }}</p>
   <form method="post" action="/try/cart/qty">
     <input type="hidden" name="product_id" value="{{ line.id }}">
-    <label>Qty <input name="qty" type="number" min="0" max="99" value="{{ line.qty }}"></label>
+    <label>Qty <input name="qty" type="number" min="0" max="999" value="{{ line.qty }}"></label>
     <button type="submit">Update</button>
   </form>
 </section>
@@ -25,5 +37,9 @@
 {% elif lines and pin.status != 'ok' %}
 <p>Check a Lucknow pincode before checkout.</p>
 {% endif %}
-{% if lines %}<a class="wide link" href="/try/checkout">Checkout</a>{% endif %}
+{% if lines %}
+<a class="wide link" href="/try/quote?items={{ items_query }}">{{ t('bulk') }}</a>
+{% if wa %}<a class="wide link wa" href="{{ wa }}">{{ t('send_list') }}</a>{% endif %}
+<a class="wide link" href="/try/checkout">Checkout</a>
+{% endif %}
 {% endblock %}

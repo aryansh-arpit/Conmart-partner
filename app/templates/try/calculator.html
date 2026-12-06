@@ -1,0 +1,122 @@
+{% extends "try/base.html" %}
+{% block title %}{{ slug }} · {{ t('calculators') }}{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/try/calculators">{{ t('calculators') }}</a></p>
+<h1>
+  {% if slug == 'cement' %}{% if lang == 'hi' %}सीमेंट बोरियां{% else %}Cement bags{% endif %}
+  {% elif slug == 'tmt' %}{% if lang == 'hi' %}टीएमटी सरिया{% else %}TMT bars{% endif %}
+  {% elif slug == 'tiles' %}{% if lang == 'hi' %}टाइल्स{% else %}Tiles{% endif %}
+  {% else %}{% if lang == 'hi' %}पेंट{% else %}Paint{% endif %}{% endif %}
+</h1>
+<form class="sheet" method="get" action="/try/calculators/{{ slug }}">
+  {% if slug == 'cement' %}
+  <label>{% if lang == 'hi' %}लंबाई{% else %}Length{% endif %} <input name="length" inputmode="decimal" value="{{ values.length or '' }}"></label>
+  <label>{% if lang == 'hi' %}चौड़ाई{% else %}Width{% endif %} <input name="width" inputmode="decimal" value="{{ values.width or '' }}"></label>
+  <label>{% if lang == 'hi' %}मोटाई{% else %}Thickness{% endif %} <input name="thickness" inputmode="decimal" value="{{ values.thickness or '' }}"></label>
+  <label>{% if lang == 'hi' %}संख्या{% else %}Count{% endif %} <input name="count" inputmode="numeric" value="{{ values.count or '1' }}"></label>
+  <label>{% if lang == 'hi' %}इकाई{% else %}Unit{% endif %}
+    <select name="unit">
+      <option value="m" {% if values.unit != 'ft' %}selected{% endif %}>m</option>
+      <option value="ft" {% if values.unit == 'ft' %}selected{% endif %}>ft</option>
+    </select>
+  </label>
+  <label>{% if lang == 'hi' %}मिक्स{% else %}Mix{% endif %}
+    <select name="grade">{% for mix in mixes %}<option {% if (values.grade or 'M20') == mix %}selected{% endif %}>{{ mix }}</option>{% endfor %}</select>
+  </label>
+  <label>{% if lang == 'hi' %}वेस्टेज %{% else %}Wastage %{% endif %} <input name="wastage" inputmode="decimal" value="{{ values.wastage or '3' }}"></label>
+  {% elif slug == 'tmt' %}
+  <label>{% if lang == 'hi' %}व्यास मिमी{% else %}Diameter mm{% endif %}
+    <select name="diameter">{% for dia in [8, 10, 12, 16, 20, 25] %}<option {% if (values.diameter or '12') == dia|string %}selected{% endif %}>{{ dia }}</option>{% endfor %}</select>
+  </label>
+  <label>{% if lang == 'hi' %}कुल लंबाई{% else %}Total length{% endif %} <input name="length" inputmode="decimal" value="{{ values.length or '' }}"></label>
+  <label>{% if lang == 'hi' %}या कुल किलो{% else %}Or total kg{% endif %} <input name="kg" inputmode="decimal" value="{{ values.kg or '' }}"></label>
+  <label>{% if lang == 'hi' %}संख्या{% else %}Count{% endif %} <input name="count" inputmode="numeric" value="{{ values.count or '1' }}"></label>
+  <label>{% if lang == 'hi' %}इकाई{% else %}Unit{% endif %}
+    <select name="unit">
+      <option value="m" {% if values.unit != 'ft' %}selected{% endif %}>m</option>
+      <option value="ft" {% if values.unit == 'ft' %}selected{% endif %}>ft</option>
+    </select>
+  </label>
+  <label>{% if lang == 'hi' %}वेस्टेज %{% else %}Wastage %{% endif %} <input name="wastage" inputmode="decimal" value="{{ values.wastage or '5' }}"></label>
+  <p class="fine">{{ t('lap') }}</p>
+  {% elif slug == 'tiles' %}
+  <label>{% if lang == 'hi' %}लंबाई{% else %}Length{% endif %} <input name="length" inputmode="decimal" value="{{ values.length or '' }}"></label>
+  <label>{% if lang == 'hi' %}चौड़ाई{% else %}Width{% endif %} <input name="width" inputmode="decimal" value="{{ values.width or '' }}"></label>
+  <label>{% if lang == 'hi' %}इकाई{% else %}Unit{% endif %}
+    <select name="unit">
+      <option value="ft" {% if values.unit != 'm' %}selected{% endif %}>ft</option>
+      <option value="m" {% if values.unit == 'm' %}selected{% endif %}>m</option>
+    </select>
+  </label>
+  <label>{% if lang == 'hi' %}लेआउट{% else %}Layout{% endif %}
+    <select name="layout">{% for layout in layouts %}<option {% if (values.layout or 'straight') == layout %}selected{% endif %}>{{ layout }}</option>{% endfor %}</select>
+  </label>
+  <label>{% if lang == 'hi' %}बॉक्स कवरेज वर्ग फुट{% else %}Box coverage sq ft{% endif %} <input name="coverage" inputmode="decimal" value="{{ values.coverage or '16' }}"></label>
+  <label>{% if lang == 'hi' %}बड़ा कट वर्ग फुट{% else %}Large opening sq ft{% endif %} <input name="opening" inputmode="decimal" value="{{ values.opening or '0' }}"></label>
+  <label>{% if lang == 'hi' %}वेस्टेज %{% else %}Wastage %{% endif %} <input name="wastage" inputmode="decimal" value="{{ values.wastage or '' }}" placeholder="10 / 15"></label>
+  {% else %}
+  <label>{% if lang == 'hi' %}लंबाई{% else %}Length{% endif %} <input name="length" inputmode="decimal" value="{{ values.length or '' }}"></label>
+  <label>{% if lang == 'hi' %}चौड़ाई{% else %}Width{% endif %} <input name="width" inputmode="decimal" value="{{ values.width or '' }}"></label>
+  <label>{% if lang == 'hi' %}ऊँचाई{% else %}Height{% endif %} <input name="height" inputmode="decimal" value="{{ values.height or '' }}"></label>
+  <label>{% if lang == 'hi' %}इकाई{% else %}Unit{% endif %}
+    <select name="unit">
+      <option value="ft" {% if values.unit != 'm' %}selected{% endif %}>ft</option>
+      <option value="m" {% if values.unit == 'm' %}selected{% endif %}>m</option>
+    </select>
+  </label>
+  <label>{% if lang == 'hi' %}दरवाज़े{% else %}Doors{% endif %} <input name="doors" inputmode="numeric" value="{{ values.doors or '0' }}"></label>
+  <label>{% if lang == 'hi' %}खिड़कियाँ{% else %}Windows{% endif %} <input name="windows" inputmode="numeric" value="{{ values.windows or '0' }}"></label>
+  <label>{% if lang == 'hi' %}कोट{% else %}Coats{% endif %} <input name="coats" inputmode="numeric" value="{{ values.coats or '2' }}"></label>
+  <label>{% if lang == 'hi' %}कवरेज वर्ग फुट / लीटर (दो कोट){% else %}Coverage sq ft / litre (two coats){% endif %} <input name="coverage" inputmode="decimal" value="{{ values.coverage or '' }}" placeholder="140"></label>
+  <label>{% if lang == 'hi' %}टिन लीटर{% else %}Tin size, litres{% endif %} <input name="pack" inputmode="decimal" value="{{ values.pack or '1' }}"></label>
+  <label><input type="checkbox" name="ceiling" value="1" {% if values.ceiling == '1' %}checked{% endif %}> {% if lang == 'hi' %}छत भी{% else %}Include the ceiling{% endif %}</label>
+  {% endif %}
+  <button type="submit">{% if lang == 'hi' %}निकालें{% else %}Calculate{% endif %}</button>
+</form>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if result and result.ok %}
+<section class="result">
+  <h2>
+    {% if slug == 'cement' %}{{ result.bags }} {% if lang == 'hi' %}बोरियां{% else %}bags{% endif %}
+    {% elif slug == 'tmt' %}{{ '%.1f'|format(result.kg) }} kg · {{ result.qty }} {% if lang == 'hi' %}रॉड{% else %}bars{% endif %}
+    {% elif slug == 'tiles' %}{{ result.boxes }} {% if lang == 'hi' %}बॉक्स{% else %}boxes{% endif %}
+    {% else %}{{ '%.1f'|format(result.litres) }} L · {{ result.tins }} {% if lang == 'hi' %}टिन{% else %}tins{% endif %}{% endif %}
+  </h2>
+  <details>
+    <summary>{{ t('how') }}</summary>
+    {% if slug == 'cement' %}
+    <p>Ordered {{ '%.3f'|format(result.ordered_m3) }} m³. Dry volume × {{ '%.2f'|format(1.54) }} = {{ '%.3f'|format(result.dry_m3) }} m³. Cement {{ '%.2f'|format(result.bags_exact) }} bags, rounded up to {{ result.bags }}. Sand {{ '%.2f'|format(result.sand_m3) }} m³ ({{ '%.0f'|format(result.sand_cft) }} cft). Aggregate {{ '%.2f'|format(result.agg_m3) }} m³. Wastage {{ result.wastage_pct }}% once. Water about {{ '%.0f'|format(result.water_l) }} L.</p>
+    <p class="fine">{{ t('water') }}</p>
+    {% if result.flagged %}<p class="fine">{{ t('m25') }}</p>{% endif %}
+    {% elif slug == 'tmt' %}
+    {% for line in result.lines %}
+    <p>{{ line.diameter|int }} mm: {{ '%.3f'|format(line.kg_per_m) }} kg/m (D²/162). {{ '%.2f'|format(line.kg_per_bar) }} kg per 12 m bar. {{ line.bars }} bars. Wastage {{ result.wastage_pct }}%.</p>
+    {% endfor %}
+    {% elif slug == 'tiles' %}
+    <p>{{ '%.1f'|format(result.net_sqft) }} sq ft net, then {{ result.wastage_pct }}% wastage = {{ '%.1f'|format(result.ordered_sqft) }} sq ft. {{ result.coverage_sqft }} sq ft per box, rounded up to {{ result.boxes }} boxes.</p>
+    <p class="fine">{{ t('shade') }}</p>
+    {% else %}
+    <p>{{ '%.0f'|format(result.area_sqft) }} sq ft after door and window deductions (IS 1200). {{ result.coats }} coats at {{ result.coverage }} sq ft/L for two coats = {{ '%.2f'|format(result.litres) }} L, {{ result.tins }} tins of {{ result.pack_litres }} L. Putty about {{ '%.1f'|format(result.putty_kg) }} kg (white cement putty, mid 12.5 sq ft/kg).</p>
+    {% endif %}
+  </details>
+  <p class="fine">{{ t('disclaimer') }}</p>
+  {% if brands %}
+  <form method="post" action="/try/calculators/{{ slug }}/add">
+    <input type="hidden" name="qty" value="{{ result.qty }}">
+    {% if brands|length > 1 %}
+    <label>{{ t('pick_brand') }}
+      <select name="product_id">{% for brand in brands %}<option value="{{ brand.id }}">{{ brand.name }}</option>{% endfor %}</select>
+    </label>
+    {% else %}
+    <input type="hidden" name="product_id" value="{{ brands[0].id }}">
+    <p>{{ brands[0].name }} · {{ result.qty }}</p>
+    {% endif %}
+    <button type="submit">{{ t('add') }}</button>
+  </form>
+  {% else %}
+  <p>{{ t('no_match') }}</p>
+  <a class="wide link" href="/try/quote?items={{ slug }}%20{{ result.qty }}%20{{ result.unit }}">{{ t('request') }}</a>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

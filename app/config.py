@@ -53,6 +53,11 @@ class Settings:
     warehouse_can_add_photos: bool = False
     hyperzod_upload_base: str = "https://upload.hyperzod.app"
     test_shop_password: str = ""
+    free_delivery_threshold_inr: int | None = None
+    delivery_fee_inr: int | None = None
+    whatsapp_number: str = ""
+    trust_genuine: bool = False
+    trust_returns: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -141,6 +146,11 @@ class Settings:
             warehouse_can_add_photos=_flag(os.getenv("WAREHOUSE_CAN_ADD_PHOTOS", "0"), default=False),
             hyperzod_upload_base=upload_base,
             test_shop_password=os.getenv("TEST_SHOP_PASSWORD", "").strip(),
+            free_delivery_threshold_inr=_optional_inr("FREE_DELIVERY_THRESHOLD"),
+            delivery_fee_inr=_optional_inr("DELIVERY_FEE"),
+            whatsapp_number=_whatsapp_number(os.getenv("WHATSAPP_NUMBER", "")),
+            trust_genuine=_flag(os.getenv("TRUST_GENUINE_BRANDS", "0"), default=False),
+            trust_returns=_flag(os.getenv("TRUST_RETURNS", "0"), default=False),
         )
 
     @property
@@ -156,6 +166,28 @@ def _flag(value: str | None, default: bool = True) -> bool:
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _optional_inr(name: str) -> int | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        return None
+    if value < 0:
+        return None
+    return value
+
+
+def _whatsapp_number(raw: str) -> str:
+    digits = "".join(ch for ch in (raw or "") if ch.isdigit())
+    if len(digits) == 10 and digits[0] in "6789":
+        digits = "91" + digits
+    if len(digits) < 11 or len(digits) > 15 or digits[0] == "0":
+        return ""
+    return digits
 
 
 CITIES = ["Lucknow", "Kanpur", "Gurgaon", "Ayodhya", "Gorakhpur"]

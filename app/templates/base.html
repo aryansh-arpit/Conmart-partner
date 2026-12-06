@@ -33,6 +33,7 @@
       <a href="/payouts">Payouts</a>
       <a href="/events">Events</a>
       <a href="/purchase">Purchase</a>
+      {% if role == 'admin' or role == 'accountant' %}<a href="/quotes">Quotes</a>{% endif %}
     </nav>
   </header>
   <div class="stripe"></div>

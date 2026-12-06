@@ -10,17 +10,28 @@
 <body>
   <header class="bar">
     <a class="mark" href="/try">Conmart <em>test</em></a>
-    <a class="cart" href="/try/cart">Cart{% if count %} ({{ count }}){% endif %}</a>
+    <nav class="tools">
+      <a href="/try/calculators">{{ t('calculators') }}</a>
+      <a href="/try/quote">{{ t('quote') }}</a>
+      <a class="cart" href="/try/cart">{{ t('cart') }}{% if count %} ({{ count }}){% endif %}</a>
+      <form method="post" action="/try/lang">
+        <input type="hidden" name="lang" value="{{ 'en' if lang == 'hi' else 'hi' }}">
+        <button type="submit">{{ 'EN' if lang == 'hi' else 'हिं' }}</button>
+      </form>
+    </nav>
   </header>
+  <ul class="trust">
+    {% for claim in claims %}<li>{{ claim }}</li>{% endfor %}
+  </ul>
   <form class="pin" method="post" action="/try/pin">
     <label class="sr" for="pin">Pincode</label>
     <input id="pin" name="pincode" inputmode="numeric" maxlength="6" value="{{ pin.code if pin.code is defined else '' }}" placeholder="Pincode">
-    <button type="submit">Check</button>
+    <button type="submit">{{ t('check') }}</button>
     <p>
-      {% if pin.status == 'ok' %}We deliver test orders to {{ pin.code }}, {{ pin.city.name }}.{% elif pin.status == 'soon' %}{{ pin.city.name }} is listed. Test ordering is open in Lucknow only.{% elif pin.status == 'unknown' %}We do not deliver a test order to {{ pin.code }}.{% elif pin.status == 'invalid' %}Enter a 6-digit pincode.{% else %}Check a pincode. Lucknow is the live test city.{% endif %}
+      {% if pin.status == 'ok' %}We deliver test orders to {{ pin.code }}, {{ pin.city.name }}.{% if eta %} {{ eta }}{% endif %}{% elif pin.status == 'soon' %}{{ pin.city.name }} is listed. Test ordering is open in {{ live_names }}.{% elif pin.status == 'unknown' %}We do not deliver a test order to {{ pin.code }}.{% elif pin.status == 'invalid' %}Enter a 6-digit pincode.{% else %}Check a pincode. {{ live_names }} is the live test city.{% endif %}
     </p>
   </form>
-  <p class="banner">Practice shop. Orders stay on this desk as TEST. They are not sent to www.conmart.in. Payment is Cash on delivery (test).</p>
+  <p class="banner">{{ t('banner') }}</p>
   <main>
     {% block body %}{% endblock %}
   </main>

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Quotes · Kaarigar Partner{% endblock %}
+{% block body %}
+<h1>Quotes</h1>
+<p class="lede">Lists from the practice shop. Rows stay on this desk. No SMS, WhatsApp, or email is sent.</p>
+{% if not quotes %}
+<section class="card"><p class="muted">No quote requests yet.</p></section>
+{% else %}
+<section class="card">
+  <table class="stack">
+    <thead><tr><th>Ref</th><th>Name</th><th>Phone</th><th>Pin</th><th>List</th><th>File</th></tr></thead>
+    <tbody>
+    {% for row in quotes %}
+      <tr>
+        <td data-label="Ref">{{ row.public_id }}{% if row.is_test %} <span class="badge">TEST</span>{% endif %}</td>
+        <td data-label="Name">{{ row.name }}</td>
+        <td data-label="Phone">{{ row.phone }}</td>
+        <td data-label="Pin">{{ row.pincode }}{% if row.outside_area %} · outside{% endif %}</td>
+        <td data-label="List">{{ row.items_text }}</td>
+        <td data-label="File">{% if row.stored_name %}<a href="/quotes/{{ row.id }}/file">{{ row.original_name or 'File' }}</a>{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

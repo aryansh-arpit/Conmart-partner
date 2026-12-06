@@ -1,0 +1,26 @@
+{% extends "try/base.html" %}
+{% block title %}{{ t('quote') }} · Conmart test shop{% endblock %}
+{% block body %}
+<h1>{{ t('quote') }}</h1>
+{% if saved %}
+<p class="ok">{{ t('saved') }}{% if saved.public_id %} {{ saved.public_id }}{% endif %}</p>
+{% if wa %}<a class="wide link wa" href="{{ wa }}">{{ t('send_list') }}</a>{% endif %}
+{% else %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form class="sheet" method="post" action="/try/quote" enctype="multipart/form-data">
+  <input type="hidden" name="form_token" value="{{ form_token }}">
+  <label class="hp">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+  <label>{% if lang == 'hi' %}नाम{% else %}Name{% endif %} <input name="name" value="{{ values.name }}" required></label>
+  <label>{% if lang == 'hi' %}मोबाइल{% else %}Mobile{% endif %} <input name="phone" inputmode="numeric" value="{{ values.phone }}" required></label>
+  <label>{% if lang == 'hi' %}पिनकोड{% else %}Pincode{% endif %} <input name="pincode" inputmode="numeric" maxlength="6" value="{{ values.pincode }}" required></label>
+  <label>{% if lang == 'hi' %}सामान की लिस्ट{% else %}Item list{% endif %}
+    <textarea name="items" required>{{ items }}</textarea>
+  </label>
+  <label>{% if lang == 'hi' %}फोटो या पीडीएफ, वैकल्पिक, 8 एमबी तक{% else %}Photo or PDF, optional, up to 8 MB{% endif %}
+    <input type="file" name="upload" accept="image/jpeg,image/png,image/webp,application/pdf">
+  </label>
+  <button type="submit">{{ t('request') }}</button>
+</form>
+{% if wa %}<a class="wide link wa" href="{{ wa }}">{{ t('send_list') }}</a>{% endif %}
+{% endif %}
+{% endblock %}

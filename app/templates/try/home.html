@@ -2,6 +2,7 @@
 {% block body %}
 <h1>Materials, on a test cart.</h1>
 <p class="sub">Add to cart and check out here. The live website stays in Coming Soon, and this shop does not turn orders on there.</p>
+<p><a href="/try/calculators">{{ t('calculators') }}</a></p>
 <div class="cats">
   {% for category in categories %}
   <a href="/try/c/{{ category.href }}">{{ category.name }}<span>{{ category.count }}</span></a>

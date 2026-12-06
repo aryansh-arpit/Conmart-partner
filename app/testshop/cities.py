@@ -9,6 +9,9 @@ CITIES = (
         "enabled": True,
         "min_paise": 49900,
         "delivery_paise": 4900,
+        "radius_km": 20,
+        "eta_en": "Tomorrow, 10 AM to 6 PM",
+        "eta_hi": "कल, सुबह 10 बजे से शाम 6 बजे",
         "pins": tuple(f"226{n:03d}" for n in range(1, 31)),
     },
     {
@@ -17,6 +20,9 @@ CITIES = (
         "enabled": False,
         "min_paise": 49900,
         "delivery_paise": 4900,
+        "radius_km": 15,
+        "eta_en": "In two days, 10 AM to 6 PM",
+        "eta_hi": "दो दिन में, सुबह 10 बजे से शाम 6 बजे",
         "pins": tuple(f"208{n:03d}" for n in range(1, 13)),
     },
     {
@@ -25,6 +31,9 @@ CITIES = (
         "enabled": False,
         "min_paise": 49900,
         "delivery_paise": 4900,
+        "radius_km": 15,
+        "eta_en": "In two days, 10 AM to 6 PM",
+        "eta_hi": "दो दिन में, सुबह 10 बजे से शाम 6 बजे",
         "pins": ("122001", "122002", "122003", "122004", "122015", "122018"),
     },
     {
@@ -33,6 +42,9 @@ CITIES = (
         "enabled": False,
         "min_paise": 49900,
         "delivery_paise": 4900,
+        "radius_km": 10,
+        "eta_en": "In two days, 10 AM to 6 PM",
+        "eta_hi": "दो दिन में, सुबह 10 बजे से शाम 6 बजे",
         "pins": ("224001", "224123", "224133"),
     },
     {
@@ -41,6 +53,9 @@ CITIES = (
         "enabled": False,
         "min_paise": 49900,
         "delivery_paise": 4900,
+        "radius_km": 12,
+        "eta_en": "In two days, 10 AM to 6 PM",
+        "eta_hi": "दो दिन में, सुबह 10 बजे से शाम 6 बजे",
         "pins": tuple(f"273{n:03d}" for n in range(1, 11)),
     },
 )

@@ -705,6 +705,27 @@ class StaffGodown(Base):
     godown_id: Mapped[int] = mapped_column(ForeignKey("godowns.id"), index=True)
 
 
+class QuoteRequest(Base):
+    """A bulk-price lead. Practice-shop rows are always marked test. Nothing is sent."""
+
+    __tablename__ = "quote_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    public_id: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    city_slug: Mapped[str] = mapped_column(String(40), default="")
+    name: Mapped[str] = mapped_column(String(120), default="")
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    pincode: Mapped[str] = mapped_column(String(6), default="")
+    items_text: Mapped[str] = mapped_column(Text, default="")
+    original_name: Mapped[str] = mapped_column(String(200), default="")
+    stored_name: Mapped[str] = mapped_column(String(80), default="")
+    status: Mapped[str] = mapped_column(String(16), default="new")
+    is_test: Mapped[int] = mapped_column(Integer, default=1)
+    source: Mapped[str] = mapped_column(String(20), default="try")
+    outside_area: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class LoginEvent(Base):
     __tablename__ = "login_events"
 

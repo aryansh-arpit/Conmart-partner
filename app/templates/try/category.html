@@ -1,0 +1,18 @@
+{% extends "try/base.html" %}
+{% block title %}{{ title }} · Conmart test shop{% endblock %}
+{% block body %}
+<h1>{{ title }}</h1>
+<div class="grid">
+  {% for product in products %}
+  <article>
+    {% if product.image %}<img src="{{ product.image }}" alt="">{% endif %}
+    <a href="/try/p/{{ product.id }}">{{ product.name }}</a>
+    <strong>{{ rupee(product.price_paise) }}</strong>
+    <form method="post" action="/try/cart/add">
+      <input type="hidden" name="product_id" value="{{ product.id }}">
+      <button type="submit">Add to cart</button>
+    </form>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

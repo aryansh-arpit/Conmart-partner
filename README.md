@@ -1,5 +1,7 @@
 # Kaarigar Partner
 
+The practice shop is at `/try` on this same service (`https://partner.conmart.in/try`). It is not the live website. Orders saved there are marked TEST and are not sent to Hyperzod.
+
 The customer shop is a separate Next.js app in [`storefront/`](storefront/README.md). It is meant for conmart.in. This Python app stays the partner commission desk on partner.conmart.in.
 
 Conmart Kaarigar Partner is the commission desk for electricians, plumbers and small contractors who recommend [Conmart](https://conmart.hyperzod.me), the 60-minute construction-materials store in Lucknow. Each partner has a personal coupon code. When a customer uses it and the order is delivered, the partner earns **1%** of the goods value **after the 1.5% discount**, excluding the delivery fee. Payout is weekly on UPI.

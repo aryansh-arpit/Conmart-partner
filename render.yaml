@@ -79,6 +79,8 @@ services:
         value: https://upload.hyperzod.app
       - key: BILL_UPLOAD_DIR
         value: /data/uploads
+      - key: TEST_SHOP_PASSWORD
+        sync: false
 
   # Customer shop for conmart.in. Separate from the partner desk so a shop
   # deploy cannot take the commission webhook down. SQLite lives on the disk,

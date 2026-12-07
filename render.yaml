@@ -81,6 +81,28 @@ services:
         value: /data/uploads
       - key: TEST_SHOP_PASSWORD
         sync: false
+      - key: HOWTO_ENABLED
+        value: "0"
+      - key: HOWTO_LLM_API_KEY
+        sync: false
+      - key: HOWTO_LLM_BASE_URL
+        value: https://api.openai.com/v1
+      - key: HOWTO_LLM_MODEL
+        sync: false
+      - key: HOWTO_IMAGE_API_KEY
+        sync: false
+      - key: HOWTO_IMAGE_BASE_URL
+        value: https://api.openai.com/v1
+      - key: HOWTO_IMAGE_MODEL
+        sync: false
+      - key: HOWTO_IMAGE_QUALITY
+        value: low
+      - key: HOWTO_SEARCH_API_KEY
+        sync: false
+      - key: HOWTO_SEARCH_BASE_URL
+        value: https://api.tavily.com
+      - key: HOWTO_DAILY_CAP
+        value: "4"
 
   # Customer shop for conmart.in. Separate from the partner desk so a shop
   # deploy cannot take the commission webhook down. SQLite lives on the disk,

@@ -20,7 +20,7 @@ from app.hyperzod_coupons import HyperzodCoupons
 from app.messaging import build_notifier
 from app.inventory.hyperzod import HyperzodStock
 from app.inventory.sync import start_retry_worker
-from app.routes import admin, books, purchase, staff, tryshop, webhook
+from app.routes import admin, books, howto, purchase, staff, tryshop, webhook
 from app.seed import seed
 
 log = logging.getLogger("conmart")
@@ -117,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin.router)
     app.include_router(purchase.router)
     app.include_router(books.router)
+    app.include_router(howto.router)
     app.include_router(staff.router)
     start_retry_worker(app)
 

@@ -1,0 +1,106 @@
+<section class="card" id="howto">
+  <h2>How to use <span class="hi">कैसे इस्तेमाल करें</span></h2>
+  <p class="small muted">Check the steps before a picture is made. It is added as an extra photo. The cover, price, stock, and listing status stay as they are.</p>
+  {% if dry_run %}
+  <p class="warn-note">Catalog writes are in preview. Attach keeps the picture on this desk and does not change the live product.</p>
+  {% endif %}
+  {% if howto.problems.search or howto.problems.llm or howto.problems.image %}
+  {% if howto.problems.search %}<p class="warn-note">{{ howto.problems.search }}</p>{% endif %}
+  {% if howto.problems.llm %}<p class="warn-note">{{ howto.problems.llm }}</p>{% endif %}
+  {% if howto.problems.image %}<p class="warn-note">{{ howto.problems.image }}</p>{% endif %}
+  {% else %}
+  <p class="small muted">Search, step writing, and pictures are ready on the server.</p>
+  {% endif %}
+  <p class="small muted">{{ howto.used }} of {{ howto.cap }} pictures used for this product today.</p>
+  {% if howto.job_state == 'running' %}
+  <p class="warn-note">{{ howto.job_message or "Drawing the picture." }} This page refreshes until it is ready.</p>
+  {% elif howto.job_state == 'error' and howto.job_message %}
+  <p class="warn-note">{{ howto.job_message }}</p>
+  {% endif %}
+
+  <form method="post" action="/purchase/catalog/{{ product.product_id }}/howto/draft">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset class="choice">
+      <legend>Source</legend>
+      <label><input type="radio" name="source" value="web_search" checked> Web search</label>
+      <label><input type="radio" name="source" value="explanation"> I'll explain</label>
+    </fieldset>
+    <p class="small muted">Web search looks for the manufacturer's instructions and keeps the page link. I'll explain takes Hindi, English, or Hinglish and uses only what you write.</p>
+    <label for="howto-explanation">How you apply it</label>
+    <textarea id="howto-explanation" name="explanation" maxlength="4000" placeholder="Needed only for I'll explain"></textarea>
+    <p class="actions"><button class="btn orange" type="submit">Draft steps</button></p>
+  </form>
+
+  {% if howto.spec %}
+  <h3>{{ howto.spec.product.short_title }}</h3>
+  {% if howto.spec.confidence != 'high' %}
+  <p class="warn-note">These steps need a close look. Keep only what the source said, and check the bag.</p>
+  {% endif %}
+  {% if howto.spec.source.urls %}
+  <p class="small">Source</p>
+  <ul>
+    {% for url in howto.spec.source.urls %}
+    <li><a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if howto.spec.source.uploader_paragraph %}
+  <p class="small muted">{{ howto.spec.source.uploader_paragraph }}</p>
+  {% endif %}
+  {% for item in howto.spec.source.excerpts or [] %}
+  {% if item.excerpt %}<p class="small muted"><strong>{{ item.title }}</strong> {{ item.excerpt }}</p>{% endif %}
+  {% endfor %}
+
+  {% if howto.show_form %}
+  <form method="post" action="/purchase/catalog/{{ product.product_id }}/howto/review">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="short_title">Title on the picture</label>
+    <input id="short_title" name="short_title" value="{{ howto.spec.product.short_title }}" maxlength="80" required>
+    {% for step in howto.spec.steps %}
+    <article class="line">
+      <h3>Step {{ step.n }}</h3>
+      <label for="en_{{ step.n }}">English</label>
+      <textarea id="en_{{ step.n }}" name="en_{{ step.n }}" maxlength="140" required>{{ step.en }}</textarea>
+      <label for="hi_{{ step.n }}">Hindi</label>
+      <textarea id="hi_{{ step.n }}" name="hi_{{ step.n }}" maxlength="140" required>{{ step.hi }}</textarea>
+      <label for="art_{{ step.n }}">Picture, no words</label>
+      <input id="art_{{ step.n }}" name="art_{{ step.n }}" value="{{ step.art_prompt }}" maxlength="400" required>
+    </article>
+    {% endfor %}
+    <label for="footer_source">Source line on the picture</label>
+    <input id="footer_source" name="footer_source" value="{{ howto.spec.footer_source }}" maxlength="120" required>
+    <p class="actions"><button class="btn orange" type="submit">Confirm steps</button></p>
+  </form>
+  {% else %}
+  <ol>
+    {% for step in howto.spec.steps %}
+    <li><strong>{{ step.en }}</strong><span class="hi">{{ step.hi }}</span></li>
+    {% endfor %}
+  </ol>
+  <p class="small muted">{{ howto.spec.footer_source }}</p>
+  {% if howto.job_state != 'running' %}
+  <form method="post" action="/purchase/catalog/{{ product.product_id }}/howto/generate">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="actions">
+      <a class="btn quiet" href="/purchase/catalog/{{ product.product_id }}?tab=howto&amp;edit=1">Edit steps</a>
+      <button class="btn orange" type="submit">Generate picture</button>
+    </p>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+
+  {% if howto.has_image %}
+  <h3>Preview</h3>
+  <img class="howto-preview" alt="How to use preview" src="/purchase/catalog/{{ product.product_id }}/howto/image?v={{ howto.spec.generated_at }}">
+  {% if howto.same_picture_attached %}
+  <p class="small muted">This picture is already on the product.</p>
+  {% elif howto.attached_url %}
+  <p class="small muted">An earlier how-to picture is already in the gallery. Attaching this one adds another photo.</p>
+  {% endif %}
+  <form method="post" action="/purchase/catalog/{{ product.product_id }}/howto/attach">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="actions"><button class="btn orange" type="submit">Attach</button></p>
+  </form>
+  {% endif %}
+</section>

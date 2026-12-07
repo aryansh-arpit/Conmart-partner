@@ -740,6 +740,7 @@ def product_new(request: Request, session: Session = Depends(get_session)):
         cities=_desk_cities(session),
         dry_run=request.app.state.settings.catalog_write_dry_run,
         stock_dry_run=request.app.state.settings.stock_sync_dry_run,
+        howto_enabled=request.app.state.settings.howto_enabled and getattr(request.state, "admin", False),
     )
 
 
@@ -871,7 +872,11 @@ async def product_create(request: Request, session: Session = Depends(get_sessio
     if wants_json:
         return JSONResponse(payload)
     note = "Preview only. The website and app were not changed." if draft.status == "dry_run" else f"Created {draft.sku}."
-    return _redirect(f"/purchase/catalog/{draft.hyperzod_product_id}?tab=specs", note)
+    tab = "specs"
+    if request.app.state.settings.howto_enabled and getattr(request.state, "admin", False):
+        tab = "howto"
+        note = f"{note} How to use is open on this product."
+    return _redirect(f"/purchase/catalog/{draft.hyperzod_product_id}?tab={tab}", note)
 
 
 @router.get("/media/p/{token}")

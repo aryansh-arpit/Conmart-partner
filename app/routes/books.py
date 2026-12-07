@@ -38,6 +38,7 @@ from app.inventory.books import (
 )
 from app.inventory.export import csv_bytes, pdf_bytes, xlsx_bytes
 from app.inventory.live import category_choices, last_sync, load_inventory
+from app.howto.service import panel_state, providers_for
 from app.inventory.hyperzod import HyperzodError, product_update_body
 from app.inventory.products import refresh_catalog, refresh_categories
 from app.inventory.specs import (
@@ -946,7 +947,18 @@ def _product_page(request: Request, session: Session, product: CatalogProduct, t
         copy["faqs"] = [{"question": "", "answer": ""}]
     cities = _cities(session)
     minimum, maximum = _limits(product)
+    settings = request.app.state.settings
+    is_admin = getattr(request.state, "role", "") == "admin"
     chosen = tab if tab in {"details", "specs", "qa", "photos"} else "details"
+    howto = None
+    if settings.howto_enabled and is_admin and tab == "howto":
+        chosen = "howto"
+        howto = panel_state(
+            settings,
+            product,
+            providers_for(request.app),
+            editing=request.query_params.get("edit") == "1",
+        )
     return render(
         request,
         "purchase/product.html",
@@ -956,7 +968,9 @@ def _product_page(request: Request, session: Session, product: CatalogProduct, t
         can_edit=_can_edit_copy(request),
         can_photos=_can_edit_photos(request),
         can_add_photos=_can_add_photos(request),
-        is_admin=getattr(request.state, "role", "") == "admin",
+        is_admin=is_admin,
+        howto_enabled=settings.howto_enabled and is_admin,
+        howto=howto,
         images=load_images(product),
         dry_run=request.app.state.settings.catalog_write_dry_run,
         stock_dry_run=request.app.state.settings.stock_sync_dry_run,

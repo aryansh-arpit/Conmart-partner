@@ -6,6 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DATABASE_URL=sqlite:////data/conmart.db \
     PORT=8000
 
+# libraqm shapes Devanagari on the how-to pictorial. Noto fonts ship in the app.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libraqm0 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .

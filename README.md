@@ -150,6 +150,32 @@ Set `WAREHOUSE_PASSWORD` only as a bootstrap. Day-to-day sign-in is a staff acco
 
 On Render, `BILL_UPLOAD_DIR=/data/uploads` keeps photos on the disk. New tables are created on boot.
 
+## How to use pictorial
+
+On a product page, an admin can make a black-and-white “how to use” picture and attach it as an extra photo. The cover, price, stock, and listing status are not changed. The tab is hidden unless `HOWTO_ENABLED=1`. It stays off until you set that.
+
+The admin chooses **Web search** (the manufacturer’s page or TDS, and the link is kept) or **I’ll explain** (Hindi, English, or Hinglish). Steps are drafted in English and Hindi. They must be confirmed before a picture is drawn. Each step is line art with no text in the art. Numbers, captions, and the Conmart mark are drawn in the app with Noto Sans and Noto Sans Devanagari. The preview has to look right before **Attach**.
+
+Attach uploads the PNG, reads the full product, and sends that full product to `POST /merchant/v1/catalog/product/update` with the new image appended and `is_cover` false. A copy of the product is saved on the desk first. `CATALOG_WRITE_DRY_RUN=1` (the default) saves the preview and does not write to the store. `HOWTO_DAILY_CAP` limits how many pictures one product can generate per day.
+
+Keys are read from the environment only. If one is missing, the page says which variable to set and does not call that provider. Nothing in this flow is tied to a city. The picture belongs to the product.
+
+| Variable | Purpose |
+|---|---|
+| `HOWTO_ENABLED` | `1` shows the tab. Default `0`. |
+| `HOWTO_LLM_API_KEY` | Key for the step writer. |
+| `HOWTO_LLM_BASE_URL` | OpenAI-compatible chat API. Default `https://api.openai.com/v1`. |
+| `HOWTO_LLM_MODEL` | Model name for that API. Required when the feature is on. |
+| `HOWTO_IMAGE_API_KEY` | Key for line art. |
+| `HOWTO_IMAGE_BASE_URL` | OpenAI-compatible image API. Default `https://api.openai.com/v1`. |
+| `HOWTO_IMAGE_MODEL` | Image model name. Required when the feature is on. |
+| `HOWTO_IMAGE_QUALITY` | Sent as `quality` when set. Default `low`. Leave empty to omit it. |
+| `HOWTO_SEARCH_API_KEY` | Key for web search. |
+| `HOWTO_SEARCH_BASE_URL` | Tavily-compatible `POST /search`. Default `https://api.tavily.com`. |
+| `HOWTO_DAILY_CAP` | Pictures per product per day. Default `4`. |
+
+The Docker image installs `libraqm` so Hindi shapes correctly. The fonts are in `app/howto/fonts/` under the SIL Open Font License.
+
 ## MSG91
 
 WhatsApp sends a template, not free text. Submit these to Meta through MSG91, then put the approved names in the env vars and set `MESSAGING_MODE=whatsapp`.

@@ -158,7 +158,7 @@ td, th { padding: 0.6rem 0.35rem; border-bottom: 1px solid var(--line); vertical
   background: #efe6da;
   display: block;
 }
-.tabs { display: flex; gap: 0.4rem; margin: 0.8rem 0 1rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.8rem 0 1rem; }
 .tabs a { text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 0.9rem; background: white; }
 .tabs a.on { background: var(--navy); color: white; border-color: var(--navy); }
 thead th { position: sticky; top: 7.4rem; background: var(--card); z-index: 2; }
@@ -294,6 +294,12 @@ dialog {
   box-shadow: var(--shadow);
 }
 dialog::backdrop { background: rgba(12, 27, 51, 0.45); }
+.choice { border: 0; padding: 0; margin: 0 0 0.8rem; }
+.choice legend { font-size: 0.78rem; color: var(--muted); margin-bottom: 0.35rem; }
+.choice label { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 1rem; color: var(--ink); font-weight: 600; margin: 0 1.2rem 0.4rem 0; }
+.choice input { width: auto; min-height: 0; }
+.howto-preview { width: min(100%, 640px); height: auto; background: white; border: 3px solid var(--navy); border-radius: 12px; }
+.warn-note { background: var(--warn-bg); color: var(--warn); border-radius: 12px; padding: 0.7rem 0.8rem; }
 @media (max-width: 720px) {
   .role-label, .partner-link { display: none; }
 }

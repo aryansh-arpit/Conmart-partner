@@ -1,5 +1,10 @@
 {% extends "purchase/layout.html" %}
 {% block title %}{{ product.name }} · Conmart{% endblock %}
+{% block extra_head %}
+{% if tab == 'howto' and howto and howto.job_state == 'running' %}
+<meta http-equiv="refresh" content="4">
+{% endif %}
+{% endblock %}
 {% block body %}
 <p class="muted small"><a href="/purchase/stock">Live inventory</a></p>
 <h1>{{ product.name }} <span class="hi">{{ product.sku or "no SKU" }}</span></h1>
@@ -9,6 +14,9 @@
   <a class="{% if tab == 'specs' %}on{% endif %}" href="/purchase/catalog/{{ product.product_id }}?tab=specs">Specifications</a>
   <a class="{% if tab == 'qa' %}on{% endif %}" href="/purchase/catalog/{{ product.product_id }}?tab=qa">Q&amp;A</a>
   <a class="{% if tab == 'photos' %}on{% endif %}" href="/purchase/catalog/{{ product.product_id }}?tab=photos">Photos</a>
+  {% if howto_enabled %}
+  <a class="{% if tab == 'howto' %}on{% endif %}" href="/purchase/catalog/{{ product.product_id }}?tab=howto">How to use</a>
+  {% endif %}
 </nav>
 {% if tab == 'details' %}
 <section class="card" id="details">
@@ -136,6 +144,8 @@
     {% endif %}
   </form>
 </section>
+{% elif tab == 'howto' and howto %}
+{% include "purchase/howto.html" %}
 {% else %}
 <section class="card" id="photos">
   <h2>Photos <span class="hi">तस्वीरें</span></h2>

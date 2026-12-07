@@ -49,4 +49,10 @@
     <p class="actions"><button class="btn orange" type="submit">Create</button></p>
   </form>
 </section>
+{% if howto_enabled %}
+<section class="card">
+  <h2>How to use <span class="hi">कैसे इस्तेमाल करें</span></h2>
+  <p>After you save, this product opens on How to use. Search the manufacturer's instructions, or write the method in Hindi, English, or Hinglish. The steps stay editable until you confirm them. The picture is an extra photo. The cover, price, stock, and listing status stay as they are.</p>
+</section>
+{% endif %}
 {% endblock %}

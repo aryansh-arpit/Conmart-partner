@@ -53,6 +53,18 @@ class Settings:
     warehouse_can_add_photos: bool = False
     hyperzod_upload_base: str = "https://upload.hyperzod.app"
     test_shop_password: str = ""
+    howto_enabled: bool = False
+    howto_llm_api_key: str = ""
+    howto_llm_base_url: str = "https://api.openai.com/v1"
+    howto_llm_model: str = ""
+    howto_image_api_key: str = ""
+    howto_image_base_url: str = "https://api.openai.com/v1"
+    howto_image_model: str = ""
+    howto_image_quality: str = "low"
+    howto_search_api_key: str = ""
+    howto_search_base_url: str = "https://api.tavily.com"
+    howto_daily_cap: int = 4
+    howto_inline: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -102,6 +114,12 @@ class Settings:
             refresh_seconds = 0
         catalog_write_dry_run = _flag(os.getenv("CATALOG_WRITE_DRY_RUN", "1"))
         upload_base = (os.getenv("HYPERZOD_UPLOAD_BASE", "https://upload.hyperzod.app").strip() or "https://upload.hyperzod.app").rstrip("/")
+        try:
+            howto_cap = int((os.getenv("HOWTO_DAILY_CAP", "4") or "4").strip() or "4")
+        except ValueError:
+            howto_cap = 4
+        if howto_cap < 0:
+            howto_cap = 4
         return cls(
             env=env,
             database_url=os.getenv("DATABASE_URL", "sqlite:///./data/conmart.db").strip(),
@@ -141,6 +159,17 @@ class Settings:
             warehouse_can_add_photos=_flag(os.getenv("WAREHOUSE_CAN_ADD_PHOTOS", "0"), default=False),
             hyperzod_upload_base=upload_base,
             test_shop_password=os.getenv("TEST_SHOP_PASSWORD", "").strip(),
+            howto_enabled=_flag(os.getenv("HOWTO_ENABLED"), default=False),
+            howto_llm_api_key=os.getenv("HOWTO_LLM_API_KEY", "").strip(),
+            howto_llm_base_url=_base_url("HOWTO_LLM_BASE_URL", "https://api.openai.com/v1"),
+            howto_llm_model=os.getenv("HOWTO_LLM_MODEL", "").strip(),
+            howto_image_api_key=os.getenv("HOWTO_IMAGE_API_KEY", "").strip(),
+            howto_image_base_url=_base_url("HOWTO_IMAGE_BASE_URL", "https://api.openai.com/v1"),
+            howto_image_model=os.getenv("HOWTO_IMAGE_MODEL", "").strip(),
+            howto_image_quality=os.getenv("HOWTO_IMAGE_QUALITY", "low").strip(),
+            howto_search_api_key=os.getenv("HOWTO_SEARCH_API_KEY", "").strip(),
+            howto_search_base_url=_base_url("HOWTO_SEARCH_BASE_URL", "https://api.tavily.com"),
+            howto_daily_cap=howto_cap,
         )
 
     @property
@@ -150,6 +179,10 @@ class Settings:
     @property
     def hyperzod_configured(self) -> bool:
         return bool(self.hyperzod_api_key and self.hyperzod_tenant_id)
+
+
+def _base_url(name: str, default: str) -> str:
+    return (os.getenv(name, default).strip() or default).rstrip("/")
 
 
 def _flag(value: str | None, default: bool = True) -> bool:

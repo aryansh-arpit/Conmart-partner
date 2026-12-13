@@ -1,4 +1,5 @@
 import { CheckoutForm } from "@/components/checkout-form";
+import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { MoneyRow } from "@/components/shop";
 import { razorpayEnabled } from "@/lib/auth";
 import { prepareCheckout } from "@/lib/checkout";
@@ -43,6 +44,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           khata={khata}
           coupon={coupon}
           pincode={shop.pin?.status === "ok" ? shop.pin.code : ""}
+          ordersOpen={ordersAccepted()}
+          closedMessage={ORDERS_CLOSED_MESSAGE}
         />
       </div>
       <aside className="order-1 h-fit space-y-2 rounded-2xl border border-line bg-white p-4 md:order-2">

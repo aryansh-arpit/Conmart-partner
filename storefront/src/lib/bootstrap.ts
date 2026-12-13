@@ -6,6 +6,7 @@ import { applyBuiltSeed } from "./seed-apply";
 import type { CatalogFile } from "./catalog-types";
 import { getDb, nowIso } from "./db";
 import { banners, cities, coupons, notificationTemplates, pincodes, products, settings, staff, stores } from "./db/schema";
+import { seedPhase2 } from "./phase2-seed";
 import { SETTING_DEFAULTS } from "./settings";
 
 type CitySeed = {
@@ -189,4 +190,5 @@ export function bootstrap(): void {
       }
     }
   }
+  seedPhase2();
 }

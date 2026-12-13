@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { addFaq, addImage, saveCityPrice, saveProduct, saveStock, saveVariant } from "@/lib/actions/admin";
+import { uploadProductImage } from "@/lib/actions/phase2";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { can } from "@/lib/permissions";
@@ -98,6 +99,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
       <section>
         <h2 className="font-semibold">Images</h2>
         <ul className="text-xs text-steel">{images.map((image) => <li key={image.url} className="truncate">{image.url}</li>)}</ul>
+        {owner ? <form action={uploadProductImage} className="mt-2 flex flex-wrap gap-2"><input type="hidden" name="productId" value={String(product.id)} /><input name="file" type="file" accept="image/jpeg,image/png,image/webp" className="text-sm" /><button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Upload image</button></form> : null}
         {owner ? <form action={addImage} className="mt-2 flex gap-2"><input type="hidden" name="productId" value={String(product.id)} /><input name="url" placeholder="https:// image URL" className="h-11 flex-1 rounded-lg border border-line px-2" /><button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Add</button></form> : null}
       </section>
       <section>

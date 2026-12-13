@@ -1,0 +1,74 @@
+const json = { "application/json": { schema: { type: "object", additionalProperties: true } } };
+const bearer = [{ bearerAuth: [] }];
+
+function op(summary: string, extra: Record<string, unknown> = {}) {
+  return { summary, responses: { "200": { description: "JSON envelope { ok, data | error }" } }, ...extra };
+}
+
+export function openApiDocument() {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Conmart Storefront API",
+      version: "1.0.0",
+      description:
+        "Versioned API for the Conmart shop, rider app, and partner sync. Customer and rider calls use Authorization: Bearer tokens. Orders stay closed until accept_orders is turned on.",
+    },
+    servers: [{ url: "/api/v1" }],
+    components: {
+      securitySchemes: { bearerAuth: { type: "http", scheme: "bearer" } },
+      schemas: {
+        Envelope: {
+          type: "object",
+          properties: {
+            ok: { type: "boolean" },
+            data: {},
+            error: { type: "object", properties: { code: { type: "string" }, message: { type: "string" } } },
+          },
+          required: ["ok"],
+        },
+      },
+    },
+    paths: {
+      "/openapi.json": { get: op("OpenAPI document") },
+      "/config": { get: op("Store config including the public accept_orders flag") },
+      "/cities": { get: op("Cities configured for delivery, including ones not open yet") },
+      "/pincode/check": { post: op("Check a pincode", { requestBody: { content: json } }) },
+      "/catalog": { get: op("Product cards for a city") },
+      "/categories": { get: op("Category tree roots") },
+      "/categories/{slug}": { get: op("One category and its products", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
+      "/products/{slug}": { get: op("Product detail", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
+      "/search": { get: op("Search suggestions. tmt is a whole word and sariya maps to tmt/rebar.") },
+      "/auth/otp": { post: op("Request a customer OTP. No SMS unless CUSTOMER_OTP_DISPATCH=true.", { requestBody: { content: json } }) },
+      "/auth/verify": { post: op("Verify OTP and issue a bearer token plus cookie", { requestBody: { content: json } }) },
+      "/auth/me": { get: op("Current customer", { security: bearer }) },
+      "/cart": { get: op("Read the cart", { security: bearer }) },
+      "/cart/items": {
+        post: op("Add a variant to the cart", { security: bearer, requestBody: { content: json } }),
+        patch: op("Set a line quantity. 0 removes it.", { security: bearer, requestBody: { content: json } }),
+      },
+      "/cart/items/{id}": { delete: op("Remove a cart line", { security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }] }) },
+      "/checkout/quote": { post: op("Price the cart. Includes acceptOrders.", { requestBody: { content: json } }) },
+      "/orders": {
+        get: op("Customer orders", { security: bearer }),
+        post: op("Place a COD order from explicit lines or, with cartId, from the cart", { security: bearer, requestBody: { content: json } }),
+      },
+      "/orders/{id}/track": { get: op("Live tracking", { parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }, { name: "token", in: "query", schema: { type: "string" } }] }) },
+      "/custom/quote": { post: op("Price a made-to-order product without placing it", { requestBody: { content: json } }) },
+      "/custom/order": { post: op("Place or quote a made-to-order product. Blocked while accept_orders is off.", { security: bearer, requestBody: { content: json } }) },
+      "/rider/auth": { post: op("Rider phone + PIN. Returns a bearer token and sets a cookie. Dev mode can request an OTP with intent=otp.", { requestBody: { content: json } }) },
+      "/rider/me": { get: op("Rider profile", { security: bearer }) },
+      "/rider/orders": { get: op("Assigned jobs with weight and vehicle class", { security: bearer }) },
+      "/rider/orders/{id}/status": { post: op("ASSIGNED to ACCEPTED, PICKED_UP, OUT_FOR_DELIVERY, or FAILED", { security: bearer, requestBody: { content: json } }) },
+      "/rider/orders/{id}/pod": { post: op("Proof of delivery photo, OTP, and recipient", { security: bearer }) },
+      "/rider/location": { post: op("GPS ping", { security: bearer, requestBody: { content: json } }) },
+      "/rider/availability": {
+        get: op("Shift, vehicle, city", { security: bearer }),
+        post: op("Go online or offline and update vehicle capacity", { security: bearer, requestBody: { content: json } }),
+      },
+      "/partner/sync/catalog": { post: op("HMAC catalog sync") },
+      "/partner/sync/stock": { post: op("HMAC warehouse stock sync") },
+      "/partner/sync/orders": { post: op("HMAC order note sync") },
+    },
+  };
+}

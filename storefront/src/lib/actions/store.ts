@@ -19,7 +19,9 @@ import {
   setLang,
   setPin,
 } from "../auth";
+import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
 import { prepareCheckout, takeStock } from "../checkout";
+import { saveOrderPlan } from "../fleet";
 import { customPrice, type CustomMeasure } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { gstFromInclusive } from "../pricing";
@@ -210,6 +212,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   if (!rateLimit(`checkout:${await clientIp()}`, 8, 10 * 60 * 1000)) {
     return { error: "Too many checkout attempts. Wait a few minutes." };
   }
+  if (!ordersAccepted()) return { error: ORDERS_CLOSED_MESSAGE };
   const checkoutCartId = await cartId();
   const parsed = checkoutSchema.safeParse({
     name: String(formData.get("name") || ""),
@@ -355,6 +358,11 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };
   }
+  try {
+    saveOrderPlan(orderId);
+  } catch (error) {
+    console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
+  }
   if (method === "razorpay") {
     const gateway = await createRazorpayOrder(number, prepared.quote.totalPaise);
     if (!gateway) return { error: "Online payment could not be started. The order is saved as unpaid." };
@@ -454,6 +462,7 @@ export async function placeCustomOrder(formData: FormData) {
   const productId = Number(formData.get("productId"));
   const product = getDb().select().from(products).where(eq(products.id, productId)).get();
   if (!product || product.listing !== "custom" || !product.customConfig) redirect("/");
+  if (!ordersAccepted()) redirect(`/p/${product.slug}?error=closed`);
   const config = JSON.parse(product.customConfig) as CustomConfig;
   const rate = config.rates.find((item) => item.code === String(formData.get("rate") || ""));
   const preset = String(formData.get("presetSize") || "");
@@ -549,6 +558,11 @@ export async function placeCustomOrder(formData: FormData) {
       createdAt: nowIso(),
     })
     .run();
+  try {
+    saveOrderPlan(orderId);
+  } catch (error) {
+    console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
+  }
   await notifyOrder(orderId);
   redirect(`/order/${number}?t=${token}`);
 }

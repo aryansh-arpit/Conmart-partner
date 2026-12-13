@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { updateCartItem } from "@/lib/actions/store";
 import { MoneyRow } from "@/components/shop";
 import { prepareCheckout } from "@/lib/checkout";
@@ -40,6 +41,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
           <p className="text-xs text-steel">{t(shop.lang, "tax_note")}</p>
         </aside>
       ) : shop.lines.length ? <p className="text-sm text-bad">{preview.error}</p> : null}
+      {shop.lines.length && !ordersAccepted() ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{ORDERS_CLOSED_MESSAGE}</p> : null}
       {shop.lines.length ? <Link href={`/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`} className="flex h-12 items-center justify-center rounded-xl bg-amber font-semibold text-navy">{t(shop.lang, "checkout")}</Link> : null}
     </div>
   );

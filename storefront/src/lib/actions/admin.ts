@@ -662,6 +662,9 @@ export async function saveSettings(formData: FormData) {
   for (const key of keys) setSetting(key, String(formData.get(key) || ""));
   setSetting("prices_include_gst", formData.get("prices_include_gst") === "on" ? "true" : "false");
   setSetting("accept_outside_hours", formData.get("accept_outside_hours") === "on" ? "true" : "false");
+  const { acceptOrdersLockedOff } = await import("../accept-orders");
+  const wantOrders = formData.get("accept_orders") === "on" && !acceptOrdersLockedOff();
+  setSetting("accept_orders", wantOrders ? "true" : "false");
   audit(user.id, "settings.save", "settings", "store", getSettingSafe());
   go("/admin/settings", "Settings saved");
 }

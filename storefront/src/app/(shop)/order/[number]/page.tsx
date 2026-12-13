@@ -26,6 +26,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {order.status.replaceAll("_", " ")} · {order.paymentMethod.toUpperCase()} · {order.paymentStatus}</p>
       <p>{order.guestName} · {displayPhone(order.guestPhone)}</p>
       <p>{order.addressLine}, {order.area} {order.pincode}</p>
+      <a className="inline-flex h-12 items-center font-semibold text-navy" href={`/orders/${order.id}/track?t=${order.publicToken}`}>Track this delivery</a>
       <ul className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm">
         {items.map((item) => <li key={item.id} className="flex justify-between gap-3"><span>{item.qty} × {item.name}</span><span>{formatInr(item.unitPaise * item.qty)}</span></li>)}
         <li className="flex justify-between border-t border-line pt-2 font-semibold"><span>{t(shop.lang, "total")}</span><span>{formatInr(order.totalPaise)}</span></li>

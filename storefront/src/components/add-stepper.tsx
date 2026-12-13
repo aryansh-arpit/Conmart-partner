@@ -29,7 +29,7 @@ export function AddStepper({
             await addToCart(variantId, 1);
           });
         }}
-        className={`border-[1.5px] border-coral bg-[#FDF0EC] font-extrabold uppercase tracking-wide text-coral-dk hover:bg-coral hover:text-white disabled:opacity-60 ${wide ? "h-12 flex-1 rounded-xl text-base" : "h-[34px] min-w-[72px] rounded-[9px] px-3 text-[13px]"}`}
+        className={`border-[1.5px] border-coral bg-[#FDF0EC] font-extrabold uppercase tracking-wide text-coral-dk hover:bg-coral hover:text-white disabled:opacity-60 ${wide ? "h-12 flex-1 rounded-xl text-base" : "min-h-11 min-w-[72px] rounded-[9px] px-3 text-[13px]"}`}
       >
         Add
       </button>
@@ -37,7 +37,7 @@ export function AddStepper({
   }
 
   return (
-    <div className={`flex items-center justify-between bg-coral text-white shadow-[0_3px_10px_rgba(228,91,60,.28)] ${wide ? "h-12 w-[132px] rounded-xl" : "h-[34px] min-w-[72px] rounded-[9px]"}`}>
+    <div className={`flex items-center justify-between bg-coral text-white shadow-[0_3px_10px_rgba(228,91,60,.28)] ${wide ? "h-12 w-[132px] rounded-xl" : "min-h-11 min-w-[88px] rounded-[9px]"}`}>
       <button
         type="button"
         className="grid h-full w-8 place-items-center text-lg"

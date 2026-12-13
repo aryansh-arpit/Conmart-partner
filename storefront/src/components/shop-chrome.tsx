@@ -163,6 +163,10 @@ export function ShopChrome({
               <p className="truncate text-base font-extrabold leading-tight">{delivery}</p>
               <p className="truncate text-xs text-steel">📍 {pin?.status === "ok" ? pin.code : city.locality}</p>
             </div>
+            <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white md:hidden">
+              Cart
+              {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
+            </Link>
             <div className="hidden min-w-0 flex-1 md:block"><TypingSearch /></div>
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
             <Link href="/account/login" className="hidden text-sm font-semibold md:inline">Login</Link>
@@ -185,18 +189,28 @@ export function ShopChrome({
         <PincodeCard city={city} pin={pin} />
         <main className="mx-auto w-full max-w-[1440px]">{children}</main>
         {footer}
-        <nav className="no-print fixed inset-x-0 bottom-3 z-30 flex items-end justify-center gap-2 px-3 md:hidden">
-          <ul className="flex h-14 flex-1 items-center justify-around rounded-full border border-white/60 bg-white/75 shadow-[0_2px_21px_rgba(0,0,0,.1)] backdrop-blur">
-            <li><Link href="/" className="grid place-items-center px-3 text-[10px] font-semibold">Home</Link></li>
-            <li><Link href="/#shop-categories" className="grid place-items-center px-3 text-[10px] font-semibold">Categories</Link></li>
-            <li><Link href="/cart" className="relative grid place-items-center px-3 text-[10px] font-semibold">Cart{count > 0 ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-navy text-[10px] text-white">{count}</span> : null}</Link></li>
-            <li><Link href="/account/orders" className="grid place-items-center px-3 text-[10px] font-semibold">Account</Link></li>
+        <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 flex items-end justify-center gap-2 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }}>
+          <ul className="relative flex h-14 flex-1 items-stretch overflow-hidden rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
+            <span aria-hidden className="pointer-events-none absolute inset-0 border border-white/60 bg-white/80 backdrop-blur" />
+            {[
+              ["/", "Home"],
+              ["/#shop-categories", "Categories"],
+              ["/cart", "Cart"],
+              ["/account/orders", "Account"],
+            ].map(([href, label]) => (
+              <li key={label} className="relative z-10 flex min-w-0 flex-1">
+                <Link href={href} className="flex min-h-11 w-full flex-col items-center justify-center px-1 text-[11px] font-semibold">
+                  {label}
+                  {label === "Cart" && count > 0 ? <span className="mt-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-navy px-1 text-[10px] text-white">{count}</span> : null}
+                </Link>
+              </li>
+            ))}
           </ul>
-          <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="grid h-[54px] w-[54px] place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)]">
+          <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)]">
             {help ? "×" : "?"}
           </button>
         </nav>
-        <button type="button" onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
+        <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
           {help ? "×" : "Help"}
         </button>
         {help ? <HelpPanel city={city} rain={rain} onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
@@ -227,7 +241,7 @@ function HelpPanel({ city, rain, onClose, onPincode }: { city: CityProfile; rain
   }
   const chips = ["Delivery time", "Check my pincode", "Track my order", "Returns & refunds", "Payment options", "Cancel an order", "Bulk / contractor order"];
   return (
-    <section className="no-print fixed bottom-24 right-3 z-40 flex h-[min(540px,70vh)] w-[min(340px,calc(100vw-24px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20">
+    <section className="no-print fixed bottom-24 right-3 z-50 flex h-[min(540px,70vh)] w-[min(340px,calc(100vw-24px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20">
       <header className="flex items-center gap-2 bg-gradient-to-r from-navy to-navy-2 px-3 py-3 text-white">
         <span className="grid h-9 w-9 place-items-center rounded-full bg-white font-extrabold text-navy">C</span>
         <span><span className="block text-sm font-extrabold">Conmart Help</span><span className="block text-xs text-white/80">Usually replies instantly</span></span>

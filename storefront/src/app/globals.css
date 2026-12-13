@@ -30,7 +30,8 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 .prose-details ul, .prose-details ol { margin: 0.4rem 0 0.4rem 1.1rem; }
 .prose-details h2, .prose-details h3 { margin-top: 0.8rem; font-weight: 700; }
 
-.cm-rain { pointer-events: none; position: fixed; inset: 0; z-index: 40; overflow: hidden; }
+.cm-rain, .cm-rain * { pointer-events: none; }
+.cm-rain { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
 .cm-rain i {
   position: absolute;
   top: -10%;
@@ -39,6 +40,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   background: rgba(255, 255, 255, .55);
   animation: cm-fall 1.1s linear infinite;
 }
+.cm-tabbar a, .cm-tabbar button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 @keyframes cm-fall { to { transform: translateY(110vh); } }
 @media (prefers-reduced-motion: reduce) {
   .cm-rain { display: none; }

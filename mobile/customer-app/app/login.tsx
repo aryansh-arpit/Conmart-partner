@@ -21,8 +21,14 @@ export default function LoginScreen() {
     setError(null);
     try {
       const challenge = await api.requestOtp(phone);
-      setSent(challenge.sent);
-      setHint(challenge.message);
+      setSent(challenge.ok);
+      setHint(
+        challenge.devCode
+          ? `Dev code ${challenge.devCode}. SMS stays off unless the server enables it.`
+          : api.usingFallback()
+            ? "Login API is not deployed yet. Enter any 6-digit code on this phone."
+            : "If SMS is enabled, the code is on its way. Otherwise the server returns no code.",
+      );
     } catch (cause) {
       setError(errorText(cause));
     } finally {

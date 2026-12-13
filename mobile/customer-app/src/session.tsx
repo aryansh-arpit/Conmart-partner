@@ -1,14 +1,15 @@
 import {
   cityProfile,
   DEFAULT_CITY_SLUG,
-  type Cart,
+  listCities,
+  type CartPayload,
   type CityProfile,
   type Customer,
   type HealthResponse,
-  type Serviceability,
+  type PinCheck,
 } from "@conmart/shared";
 import * as SecureStore from "expo-secure-store";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 
 const CITY_KEY = "conmart.customer.city";
@@ -18,12 +19,12 @@ type SessionValue = {
   ready: boolean;
   city: CityProfile;
   setCity: (slug: string) => void;
-  pin: Serviceability | null;
-  checkPin: (code: string) => Promise<Serviceability>;
+  pin: PinCheck | null;
+  checkPin: (code: string) => Promise<PinCheck>;
   customer: Customer | null;
   refreshCustomer: () => Promise<void>;
   signOut: () => Promise<void>;
-  cart: Cart | null;
+  cart: CartPayload | null;
   refreshCart: () => Promise<void>;
   acceptOrders: boolean;
   orderMessage: string;
@@ -52,23 +53,26 @@ async function writeStore(key: string, value: string): Promise<void> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [city, setCityState] = useState<CityProfile>(cityProfile(DEFAULT_CITY_SLUG));
-  const [pin, setPin] = useState<Serviceability | null>(null);
+  const [pin, setPin] = useState<PinCheck | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [cart, setCart] = useState<Cart | null>(null);
+  const [cart, setCart] = useState<CartPayload | null>(null);
   const [acceptOrders, setAcceptOrders] = useState(false);
   const [orderMessage, setOrderMessage] = useState("Orders are paused until Conmart turns ordering on.");
   const [fallback, setFallback] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const cityRef = useRef(city);
+  cityRef.current = city;
 
-  const setCity = useCallback((slug: string) => {
+  const applyCity = useCallback((slug: string) => {
     const next = cityProfile(slug);
     setCityState(next);
     void writeStore(CITY_KEY, next.slug);
   }, []);
 
   const refreshCart = useCallback(async () => {
-    const next = await api.getCart();
+    const next = await api.cart(cityRef.current.slug);
     setCart(next);
+    setAcceptOrders(next.acceptOrders);
     setFallback(api.usingFallback());
   }, []);
 
@@ -79,17 +83,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const checkPin = useCallback(async (code: string) => {
-    const result = await api.checkServiceability(code);
+    const result = await api.checkPincode(code);
     setPin(result);
+    setAcceptOrders(result.acceptOrders);
     setFallback(api.usingFallback());
-    if (result.status === "ok" || result.status === "soon") {
-      const next = cityProfile(result.citySlug);
-      setCityState(next);
-      void writeStore(CITY_KEY, next.slug);
+    if (result.status === "ok") applyCity(result.citySlug);
+    if (result.status === "soon") {
+      const match = listCities().find((item) => item.name === result.cityName);
+      if (match) applyCity(match.slug);
     }
     void writeStore(PIN_KEY, result.code);
     return result;
-  }, []);
+  }, [applyCity]);
 
   const signOut = useCallback(async () => {
     await api.logout();
@@ -101,25 +106,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void (async () => {
       const savedCity = await readStore(CITY_KEY);
       const savedPin = await readStore(PIN_KEY);
+      const initial = cityProfile(savedCity || DEFAULT_CITY_SLUG);
       if (!active) return;
-      setCityState(cityProfile(savedCity || DEFAULT_CITY_SLUG));
+      setCityState(initial);
+      cityRef.current = initial;
       const [nextCustomer, nextCart, config, nextHealth, nextPin] = await Promise.all([
         api.currentCustomer(),
-        api.getCart(),
-        api.checkoutConfig(),
+        api.cart(initial.slug),
+        api.storeConfig(),
         api.health(),
-        savedPin ? api.checkServiceability(savedPin) : Promise.resolve(null),
+        savedPin ? api.checkPincode(savedPin) : Promise.resolve(null),
       ]);
       if (!active) return;
       setCustomer(nextCustomer);
       setCart(nextCart);
-      setAcceptOrders(config.accept_orders);
-      setOrderMessage(config.message);
+      setAcceptOrders(config.acceptOrders);
+      setOrderMessage(config.closedMessage);
       setHealth(nextHealth);
       setFallback(api.usingFallback());
       if (nextPin) {
         setPin(nextPin);
-        if (nextPin.status === "ok" || nextPin.status === "soon") setCityState(cityProfile(nextPin.citySlug));
+        if (nextPin.status === "ok") setCityState(cityProfile(nextPin.citySlug));
       }
       setReady(true);
     })();
@@ -132,7 +139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       ready,
       city,
-      setCity,
+      setCity: applyCity,
       pin,
       checkPin,
       customer,
@@ -145,7 +152,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       fallback,
       health,
     }),
-    [ready, city, setCity, pin, checkPin, customer, refreshCustomer, signOut, cart, refreshCart, acceptOrders, orderMessage, fallback, health],
+    [ready, city, applyCity, pin, checkPin, customer, refreshCustomer, signOut, cart, refreshCart, acceptOrders, orderMessage, fallback, health],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

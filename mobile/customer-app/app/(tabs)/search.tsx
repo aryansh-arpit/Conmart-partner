@@ -1,4 +1,4 @@
-import { HINGLISH_SUGGEST_CHIPS, type SuggestResponse } from "@conmart/shared";
+import { HINGLISH_SUGGEST_CHIPS, type SearchResult } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -12,7 +12,7 @@ export default function SearchScreen() {
   const router = useRouter();
   const { city } = useSession();
   const [query, setQuery] = useState(param(params.q));
-  const [data, setData] = useState<SuggestResponse>({ categories: [], products: [] });
+  const [data, setData] = useState<SearchResult>({ source: "empty", city: null, categories: [], products: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +24,7 @@ export default function SearchScreen() {
   useEffect(() => {
     const q = query.trim();
     if (!q) {
-      setData({ categories: [], products: [] });
+      setData({ source: "empty", city: null, categories: [], products: [] });
       setError(null);
       setLoading(false);
       return;
@@ -33,7 +33,7 @@ export default function SearchScreen() {
     setLoading(true);
     const timer = setTimeout(() => {
       void api
-        .suggest(q, city.slug)
+        .search(q, city.slug)
         .then((next) => {
           if (!active) return;
           setData(next);
@@ -70,7 +70,9 @@ export default function SearchScreen() {
           </Pressable>
         ))}
       </View>
-      <Muted>Live suggestions for {city.name} from conmart.in</Muted>
+      <Muted>
+        {data.source === "v1" ? `Phase 2 search for ${city.name}` : data.source === "suggest" ? `Live suggestions for ${city.name}` : `Suggestions for ${city.name}`}
+      </Muted>
       {loading ? <Loading /> : null}
       {error ? <Muted>{error}</Muted> : null}
       {data.categories.map((category) => (

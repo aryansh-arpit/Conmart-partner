@@ -1,4 +1,4 @@
-import { type Category } from "@conmart/shared";
+import { type CategoryCard } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -10,14 +10,14 @@ import { Card, Loading, Muted, Screen, errorText } from "@/src/ui";
 export default function CategoriesScreen() {
   const { city } = useSession();
   const router = useRouter();
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<CategoryCard[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     void api
-      .listCategories(city.slug)
+      .categories()
       .then((next) => {
         if (!active) return;
         setCategories(next);
@@ -43,7 +43,7 @@ export default function CategoriesScreen() {
         <Pressable key={category.slug} onPress={() => router.push({ pathname: "/category/[slug]", params: { slug: category.slug, name: category.name } })}>
           <Card>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{category.name}</Text>
-            <Muted>{category.productCount} products · GST {category.gstRateBps / 100}% included</Muted>
+            <Muted>{category.count} products · GST {category.gstRateBps / 100}% included</Muted>
           </Card>
         </Pressable>
       ))}

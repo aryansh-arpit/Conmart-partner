@@ -1,22 +1,11 @@
-import {
-  formatPaise,
-  formatWeight,
-  normalizePhone,
-  PAYMENT_LABEL,
-  vehicleLabel,
-  weightClassLabel,
-  type PaymentMethod,
-  type QuoteResult,
-} from "@conmart/shared";
+import { formatPaise, formatWeight, normalizePhone, pinSummary, vehicleForLoadKg, vehicleLabel, type CheckoutQuote } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text } from "react-native";
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
-import { Badge, Banner, Button, Card, Field, Muted, Screen, errorText } from "@/src/ui";
-
-const METHODS: PaymentMethod[] = ["cod", "upi", "razorpay", "khata"];
+import { Banner, Button, Card, Field, Muted, Screen, errorText } from "@/src/ui";
 
 export default function CheckoutScreen() {
   const { city, pin, customer, acceptOrders, orderMessage, cart } = useSession();
@@ -26,14 +15,13 @@ export default function CheckoutScreen() {
   const [address, setAddress] = useState("");
   const [area, setArea] = useState(city.locality);
   const [landmark, setLandmark] = useState("");
-  const [gstin, setGstin] = useState("");
   const [notes, setNotes] = useState("");
   const [coupon, setCoupon] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
-  const [method, setMethod] = useState<PaymentMethod>("cod");
-  const [quote, setQuote] = useState<QuoteResult | null>(null);
+  const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const ordersOpen = acceptOrders && quote?.acceptOrders === true;
 
   useEffect(() => {
     if (!pin || pin.status !== "ok") {
@@ -42,12 +30,12 @@ export default function CheckoutScreen() {
     }
     let active = true;
     void api
-      .quote({ citySlug: pin.citySlug, pincode: pin.code, couponCode: appliedCoupon || null })
+      .quote({ pincode: pin.code, coupon: appliedCoupon })
       .then((next) => {
         if (active) setQuote(next);
       })
       .catch((cause: unknown) => {
-        if (active) setQuote({ ok: false, accept_orders: false, error: errorText(cause) });
+        if (active) setMessage(errorText(cause));
       });
     return () => {
       active = false;
@@ -55,7 +43,7 @@ export default function CheckoutScreen() {
   }, [pin, appliedCoupon, cart]);
 
   async function place() {
-    if (!acceptOrders || !pin || pin.status !== "ok") return;
+    if (!ordersOpen || !pin || pin.status !== "ok") return;
     if (!name.trim() || !address.trim() || !normalizePhone(phone)) {
       setMessage("Add your name, a 10-digit mobile number, and the site address.");
       return;
@@ -64,19 +52,16 @@ export default function CheckoutScreen() {
     setMessage(null);
     try {
       const result = await api.placeOrder({
-        citySlug: pin.citySlug,
-        pincode: pin.code,
         name: name.trim(),
         phone,
         address: address.trim(),
         area: area.trim(),
         landmark: landmark.trim(),
-        gstin: gstin.trim(),
-        notes: notes.trim(),
-        paymentMethod: method,
-        couponCode: appliedCoupon || null,
+        pincode: pin.code,
+        coupon: appliedCoupon,
+        note: notes.trim(),
       });
-      if (!result.ok) setMessage(result.message);
+      setMessage(result.ok ? `Order ${result.number} placed.` : result.message);
     } catch (cause) {
       setMessage(errorText(cause));
     } finally {
@@ -84,18 +69,20 @@ export default function CheckoutScreen() {
     }
   }
 
+  const grams = (quote?.lines ?? []).reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
+
   return (
     <Screen>
-      {!acceptOrders ? (
+      {!ordersOpen ? (
         <Banner>
           <Text style={{ color: colors.ink, fontWeight: "800" }}>Ordering is paused</Text>
-          <Muted>{orderMessage}</Muted>
-          <Muted>You can still check the quote. The place-order button stays locked, and nothing is sent to the store.</Muted>
+          <Muted>{quote?.closedMessage || orderMessage}</Muted>
+          <Muted>You can still check the quote. Place order stays locked, and nothing is sent to the store.</Muted>
         </Banner>
       ) : null}
       {pin?.status === "ok" ? (
         <Card>
-          <Text style={{ color: colors.teal, fontWeight: "800" }}>{pin.message}</Text>
+          <Text style={{ color: colors.teal, fontWeight: "800" }}>{pinSummary(pin)}</Text>
         </Card>
       ) : (
         <Card>
@@ -108,46 +95,33 @@ export default function CheckoutScreen() {
       <Field label="Site / house address" value={address} onChangeText={setAddress} placeholder="House, street, site gate" />
       <Field label="Area" value={area} onChangeText={setArea} />
       <Field label="Landmark" value={landmark} onChangeText={setLandmark} />
-      <Field label="GSTIN (optional)" value={gstin} onChangeText={setGstin} autoCapitalize="characters" />
       <Field label="Note for the rider" value={notes} onChangeText={setNotes} multiline />
-      <Field label="Coupon" value={coupon} onChangeText={setCoupon} autoCapitalize="characters" placeholder="WELCOME10 on the practice quote" />
+      <Field label="Coupon" value={coupon} onChangeText={setCoupon} autoCapitalize="characters" placeholder="Coupon code" />
       <Button label="Apply coupon" tone="ghost" onPress={() => setAppliedCoupon(coupon.trim())} />
-      <Text style={{ color: colors.ink, fontWeight: "800" }}>Payment</Text>
-      <View style={{ gap: 8 }}>
-        {METHODS.map((item) => {
-          const locked = item === "khata" && !customer;
-          return (
-            <Pressable key={item} onPress={() => (locked ? router.push("/login") : setMethod(item))}>
-              <Card>
-                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                  <Text style={{ color: colors.ink, fontWeight: "700" }}>{PAYMENT_LABEL[item]}</Text>
-                  {method === item && !locked ? <Badge label="Selected" tone="coral" /> : null}
-                </View>
-                {locked ? <Muted>Log in to use Khata.</Muted> : null}
-              </Card>
-            </Pressable>
-          );
-        })}
-      </View>
       <Card>
-        {quote?.ok ? (
+        <Text style={{ color: colors.ink, fontWeight: "800" }}>Cash on delivery</Text>
+        <Muted>Phase 2 place-order is COD. UPI, Razorpay, and Khata are not on this contract yet.</Muted>
+      </Card>
+      <Card>
+        {quote?.quote ? (
           <>
-            <Text style={{ color: colors.ink }}>Subtotal {formatPaise(quote.subtotalPaise)}</Text>
-            <Text style={{ color: colors.ink }}>Discount {formatPaise(quote.discountPaise)}</Text>
-            <Text style={{ color: colors.ink }}>Delivery {formatPaise(quote.deliveryPaise)}</Text>
-            <Text style={{ color: colors.ink }}>GST included {formatPaise(quote.taxPaise)}</Text>
-            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 18 }}>Total {formatPaise(quote.totalPaise)}</Text>
+            <Text style={{ color: colors.ink }}>Subtotal {formatPaise(quote.quote.subtotalPaise)}</Text>
+            <Text style={{ color: colors.ink }}>Discount {formatPaise(quote.quote.discountPaise)}</Text>
+            <Text style={{ color: colors.ink }}>Delivery {formatPaise(quote.quote.deliveryPaise)}</Text>
+            <Text style={{ color: colors.ink }}>GST included {formatPaise(quote.quote.taxPaise)}</Text>
+            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 18 }}>Total {formatPaise(quote.quote.totalPaise)}</Text>
             <Muted>
-              {formatWeight(quote.totalWeightKg)} · {weightClassLabel(quote.weightClass)} · {vehicleLabel(quote.vehicleClass)}
+              {formatWeight(grams / 1000)} · {vehicleLabel(vehicleForLoadKg(grams / 1000))}
             </Muted>
-            <Muted>Prices include GST. Delivery is inside the city radius.</Muted>
+            {quote.pin ? <Muted>{quote.pin.cityName} · {quote.pin.timing}</Muted> : null}
+            <Muted>Prices include GST.</Muted>
           </>
         ) : (
-          <Muted>{quote?.error ?? "Add items and a serviceable pincode to see the quote."}</Muted>
+          <Muted>{quote?.error || message || "Add items and a serviceable pincode to see the quote."}</Muted>
         )}
       </Card>
       {message ? <Muted>{message}</Muted> : null}
-      <Button label={acceptOrders ? (busy ? "Placing…" : "Place order") : "Ordering is paused"} disabled={!acceptOrders || busy || !quote?.ok} onPress={() => void place()} />
+      <Button label={ordersOpen ? (busy ? "Placing…" : "Place COD order") : "Ordering is paused"} disabled={!ordersOpen || busy || !quote?.quote} onPress={() => void place()} />
     </Screen>
   );
 }

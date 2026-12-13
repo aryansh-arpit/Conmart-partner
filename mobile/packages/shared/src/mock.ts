@@ -1,181 +1,54 @@
 import { getCatalogProduct, listCatalogCategories, queryCatalog } from "./catalog";
 import { checkPincode, cityProfile, listCities } from "./cities";
-import { DELIVERY_GST_BPS, DEV_COUPON, quoteTotals } from "./pricing";
-import type {
-  AuthChallenge,
-  AuthSession,
-  Cart,
-  CartItem,
-  CartItemInput,
-  Category,
-  CheckoutConfig,
-  CustomRequest,
-  CustomRequestInput,
-  Customer,
-  CustomerOrder,
-  CustomerOrderStatus,
-  OrderTimelineEntry,
-  PlaceOrderResult,
-  PodInput,
-  PodResult,
-  Product,
-  ProductPage,
-  ProductQuery,
-  QuoteRequest,
-  QuoteResult,
-  RiderLocationInput,
-  RiderLoginInput,
-  RiderOrder,
-  RiderProfile,
-  RiderSession,
-  RiderStatus,
+import { quoteTotals } from "./pricing";
+import {
+  ORDERS_CLOSED_MESSAGE,
+  type ApiCity,
+  type CartLine,
+  type CartPayload,
+  type CatalogPage,
+  type CategoryCard,
+  type CategoryDetail,
+  type CheckoutQuote,
+  type CityRef,
+  type CustomQuote,
+  type CustomQuoteInput,
+  type Customer,
+  type CustomerOrderSummary,
+  type OtpRequestResult,
+  type PinCheck,
+  type PlaceOrderResult,
+  type PodInput,
+  type ProductDetail,
+  type ProductPayload,
+  type RiderJob,
+  type RiderLocationInput,
+  type RiderPublic,
+  type RiderSession,
+  type SearchHit,
+  type StoreConfig,
+  type TrackPayload,
+  type VariantView,
 } from "./types";
-import { ACCEPT_ORDERS_DEFAULT, PAYMENT_METHODS } from "./types";
 import { isOtp, isPin, normalizePhone } from "./validate";
-import { vehicleClassForKg, weightClass, type VehicleClass } from "./weight";
+import { vehicleCanCarryLoad, vehicleForLoadKg, type VehicleType } from "./weight";
 
-const PRACTICE_DELIVERY_OTP = "4821";
-const ORDERS_PAUSED =
-  "Orders are paused. Your cart and quote stay on this phone. Nothing is sent to the store until Conmart turns ordering on.";
+const PRACTICE_OTP = "4821";
 
-const FLOW: { status: CustomerOrderStatus; label: string }[] = [
-  { status: "PLACED", label: "Order placed" },
-  { status: "CONFIRMED", label: "Store confirmed" },
-  { status: "PACKED", label: "Packed at the dark store" },
-  { status: "ASSIGNED", label: "Rider assigned" },
-  { status: "PICKED_UP", label: "Picked up" },
-  { status: "OUT_FOR_DELIVERY", label: "Out for delivery" },
-  { status: "DELIVERED", label: "Delivered" },
-];
-
-function timeline(end: CustomerOrderStatus, endAt: number): OrderTimelineEntry[] {
-  const endIndex = FLOW.findIndex((step) => step.status === end);
-  const last = endIndex >= 0 ? endIndex : 0;
-  return FLOW.slice(0, last + 1).map((step, index) => ({
-    status: step.status,
-    label: step.label,
-    at: new Date(endAt - (last - index) * 8 * 60 * 1000).toISOString(),
-  }));
+function stableId(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) % 900000 + 10000;
 }
 
-function sampleOrders(now = Date.now()): CustomerOrder[] {
-  const drift = Math.sin(now / 60000) * 0.012;
-  return [
-    {
-      id: "CM-SAMPLE-1",
-      number: "CM-10021",
-      citySlug: "lucknow",
-      status: "OUT_FOR_DELIVERY",
-      placedAt: new Date(now - 50 * 60 * 1000).toISOString(),
-      items: [{ title: "UltraTech OPC 53 Cement", qty: 4, unit: "bag", unitPricePaise: 39000 }],
-      totalPaise: 160900,
-      paymentMethod: "cod",
-      addressLine: "12 Hazratganj, Lucknow 226001",
-      sample: true,
-      deliveryOtp: PRACTICE_DELIVERY_OTP,
-      rider: {
-        name: "Conmart rider",
-        vehicle: "pickup",
-        etaMinutes: 18,
-        lat: 26.85 + drift,
-        lon: 80.95 + drift / 2,
-        updatedAt: new Date(now - 2 * 60 * 1000).toISOString(),
-      },
-      timeline: timeline("OUT_FOR_DELIVERY", now - 2 * 60 * 1000),
-    },
-    {
-      id: "CM-SAMPLE-2",
-      number: "CM-10008",
-      citySlug: "lucknow",
-      status: "DELIVERED",
-      placedAt: new Date(now - 26 * 60 * 60 * 1000).toISOString(),
-      items: [{ title: "Asian Paints Interior Emulsion", qty: 2, unit: "pack", unitPricePaise: 45000 }],
-      totalPaise: 94900,
-      paymentMethod: "upi",
-      addressLine: "Gomti Nagar, Lucknow 226010",
-      sample: true,
-      deliveryOtp: null,
-      rider: {
-        name: "Conmart rider",
-        vehicle: "scooter",
-        etaMinutes: null,
-        lat: null,
-        lon: null,
-        updatedAt: new Date(now - 24 * 60 * 60 * 1000).toISOString(),
-      },
-      timeline: timeline("DELIVERED", now - 24 * 60 * 60 * 1000),
-    },
-  ];
+function cityRef(slug: string): CityRef {
+  const profile = cityProfile(slug);
+  const index = listCities().findIndex((city) => city.slug === profile.slug);
+  return { id: index >= 0 ? index + 1 : 1, slug: profile.slug, name: profile.name };
 }
-
-function riderOrder(partial: Omit<RiderOrder, "weightClass" | "vehicleClass" | "practiceOtpHint" | "totalWeightKg"> & { totalWeightKg?: number }): RiderOrder {
-  const totalWeightKg =
-    partial.totalWeightKg ??
-    partial.items.reduce((sum, item) => sum + item.qty * item.weightKg, 0);
-  return {
-    ...partial,
-    totalWeightKg,
-    weightClass: weightClass(totalWeightKg),
-    vehicleClass: vehicleClassForKg(totalWeightKg),
-    practiceOtpHint: PRACTICE_DELIVERY_OTP,
-  };
-}
-
-function seedRiderOrders(): RiderOrder[] {
-  return [
-    riderOrder({
-      id: "RD-1001",
-      number: "CM-10021",
-      status: "ASSIGNED",
-      citySlug: "lucknow",
-      customerName: "Site contact",
-      phone: "9800000010",
-      addressLine: "12 Hazratganj, near the cathedral",
-      pincode: "226001",
-      items: [{ title: "UltraTech OPC 53 Cement", qty: 20, unit: "bag", weightKg: 50 }],
-      paymentMethod: "cod",
-      codAmountPaise: 780000,
-      notes: "Call before the lane. Stairs, no lift.",
-    }),
-    riderOrder({
-      id: "RD-1002",
-      number: "CM-10022",
-      status: "ASSIGNED",
-      citySlug: "lucknow",
-      customerName: "Site contact",
-      phone: "9800000011",
-      addressLine: "44 Civil Lines site gate",
-      pincode: "226001",
-      items: [{ title: "Tata Tiscon TMT Fe500D 12mm", qty: 4, unit: "bundle", weightKg: 80 }],
-      paymentMethod: "upi",
-      codAmountPaise: null,
-      notes: "Leave the bundle inside the gate.",
-    }),
-    riderOrder({
-      id: "RD-1003",
-      number: "CM-10018",
-      status: "PICKED_UP",
-      citySlug: "lucknow",
-      customerName: "Site contact",
-      phone: "9800000012",
-      addressLine: "Gomti Nagar, house 18",
-      pincode: "226010",
-      items: [{ title: "Asian Paints Interior Emulsion", qty: 2, unit: "pack", weightKg: 4 }],
-      paymentMethod: "razorpay",
-      codAmountPaise: null,
-      notes: "Prepaid. Do not collect cash.",
-    }),
-  ];
-}
-
-const NEXT_STATUS: Record<RiderStatus, RiderStatus | null> = {
-  ASSIGNED: "ACCEPTED",
-  ACCEPTED: "PICKED_UP",
-  PICKED_UP: "OUT_FOR_DELIVERY",
-  OUT_FOR_DELIVERY: null,
-  DELIVERED: null,
-  FAILED: null,
-};
 
 function parseToken(token: string | null, audience: "customer" | "rider"): string | null {
   if (!token) return null;
@@ -184,285 +57,480 @@ function parseToken(token: string | null, audience: "customer" | "rider"): strin
   return parts[2];
 }
 
-function cartView(items: CartItem[]): Cart {
-  return {
-    items: items.map((item) => ({ ...item })),
-    subtotalPaise: items.reduce((sum, item) => sum + item.unitPricePaise * item.qty, 0),
-    totalWeightKg: items.reduce((sum, item) => sum + item.weightKg * item.qty, 0),
-  };
-}
-
 export class MockBackend {
-  private lines: CartItem[] = [];
-  private requests: CustomRequest[] = [];
-  private requestSeq = 1000;
-  private riderOrders = seedRiderOrders();
+  private lines: CartLine[] = [];
+  private seq = 10;
   private riderOnline = false;
-  private locations: RiderLocationInput[] = [];
+  private jobs = seedJobs();
 
-  checkoutConfig(): CheckoutConfig {
+  storeConfig(): StoreConfig {
     return {
-      accept_orders: ACCEPT_ORDERS_DEFAULT,
-      payments: [...PAYMENT_METHODS],
-      message: ORDERS_PAUSED,
+      acceptOrders: false,
+      closedMessage: ORDERS_CLOSED_MESSAGE,
+      storeName: "CONMART",
+      tagline: "Construction materials, on site in 60 minutes.",
+      phone: "",
+      deliveryTiming: "60 minutes",
     };
   }
 
-  listCities() {
-    return listCities();
+  cities(): ApiCity[] {
+    return listCities().map((city, index) => ({
+      id: index + 1,
+      slug: city.slug,
+      name: city.name,
+      enabled: city.enabled,
+      deliveryTimeText: city.deliveryMinutes,
+      serviceRadiusKm: city.radiusKm,
+      minOrderPaise: city.charges.minOrderPaise,
+    }));
   }
 
-  checkServiceability(pincode: string) {
-    return checkPincode(pincode);
+  checkPincode(raw: string): PinCheck {
+    const pin = checkPincode(raw);
+    const acceptOrders = false;
+    if (pin.status === "invalid") return { status: "invalid", code: pin.code, acceptOrders };
+    if (pin.status === "unknown") return { status: "unknown", code: pin.code, acceptOrders };
+    if (pin.status === "soon") return { status: "soon", code: pin.code, cityName: pin.cityName, acceptOrders };
+    const profile = cityProfile(pin.citySlug);
+    return {
+      status: "ok",
+      code: pin.code,
+      cityId: cityRef(pin.citySlug).id,
+      cityName: pin.cityName,
+      citySlug: pin.citySlug,
+      distanceKm: pin.distanceKm ?? 0,
+      timing: pin.timing,
+      charge: profile.charges,
+      acceptOrders,
+    };
   }
 
-  categories(): Category[] {
-    return listCatalogCategories();
+  categories(): CategoryCard[] {
+    return listCatalogCategories().map((category) => ({
+      id: stableId(category.slug),
+      slug: category.slug,
+      name: category.name,
+      count: category.productCount,
+      gstRateBps: category.gstRateBps,
+    }));
   }
 
-  products(query: ProductQuery): ProductPage {
-    return queryCatalog(query);
+  catalog(input: { city: string; category?: string; q?: string; limit?: number; offset?: number }): CatalogPage {
+    const limit = input.limit ?? 24;
+    const offset = input.offset ?? 0;
+    const page = queryCatalog({
+      citySlug: input.city,
+      categorySlug: input.category,
+      q: input.q,
+      page: Math.floor(offset / limit) + 1,
+      pageSize: limit,
+    });
+    return {
+      city: cityRef(input.city),
+      acceptOrders: false,
+      products: page.items.map((item) => ({
+        id: stableId(item.slug),
+        slug: item.slug,
+        name: item.title,
+        brand: item.brand,
+        summary: "",
+        pricePaise: item.pricePaise,
+        comparePaise: item.comparePaise,
+        image: item.image,
+        qty: item.inStock ? 40 : 0,
+        variantId: stableId(`${item.slug}:0`),
+      })),
+    };
   }
 
-  product(slug: string, citySlug: string): Product | null {
-    return getCatalogProduct(slug, citySlug);
+  category(slug: string, city: string): CategoryDetail {
+    const found = this.categories().find((category) => category.slug === slug);
+    const products = this.catalog({ city, category: slug, limit: 48 }).products;
+    return {
+      category: {
+        id: found?.id ?? stableId(slug),
+        slug,
+        name: found?.name ?? slug,
+        description: "",
+        parentId: null,
+        parentSlug: null,
+        parentName: null,
+      },
+      children: [],
+      products,
+    };
   }
 
-  cart(): Cart {
-    return cartView(this.lines);
+  product(slug: string, city: string): ProductPayload | null {
+    const stored = getCatalogProduct(slug, city);
+    if (!stored) return null;
+    const variants: VariantView[] = stored.variants.map((variant, index) => ({
+      id: stableId(`${slug}:${index}`),
+      name: variant.name,
+      sku: variant.sku,
+      brand: stored.brand,
+      size: variant.size,
+      grade: "",
+      pricePaise: variant.pricePaise,
+      comparePaise: variant.comparePaise,
+      qty: variant.inStock ? 40 : 0,
+    }));
+    const detail: ProductDetail = {
+      id: stableId(slug),
+      slug,
+      name: stored.title,
+      summary: stored.summary,
+      detailsHtml: stored.summary,
+      brand: stored.brand,
+      sku: stored.variants[0]?.sku ?? slug,
+      gstRateBps: stored.gstRateBps,
+      hsn: "",
+      listing: stored.madeToOrder ? "custom" : "priced",
+      image: stored.image,
+      images: stored.image ? [{ url: stored.image, thumb: stored.image }] : [],
+      faqs: [],
+      variants,
+      categoryName: stored.categoryName,
+      categorySlug: stored.categorySlug,
+      custom: stored.madeToOrder
+        ? { measure: "area", formulaEnabled: false, confirmed: false, rates: [], sizes: [] }
+        : null,
+    };
+    return { city: cityRef(city), product: detail };
   }
 
-  addItem(input: CartItemInput): Cart {
+  search(query: string, city: string): { categories: { id: number; slug: string; name: string }[]; products: SearchHit[] } {
+    const page = queryCatalog({ citySlug: city, q: query, page: 1, pageSize: 8 });
+    return {
+      categories: this.categories()
+        .filter((category) => category.name.toLowerCase().includes(query.toLowerCase()))
+        .slice(0, 3),
+      products: page.items.map((item) => ({
+        id: stableId(item.slug),
+        slug: item.slug,
+        title: item.title,
+        brand: item.brand,
+        image: item.image,
+        pricePaise: item.pricePaise,
+        comparePaise: item.comparePaise,
+        categoryName: item.categoryName,
+      })),
+    };
+  }
+
+  cart(city: string): CartPayload {
+    return { cartId: "cart_local", city: cityRef(city), acceptOrders: false, lines: this.lines.map((line) => ({ ...line })) };
+  }
+
+  addItem(input: { city: string; variantId: number; qty: number; preview?: Partial<CartLine> }): CartPayload {
     const qty = Math.min(999, Math.max(1, Math.round(input.qty)));
-    const existing = this.lines.find((item) => item.variantId === input.variantId && item.slug === input.slug);
-    if (existing) {
-      existing.qty = Math.min(999, existing.qty + qty);
-    } else {
+    const existing = this.lines.find((line) => line.variantId === input.variantId);
+    if (existing) existing.qty = Math.min(999, existing.qty + qty);
+    else {
+      this.seq += 1;
+      const preview = input.preview ?? {};
       this.lines.push({
-        ...input,
+        itemId: this.seq,
+        variantId: input.variantId,
+        productId: preview.productId ?? input.variantId,
+        name: preview.name ?? "Material",
+        slug: preview.slug ?? `item-${input.variantId}`,
+        variantName: preview.variantName ?? "Standard",
         qty,
-        id: `line_${this.lines.length + 1}_${input.variantId}`,
+        unitPaise: preview.unitPaise ?? 0,
+        gstRateBps: preview.gstRateBps ?? 1800,
+        weightGrams: preview.weightGrams ?? 1000,
+        image: preview.image ?? null,
+        stock: preview.stock ?? 40,
+        listing: preview.listing ?? "priced",
       });
     }
-    return this.cart();
+    return this.cart(input.city);
   }
 
-  updateItem(id: string, qty: number): Cart {
-    const next = Math.round(qty);
-    if (next < 1) this.lines = this.lines.filter((item) => item.id !== id);
+  setQty(itemId: number, qty: number, city: string): CartPayload {
+    if (qty <= 0) this.lines = this.lines.filter((line) => line.itemId !== itemId);
     else {
-      const item = this.lines.find((row) => row.id === id);
-      if (item) item.qty = Math.min(999, next);
+      const line = this.lines.find((item) => item.itemId === itemId);
+      if (line) line.qty = Math.min(999, Math.round(qty));
     }
-    return this.cart();
+    return this.cart(city);
   }
 
-  removeItem(id: string): Cart {
-    this.lines = this.lines.filter((item) => item.id !== id);
-    return this.cart();
-  }
-
-  quote(input: QuoteRequest, acceptOrders = ACCEPT_ORDERS_DEFAULT): QuoteResult {
-    const service = checkPincode(input.pincode);
-    if (!service.serviceable || service.distanceKm == null) {
-      return { ok: false, accept_orders: acceptOrders, error: service.message };
+  quote(pincode: string, coupon: string): CheckoutQuote {
+    const pin = this.checkPincode(pincode);
+    const base = {
+      acceptOrders: false,
+      closedMessage: ORDERS_CLOSED_MESSAGE,
+      cartId: "cart_local",
+      lines: this.lines.map((line) => ({ ...line })),
+      pin: pin.status === "ok" ? { code: pin.code, cityName: pin.cityName, timing: pin.timing } : null,
+    };
+    if (pin.status !== "ok" || !pin.charge) {
+      const error =
+        pin.status === "invalid"
+          ? "Enter a 6-digit pincode we can check."
+          : pin.status === "soon"
+            ? `${pin.cityName} is listed, but delivery is not open there yet.`
+            : "That pincode is outside our delivery map.";
+      return { ...base, quote: null, error };
     }
-    const code = (input.couponCode ?? "").trim().toUpperCase();
-    let coupon = null;
-    if (code) {
-      if (code !== DEV_COUPON.code) return { ok: false, accept_orders: acceptOrders, error: "That coupon is not active." };
-      coupon = DEV_COUPON;
-    }
-    const profile = cityProfile(service.citySlug);
+    const code = coupon.trim().toUpperCase();
     const priced = quoteTotals({
-      lines: this.lines.map((item) => ({
-        unitPaise: item.unitPricePaise,
-        qty: item.qty,
-        gstRateBps: item.gstRateBps,
-        weightGrams: Math.round(item.weightKg * 1000),
+      lines: this.lines.map((line) => ({
+        unitPaise: line.unitPaise,
+        qty: line.qty,
+        gstRateBps: line.gstRateBps,
+        weightGrams: line.weightGrams,
       })),
-      coupon,
-      city: profile.charges,
-      distanceKm: service.distanceKm,
-      deliveryGstBps: DELIVERY_GST_BPS,
+      coupon: code === "WELCOME10" ? { code, type: "percent", value: 1000, minOrderPaise: 0, maxDiscountPaise: 20000 } : null,
+      city: pin.charge,
+      distanceKm: pin.distanceKm,
     });
-    if (!priced.ok) return { ok: false, accept_orders: acceptOrders, error: priced.error };
-    return {
-      ok: true,
-      accept_orders: acceptOrders,
-      currency: "INR",
-      pricesIncludeGst: true,
-      couponCode: coupon ? coupon.code : null,
-      subtotalPaise: priced.quote.subtotalPaise,
-      discountPaise: priced.quote.discountPaise,
-      deliveryPaise: priced.quote.deliveryPaise,
-      taxPaise: priced.quote.taxPaise,
-      totalPaise: priced.quote.totalPaise,
-      totalWeightKg: priced.quote.totalWeightKg,
-      weightClass: weightClass(priced.quote.totalWeightKg),
-      vehicleClass: vehicleClassForKg(priced.quote.totalWeightKg),
-    };
+    if (code && code !== "WELCOME10") return { ...base, quote: null, error: "That coupon is not active." };
+    if (!priced.ok) return { ...base, quote: null, error: priced.error };
+    return { ...base, quote: priced.quote, error: "" };
   }
 
-  placeOrder(_input: unknown, acceptOrders = ACCEPT_ORDERS_DEFAULT): PlaceOrderResult {
-    if (!acceptOrders) {
-      return { ok: false, accept_orders: false, code: "ACCEPT_ORDERS_OFF", message: ORDERS_PAUSED };
-    }
-    return {
-      ok: false,
-      accept_orders: true,
-      code: "PLACE_ORDER_UNAVAILABLE",
-      message: "Ordering is enabled, but the place-order API did not respond. Nothing was sent.",
-    };
+  placeOrder(): PlaceOrderResult {
+    return { ok: false, code: "orders_closed", message: ORDERS_CLOSED_MESSAGE };
   }
 
-  requestOtp(phoneRaw: string): AuthChallenge {
+  requestOtp(phoneRaw: string): OtpRequestResult {
+    if (!normalizePhone(phoneRaw)) throw new Error("Enter a 10-digit Indian mobile number.");
+    return { ok: true };
+  }
+
+  verifyOtp(phoneRaw: string, codeRaw: string): { token: string; customer: Customer } {
     const phone = normalizePhone(phoneRaw);
-    if (!phone) throw new Error("Enter a 10-digit mobile number.");
-    return {
-      sent: true,
-      fallback: true,
-      message: "Login API is not live yet. Enter any 6-digit code to continue on this phone.",
-    };
-  }
-
-  verifyOtp(phoneRaw: string, otpRaw: string): AuthSession {
-    const phone = normalizePhone(phoneRaw);
-    if (!phone) throw new Error("Enter a 10-digit mobile number.");
-    if (!isOtp(otpRaw)) throw new Error("Enter the 6-digit code.");
-    const customer: Customer = { id: `cust_${phone}`, name: "Conmart customer", phone };
-    return { token: `mock.customer.${phone}`, customer, fallback: true };
+    if (!phone || !isOtp(codeRaw)) throw new Error("Enter the 6-digit code.");
+    return { token: `mock.customer.${phone}`, customer: { id: stableId(phone), name: "", phone, email: "" } };
   }
 
   customerFromToken(token: string | null): Customer | null {
     const phone = parseToken(token, "customer");
     if (!phone) return null;
-    return { id: `cust_${phone}`, name: "Conmart customer", phone };
+    return { id: stableId(phone), name: "", phone, email: "" };
   }
 
-  orders(token: string | null): CustomerOrder[] {
+  orders(token: string | null): CustomerOrderSummary[] {
     if (!parseToken(token, "customer")) return [];
-    return sampleOrders();
+    return [
+      {
+        id: 10021,
+        number: "CM10021",
+        status: "out_for_delivery",
+        deliveryStatus: "OUT_FOR_DELIVERY",
+        totalPaise: 160900,
+        createdAt: new Date(Date.now() - 50 * 60 * 1000).toISOString(),
+        token: "sample10021",
+        trackPath: "/orders/10021/track?t=sample10021",
+      },
+      {
+        id: 10008,
+        number: "CM10008",
+        status: "delivered",
+        deliveryStatus: "DELIVERED",
+        totalPaise: 94900,
+        createdAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+        token: "sample10008",
+        trackPath: "/orders/10008/track?t=sample10008",
+      },
+    ];
   }
 
-  order(token: string | null, id: string): CustomerOrder {
-    const found = this.orders(token).find((row) => row.id === id || row.number === id);
-    if (!found) throw new Error("That order is not on this phone.");
-    return found;
-  }
-
-  createRequest(input: CustomRequestInput): CustomRequest {
-    const phone = normalizePhone(input.phone);
-    if (!phone) throw new Error("Enter a 10-digit mobile number.");
-    if (!input.item.trim()) throw new Error("Tell us what you need.");
-    if (!input.quantity.trim()) throw new Error("Add a quantity.");
-    this.requestSeq += 1;
-    const created: CustomRequest = {
-      id: `QR-${this.requestSeq}`,
-      status: "RECEIVED",
-      createdAt: new Date().toISOString(),
-      citySlug: input.citySlug || "lucknow",
-      phone,
-      item: input.item.trim(),
-      size: input.size.trim(),
-      quantity: input.quantity.trim(),
-      notes: input.notes.trim(),
-    };
-    this.requests.unshift(created);
-    return created;
-  }
-
-  riderLogin(input: RiderLoginInput): RiderSession {
-    const phone = normalizePhone(input.phone);
-    if (!phone) throw new Error("Enter a 10-digit mobile number.");
-    const pin = (input.pin ?? "").trim();
-    const otp = (input.otp ?? "").trim();
-    if (!isPin(pin) && !isOtp(otp)) {
-      throw new Error("Rider login is not live yet. Enter any 4-digit PIN or any 6-digit code.");
-    }
-    const rider = this.riderProfile(phone);
+  track(id: number, token: string): TrackPayload {
+    const order = this.orders("mock.customer.9800000010").find((row) => row.id === id);
+    if (!order || (token && token !== order.token)) throw new Error("We could not find that delivery.");
+    const drift = Math.sin(Date.now() / 60000) * 0.01;
+    const active = order.deliveryStatus === "OUT_FOR_DELIVERY";
     return {
-      token: `mock.rider.${phone}`,
-      rider,
-      fallback: true,
-      message: "Rider login is not live yet. This PIN only signs you in on this phone.",
+      id: order.id,
+      number: order.number,
+      status: order.status,
+      deliveryStatus: order.deliveryStatus,
+      cityName: "Lucknow",
+      placedAt: order.createdAt,
+      etaMinutes: active ? 18 : null,
+      vehicleClass: "loader",
+      riderName: active ? "Conmart rider" : "",
+      vehicleType: active ? "loader" : "",
+      location: active ? { lat: 26.85 + drift, lon: 80.95, updatedAt: new Date().toISOString() } : null,
+      timeline: active
+        ? [
+            { status: "ASSIGNED", note: "", at: order.createdAt },
+            { status: "ACCEPTED", note: "", at: order.createdAt },
+            { status: "PICKED_UP", note: "", at: order.createdAt },
+            { status: "OUT_FOR_DELIVERY", note: "", at: new Date().toISOString() },
+          ]
+        : [{ status: "DELIVERED", note: "", at: order.createdAt }],
+      pod: active ? null : { recipient: "Site contact", note: "", photoUrl: "", verifiedAt: order.createdAt },
+      failureReason: "",
+      deliveryOtp: active ? PRACTICE_OTP : null,
     };
   }
 
-  riderFromToken(token: string | null): RiderProfile | null {
-    const phone = parseToken(token, "rider");
-    if (!phone) return null;
-    return this.riderProfile(phone);
+  customQuote(input: CustomQuoteInput): CustomQuote {
+    if (!input.slug.trim()) throw new Error("That made-to-order product was not found.");
+    const width = input.width ?? 0;
+    const height = input.height ?? 0;
+    if (width <= 0 || height <= 0) throw new Error("Enter width and height in feet.");
+    const totalPaise = Math.round(width * height * 25000);
+    return {
+      ok: true,
+      acceptOrders: false,
+      closedMessage: ORDERS_CLOSED_MESSAGE,
+      product: input.slug,
+      rate: input.rate || "Standard",
+      measure: "area",
+      priced: { ok: true, measureQty: width * height, materialPaise: totalPaise, totalPaise },
+    };
   }
 
-  setOnline(token: string | null, online: boolean): RiderProfile {
+  riderLogin(phoneRaw: string, pinRaw: string): RiderSession {
+    const phone = normalizePhone(phoneRaw);
+    if (!phone || !isPin(pinRaw)) throw new Error("Phone or PIN did not match.");
+    return { token: `mock.rider.${phone}`, rider: this.rider(phone) };
+  }
+
+  riderOtp(phoneRaw: string): OtpRequestResult {
+    if (!normalizePhone(phoneRaw)) throw new Error("Enter a valid mobile number.");
+    return { ok: true };
+  }
+
+  riderFromToken(token: string | null): RiderPublic | null {
+    const phone = parseToken(token, "rider");
+    return phone ? this.rider(phone) : null;
+  }
+
+  setOnline(token: string | null, online: boolean): RiderPublic {
     const rider = this.riderFromToken(token);
-    if (!rider) throw new Error("Log in again to change your shift.");
+    if (!rider) throw new Error("Rider sign-in required.");
     this.riderOnline = online;
     return { ...rider, online };
   }
 
-  riderOrdersFor(token: string | null): RiderOrder[] {
+  riderOrders(token: string | null): RiderJob[] {
     if (!this.riderFromToken(token)) return [];
-    return this.riderOrders.map((order) => ({ ...order, items: order.items.map((item) => ({ ...item })) }));
+    const rider = this.rider(parseToken(token, "rider") || "");
+    return this.jobs.map((job) => ({
+      ...job,
+      items: job.items.map((item) => ({ ...item })),
+      fits: vehicleCanCarryLoad(rider.vehicleType, rider.maxLoadKg, job.loadGrams / 1000),
+    }));
   }
 
-  riderOrder(token: string | null, id: string): RiderOrder {
-    if (!this.riderFromToken(token)) throw new Error("Log in again to open this order.");
-    const found = this.riderOrders.find((order) => order.id === id);
-    if (!found) throw new Error("That order is not on your shift.");
-    return { ...found, items: found.items.map((item) => ({ ...item })) };
+  updateStatus(id: number, status: string, reason?: string): { status: string } {
+    const job = this.jobs.find((row) => row.id === id);
+    if (!job) throw new Error("This order is not assigned to you.");
+    const next: Record<string, string[]> = {
+      ASSIGNED: ["ACCEPTED", "FAILED"],
+      ACCEPTED: ["PICKED_UP", "FAILED"],
+      PICKED_UP: ["OUT_FOR_DELIVERY", "FAILED"],
+      OUT_FOR_DELIVERY: ["FAILED"],
+    };
+    if (status === "DELIVERED") throw new Error("Delivered orders need a photo and the delivery OTP.");
+    if (!(next[job.deliveryStatus] ?? []).includes(status)) throw new Error("That status change is not available.");
+    if (status === "FAILED" && (reason ?? "").trim().length < 3) throw new Error("Add a failure reason.");
+    job.deliveryStatus = status;
+    if (status === "FAILED") job.failureReason = (reason ?? "").trim();
+    if (status === "OUT_FOR_DELIVERY") job.practiceOtpHint = PRACTICE_OTP;
+    return { status };
   }
 
-  updateStatus(token: string | null, id: string, status: RiderStatus, reason?: string): RiderOrder {
-    const order = this.riderOrders.find((row) => row.id === id);
-    if (!order || !this.riderFromToken(token)) throw new Error("That order is not on your shift.");
-    if (status === "DELIVERED") {
-      throw new Error("Mark delivered from proof of delivery, after the customer shares the code.");
-    }
-    if (status === "FAILED") {
-      if (order.status !== "OUT_FOR_DELIVERY") throw new Error("You can mark a failed delivery once you are out for delivery.");
-      if (!reason?.trim()) throw new Error("Add a reason for the failed delivery.");
-      order.status = "FAILED";
-      order.notes = reason.trim();
-      return this.riderOrder(token, id);
-    }
-    const expected = NEXT_STATUS[order.status];
-    if (expected !== status) throw new Error("That status step is not available yet.");
-    order.status = status;
-    return this.riderOrder(token, id);
+  postLocation(input: RiderLocationInput): { ok: true; etaMinutes: number | null } {
+    if (!Number.isFinite(input.lat) || !Number.isFinite(input.lon)) throw new Error("That location is not valid.");
+    return { ok: true, etaMinutes: 18 };
   }
 
-  postLocation(token: string | null, input: RiderLocationInput): { ok: true } {
-    if (!this.riderFromToken(token)) throw new Error("Log in again to share location.");
-    if (!Number.isFinite(input.lat) || !Number.isFinite(input.lon)) throw new Error("Location is incomplete.");
-    this.locations.push(input);
-    if (this.locations.length > 50) this.locations.shift();
-    return { ok: true };
+  submitPod(id: number, input: PodInput): { status: "DELIVERED" } {
+    const job = this.jobs.find((row) => row.id === id);
+    if (!job) throw new Error("This order is not assigned to you.");
+    if (job.deliveryStatus !== "OUT_FOR_DELIVERY") throw new Error("Start the drop before collecting proof of delivery.");
+    if (input.recipient.trim().length < 2) throw new Error("Add the recipient's name.");
+    if (input.otp.replace(/\D/g, "") !== PRACTICE_OTP) throw new Error("That delivery OTP does not match.");
+    if (!input.photoBase64) throw new Error("Add a delivery photo.");
+    job.deliveryStatus = "DELIVERED";
+    return { status: "DELIVERED" };
   }
 
-  submitPod(token: string | null, id: string, input: PodInput): PodResult {
-    const order = this.riderOrders.find((row) => row.id === id);
-    if (!order || !this.riderFromToken(token)) return { ok: false, message: "That order is not on your shift." };
-    if (order.status !== "OUT_FOR_DELIVERY") return { ok: false, message: "Start the delivery before collecting proof." };
-    if (input.otp.trim() !== PRACTICE_DELIVERY_OTP) return { ok: false, message: "That delivery code does not match." };
-    if (input.recipientName.trim().length < 2) return { ok: false, message: "Add the recipient name." };
-    if (!input.photoUri) return { ok: false, message: "Add a delivery photo." };
-    order.status = "DELIVERED";
-    return { ok: true, order: this.riderOrder(token, id) };
-  }
-
-  private riderProfile(phone: string): RiderProfile {
+  private rider(phone: string): RiderPublic {
     return {
-      id: `rider_${phone}`,
+      id: stableId(`rider:${phone}`),
       name: "Conmart rider",
       phone,
-      citySlug: "lucknow",
-      vehicle: "pickup" satisfies VehicleClass,
-      loadCapacityKg: 750,
+      cityId: 1,
+      warehouseId: 1,
+      vehicleType: "loader" satisfies VehicleType,
+      maxLoadKg: 1000,
       online: this.riderOnline,
+      active: true,
+      demo: true,
+      lastLat: null,
+      lastLon: null,
+      lastPingAt: null,
     };
   }
+}
+
+function seedJobs(): RiderJob[] {
+  const heavy = 1500;
+  const steel = 320;
+  const paint = 8;
+  return [
+    {
+      id: 1001,
+      number: "CM10021",
+      deliveryStatus: "ASSIGNED",
+      customerName: "Site contact",
+      phone: "9800000010",
+      dropAddress: "12 Hazratganj, near the cathedral, 226001",
+      pincode: "226001",
+      pickupName: "Lucknow Gomti Nagar",
+      pickupAddress: "Gomti Nagar, Lucknow",
+      items: [{ name: "UltraTech OPC 53 Cement", qty: 30 }],
+      loadGrams: heavy * 1000,
+      vehicleClass: vehicleForLoadKg(heavy),
+      fits: false,
+      etaMinutes: 45,
+      failureReason: "",
+    },
+    {
+      id: 1002,
+      number: "CM10022",
+      deliveryStatus: "ASSIGNED",
+      customerName: "Site contact",
+      phone: "9800000011",
+      dropAddress: "44 Hazratganj site gate, 226001",
+      pincode: "226001",
+      pickupName: "Lucknow Alambagh",
+      pickupAddress: "Alambagh, Lucknow",
+      items: [{ name: "TMT Fe500D 12mm", qty: 4 }],
+      loadGrams: steel * 1000,
+      vehicleClass: vehicleForLoadKg(steel),
+      fits: true,
+      etaMinutes: 30,
+      failureReason: "",
+    },
+    {
+      id: 1003,
+      number: "CM10018",
+      deliveryStatus: "PICKED_UP",
+      customerName: "Site contact",
+      phone: "9800000012",
+      dropAddress: "Gomti Nagar, house 18, 226010",
+      pincode: "226010",
+      pickupName: "Lucknow Gomti Nagar",
+      pickupAddress: "Gomti Nagar, Lucknow",
+      items: [{ name: "Interior emulsion", qty: 2 }],
+      loadGrams: paint * 1000,
+      vehicleClass: vehicleForLoadKg(paint),
+      fits: true,
+      etaMinutes: 20,
+      failureReason: "",
+    },
+  ];
 }
 
 export function createMockBackend(): MockBackend {

@@ -1,4 +1,4 @@
-import { formatPaise, type CustomerOrder } from "@conmart/shared";
+import { formatPaise, type CustomerOrderSummary } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loading, Muted, Screen, errorText } from "@/src/ui
 export default function OrdersScreen() {
   const { customer, ready } = useSession();
   const router = useRouter();
-  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [orders, setOrders] = useState<CustomerOrderSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +21,7 @@ export default function OrdersScreen() {
     }
     setLoading(true);
     void api
-      .listOrders()
+      .orders()
       .then((next) => {
         setOrders(next);
         setError(null);
@@ -52,11 +52,10 @@ export default function OrdersScreen() {
       {error ? <Muted>{error}</Muted> : null}
       {!loading && !orders.length ? <Muted>No orders on this number yet.</Muted> : null}
       {orders.map((order) => (
-        <Pressable key={order.id} onPress={() => router.push({ pathname: "/orders/[id]", params: { id: order.id } })}>
+        <Pressable key={order.id} onPress={() => router.push({ pathname: "/orders/[id]", params: { id: String(order.id), token: order.token } })}>
           <Card>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{order.number}</Text>
-            <Badge label={order.status.replaceAll("_", " ")} />
-            {order.sample ? <Badge label="Sample, while the orders API is offline" tone="steel" /> : null}
+            <Badge label={(order.deliveryStatus || order.status).replaceAll("_", " ")} />
             <Muted>{formatPaise(order.totalPaise)}</Muted>
           </Card>
         </Pressable>

@@ -1,41 +1,38 @@
 import { createMockBackend, type MockBackend } from "./mock";
 import { createMemoryTokenStore, type TokenStore } from "./storage";
 import {
-  ACCEPT_ORDERS_DEFAULT,
+  CART_ID_KEY,
   CUSTOMER_TOKEN_KEY,
   DEFAULT_API_BASE_URL,
-  PAYMENT_METHODS,
-  type AuthChallenge,
+  ORDERS_CLOSED_MESSAGE,
+  type ApiCity,
   type AuthSession,
-  type Cart,
-  type CartItemInput,
-  type Category,
-  type CheckoutConfig,
-  type CustomRequest,
-  type CustomRequestInput,
+  type CartPayload,
+  type CatalogPage,
+  type CategoryCard,
+  type CategoryDetail,
+  type CheckoutQuote,
+  type CustomOrderInput,
+  type CustomQuote,
+  type CustomQuoteInput,
   type Customer,
-  type CustomerOrder,
+  type CustomerOrderSummary,
   type HealthResponse,
-  type PaymentMethod,
+  type OtpRequestResult,
+  type PinCheck,
   type PlaceOrderInput,
   type PlaceOrderResult,
   type PodInput,
-  type PodResult,
-  type Product,
-  type ProductPage,
-  type ProductQuery,
-  type QuoteRequest,
-  type QuoteResult,
+  type ProductPayload,
+  type RiderJob,
   type RiderLocationInput,
-  type RiderLoginInput,
-  type RiderOrder,
-  type RiderProfile,
+  type RiderPublic,
   type RiderSession,
-  type RiderStatus,
-  type SuggestResponse,
+  type SearchHit,
+  type SearchResult,
+  type StoreConfig,
+  type TrackPayload,
 } from "./types";
-import { vehicleClassForKg, weightClass, type VehicleClass, type WeightClass } from "./weight";
-import type { CityProfile, Serviceability as CityServiceability } from "./cities";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -61,6 +58,8 @@ type RequestInitBody = {
   method?: string;
   body?: unknown;
   search?: Record<string, string | number | boolean | null | undefined>;
+  /** When true, a deployed 404 for a missing record is returned as null instead of throwing. */
+  nullOnNotFound?: boolean;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -94,16 +93,24 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function messageOf(payload: unknown, fallback: string): string {
-  if (!isRecord(payload)) return fallback;
-  if (typeof payload.message === "string" && payload.message.trim()) return payload.message;
-  if (typeof payload.error === "string" && payload.error.trim()) return payload.error;
-  return fallback;
+function errorOf(payload: unknown, fallback: string): { code: string; message: string } {
+  if (isRecord(payload) && isRecord(payload.error)) {
+    const code = typeof payload.error.code === "string" ? payload.error.code : "API_ERROR";
+    const message = typeof payload.error.message === "string" ? payload.error.message : fallback;
+    return { code, message };
+  }
+  if (isRecord(payload) && typeof payload.message === "string") return { code: "API_ERROR", message: payload.message };
+  if (isRecord(payload) && typeof payload.error === "string") return { code: "API_ERROR", message: payload.error };
+  return { code: "API_ERROR", message: fallback };
 }
 
-function codeOf(payload: unknown): string {
-  if (isRecord(payload) && typeof payload.code === "string") return payload.code;
-  return "API_ERROR";
+/** Production currently 404s the whole /api/v1 tree. A live Phase 2 server 404s unknown paths with this envelope. */
+function isUndeployed(status: number, payload: unknown): boolean {
+  if (status !== 404) return false;
+  if (!isRecord(payload) || payload.ok !== false || !isRecord(payload.error)) return true;
+  const code = payload.error.code;
+  const message = payload.error.message;
+  return code === "not_found" && typeof message === "string" && /does not exist/i.test(message);
 }
 
 function numberField(value: unknown): number | null {
@@ -112,6 +119,10 @@ function numberField(value: unknown): number | null {
 
 function stringField(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function citySlug(value: string): string {
+  return value.replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
 }
 
 export class ConmartClient {
@@ -144,7 +155,7 @@ export class ConmartClient {
       });
       const payload = await readJson(response);
       if (!response.ok || !isRecord(payload) || typeof payload.ok !== "boolean") {
-        return { ok: false, error: messageOf(payload, `Health check failed (${response.status}).`) };
+        return { ok: false, error: errorOf(payload, `Health check failed (${response.status}).`).message };
       }
       const service = stringField(payload.service);
       const products = numberField(payload.products);
@@ -160,124 +171,123 @@ export class ConmartClient {
     }
   }
 
-  async suggest(query: string, city: string): Promise<SuggestResponse> {
+  /** Prefer `/api/v1/search`. If that route is not deployed, use the live `/api/search/suggest` endpoint. */
+  async search(query: string, city: string): Promise<SearchResult> {
     const q = query.trim().slice(0, 40);
-    if (!q) return { categories: [], products: [] };
-    const citySlug = city.replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
-    const url = new URL("/api/search/suggest", this.baseUrl);
-    url.searchParams.set("q", q);
-    url.searchParams.set("city", citySlug);
-    const response = await this.fetchImpl(url, {
-      headers: { Accept: "application/json" },
-      signal: timeoutSignal(this.timeoutMs),
+    if (!q) return { source: "empty", city: null, categories: [], products: [] };
+    const slug = citySlug(city);
+    try {
+      const url = new URL("/api/v1/search", this.baseUrl);
+      url.searchParams.set("q", q);
+      url.searchParams.set("city", slug);
+      const response = await this.fetchImpl(url, {
+        headers: { Accept: "application/json" },
+        signal: timeoutSignal(this.timeoutMs),
+      });
+      const payload = await readJson(response);
+      if (isUndeployed(response.status, payload)) {
+        this.fallback = true;
+        return this.legacySuggest(q, slug);
+      }
+      if (!response.ok || (isRecord(payload) && payload.ok === false)) {
+        const err = errorOf(payload, "Search is unavailable right now.");
+        throw new ApiError(response.status, err.message, err.code);
+      }
+      this.fallback = false;
+      const data = isRecord(payload) && "data" in payload ? payload.data : payload;
+      return { source: "v1", ...normalizeSearch(data) };
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      this.fallback = true;
+      return this.legacySuggest(q, slug);
+    }
+  }
+
+  async storeConfig(): Promise<StoreConfig> {
+    const data = await this.requestV1<unknown>("/api/v1/config", undefined, () => this.mock.storeConfig());
+    return normalizeStoreConfig(data);
+  }
+
+  async listCities(): Promise<ApiCity[]> {
+    const data = await this.requestV1<{ cities?: unknown }>("/api/v1/cities", undefined, () => ({ cities: this.mock.cities() }));
+    if (!Array.isArray(data.cities)) return [];
+    return data.cities.flatMap((row) => {
+      if (!isRecord(row) || typeof row.slug !== "string" || typeof row.name !== "string") return [];
+      const enabled = row.enabled === true || row.enabled === 1;
+      return [
+        {
+          id: numberField(row.id) ?? 0,
+          slug: row.slug,
+          name: row.name,
+          enabled,
+          deliveryTimeText: stringField(row.deliveryTimeText) ?? "60 minutes",
+          serviceRadiusKm: numberField(row.serviceRadiusKm) ?? 20,
+          minOrderPaise: numberField(row.minOrderPaise) ?? 49900,
+        },
+      ];
     });
-    const payload = await readJson(response);
-    if (!response.ok) throw new ApiError(response.status, messageOf(payload, "Search is unavailable right now."));
-    return normalizeSuggest(payload);
   }
 
-  listCities(): Promise<CityProfile[]> {
-    return this.requestV1("/api/v1/cities", undefined, () => this.mock.listCities());
+  checkPincode(pincode: string): Promise<PinCheck> {
+    return this.requestV1("/api/v1/pincode/check", { method: "POST", body: { pincode } }, () => this.mock.checkPincode(pincode));
   }
 
-  checkServiceability(pincode: string): Promise<CityServiceability> {
-    return this.requestV1("/api/v1/serviceability", { search: { pincode } }, () => this.mock.checkServiceability(pincode));
+  catalog(input: { city: string; category?: string; q?: string; limit?: number; offset?: number }): Promise<CatalogPage> {
+    return this.requestV1(
+      "/api/v1/catalog",
+      { search: { city: citySlug(input.city), category: input.category, q: input.q, limit: input.limit ?? 24, offset: input.offset ?? 0 } },
+      () => this.mock.catalog(input),
+    );
   }
 
-  listCategories(citySlug: string): Promise<Category[]> {
-    return this.requestV1("/api/v1/categories", { search: { city: citySlug } }, () => this.mock.categories());
+  async categories(): Promise<CategoryCard[]> {
+    const data = await this.requestV1<{ categories?: CategoryCard[] }>("/api/v1/categories", undefined, () => ({
+      categories: this.mock.categories(),
+    }));
+    return data.categories ?? [];
   }
 
-  listProducts(query: ProductQuery): Promise<ProductPage> {
-    return this.requestV1("/api/v1/products", { search: productSearch(query) }, () => this.mock.products(query));
+  category(slug: string, city: string): Promise<CategoryDetail> {
+    return this.requestV1(`/api/v1/categories/${encodeURIComponent(slug)}`, { search: { city: citySlug(city) } }, () =>
+      this.mock.category(slug, city),
+    );
   }
 
-  getProduct(slug: string, citySlug: string): Promise<Product | null> {
+  product(slug: string, city: string): Promise<ProductPayload | null> {
     return this.requestV1(
       `/api/v1/products/${encodeURIComponent(slug)}`,
-      { search: { city: citySlug } },
-      () => this.mock.product(slug, citySlug),
+      { search: { city: citySlug(city) }, nullOnNotFound: true },
+      () => this.mock.product(slug, city),
     );
   }
 
-  getCart(): Promise<Cart> {
-    return this.requestV1("/api/v1/cart", undefined, () => this.mock.cart());
-  }
-
-  addCartItem(input: CartItemInput): Promise<Cart> {
-    return this.requestV1("/api/v1/cart/items", { method: "POST", body: input }, () => this.mock.addItem(input));
-  }
-
-  updateCartItem(id: string, qty: number): Promise<Cart> {
-    return this.requestV1(`/api/v1/cart/items/${encodeURIComponent(id)}`, { method: "PATCH", body: { qty } }, () =>
-      this.mock.updateItem(id, qty),
+  async requestOtp(phone: string): Promise<OtpRequestResult> {
+    const data = await this.requestV1<OtpRequestResult>("/api/v1/auth/otp", { method: "POST", body: { phone } }, () =>
+      this.mock.requestOtp(phone),
     );
+    return data?.ok ? data : { ok: true };
   }
 
-  removeCartItem(id: string): Promise<Cart> {
-    return this.requestV1(`/api/v1/cart/items/${encodeURIComponent(id)}`, { method: "DELETE" }, () => this.mock.removeItem(id));
-  }
-
-  async checkoutConfig(): Promise<CheckoutConfig> {
-    const body = await this.requestV1<unknown>("/api/v1/checkout/config", undefined, () => this.mock.checkoutConfig());
-    return normalizeCheckoutConfig(body);
-  }
-
-  async quote(input: QuoteRequest): Promise<QuoteResult> {
-    const config = await this.checkoutConfig();
-    const body = await this.requestV1<unknown>("/api/v1/checkout/quote", { method: "POST", body: input }, () =>
-      this.mock.quote(input, config.accept_orders),
-    );
-    return normalizeQuote(body, config.accept_orders);
-  }
-
-  async placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
-    const config = await this.checkoutConfig();
-    if (!config.accept_orders) {
-      return { ok: false, accept_orders: false, code: "ACCEPT_ORDERS_OFF", message: config.message };
-    }
-    const body = await this.requestV1<unknown>("/api/v1/checkout/place-order", { method: "POST", body: input }, () =>
-      this.mock.placeOrder(input, true),
-    );
-    if (isRecord(body) && body.ok === false) {
-      return {
-        ok: false,
-        accept_orders: typeof body.accept_orders === "boolean" ? body.accept_orders : true,
-        code: stringField(body.code) ?? "PLACE_ORDER_FAILED",
-        message: messageOf(body, "The order could not be placed."),
-      };
-    }
-    if (isRecord(body) && body.ok === true && isRecord(body.order)) {
-      return { ok: true, accept_orders: true, order: body.order as CustomerOrder };
-    }
-    return { ok: false, accept_orders: true, code: "PLACE_ORDER_FAILED", message: "The order could not be placed." };
-  }
-
-  requestOtp(phone: string): Promise<AuthChallenge> {
-    return this.requestV1("/api/v1/auth/otp/request", { method: "POST", body: { phone } }, () => this.mock.requestOtp(phone));
-  }
-
-  async verifyOtp(phone: string, otp: string): Promise<AuthSession> {
-    const session = await this.requestV1("/api/v1/auth/otp/verify", { method: "POST", body: { phone, otp } }, () =>
-      this.mock.verifyOtp(phone, otp),
+  async verifyOtp(phone: string, code: string): Promise<AuthSession> {
+    const session = await this.requestV1<AuthSession>("/api/v1/auth/verify", { method: "POST", body: { phone, code } }, () =>
+      this.mock.verifyOtp(phone, code),
     );
     if (session.token) await this.tokenStore.set(this.tokenKey, session.token);
     return session;
   }
 
   async logout(): Promise<void> {
-    try {
-      await this.requestV1("/api/v1/auth/logout", { method: "POST", body: {} }, () => undefined);
-    } finally {
-      await this.tokenStore.remove(this.tokenKey);
-    }
+    await this.tokenStore.remove(this.tokenKey);
   }
 
   async currentCustomer(): Promise<Customer | null> {
     const token = await this.tokenStore.get(this.tokenKey);
     if (!token) return null;
     try {
-      return await this.requestV1("/api/v1/auth/me", undefined, () => this.mock.customerFromToken(token));
+      const data = await this.requestV1<{ customer: Customer | null }>("/api/v1/auth/me", undefined, () => ({
+        customer: this.mock.customerFromToken(token),
+      }));
+      return data.customer;
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         await this.tokenStore.remove(this.tokenKey);
@@ -287,39 +297,141 @@ export class ConmartClient {
     }
   }
 
-  listOrders(): Promise<CustomerOrder[]> {
-    return this.withToken((token) => this.requestV1("/api/v1/orders", undefined, () => this.mock.orders(token)));
-  }
-
-  getOrder(id: string): Promise<CustomerOrder> {
-    return this.withToken((token) =>
-      this.requestV1(`/api/v1/orders/${encodeURIComponent(id)}`, undefined, () => this.mock.order(token, id)),
+  async cart(city: string): Promise<CartPayload> {
+    const cartId = await this.rememberedCart();
+    const data = await this.requestV1<CartPayload>(
+      "/api/v1/cart",
+      { search: { city: citySlug(city), cartId } },
+      () => this.mock.cart(city),
     );
+    await this.rememberCart(data.cartId);
+    return data;
   }
 
-  createCustomRequest(input: CustomRequestInput): Promise<CustomRequest> {
-    return this.requestV1("/api/v1/custom-requests", { method: "POST", body: input }, () => this.mock.createRequest(input));
+  async addCartItem(input: { city: string; variantId: number; qty: number; preview?: Partial<CartPayload["lines"][number]> }): Promise<CartPayload> {
+    const cartId = await this.rememberedCart();
+    const data = await this.requestV1<CartPayload>(
+      "/api/v1/cart/items",
+      { method: "POST", body: { variantId: input.variantId, qty: input.qty, city: citySlug(input.city), cartId } },
+      () => this.mock.addItem(input),
+    );
+    await this.rememberCart(data.cartId);
+    return data;
   }
 
-  async riderLogin(input: RiderLoginInput): Promise<RiderSession> {
-    const session = await this.requestV1("/api/v1/rider/auth/login", { method: "POST", body: input }, () => this.mock.riderLogin(input));
+  async setCartQty(input: { city: string; itemId: number; qty: number }): Promise<CartPayload> {
+    const cartId = await this.rememberedCart();
+    const data = await this.requestV1<CartPayload>(
+      "/api/v1/cart/items",
+      { method: "PATCH", body: { itemId: input.itemId, qty: input.qty, city: citySlug(input.city), cartId } },
+      () => this.mock.setQty(input.itemId, input.qty, input.city),
+    );
+    await this.rememberCart(data.cartId);
+    return data;
+  }
+
+  async removeCartItem(city: string, itemId: number): Promise<CartPayload> {
+    const cartId = await this.rememberedCart();
+    const data = await this.requestV1<CartPayload>(
+      `/api/v1/cart/items/${encodeURIComponent(String(itemId))}`,
+      { method: "DELETE", search: { city: citySlug(city), cartId } },
+      () => this.mock.setQty(itemId, 0, city),
+    );
+    await this.rememberCart(data.cartId);
+    return data;
+  }
+
+  async quote(input: { pincode: string; coupon?: string }): Promise<CheckoutQuote> {
+    const cartId = await this.rememberedCart();
+    const data = await this.requestV1<CheckoutQuote>(
+      "/api/v1/checkout/quote",
+      { method: "POST", body: { pincode: input.pincode, coupon: input.coupon ?? "", cartId } },
+      () => this.mock.quote(input.pincode, input.coupon ?? ""),
+    );
+    if (data.cartId) await this.rememberCart(data.cartId);
+    return { ...data, acceptOrders: data.acceptOrders === true };
+  }
+
+  async placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
+    const config = await this.storeConfig();
+    if (!config.acceptOrders) {
+      return { ok: false, code: "orders_closed", message: config.closedMessage || ORDERS_CLOSED_MESSAGE };
+    }
+    try {
+      const cartId = await this.rememberedCart();
+      const data = await this.requestV1<PlaceOrderResult>(
+        "/api/v1/orders",
+        { method: "POST", body: { ...input, cartId } },
+        () => this.mock.placeOrder(),
+      );
+      if (isRecord(data) && data.ok === true && typeof data.orderId === "number" && typeof data.number === "string") {
+        return data;
+      }
+      return { ok: false, code: "place_failed", message: "The order could not be placed." };
+    } catch (error) {
+      if (error instanceof ApiError) return { ok: false, code: error.code, message: error.message };
+      throw error;
+    }
+  }
+
+  async orders(): Promise<CustomerOrderSummary[]> {
+    const data = await this.withToken((token) =>
+      this.requestV1<{ orders?: CustomerOrderSummary[] }>("/api/v1/orders", undefined, () => ({
+        orders: this.mock.orders(token).map((order) => ({ ...order, trackPath: `/orders/${order.id}/track?t=${order.token}` })),
+      })),
+    );
+    return data.orders ?? [];
+  }
+
+  track(id: number, token: string): Promise<TrackPayload> {
+    return this.requestV1(`/api/v1/orders/${encodeURIComponent(String(id))}/track`, { search: { token } }, () => this.mock.track(id, token));
+  }
+
+  customQuote(input: CustomQuoteInput): Promise<CustomQuote> {
+    return this.requestV1("/api/v1/custom/quote", { method: "POST", body: input }, () => this.mock.customQuote(input));
+  }
+
+  async customOrder(input: CustomOrderInput): Promise<PlaceOrderResult> {
+    const config = await this.storeConfig();
+    if (!config.acceptOrders) {
+      return { ok: false, code: "orders_closed", message: config.closedMessage || ORDERS_CLOSED_MESSAGE };
+    }
+    try {
+      const data = await this.requestV1<PlaceOrderResult>("/api/v1/custom/order", { method: "POST", body: input }, () =>
+        this.mock.placeOrder(),
+      );
+      if (isRecord(data) && data.ok === true && typeof data.number === "string") return data;
+      return { ok: false, code: "place_failed", message: "The quote could not be saved." };
+    } catch (error) {
+      if (error instanceof ApiError) return { ok: false, code: error.code, message: error.message };
+      throw error;
+    }
+  }
+
+  async riderLogin(input: { phone: string; pin: string }): Promise<RiderSession> {
+    const session = await this.requestV1<RiderSession>("/api/v1/rider/auth", { method: "POST", body: { phone: input.phone, pin: input.pin } }, () =>
+      this.mock.riderLogin(input.phone, input.pin),
+    );
     if (session.token) await this.tokenStore.set(this.tokenKey, session.token);
     return session;
   }
 
-  async riderLogout(): Promise<void> {
-    try {
-      await this.requestV1("/api/v1/rider/auth/logout", { method: "POST", body: {} }, () => undefined);
-    } finally {
-      await this.tokenStore.remove(this.tokenKey);
-    }
+  riderRequestOtp(phone: string): Promise<OtpRequestResult> {
+    return this.requestV1("/api/v1/rider/auth", { method: "POST", body: { phone, intent: "otp" } }, () => this.mock.riderOtp(phone));
   }
 
-  async riderMe(): Promise<RiderProfile | null> {
+  async riderLogout(): Promise<void> {
+    await this.tokenStore.remove(this.tokenKey);
+  }
+
+  async riderMe(): Promise<RiderPublic | null> {
     const token = await this.tokenStore.get(this.tokenKey);
     if (!token) return null;
     try {
-      return await this.requestV1("/api/v1/rider/me", undefined, () => this.mock.riderFromToken(token));
+      const data = await this.requestV1<{ rider: RiderPublic | null }>("/api/v1/rider/me", undefined, () => ({
+        rider: this.mock.riderFromToken(token),
+      }));
+      return data.rider;
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         await this.tokenStore.remove(this.tokenKey);
@@ -329,53 +441,94 @@ export class ConmartClient {
     }
   }
 
-  setRiderAvailability(online: boolean): Promise<RiderProfile> {
-    return this.withToken((token) =>
-      this.requestV1("/api/v1/rider/availability", { method: "POST", body: { online } }, () => this.mock.setOnline(token, online)),
+  async setRiderAvailability(online: boolean): Promise<RiderPublic> {
+    const data = await this.withToken((token) =>
+      this.requestV1<{ rider: RiderPublic }>("/api/v1/rider/availability", { method: "POST", body: { online } }, () => ({
+        rider: this.mock.setOnline(token, online),
+      })),
     );
+    return data.rider;
   }
 
-  listRiderOrders(): Promise<RiderOrder[]> {
-    return this.withToken((token) => this.requestV1("/api/v1/rider/orders", undefined, () => this.mock.riderOrdersFor(token)));
-  }
-
-  getRiderOrder(id: string): Promise<RiderOrder> {
+  riderOrders(): Promise<RiderJob[]> {
     return this.withToken((token) =>
-      this.requestV1(`/api/v1/rider/orders/${encodeURIComponent(id)}`, undefined, () => this.mock.riderOrder(token, id)),
-    );
-  }
-
-  updateRiderStatus(id: string, status: RiderStatus, reason?: string): Promise<RiderOrder> {
-    return this.withToken((token) =>
-      this.requestV1(
-        `/api/v1/rider/orders/${encodeURIComponent(id)}/status`,
-        { method: "POST", body: { status, reason } },
-        () => this.mock.updateStatus(token, id, status, reason),
+      this.requestV1("/api/v1/rider/orders", undefined, () => ({ orders: this.mock.riderOrders(token) })).then((data) =>
+        Array.isArray((data as { orders?: RiderJob[] }).orders) ? (data as { orders: RiderJob[] }).orders : [],
       ),
     );
   }
 
-  postRiderLocation(input: RiderLocationInput): Promise<{ ok: true }> {
-    return this.withToken((token) =>
-      this.requestV1("/api/v1/rider/location", { method: "POST", body: input }, () => this.mock.postLocation(token, input)),
+  async riderOrder(id: number): Promise<RiderJob> {
+    const orders = await this.riderOrders();
+    const found = orders.find((order) => order.id === id);
+    if (!found) throw new ApiError(404, "That order is not on your shift.", "not_found");
+    return found;
+  }
+
+  updateRiderStatus(id: number, status: string, reason?: string): Promise<{ status: string }> {
+    return this.requestV1(`/api/v1/rider/orders/${encodeURIComponent(String(id))}/status`, { method: "POST", body: { status, reason: reason ?? "" } }, () =>
+      this.mock.updateStatus(id, status, reason),
     );
   }
 
-  async submitPod(id: string, input: PodInput): Promise<PodResult> {
+  postRiderLocation(input: RiderLocationInput): Promise<{ ok: true; etaMinutes: number | null }> {
+    return this.requestV1("/api/v1/rider/location", { method: "POST", body: { ...input, source: input.source ?? "gps" } }, () =>
+      this.mock.postLocation(input),
+    );
+  }
+
+  async submitPod(id: number, input: PodInput): Promise<{ ok: true; status: "DELIVERED" } | { ok: false; message: string }> {
     try {
-      const token = await this.tokenStore.get(this.tokenKey);
-      return await this.requestV1(`/api/v1/rider/orders/${encodeURIComponent(id)}/pod`, { method: "POST", body: input }, () =>
-        this.mock.submitPod(token, id, input),
+      const data = await this.requestV1<{ status: "DELIVERED" }>(
+        `/api/v1/rider/orders/${encodeURIComponent(String(id))}/pod`,
+        {
+          method: "POST",
+          body: {
+            otp: input.otp,
+            recipient: input.recipient,
+            note: input.note ?? "",
+            photoBase64: input.photoBase64,
+            contentType: input.contentType ?? "image/jpeg",
+          },
+        },
+        () => this.mock.submitPod(id, input),
       );
+      return { ok: true, status: data.status };
     } catch (error) {
       if (error instanceof ApiError) return { ok: false, message: error.message };
       throw error;
     }
   }
 
+  private async legacySuggest(q: string, city: string): Promise<SearchResult> {
+    try {
+      const url = new URL("/api/search/suggest", this.baseUrl);
+      url.searchParams.set("q", q);
+      url.searchParams.set("city", city);
+      const response = await this.fetchImpl(url, {
+        headers: { Accept: "application/json" },
+        signal: timeoutSignal(this.timeoutMs),
+      });
+      const payload = await readJson(response);
+      if (!response.ok) throw new ApiError(response.status, "Search is unavailable right now.");
+      const normalized = normalizeSearch(payload);
+      return { source: "suggest", city: null, categories: normalized.categories, products: normalized.products };
+    } catch {
+      const local = this.mock.search(q, city);
+      return { source: "mock", city: null, categories: local.categories, products: local.products };
+    }
+  }
+
+  private async rememberedCart(): Promise<string> {
+    return (await this.tokenStore.get(CART_ID_KEY)) || "";
+  }
+
+  private async rememberCart(cartId: string | undefined): Promise<void> {
+    if (cartId) await this.tokenStore.set(CART_ID_KEY, cartId);
+  }
+
   private async withToken<T>(run: (token: string | null) => Promise<T>): Promise<T> {
-    const token = await this.tokenStore.get(this.tokenKey);
-    return run(token);
+    return run(await this.tokenStore.get(this.tokenKey));
   }
 
   private async requestV1<T>(path: string, init: RequestInitBody | undefined, mock: () => T | Promise<T>): Promise<T> {
@@ -397,12 +550,18 @@ export class ConmartClient {
         body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
         signal: timeoutSignal(this.timeoutMs),
       });
-      if (response.status === 404) {
+      const payload = await readJson(response);
+      if (isUndeployed(response.status, payload)) {
         this.fallback = true;
         return await mock();
       }
-      const payload = await readJson(response);
-      if (!response.ok) throw new ApiError(response.status, messageOf(payload, `Request failed (${response.status}).`), codeOf(payload));
+      if (init?.nullOnNotFound && response.status === 404) return null as T;
+      if (!response.ok || (isRecord(payload) && payload.ok === false)) {
+        const err = errorOf(payload, `Request failed (${response.status}).`);
+        throw new ApiError(response.status || 400, err.message, err.code);
+      }
+      this.fallback = false;
+      if (isRecord(payload) && payload.ok === true && "data" in payload) return payload.data as T;
       return payload as T;
     } catch (error) {
       if (error instanceof ApiError) throw error;
@@ -412,34 +571,29 @@ export class ConmartClient {
   }
 }
 
-function productSearch(query: ProductQuery): Record<string, string | number | boolean | undefined> {
+function normalizeSearch(payload: unknown): { city: SearchResult["city"]; categories: SearchResult["categories"]; products: SearchHit[] } {
+  const record = isRecord(payload) ? payload : {};
+  const categories = Array.isArray(record.categories) ? record.categories : [];
+  const products = Array.isArray(record.products) ? record.products : [];
+  const city = isRecord(record.city) && typeof record.city.slug === "string" && typeof record.city.name === "string"
+    ? { id: numberField(record.city.id) ?? 0, slug: record.city.slug, name: record.city.name }
+    : null;
   return {
-    city: query.citySlug,
-    category: query.categorySlug,
-    q: query.q,
-    sort: query.sort,
-    page: query.page,
-    pageSize: query.pageSize,
-    brand: query.brand,
-    inStock: query.inStock,
-  };
-}
-
-function normalizeSuggest(payload: unknown): SuggestResponse {
-  const categories = isRecord(payload) && Array.isArray(payload.categories) ? payload.categories : [];
-  const products = isRecord(payload) && Array.isArray(payload.products) ? payload.products : [];
-  return {
+    city,
     categories: categories.flatMap((row) => {
       if (!isRecord(row) || typeof row.slug !== "string" || typeof row.name !== "string") return [];
       return [{ id: numberField(row.id) ?? 0, slug: row.slug, name: row.name }];
     }),
     products: products.flatMap((row) => {
-      if (!isRecord(row) || typeof row.slug !== "string" || typeof row.title !== "string") return [];
+      if (!isRecord(row)) return [];
+      const title = stringField(row.title) ?? stringField(row.name);
+      const slug = stringField(row.slug);
+      if (!title || !slug) return [];
       return [
         {
           id: numberField(row.id) ?? 0,
-          slug: row.slug,
-          title: row.title,
+          slug,
+          title,
           brand: stringField(row.brand) ?? "",
           image: stringField(row.image),
           pricePaise: numberField(row.pricePaise) ?? 0,
@@ -451,77 +605,17 @@ function normalizeSuggest(payload: unknown): SuggestResponse {
   };
 }
 
-function normalizeCheckoutConfig(payload: unknown): CheckoutConfig {
-  const accept_orders = readAcceptOrders(payload);
-  const payments = isRecord(payload) && Array.isArray(payload.payments) ? payload.payments.filter(isPayment) : [...PAYMENT_METHODS];
-  const message = isRecord(payload) && typeof payload.message === "string" && payload.message.trim()
-    ? payload.message
-    : accept_orders
-      ? ""
-      : "Orders are paused. Your cart and quote stay on this phone. Nothing is sent to the store until Conmart turns ordering on.";
+function normalizeStoreConfig(payload: unknown): StoreConfig {
+  const record = isRecord(payload) ? payload : {};
+  const acceptOrders = record.acceptOrders === true;
+  const closedMessage = stringField(record.closedMessage) ?? (acceptOrders ? "" : ORDERS_CLOSED_MESSAGE);
   return {
-    accept_orders,
-    payments: payments.length ? payments : [...PAYMENT_METHODS],
-    message,
-  };
-}
-
-function readAcceptOrders(payload: unknown): boolean {
-  if (!isRecord(payload)) return ACCEPT_ORDERS_DEFAULT;
-  if (typeof payload.accept_orders === "boolean") return payload.accept_orders;
-  if (typeof payload.acceptOrders === "boolean") return payload.acceptOrders;
-  return ACCEPT_ORDERS_DEFAULT;
-}
-
-function isPayment(value: unknown): value is PaymentMethod {
-  return value === "cod" || value === "upi" || value === "razorpay" || value === "khata";
-}
-
-function hasAcceptFlag(payload: Record<string, unknown>): boolean {
-  return typeof payload.accept_orders === "boolean" || typeof payload.acceptOrders === "boolean";
-}
-
-function isWeightClass(value: unknown): value is WeightClass {
-  return value === "light" || value === "medium" || value === "heavy" || value === "bulk";
-}
-
-function isVehicleClass(value: unknown): value is VehicleClass {
-  return value === "bike" || value === "scooter" || value === "auto" || value === "pickup" || value === "mini_truck" || value === "truck";
-}
-
-function normalizeQuote(payload: unknown, acceptOrders: boolean): QuoteResult {
-  if (!isRecord(payload) || typeof payload.ok !== "boolean") {
-    return { ok: false, accept_orders: acceptOrders, error: "Quote is unavailable right now." };
-  }
-  const flag = hasAcceptFlag(payload) ? readAcceptOrders(payload) : acceptOrders;
-  if (!payload.ok) {
-    return { ok: false, accept_orders: flag, error: messageOf(payload, "Quote is unavailable right now.") };
-  }
-  const subtotalPaise = numberField(payload.subtotalPaise);
-  const discountPaise = numberField(payload.discountPaise);
-  const deliveryPaise = numberField(payload.deliveryPaise);
-  const taxPaise = numberField(payload.taxPaise);
-  const totalPaise = numberField(payload.totalPaise);
-  const totalWeightKg = numberField(payload.totalWeightKg);
-  const weight = isWeightClass(payload.weightClass) ? payload.weightClass : weightClass(totalWeightKg ?? 0);
-  const vehicle = isVehicleClass(payload.vehicleClass) ? payload.vehicleClass : vehicleClassForKg(totalWeightKg ?? 0);
-  if (subtotalPaise == null || discountPaise == null || deliveryPaise == null || taxPaise == null || totalPaise == null || totalWeightKg == null) {
-    return { ok: false, accept_orders: flag, error: "Quote is unavailable right now." };
-  }
-  return {
-    ok: true,
-    accept_orders: flag,
-    currency: "INR",
-    pricesIncludeGst: true,
-    couponCode: stringField(payload.couponCode),
-    subtotalPaise,
-    discountPaise,
-    deliveryPaise,
-    taxPaise,
-    totalPaise,
-    totalWeightKg,
-    weightClass: weight,
-    vehicleClass: vehicle,
+    acceptOrders,
+    closedMessage,
+    storeName: stringField(record.storeName) ?? "CONMART",
+    tagline: stringField(record.tagline) ?? "",
+    phone: stringField(record.phone) ?? "",
+    deliveryTiming: stringField(record.deliveryTiming) ?? "60 minutes",
   };
 }
 

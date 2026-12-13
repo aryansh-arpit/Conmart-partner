@@ -15,7 +15,7 @@ function CityButton() {
 
 export default function TabLayout() {
   const { cart } = useSession();
-  const count = cart?.items.reduce((sum, item) => sum + item.qty, 0) ?? 0;
+  const count = cart?.lines.reduce((sum, item) => sum + item.qty, 0) ?? 0;
   return (
     <Tabs
       screenOptions={{

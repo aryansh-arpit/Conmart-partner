@@ -1,4 +1,4 @@
-import type { RiderOrder } from "@conmart/shared";
+import type { RiderJob } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
@@ -10,21 +10,24 @@ import { Button, Card, Field, Loading, Muted, Screen, errorText, param } from "@
 
 export default function PodScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
-  const id = param(params.id);
+  const id = Number(param(params.id));
   const router = useRouter();
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
-  const [order, setOrder] = useState<RiderOrder | null>(null);
+  const [order, setOrder] = useState<RiderJob | null>(null);
   const [otp, setOtp] = useState("");
   const [recipient, setRecipient] = useState("");
+  const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!Number.isFinite(id) || id <= 0) return;
     let active = true;
     void api
-      .getRiderOrder(id)
+      .riderOrder(id)
       .then((next) => {
         if (active) setOrder(next);
       })
@@ -44,26 +47,43 @@ export default function PodScreen() {
         return;
       }
     }
-    const picture = await cameraRef.current?.takePictureAsync({ quality: 0.5 });
-    if (picture && typeof picture.uri === "string") setPhoto(picture.uri);
+    const picture = await cameraRef.current?.takePictureAsync({ quality: 0.5, base64: true });
+    if (picture && typeof picture.uri === "string") {
+      setPhoto(picture.uri);
+      setPhotoBase64(picture.base64 ?? null);
+    }
   }
 
   async function pickLibrary() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.6 });
-    if (!result.canceled && result.assets[0]) setPhoto(result.assets[0].uri);
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.6, base64: true });
+    const asset = result.canceled ? undefined : result.assets[0];
+    if (asset) {
+      setPhoto(asset.uri);
+      setPhotoBase64(asset.base64 ?? null);
+    }
   }
 
   async function submit() {
     if (!order) return;
+    if (!photoBase64) {
+      setError("Take or choose a photo before completing delivery.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const result = await api.submitPod(order.id, { otp, recipientName: recipient, photoUri: photo });
+      const result = await api.submitPod(order.id, {
+        otp,
+        recipient,
+        note,
+        photoBase64,
+        contentType: "image/jpeg",
+      });
       if (!result.ok) {
         setError(result.message);
         return;
       }
-      router.replace({ pathname: "/order/[id]", params: { id: order.id } });
+      router.replace({ pathname: "/order/[id]", params: { id: String(order.id) } });
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -76,14 +96,15 @@ export default function PodScreen() {
   return (
     <Screen>
       <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "800" }}>Proof of delivery</Text>
-      <Muted>Ask for the 4-digit code, the recipient's name, and a photo at the door.</Muted>
+      <Muted>The API accepts JSON with the 4-digit OTP, recipient name, an optional note, and photoBase64.</Muted>
       {order?.practiceOtpHint ? (
         <Card>
-          <Muted>The delivery API is not live yet. Practice code {order.practiceOtpHint}. The customer tracking screen shows the same code.</Muted>
+          <Muted>The delivery API is not live yet. Practice code {order.practiceOtpHint}.</Muted>
         </Card>
       ) : null}
       <Field label="Delivery code" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={4} />
-      <Field label="Recipient name" value={recipient} onChangeText={setRecipient} placeholder="Who received the material?" />
+      <Field label="Recipient" value={recipient} onChangeText={setRecipient} placeholder="Who received the material?" />
+      <Field label="Note" value={note} onChangeText={setNote} placeholder="Optional" />
       {permission?.granted ? (
         <CameraView ref={cameraRef} style={{ height: 220, borderRadius: 14, overflow: "hidden" }} facing="back" />
       ) : (
@@ -97,7 +118,7 @@ export default function PodScreen() {
       {photo ? (
         <View style={{ gap: 6 }}>
           <Image source={{ uri: photo }} style={{ width: "100%", height: 180, borderRadius: 14 }} />
-          <Muted>Photo attached.</Muted>
+          <Muted>{photoBase64 ? "Photo ready to upload." : "That photo has no base64 data. Take it again."}</Muted>
         </View>
       ) : null}
       {error ? <Muted>{error}</Muted> : null}

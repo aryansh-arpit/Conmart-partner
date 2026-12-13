@@ -1,4 +1,4 @@
-import { listCities, noticeText, type Serviceability } from "@conmart/shared";
+import { listCities, noticeText, pinSummary, type PinCheck } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -8,7 +8,7 @@ import { Badge, Button, Card, Field, Muted, Screen, errorText } from "@/src/ui";
 export default function CityScreen() {
   const { city, setCity, pin, checkPin } = useSession();
   const [code, setCode] = useState(pin?.code ?? "");
-  const [result, setResult] = useState<Serviceability | null>(pin);
+  const [result, setResult] = useState<PinCheck | null>(pin);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const cities = listCities();
@@ -51,9 +51,9 @@ export default function CityScreen() {
       {error ? <Muted>{error}</Muted> : null}
       {result ? (
         <Card>
-          <Text style={{ color: result.serviceable ? colors.teal : colors.coralDark, fontWeight: "800" }}>{result.message}</Text>
-          {result.serviceable && result.etaMinutes != null ? <Muted>ETA aim: {result.timing}. About {result.distanceKm} km from the dark store.</Muted> : null}
-          <Muted>{result.notice}</Muted>
+          <Text style={{ color: result.status === "ok" ? colors.teal : colors.coralDark, fontWeight: "800" }}>{pinSummary(result)}</Text>
+          {result.status === "ok" ? <Muted>ETA aim: {result.timing}. About {result.distanceKm} km from the dark store.</Muted> : null}
+          <Muted>{noticeText(city)}</Muted>
         </Card>
       ) : null}
     </Screen>

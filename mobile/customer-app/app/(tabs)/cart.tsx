@@ -1,4 +1,4 @@
-import { formatPaise, formatWeight, vehicleClassForKg, vehicleLabel, weightClass, weightClassLabel } from "@conmart/shared";
+import { formatPaise, formatWeight, vehicleForLoadKg, vehicleLabel } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -8,16 +8,17 @@ import { useSession } from "@/src/session";
 import { Banner, Button, Card, Muted, Screen, errorText } from "@/src/ui";
 
 export default function CartScreen() {
-  const { cart, refreshCart, acceptOrders, orderMessage } = useSession();
+  const { cart, refreshCart, acceptOrders, orderMessage, city } = useSession();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const items = cart?.items ?? [];
-  const weight = cart?.totalWeightKg ?? 0;
+  const lines = cart?.lines ?? [];
+  const subtotal = lines.reduce((sum, line) => sum + line.unitPaise * line.qty, 0);
+  const grams = lines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
 
-  async function change(id: string, qty: number) {
+  async function change(itemId: number, qty: number) {
     setError(null);
     try {
-      await api.updateCartItem(id, qty);
+      await api.setCartQty({ city: city.slug, itemId, qty });
       await refreshCart();
     } catch (cause) {
       setError(errorText(cause));
@@ -32,31 +33,31 @@ export default function CartScreen() {
           <Muted>{orderMessage}</Muted>
         </Banner>
       ) : null}
-      {!items.length ? <Muted>Cart is empty. Add material from a category.</Muted> : null}
-      {items.map((item) => (
-        <Card key={item.id}>
-          <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.title}</Text>
+      {!lines.length ? <Muted>Cart is empty. Add material from a category.</Muted> : null}
+      {lines.map((item) => (
+        <Card key={item.itemId}>
+          <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.name}</Text>
           <Muted>
-            {item.variantName} · {formatPaise(item.unitPricePaise)} / {item.unit}
+            {item.variantName} · {formatPaise(item.unitPaise)}
           </Muted>
-          <Text style={{ color: colors.ink, fontWeight: "700" }}>{formatPaise(item.unitPricePaise * item.qty)}</Text>
-          <Button label="−" tone="ghost" onPress={() => void change(item.id, item.qty - 1)} />
+          <Text style={{ color: colors.ink, fontWeight: "700" }}>{formatPaise(item.unitPaise * item.qty)}</Text>
+          <Button label="−" tone="ghost" onPress={() => void change(item.itemId, item.qty - 1)} />
           <Muted>Qty {item.qty}</Muted>
-          <Button label="+" tone="ghost" onPress={() => void change(item.id, item.qty + 1)} />
-          <Button label="Remove" tone="ghost" onPress={() => void change(item.id, 0)} />
+          <Button label="+" tone="ghost" onPress={() => void change(item.itemId, item.qty + 1)} />
+          <Button label="Remove" tone="ghost" onPress={() => void change(item.itemId, 0)} />
         </Card>
       ))}
-      {items.length ? (
+      {lines.length ? (
         <Card>
-          <Text style={{ color: colors.ink, fontWeight: "800" }}>Subtotal {formatPaise(cart?.subtotalPaise ?? 0)}</Text>
+          <Text style={{ color: colors.ink, fontWeight: "800" }}>Subtotal {formatPaise(subtotal)}</Text>
           <Muted>
-            {formatWeight(weight)} · {weightClassLabel(weightClass(weight))} · {vehicleLabel(vehicleClassForKg(weight))}
+            {formatWeight(grams / 1000)} · {vehicleLabel(vehicleForLoadKg(grams / 1000))}
           </Muted>
           <Muted>Delivery, GST, and coupons are on checkout. Prices include GST.</Muted>
         </Card>
       ) : null}
       {error ? <Muted>{error}</Muted> : null}
-      {items.length ? <Button label="Checkout" onPress={() => router.push("/checkout")} /> : null}
+      {lines.length ? <Button label="Checkout" onPress={() => router.push("/checkout")} /> : null}
     </Screen>
   );
 }

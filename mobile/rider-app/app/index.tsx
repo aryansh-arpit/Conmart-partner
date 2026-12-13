@@ -1,12 +1,4 @@
-import {
-  cityProfile,
-  formatPaise,
-  formatWeight,
-  vehicleCanCarry,
-  vehicleLabel,
-  weightClassLabel,
-  type RiderOrder,
-} from "@conmart/shared";
+import { formatWeight, vehicleLabel, type RiderJob } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -18,14 +10,14 @@ import { Badge, Button, Card, Loading, Muted, Screen, errorText } from "@/src/ui
 export default function ShiftScreen() {
   const { rider, ready, setRider, signOut } = useRider();
   const router = useRouter();
-  const [orders, setOrders] = useState<RiderOrder[]>([]);
+  const [orders, setOrders] = useState<RiderJob[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     if (!rider) return;
     void api
-      .listRiderOrders()
+      .riderOrders()
       .then((next) => {
         setOrders(next);
         setError(null);
@@ -37,8 +29,6 @@ export default function ShiftScreen() {
 
   if (!ready) return <Loading />;
   if (!rider) return <Redirect href="/login" />;
-
-  const city = cityProfile(rider.citySlug);
 
   async function toggle(online: boolean) {
     setBusy(true);
@@ -57,7 +47,8 @@ export default function ShiftScreen() {
         <Text style={{ color: colors.teal, fontWeight: "800" }}>{rider.online ? "Online" : "Offline"}</Text>
         <Text style={{ color: colors.ink, fontSize: 20, fontWeight: "800" }}>{rider.name}</Text>
         <Muted>
-          {vehicleLabel(rider.vehicle)} · up to {formatWeight(rider.loadCapacityKg)} · {city.name}
+          {vehicleLabel(rider.vehicleType)} · up to {formatWeight(rider.maxLoadKg)}
+          {rider.cityId != null ? ` · city ${rider.cityId}` : ""}
         </Muted>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text style={{ color: colors.ink, fontWeight: "700" }}>{rider.online ? "Accepting orders" : "Off shift"}</Text>
@@ -67,26 +58,20 @@ export default function ShiftScreen() {
       <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 18 }}>Assigned orders</Text>
       {error ? <Muted>{error}</Muted> : null}
       {!orders.length ? <Muted>No orders on this shift yet.</Muted> : null}
-      {orders.map((order) => {
-        const fits = vehicleCanCarry(rider.vehicle, order.vehicleClass);
-        return (
-          <Pressable key={order.id} onPress={() => router.push({ pathname: "/order/[id]", params: { id: order.id } })}>
-            <Card>
-              <Text style={{ color: colors.ink, fontWeight: "800" }}>{order.number}</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                <Badge label={order.status.replaceAll("_", " ")} />
-                <Badge label={`${weightClassLabel(order.weightClass)} · ${formatWeight(order.totalWeightKg)}`} tone="coral" />
-                <Badge label={fits ? vehicleLabel(order.vehicleClass) : `Needs ${vehicleLabel(order.vehicleClass)}`} tone={fits ? "teal" : "coral"} />
-              </View>
-              <Muted>{order.addressLine}</Muted>
-              <Muted>
-                {order.paymentMethod.toUpperCase()}
-                {order.codAmountPaise != null ? ` · collect ${formatPaise(order.codAmountPaise)}` : ""}
-              </Muted>
-            </Card>
-          </Pressable>
-        );
-      })}
+      {orders.map((order) => (
+        <Pressable key={order.id} onPress={() => router.push({ pathname: "/order/[id]", params: { id: String(order.id) } })}>
+          <Card>
+            <Text style={{ color: colors.ink, fontWeight: "800" }}>{order.number}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              <Badge label={order.deliveryStatus.replaceAll("_", " ")} />
+              <Badge label={`${formatWeight(order.loadGrams / 1000)} · ${vehicleLabel(order.vehicleClass)}`} tone="coral" />
+              <Badge label={order.fits ? "Fits your vehicle" : `Needs ${vehicleLabel(order.vehicleClass)}`} tone={order.fits ? "teal" : "coral"} />
+            </View>
+            <Muted>{order.dropAddress}</Muted>
+            <Muted>Pickup {order.pickupName}</Muted>
+          </Card>
+        </Pressable>
+      ))}
       <Button label="Log out" tone="ghost" onPress={() => void signOut()} />
     </Screen>
   );

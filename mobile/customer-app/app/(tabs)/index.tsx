@@ -1,4 +1,4 @@
-import { HINGLISH_SUGGEST_CHIPS, noticeText, stockLine, type Category, type ProductSummary } from "@conmart/shared";
+import { HINGLISH_SUGGEST_CHIPS, noticeText, pinSummary, stockLine, type CategoryCard, type ProductCard } from "@conmart/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -10,8 +10,8 @@ import { colors } from "@conmart/shared";
 export default function HomeScreen() {
   const { city, pin, health, fallback, acceptOrders, orderMessage, ready } = useSession();
   const router = useRouter();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [featured, setFeatured] = useState<ProductSummary[]>([]);
+  const [categories, setCategories] = useState<CategoryCard[]>([]);
+  const [featured, setFeatured] = useState<ProductCard[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -19,14 +19,11 @@ export default function HomeScreen() {
     if (!ready) return;
     let active = true;
     setLoading(true);
-    void Promise.all([
-      api.listCategories(city.slug),
-      api.listProducts({ citySlug: city.slug, page: 1, pageSize: 4, sort: "relevance" }),
-    ])
+    void Promise.all([api.categories(), api.catalog({ city: city.slug, limit: 4, offset: 0 })])
       .then(([nextCategories, page]) => {
         if (!active) return;
         setCategories(nextCategories);
-        setFeatured(page.items);
+        setFeatured(page.products);
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -47,7 +44,7 @@ export default function HomeScreen() {
         <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "800" }}>{city.storeTitle}</Text>
         <Text style={{ color: colors.ink, fontSize: 16 }}>{city.locality}</Text>
         <Badge label={city.enabled ? city.badge : "Not open yet"} tone={city.enabled ? "teal" : "coral"} />
-        <Muted>{pin?.status === "ok" ? pin.message : noticeText(city)}</Muted>
+        <Muted>{pin?.status === "ok" ? pinSummary(pin) : noticeText(city)}</Muted>
         <Muted>{stockLine(city)}</Muted>
       </Card>
       {!acceptOrders ? (
@@ -87,7 +84,7 @@ export default function HomeScreen() {
             style={{ width: "48%", backgroundColor: colors.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.line, gap: 4 }}
           >
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{category.name}</Text>
-            <Muted>{category.productCount} items</Muted>
+            <Muted>{category.count} items</Muted>
           </Pressable>
         ))}
       </View>
@@ -96,7 +93,7 @@ export default function HomeScreen() {
         <Pressable key={product.slug} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: product.slug } })}>
           <Card>
             <Text style={{ color: colors.steel, fontSize: 12 }}>{product.brand}</Text>
-            <Text style={{ color: colors.ink, fontWeight: "700" }}>{product.title}</Text>
+            <Text style={{ color: colors.ink, fontWeight: "700" }}>{product.name}</Text>
             <Price paise={product.pricePaise} compare={product.comparePaise} />
           </Card>
         </Pressable>

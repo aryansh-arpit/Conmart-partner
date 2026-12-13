@@ -1,12 +1,12 @@
-import type { RiderProfile } from "@conmart/shared";
+import type { RiderPublic } from "@conmart/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "./api";
 
 type RiderSessionValue = {
   ready: boolean;
-  rider: RiderProfile | null;
+  rider: RiderPublic | null;
   refresh: () => Promise<void>;
-  setRider: (rider: RiderProfile | null) => void;
+  setRider: (rider: RiderPublic | null) => void;
   signOut: () => Promise<void>;
   fallback: boolean;
 };
@@ -15,7 +15,7 @@ const RiderContext = createContext<RiderSessionValue | null>(null);
 
 export function RiderProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [rider, setRider] = useState<RiderProfile | null>(null);
+  const [rider, setRider] = useState<RiderPublic | null>(null);
   const [fallback, setFallback] = useState(false);
 
   const refresh = useCallback(async () => {

@@ -2,13 +2,14 @@ import * as Location from "expo-location";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
-export function useDeliveryTracking(enabled: boolean, orderId: string | null) {
+export function useDeliveryTracking(enabled: boolean) {
   const [state, setState] = useState<"idle" | "watching" | "denied" | "error">("idle");
   const [last, setLast] = useState<{ lat: number; lon: number } | null>(null);
+  const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!enabled || !orderId) {
+    if (!enabled) {
       setState("idle");
       setMessage(null);
       return;
@@ -33,11 +34,13 @@ export function useDeliveryTracking(enabled: boolean, orderId: string | null) {
             .postRiderLocation({
               lat,
               lon,
-              orderId,
-              accuracyM: position.coords.accuracy,
-              recordedAt: new Date().toISOString(),
+              accuracy: position.coords.accuracy,
+              source: "gps",
             })
-            .then(() => setMessage(null))
+            .then((result) => {
+              setEtaMinutes(result.etaMinutes);
+              setMessage(null);
+            })
             .catch((error: unknown) => {
               setMessage(error instanceof Error ? error.message : "Location could not be sent.");
             });
@@ -58,7 +61,7 @@ export function useDeliveryTracking(enabled: boolean, orderId: string | null) {
       cancelled = true;
       subscription?.remove();
     };
-  }, [enabled, orderId]);
+  }, [enabled]);
 
-  return { state, last, message };
+  return { state, last, etaMinutes, message };
 }

@@ -1,6 +1,6 @@
 # Conmart mobile
 
-Customer app and delivery-partner app for Conmart's own platform at [https://www.conmart.in](https://www.conmart.in). Both apps are Expo (React Native) projects in this npm workspace. They talk to the Conmart site in AWS Mumbai. Nothing in this folder places a real order: `accept_orders` stays off until the API returns `accept_orders: true`.
+Customer app and delivery-partner app for Conmart's own platform at [https://www.conmart.in](https://www.conmart.in). Both apps are Expo (React Native) projects in this npm workspace. They talk to the Conmart site in AWS Mumbai. Nothing in this folder places a real order: `acceptOrders` stays off until `GET /api/v1/config` returns `acceptOrders: true`.
 
 This tree is only the mobile apps. It does not change the storefront or the partner API.
 
@@ -39,7 +39,7 @@ Optional, in `customer-app/.env` and `rider-app/.env` (copy from each `.env.exam
 EXPO_PUBLIC_API_BASE_URL=https://www.conmart.in
 ```
 
-`accept_orders` is not an environment variable. The apps read it from `GET /api/v1/checkout/config`. If that route is missing, or the flag is absent, ordering stays off.
+`acceptOrders` is not an environment variable. The apps read it from `GET /api/v1/config`. If that route is missing, or the flag is absent, ordering stays off.
 
 ## Run the customer app
 
@@ -80,31 +80,54 @@ npm run typecheck
 
 That runs `tsc --noEmit` in `packages/shared`, `customer-app`, and `rider-app`.
 
-## What is live today
+## Test against the Phase 2 backend
 
-These two calls hit the public site. They are not mocked:
+Phase 2 is the storefront API on draft PR #18 (`cursor/phase2-rider-ops-backend-081a`). It is not deployed to `https://www.conmart.in` yet. Point both apps at a machine that is running that branch:
 
-- `GET /api/health`
-- `GET /api/search/suggest?q=&city=`
+```bash
+# from a checkout of cursor/phase2-rider-ops-backend-081a
+cd storefront
+npm install
+npm run dev
+```
 
-The search screen sends the city slug and the query. Hinglish chips are `sariya`, `cement`, `tiles`, `paint`, `nal`, and `putty`.
+Then set the same origin in `mobile/customer-app/.env` and `mobile/rider-app/.env`:
 
-## What falls back until Phase 2
+```bash
+# iOS Simulator on the same Mac
+EXPO_PUBLIC_API_BASE_URL=http://localhost:3000
 
-`/api/v1/...` is the contract for the next API. The client sends `Authorization: Bearer <token>` from secure storage. When a v1 route returns 404, or the phone cannot reach it, the shared client uses an in-memory adapter so every screen still runs:
+# Android emulator
+EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000
 
-- cities and pincode serviceability
-- categories, product listing, and product detail
-- cart, quote, and place-order
-- customer OTP login and orders
-- custom product requests
-- rider login, availability, orders, status, location, and proof of delivery
+# Expo Go on a phone (use the computer's LAN address, not localhost)
+EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:3000
+```
 
-A live `401` or `500` is shown as an error. It does not silently switch to practice data.
+Restart Expo after changing the env file (`npx expo start -c`). The client sends `Authorization: Bearer <token>` and stores the cart id returned by `/api/v1/cart`.
 
-Practice login, while v1 is offline: any 6-digit code for a customer, and any 4-digit PIN or 6-digit code for a rider. The practice delivery code is `4821`, shown on the customer tracking screen and on the rider proof screen only in that fallback. The practice coupon on a quote is `WELCOME10` (10%, capped at ₹200). None of these are production credentials.
+Useful checks once that server is up:
 
-Place-order never succeeds in the fallback. If the server says `accept_orders: true` but `POST /api/v1/checkout/place-order` is missing, the app still does not invent an order.
+- `GET /api/v1/config` shows `acceptOrders: false` and the checkout button stays locked.
+- `POST /api/v1/pincode/check` with `{ "pincode": "226010" }`.
+- Search uses `GET /api/v1/search?q=sariya&city=lucknow`.
+- Rider login is `POST /api/v1/rider/auth` with `{ "phone", "pin" }`.
+- Proof of delivery posts JSON `{ otp, recipient, note, photoBase64, contentType }` to `POST /api/v1/rider/orders/{id}/pod`.
+
+Leave `EXPO_PUBLIC_API_BASE_URL` unset, or set it to `https://www.conmart.in`, to exercise the fallback. `GET /api/health` still hits the public site. Search tries `/api/v1/search` and, when that route is not deployed, uses the live `GET /api/search/suggest`.
+
+## What falls back until Phase 2 is deployed
+
+Responses use the envelope `{ ok: true, data }` or `{ ok: false, error: { code, message } }`. A 404 that is not that envelope (the public site today), or a 404 that says the path does not exist, uses the in-memory adapter. A real 401, 403, or a 404 for a missing product is shown as an error.
+
+While the adapter is active:
+
+- any 6-digit customer code signs in on this phone
+- any 4-digit rider PIN signs in on this phone
+- the practice delivery code is `4821`
+- the practice coupon is `WELCOME10` (10%, capped at ₹200)
+
+None of these are production credentials. Place-order still returns `orders_closed` and does not invent an order.
 
 ## Cities
 
@@ -114,13 +137,13 @@ Pincode checks follow the storefront rules: a 6-digit pin, Lucknow `226001`–`2
 
 ## Checkout lock
 
-Cart and quote work. Cash on delivery, UPI, Razorpay, and Khata are listed. Khata asks you to log in. The place-order button stays disabled, with a banner, while `accept_orders` is false.
+Cart and quote work. Place order is cash on delivery, matching `POST /api/v1/orders`. The button stays disabled, with a banner, while `acceptOrders` is false.
 
 ## Tokens and weight
 
 Customer and rider bearer tokens go through `createSecureTokenStore` (`expo-secure-store`, with a memory fallback if that store is unavailable).
 
-Heavy-material helpers classify a load as light, medium, heavy, or bulk and pick a vehicle: bike, scooter, three-wheeler, pickup, mini truck, or truck. The rider shift is a pickup rated to 750 kg, so a 1 tonne cement drop shows a "needs a mini truck" badge.
+Vehicle class matches the Phase 2 fleet table: bike up to 30 kg, e-rickshaw up to 250 kg, loader up to 1000 kg, tempo up to 3000 kg, and tractor above that. The practice rider is a loader rated to 1000 kg, so a heavier drop shows that it does not fit.
 
 ## Design
 

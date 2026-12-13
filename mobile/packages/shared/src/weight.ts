@@ -1,8 +1,19 @@
 export type WeightClass = "light" | "medium" | "heavy" | "bulk";
 
-export type VehicleClass = "bike" | "scooter" | "auto" | "pickup" | "mini_truck" | "truck";
+/** Same classes as the Phase 2 fleet helper. */
+export const VEHICLES = ["bike", "e_rickshaw", "loader", "tempo", "tractor"] as const;
+export type VehicleType = (typeof VEHICLES)[number];
+export type VehicleClass = VehicleType;
 
-const VEHICLE_RANK: readonly VehicleClass[] = ["bike", "scooter", "auto", "pickup", "mini_truck", "truck"];
+const VEHICLE_RANK: readonly VehicleType[] = VEHICLES;
+
+export const VEHICLE_MAX_KG: Record<VehicleType, number> = {
+  bike: 30,
+  e_rickshaw: 250,
+  loader: 1000,
+  tempo: 3000,
+  tractor: 8000,
+};
 
 export function weightClass(kg: number): WeightClass {
   const value = Number.isFinite(kg) ? kg : 0;
@@ -25,32 +36,41 @@ export function weightClassLabel(kind: WeightClass): string {
   }
 }
 
-/** Smallest vehicle that can take this load off a construction site. */
-export function vehicleClassForKg(kg: number): VehicleClass {
+/** Smallest vehicle that can take this load. Ceilings match the Phase 2 fleet table. */
+export function vehicleForLoadKg(kg: number): VehicleType {
   const value = Number.isFinite(kg) ? kg : 0;
-  if (value <= 10) return "bike";
-  if (value <= 25) return "scooter";
-  if (value <= 80) return "auto";
-  if (value <= 400) return "pickup";
-  if (value <= 1200) return "mini_truck";
-  return "truck";
+  if (value <= 30) return "bike";
+  if (value <= 250) return "e_rickshaw";
+  if (value <= 1000) return "loader";
+  if (value <= 3000) return "tempo";
+  return "tractor";
 }
 
-export function vehicleLabel(kind: VehicleClass): string {
+export function vehicleClassForKg(kg: number): VehicleType {
+  return vehicleForLoadKg(kg);
+}
+
+export function vehicleLabel(kind: string): string {
   switch (kind) {
     case "bike":
       return "Bike";
-    case "scooter":
-      return "Scooter";
-    case "auto":
-      return "Three-wheeler";
-    case "pickup":
-      return "Pickup";
-    case "mini_truck":
-      return "Mini truck";
-    case "truck":
-      return "Truck";
+    case "e_rickshaw":
+      return "E-rickshaw";
+    case "loader":
+      return "Loader";
+    case "tempo":
+      return "Tempo";
+    case "tractor":
+      return "Tractor";
+    default:
+      return kind;
   }
+}
+
+export function vehicleCanCarryLoad(vehicle: VehicleType, maxLoadKg: number, loadKg: number): boolean {
+  if (!Number.isFinite(loadKg) || loadKg < 0) return false;
+  if (maxLoadKg + 1e-9 < loadKg) return false;
+  return vehicleRank(vehicle) >= vehicleRank(vehicleForLoadKg(loadKg));
 }
 
 export function vehicleRank(kind: VehicleClass): number {

@@ -1,5 +1,77 @@
 import { priceForCity } from "./cities";
-import type { Category, Product, ProductPage, ProductQuery, ProductSort, ProductSummary, ProductVariant } from "./types";
+
+type ProductVariant = {
+  id: string;
+  sku: string;
+  name: string;
+  size: string;
+  unit: string;
+  pricePaise: number;
+  comparePaise: number | null;
+  weightKg: number;
+  inStock: boolean;
+};
+
+type Product = {
+  id: string;
+  slug: string;
+  title: string;
+  brand: string;
+  categorySlug: string;
+  categoryName: string;
+  summary: string;
+  image: string | null;
+  images: string[];
+  specs: { label: string; value: string }[];
+  gstRateBps: number;
+  madeToOrder: boolean;
+  variants: ProductVariant[];
+};
+
+type ProductSummary = {
+  id: string;
+  slug: string;
+  title: string;
+  brand: string;
+  categorySlug: string;
+  categoryName: string;
+  image: string | null;
+  pricePaise: number;
+  comparePaise: number | null;
+  unit: string;
+  weightKg: number;
+  inStock: boolean;
+  madeToOrder: boolean;
+};
+
+type ProductSort = "relevance" | "price_asc" | "price_desc" | "name";
+
+type ProductQuery = {
+  citySlug: string;
+  categorySlug?: string;
+  q?: string;
+  sort?: ProductSort;
+  page?: number;
+  pageSize?: number;
+  brand?: string;
+  inStock?: boolean;
+};
+
+type ProductPage = {
+  items: ProductSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+  brands: string[];
+};
+
+type Category = {
+  id: string;
+  slug: string;
+  name: string;
+  productCount: number;
+  gstRateBps: number;
+};
 
 type Family = {
   slug: string;

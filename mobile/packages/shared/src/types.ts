@@ -1,14 +1,19 @@
-import type { VehicleClass, WeightClass } from "./weight";
+import type { CityCharge } from "./pricing";
+import type { VehicleType } from "./weight";
 
 export const DEFAULT_API_BASE_URL = "https://www.conmart.in";
 
-/** Ordering stays off until the API explicitly returns true. */
+/** Ordering stays off until `GET /api/v1/config` returns acceptOrders: true. */
 export const ACCEPT_ORDERS_DEFAULT = false;
+
+export const ORDERS_CLOSED_MESSAGE =
+  "Conmart is not accepting new orders right now. You can keep browsing, and anything in your cart stays saved.";
 
 export const HINGLISH_SUGGEST_CHIPS = ["sariya", "cement", "tiles", "paint", "nal", "putty"] as const;
 
 export const CUSTOMER_TOKEN_KEY = "conmart.customer.token";
 export const RIDER_TOKEN_KEY = "conmart.rider.token";
+export const CART_ID_KEY = "conmart.customer.cart";
 
 export type HealthResponse = {
   ok: boolean;
@@ -17,14 +22,159 @@ export type HealthResponse = {
   error?: string;
 };
 
-/** Live `GET /api/search/suggest` payload. */
-export type SuggestCategory = {
+export type ApiErrorBody = {
+  code: string;
+  message: string;
+};
+
+export type ApiEnvelope<T> = { ok: true; data: T } | { ok: false; error: ApiErrorBody };
+
+export type StoreConfig = {
+  acceptOrders: boolean;
+  closedMessage: string;
+  storeName: string;
+  tagline: string;
+  phone: string;
+  deliveryTiming: string;
+};
+
+export type ApiCity = {
+  id: number;
+  slug: string;
+  name: string;
+  enabled: boolean;
+  deliveryTimeText: string;
+  serviceRadiusKm: number;
+  minOrderPaise: number;
+};
+
+export type CityRef = {
   id: number;
   slug: string;
   name: string;
 };
 
-export type SuggestProduct = {
+export type PinCheck =
+  | { status: "invalid"; code: string; acceptOrders: boolean }
+  | { status: "unknown"; code: string; acceptOrders: boolean }
+  | { status: "soon"; code: string; cityName: string; acceptOrders: boolean }
+  | {
+      status: "ok";
+      code: string;
+      cityId: number;
+      cityName: string;
+      citySlug: string;
+      distanceKm: number;
+      timing: string;
+      charge?: CityCharge;
+      acceptOrders: boolean;
+    };
+
+export type CategoryCard = {
+  id: number;
+  slug: string;
+  name: string;
+  count: number;
+  gstRateBps: number;
+};
+
+export type ChildCategory = {
+  id: number;
+  slug: string;
+  name: string;
+  count: number;
+};
+
+export type CategoryNode = {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  parentId: number | null;
+  parentSlug: string | null;
+  parentName: string | null;
+};
+
+export type ProductCard = {
+  id: number;
+  slug: string;
+  name: string;
+  brand: string;
+  summary: string;
+  pricePaise: number;
+  comparePaise: number | null;
+  image: string | null;
+  qty: number;
+  variantId: number;
+};
+
+export type CatalogPage = {
+  city: CityRef;
+  acceptOrders: boolean;
+  products: ProductCard[];
+};
+
+export type CategoryDetail = {
+  category: CategoryNode;
+  children: ChildCategory[];
+  products: ProductCard[];
+};
+
+export type VariantView = {
+  id: number;
+  name: string;
+  sku: string;
+  brand: string;
+  size: string;
+  grade: string;
+  pricePaise: number;
+  comparePaise: number | null;
+  qty: number;
+};
+
+export type ProductImage = {
+  url: string;
+  thumb: string | null;
+};
+
+export type ProductDetail = {
+  id: number;
+  slug: string;
+  name: string;
+  summary: string;
+  detailsHtml: string;
+  brand: string;
+  sku: string;
+  gstRateBps: number;
+  hsn: string;
+  listing: string;
+  image: string | null;
+  images: ProductImage[];
+  faqs: { question: string; answer: string }[];
+  variants: VariantView[];
+  categoryName: string | null;
+  categorySlug: string | null;
+  custom: {
+    measure: string;
+    formulaEnabled: boolean;
+    confirmed: boolean;
+    rates: { code: string; label: string; ratePaise: number }[];
+    sizes: unknown;
+  } | null;
+};
+
+export type ProductPayload = {
+  city: CityRef;
+  product: ProductDetail;
+};
+
+export type SearchCategory = {
+  id: number;
+  slug: string;
+  name: string;
+};
+
+export type SearchHit = {
   id: number;
   slug: string;
   title: string;
@@ -35,322 +185,205 @@ export type SuggestProduct = {
   categoryName: string;
 };
 
-export type SuggestResponse = {
-  categories: SuggestCategory[];
-  products: SuggestProduct[];
-};
-
-export type PaymentMethod = "cod" | "upi" | "razorpay" | "khata";
-
-export const PAYMENT_METHODS: readonly PaymentMethod[] = ["cod", "upi", "razorpay", "khata"];
-
-export type PaymentLabel = Record<PaymentMethod, string>;
-
-export const PAYMENT_LABEL: PaymentLabel = {
-  cod: "Cash on delivery",
-  upi: "UPI",
-  razorpay: "Razorpay",
-  khata: "Khata (credit)",
+export type SearchResult = {
+  source: "v1" | "suggest" | "mock" | "empty";
+  city: CityRef | null;
+  categories: SearchCategory[];
+  products: SearchHit[];
 };
 
 export type Customer = {
-  id: string;
+  id: number;
   name: string;
   phone: string;
+  email: string;
 };
 
-export type AuthChallenge = {
-  sent: boolean;
-  fallback: boolean;
-  message: string;
+export type OtpRequestResult = {
+  ok: true;
+  devCode?: string;
 };
 
 export type AuthSession = {
   token: string;
   customer: Customer;
-  fallback: boolean;
 };
 
-export type Category = {
-  id: string;
-  slug: string;
+export type CartLine = {
+  itemId: number;
+  variantId: number;
+  productId: number;
   name: string;
-  productCount: number;
-  gstRateBps: number;
-};
-
-export type ProductVariant = {
-  id: string;
-  sku: string;
-  name: string;
-  size: string;
-  unit: string;
-  pricePaise: number;
-  comparePaise: number | null;
-  weightKg: number;
-  inStock: boolean;
-};
-
-export type ProductSpec = {
-  label: string;
-  value: string;
-};
-
-export type Product = {
-  id: string;
   slug: string;
-  title: string;
-  brand: string;
-  categorySlug: string;
-  categoryName: string;
-  summary: string;
-  image: string | null;
-  images: string[];
-  specs: ProductSpec[];
-  gstRateBps: number;
-  madeToOrder: boolean;
-  variants: ProductVariant[];
-};
-
-export type ProductSummary = {
-  id: string;
-  slug: string;
-  title: string;
-  brand: string;
-  categorySlug: string;
-  categoryName: string;
-  image: string | null;
-  pricePaise: number;
-  comparePaise: number | null;
-  unit: string;
-  weightKg: number;
-  inStock: boolean;
-  madeToOrder: boolean;
-};
-
-export type ProductSort = "relevance" | "price_asc" | "price_desc" | "name";
-
-export type ProductQuery = {
-  citySlug: string;
-  categorySlug?: string;
-  q?: string;
-  sort?: ProductSort;
-  page?: number;
-  pageSize?: number;
-  brand?: string;
-  inStock?: boolean;
-};
-
-export type ProductPage = {
-  items: ProductSummary[];
-  page: number;
-  pageSize: number;
-  total: number;
-  brands: string[];
-};
-
-export type CartItemInput = {
-  slug: string;
-  title: string;
-  brand: string;
-  image: string | null;
-  variantId: string;
   variantName: string;
-  unit: string;
   qty: number;
-  unitPricePaise: number;
-  weightKg: number;
+  unitPaise: number;
   gstRateBps: number;
-  citySlug: string;
+  weightGrams: number;
+  image: string | null;
+  stock: number;
+  listing: string;
 };
 
-export type CartItem = CartItemInput & {
-  id: string;
+export type CartPayload = {
+  cartId: string;
+  city: CityRef | null;
+  acceptOrders: boolean;
+  lines: CartLine[];
 };
 
-export type Cart = {
-  items: CartItem[];
-  subtotalPaise: number;
-  totalWeightKg: number;
-};
-
-export type CheckoutConfig = {
-  accept_orders: boolean;
-  payments: PaymentMethod[];
-  message: string;
-};
-
-export type QuoteRequest = {
-  citySlug: string;
-  pincode: string;
-  couponCode?: string | null;
-};
-
-export type QuoteSuccess = {
-  ok: true;
-  accept_orders: boolean;
+export type QuoteMoney = {
   subtotalPaise: number;
   discountPaise: number;
   deliveryPaise: number;
   taxPaise: number;
   totalPaise: number;
-  totalWeightKg: number;
-  weightClass: WeightClass;
-  vehicleClass: VehicleClass;
-  couponCode: string | null;
-  currency: "INR";
-  pricesIncludeGst: true;
 };
 
-export type QuoteFailure = {
-  ok: false;
-  accept_orders: boolean;
+export type CheckoutQuote = {
+  acceptOrders: boolean;
+  closedMessage: string;
+  cartId: string;
+  quote: QuoteMoney | null;
+  lines: CartLine[];
+  pin: { code: string; cityName: string; timing: string } | null;
   error: string;
 };
 
-export type QuoteResult = QuoteSuccess | QuoteFailure;
-
 export type PlaceOrderInput = {
-  citySlug: string;
-  pincode: string;
   name: string;
   phone: string;
   address: string;
-  area: string;
-  landmark: string;
-  gstin: string;
-  notes: string;
-  paymentMethod: PaymentMethod;
-  couponCode?: string | null;
-};
-
-export type CustomerOrderStatus =
-  | "PLACED"
-  | "CONFIRMED"
-  | "PACKED"
-  | "ASSIGNED"
-  | "PICKED_UP"
-  | "OUT_FOR_DELIVERY"
-  | "DELIVERED"
-  | "CANCELLED"
-  | "FAILED";
-
-export type OrderTimelineEntry = {
-  status: CustomerOrderStatus;
-  label: string;
-  at: string;
-};
-
-export type RiderSnapshot = {
-  name: string;
-  vehicle: VehicleClass;
-  etaMinutes: number | null;
-  lat: number | null;
-  lon: number | null;
-  updatedAt: string | null;
-};
-
-export type CustomerOrder = {
-  id: string;
-  number: string;
-  citySlug: string;
-  status: CustomerOrderStatus;
-  placedAt: string;
-  items: { title: string; qty: number; unit: string; unitPricePaise: number }[];
-  totalPaise: number;
-  paymentMethod: PaymentMethod | null;
-  addressLine: string;
-  sample: boolean;
-  deliveryOtp: string | null;
-  rider: RiderSnapshot | null;
-  timeline: OrderTimelineEntry[];
+  area?: string;
+  landmark?: string;
+  pincode: string;
+  coupon?: string;
+  note?: string;
 };
 
 export type PlaceOrderResult =
-  | { ok: true; accept_orders: true; order: CustomerOrder }
-  | { ok: false; accept_orders: boolean; code: string; message: string };
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number }
+  | { ok: false; code: string; message: string };
 
-export type CustomRequestInput = {
-  citySlug: string;
-  phone: string;
-  item: string;
-  size: string;
-  quantity: string;
-  notes: string;
-};
-
-export type CustomRequest = CustomRequestInput & {
-  id: string;
-  status: "RECEIVED";
+export type CustomerOrderSummary = {
+  id: number;
+  number: string;
+  status: string;
+  deliveryStatus: string;
+  totalPaise: number;
   createdAt: string;
+  token: string;
+  trackPath: string;
 };
 
-export type RiderStatus = "ASSIGNED" | "ACCEPTED" | "PICKED_UP" | "OUT_FOR_DELIVERY" | "DELIVERED" | "FAILED";
+export type TrackPayload = {
+  id: number;
+  number: string;
+  status: string;
+  deliveryStatus: string;
+  cityName: string;
+  placedAt: string;
+  etaMinutes: number | null;
+  vehicleClass: string;
+  riderName: string;
+  vehicleType: string;
+  location: { lat: number; lon: number; updatedAt: string } | null;
+  timeline: { status: string; note: string; at: string }[];
+  pod: { recipient: string; note: string; photoUrl: string; verifiedAt: string } | null;
+  failureReason: string;
+  /** Not in the Phase 2 track payload. Present only on the local fallback so a practice delivery can finish. */
+  deliveryOtp?: string | null;
+};
 
-export type RiderProfile = {
-  id: string;
+export type CustomQuoteInput = {
+  slug: string;
+  rate?: string;
+  width?: number;
+  height?: number;
+  length?: number;
+  sides?: string;
+};
+
+export type CustomQuote = {
+  ok: true;
+  acceptOrders: boolean;
+  closedMessage: string;
+  product: string;
+  rate: string;
+  measure: string;
+  priced: { ok: true; measureQty: number; materialPaise: number; totalPaise: number } | { ok: false; error: string };
+};
+
+export type CustomOrderInput = CustomQuoteInput & {
   name: string;
   phone: string;
-  citySlug: string;
-  vehicle: VehicleClass;
-  loadCapacityKg: number;
-  online: boolean;
+  address: string;
+  area?: string;
+  pincode: string;
+  note?: string;
+  intent: "quote" | "order";
 };
 
-export type RiderLoginInput = {
+export type RiderPublic = {
+  id: number;
+  name: string;
   phone: string;
-  pin?: string;
-  otp?: string;
+  cityId: number | null;
+  warehouseId: number | null;
+  vehicleType: VehicleType;
+  maxLoadKg: number;
+  online: boolean;
+  active: boolean;
+  demo: boolean;
+  lastLat: number | null;
+  lastLon: number | null;
+  lastPingAt: string | null;
 };
 
 export type RiderSession = {
   token: string;
-  rider: RiderProfile;
-  fallback: boolean;
-  message: string;
+  rider: RiderPublic;
 };
 
-export type RiderOrderItem = {
-  title: string;
-  qty: number;
-  unit: string;
-  weightKg: number;
-};
-
-export type RiderOrder = {
-  id: string;
+export type RiderJob = {
+  id: number;
   number: string;
-  status: RiderStatus;
-  citySlug: string;
+  deliveryStatus: string;
   customerName: string;
   phone: string;
-  addressLine: string;
+  dropAddress: string;
   pincode: string;
-  items: RiderOrderItem[];
-  totalWeightKg: number;
-  weightClass: WeightClass;
-  vehicleClass: VehicleClass;
-  paymentMethod: PaymentMethod;
-  codAmountPaise: number | null;
-  notes: string;
-  /** Shown only while the rider API is on the local fallback. */
-  practiceOtpHint: string | null;
+  pickupName: string;
+  pickupAddress: string;
+  items: { name: string; qty: number }[];
+  loadGrams: number;
+  vehicleClass: string;
+  fits: boolean;
+  etaMinutes: number | null;
+  failureReason: string;
+  practiceOtpHint?: string;
 };
 
 export type RiderLocationInput = {
   lat: number;
   lon: number;
-  orderId?: string;
-  accuracyM?: number | null;
-  recordedAt: string;
+  accuracy?: number | null;
+  source?: "gps" | "manual" | "simulated";
 };
 
 export type PodInput = {
   otp: string;
-  recipientName: string;
-  photoUri: string | null;
+  recipient: string;
+  note?: string;
+  photoBase64: string;
+  contentType?: string;
 };
 
-export type PodResult =
-  | { ok: true; order: RiderOrder }
-  | { ok: false; message: string };
+export type DeliveryStatus = "ASSIGNED" | "ACCEPTED" | "PICKED_UP" | "OUT_FOR_DELIVERY" | "DELIVERED" | "FAILED";
+
+export function pinSummary(pin: PinCheck): string {
+  if (pin.status === "invalid") return "Enter a 6-digit pincode we can check.";
+  if (pin.status === "unknown") return "That pincode is outside our delivery map.";
+  if (pin.status === "soon") return `${pin.cityName} is listed, but delivery is not open there yet.`;
+  return `We deliver to ${pin.code}, ${pin.cityName}. Aim: ${pin.timing}.`;
+}

@@ -1,0 +1,22 @@
+{
+  "name": "conmart-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "customer-app",
+    "rider-app"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck -w @conmart/shared && npm run typecheck -w @conmart/customer-app && npm run typecheck -w @conmart/rider-app",
+    "customer": "npm run start -w @conmart/customer-app",
+    "rider": "npm run start -w @conmart/rider-app",
+    "android:customer": "npm run android -w @conmart/customer-app",
+    "android:rider": "npm run android -w @conmart/rider-app",
+    "ios:customer": "npm run ios -w @conmart/customer-app",
+    "ios:rider": "npm run ios -w @conmart/rider-app"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

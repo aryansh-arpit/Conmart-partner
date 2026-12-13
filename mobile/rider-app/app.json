@@ -1,0 +1,65 @@
+{
+  "expo": {
+    "name": "Conmart Rider",
+    "slug": "conmart-rider",
+    "scheme": "conmart-rider",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F6B68"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.conmart.rider",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Conmart shares your location with the customer while an order is out for delivery.",
+        "NSCameraUsageDescription": "Conmart uses the camera to capture proof of delivery.",
+        "NSPhotoLibraryUsageDescription": "Conmart lets you attach a delivery photo from your library."
+      }
+    },
+    "android": {
+      "package": "in.conmart.rider",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "READ_MEDIA_IMAGES"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0F6B68"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Conmart shares your location with the customer while an order is out for delivery."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Conmart uses the camera to capture proof of delivery."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Conmart lets you attach a delivery photo from your library.",
+          "cameraPermission": "Conmart uses the camera to capture proof of delivery."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

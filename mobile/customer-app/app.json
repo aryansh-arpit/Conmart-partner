@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Conmart",
+    "slug": "conmart-customer",
+    "scheme": "conmart",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F5F6F4"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.conmart.customer"
+    },
+    "android": {
+      "package": "in.conmart.customer",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0F6B68"
+      }
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

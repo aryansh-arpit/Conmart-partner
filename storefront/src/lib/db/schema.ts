@@ -240,17 +240,21 @@ export const staffSessions = sqliteTable("staff_sessions", {
   expiresAt: text("expires_at").notNull(),
 });
 
-export const otpChallenges = sqliteTable("otp_challenges", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  channel: text("channel").notNull(),
-  destination: text("destination").notNull(),
-  codeHash: text("code_hash").notNull(),
-  devCode: text("dev_code"),
-  attempts: integer("attempts").notNull().default(0),
-  expiresAt: text("expires_at").notNull(),
-  consumedAt: text("consumed_at"),
-  createdAt: text("created_at").notNull(),
-});
+export const otpChallenges = sqliteTable(
+  "otp_challenges",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    channel: text("channel").notNull(),
+    destination: text("destination").notNull(),
+    codeHash: text("code_hash").notNull(),
+    devCode: text("dev_code"),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: text("expires_at").notNull(),
+    consumedAt: text("consumed_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("otp_challenges_destination_created").on(table.destination, table.createdAt)],
+);
 
 export const coupons = sqliteTable("coupons", {
   id: integer("id").primaryKey({ autoIncrement: true }),

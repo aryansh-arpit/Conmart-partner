@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { updateCartItem } from "@/lib/actions/store";
+import { ProceedCheckout } from "@/components/customer-login";
 import { MoneyRow } from "@/components/shop";
 import { prepareCheckout } from "@/lib/checkout";
 import { t } from "@/lib/i18n";
@@ -40,7 +41,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
           <p className="text-xs text-steel">{t(shop.lang, "tax_note")}</p>
         </aside>
       ) : shop.lines.length ? <p className="text-sm text-bad">{preview.error}</p> : null}
-      {shop.lines.length ? <Link href={`/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`} className="flex h-12 items-center justify-center rounded-xl bg-amber font-semibold text-navy">{t(shop.lang, "checkout")}</Link> : null}
+      {shop.lines.length ? <ProceedCheckout href={`/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`} label={t(shop.lang, "proceed")} /> : null}
     </div>
   );
 }

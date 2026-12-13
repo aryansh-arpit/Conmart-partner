@@ -1,4 +1,5 @@
 import { CheckoutForm } from "@/components/checkout-form";
+import { CustomerLogin } from "@/components/customer-login";
 import { MoneyRow } from "@/components/shop";
 import { razorpayEnabled } from "@/lib/auth";
 import { prepareCheckout } from "@/lib/checkout";
@@ -11,6 +12,16 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const shop = await shopContext();
   const preview = prepareCheckout({ cartId: shop.cartId, pinRaw: shop.pin?.status === "ok" ? shop.pin.code : "", couponCode: coupon });
   const khata = Boolean(shop.customer && shop.customer.khataLimitPaise > 0 && preview.ok && shop.customer.khataBalancePaise + preview.quote.totalPaise <= shop.customer.khataLimitPaise);
+  const next = `/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`;
+  if (!shop.customer) {
+    return (
+      <div className="mx-auto max-w-md space-y-3 px-3">
+        <h1 className="display text-4xl">{t(shop.lang, "checkout_title")}</h1>
+        <p className="text-sm text-steel">Order place karne ke liye mobile number se login karein.</p>
+        <CustomerLogin next={next} />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-6 md:grid md:grid-cols-[1.2fr_0.8fr]">
       <div className="order-2 md:order-1">

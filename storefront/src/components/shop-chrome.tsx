@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { LoginProvider, useLogin } from "@/components/customer-login";
 import { LiveSearch } from "@/components/live-search";
 import { checkPincode } from "@/lib/actions/store";
 import type { CityProfile } from "@/lib/city-ui";
@@ -51,11 +52,39 @@ export function DeliveryPill({ city }: { city: CityProfile }) {
   return <span className="rounded-full bg-[#E7F2F1] px-2 py-1 text-xs font-bold text-navy">{rain ? "75–90 min delivery" : city.badge}</span>;
 }
 
+function AccountGlyph() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden className="fill-none stroke-current stroke-[1.8]">
+      <circle cx="12" cy="8" r="3.2" />
+      <path d="M5 19.2c1.4-3 3.8-4.4 7-4.4s5.6 1.4 7 4.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function HeaderAccount({ compact }: { compact?: boolean }) {
+  const { loggedIn, openLogin } = useLogin();
+  const className = compact
+    ? "grid h-11 w-11 shrink-0 place-items-center rounded-full text-navy md:hidden"
+    : "hidden h-11 w-11 shrink-0 place-items-center rounded-full text-navy md:grid";
+  if (loggedIn) {
+    return <Link href="/account/orders" aria-label="Account" className={className}><AccountGlyph /></Link>;
+  }
+  return <button type="button" aria-label="Account" className={className} onClick={() => openLogin("/account/orders")}><AccountGlyph /></button>;
+}
+
+function AccountTab() {
+  const { loggedIn, openLogin } = useLogin();
+  const className = "flex min-h-11 w-full flex-col items-center justify-center px-1 text-[11px] font-semibold";
+  if (loggedIn) return <Link href="/account/orders" className={className}>Account</Link>;
+  return <button type="button" className={className} onClick={() => openLogin("/account/orders")}>Account</button>;
+}
+
 export function ShopChrome({
   city,
   pin,
   count,
   categories,
+  loggedIn,
   children,
   footer,
 }: {
@@ -63,6 +92,7 @@ export function ShopChrome({
   pin: PinSummary;
   count: number;
   categories: { slug: string; name: string }[];
+  loggedIn: boolean;
   children: ReactNode;
   footer: ReactNode;
 }) {
@@ -102,6 +132,7 @@ export function ShopChrome({
   const rain = weather === "rain";
   const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
   return (
+    <LoginProvider loggedIn={loggedIn}>
     <WeatherContext.Provider value={weather}>
       <div className="safe-bottom md:pb-8">
         {notice ? (
@@ -129,13 +160,14 @@ export function ShopChrome({
               <p className="truncate text-base font-extrabold leading-tight">{delivery}</p>
               <p className="truncate text-xs text-steel">📍 {pin?.status === "ok" ? pin.code : city.locality}</p>
             </div>
+            <HeaderAccount compact />
             <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white md:hidden">
               Cart
               {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
             </Link>
             <div className="hidden min-w-0 flex-1 md:block"><LiveSearch citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
-            <Link href="/account/login" className="hidden text-sm font-semibold md:inline">Login</Link>
+            <HeaderAccount />
             <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
               Cart
               {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
@@ -162,7 +194,6 @@ export function ShopChrome({
               ["/", "Home"],
               ["/#shop-categories", "Categories"],
               ["/cart", "Cart"],
-              ["/account/orders", "Account"],
             ].map(([href, label]) => (
               <li key={label} className="relative z-10 flex min-w-0 flex-1">
                 <Link href={href} className="flex min-h-11 w-full flex-col items-center justify-center px-1 text-[11px] font-semibold">
@@ -171,6 +202,7 @@ export function ShopChrome({
                 </Link>
               </li>
             ))}
+            <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
           </ul>
           <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)]">
             {help ? "×" : "?"}
@@ -183,6 +215,7 @@ export function ShopChrome({
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
       </div>
     </WeatherContext.Provider>
+    </LoginProvider>
   );
 }
 

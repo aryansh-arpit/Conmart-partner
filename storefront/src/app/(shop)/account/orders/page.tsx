@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { logout } from "@/lib/actions/store";
+import { CustomerLogin } from "@/components/customer-login";
 import { t } from "@/lib/i18n";
 import { formatInr, formatWhen } from "@/lib/money";
 import { getSqlite } from "@/lib/db";
@@ -8,7 +9,11 @@ import { shopContext } from "@/lib/shop-context";
 export default async function OrdersPage() {
   const shop = await shopContext();
   if (!shop.customer) {
-    return <Link href="/account/login" className="font-semibold text-navy">{t(shop.lang, "login_title")}</Link>;
+    return (
+      <div className="mx-auto max-w-md px-3">
+        <CustomerLogin next="/account/orders" />
+      </div>
+    );
   }
   const rows = getSqlite()
     .prepare("SELECT number, status, total_paise as totalPaise, created_at as createdAt, public_token as token FROM orders WHERE customer_id = ? ORDER BY id DESC")

@@ -51,7 +51,7 @@ export function CheckoutForm({
     <form action={action} className="space-y-3">
       <input type="hidden" name="pincode" value={pincode} />
       <Field label={labels.name} name="name" required defaultValue={defaults.name} autoComplete="name" />
-      <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="tel" autoComplete="tel" />
+      <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="numeric" autoComplete="tel" readOnly />
       <Field label={labels.email} name="email" defaultValue={defaults.email} autoComplete="email" />
       <Field label={labels.address} name="address" required />
       <Field label={labels.area} name="area" />
@@ -72,7 +72,7 @@ export function CheckoutForm({
   );
 }
 
-function Field(props: { label: string; name: string; defaultValue?: string; required?: boolean; inputMode?: "tel" | "text"; autoComplete?: string; autoCapitalize?: string }) {
+function Field(props: { label: string; name: string; defaultValue?: string; required?: boolean; inputMode?: "tel" | "text" | "numeric"; autoComplete?: string; autoCapitalize?: string; readOnly?: boolean }) {
   return (
     <label className="block text-sm font-semibold">
       {props.label}
@@ -83,7 +83,8 @@ function Field(props: { label: string; name: string; defaultValue?: string; requ
         inputMode={props.inputMode}
         autoComplete={props.autoComplete}
         autoCapitalize={props.autoCapitalize}
-        className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal"
+        readOnly={props.readOnly}
+        className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal read-only:bg-paper"
       />
     </label>
   );

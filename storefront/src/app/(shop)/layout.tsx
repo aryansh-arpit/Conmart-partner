@@ -1,30 +1,43 @@
 import Link from "next/link";
-import { BottomNav, ShopHeader } from "@/components/shop";
+import { ShopChrome, type PinSummary } from "@/components/shop-chrome";
+import { cityProfile } from "@/lib/city-ui";
 import { shopContext } from "@/lib/shop-context";
-import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
   const shop = await shopContext();
+  const slug = shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow";
+  const city = cityProfile(slug);
+  const pin: PinSummary = shop.pin
+    ? { code: shop.pin.code, status: shop.pin.status, cityName: shop.pin.status === "invalid" || shop.pin.status === "unknown" ? city.name : shop.pin.cityName, timing: shop.pin.status === "ok" ? shop.pin.timing : "" }
+    : null;
   return (
-    <div className="safe-bottom md:pb-0">
-      <ShopHeader lang={shop.lang} pin={shop.pin} count={shop.count} timing={shop.pin?.status === "ok" ? shop.pin.timing : shop.settings.delivery_timing} logo={shop.settings.logo_url} />
-      <main className="mx-auto w-full max-w-6xl px-4 py-5">{children}</main>
-      <footer className="mx-auto max-w-6xl space-y-2 px-4 py-8 text-sm text-steel">
-        <p className="display text-lg text-navy">CONMART</p>
-        <p>{t(shop.lang, "footer_line")}</p>
-        <p>{shop.settings.address}</p>
-        <p><a href={`tel:${shop.settings.phone}`}>{shop.settings.phone}</a></p>
-        <p className="flex flex-wrap gap-3">
-          <Link href="/policies/privacy">Privacy</Link>
-          <Link href="/policies/terms">Terms</Link>
-          <Link href="/policies/refunds">Refunds</Link>
-          <Link href="/policies/shipping">Delivery</Link>
-          <Link href="/admin/login">Staff desk</Link>
-        </p>
-      </footer>
-      <BottomNav lang={shop.lang} count={shop.count} />
-    </div>
+    <ShopChrome
+      city={city}
+      pin={pin}
+      count={shop.count}
+      categories={shop.categories.map((category) => ({ slug: category.slug, name: category.name }))}
+      footer={
+        <footer className="mx-auto mt-8 max-w-[1440px] border-t border-line px-4 py-8 text-sm text-steel">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-lg font-extrabold text-ink">Conmart</p>
+              <p>Genuine brands · GST invoice · Site delivery</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/policies/privacy">Privacy</Link>
+              <Link href="/policies/terms">Terms</Link>
+              <Link href="/policies/refunds">Refunds</Link>
+              <Link href="/policies/shipping">Delivery</Link>
+              <a href={`tel:${shop.settings.phone}`}>Contact</a>
+            </div>
+          </div>
+          <p className="mt-4 border-t border-line pt-3">© {new Date().getFullYear()} Conmart — Material, considered. {city.name}.</p>
+        </footer>
+      }
+    >
+      {children}
+    </ShopChrome>
   );
 }

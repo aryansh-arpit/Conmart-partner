@@ -340,6 +340,51 @@ export function loadListing(input: { cityId: number; categoryId?: number; includ
   }));
 }
 
+const RELATED: { test: RegExp; picks: { q: string; reason: string }[] }[] = [
+  { test: /tile|adhesive|grout/i, picks: [
+    { q: "trowel", reason: "To comb the adhesive into even lines" },
+    { q: "spacer", reason: "To keep even gaps between tiles" },
+    { q: "grout", reason: "To fill the joints after the tiles are set" },
+  ] },
+  { test: /cement|binder/i, picks: [
+    { q: "waterproof", reason: "To protect the work from damp" },
+    { q: "trowel", reason: "For placing and finishing the mix" },
+  ] },
+  { test: /paint|primer|putty|emulsion/i, picks: [
+    { q: "brush", reason: "To lay the coat evenly" },
+    { q: "primer", reason: "To seal the surface before the finish" },
+    { q: "putty", reason: "To smooth the wall before painting" },
+  ] },
+  { test: /wire|switch|mcb|electrical|light/i, picks: [
+    { q: "tape", reason: "To insulate a joint" },
+    { q: "switch", reason: "To finish the point" },
+  ] },
+  { test: /plywood|board|mdf/i, picks: [
+    { q: "fevicol", reason: "To bond the boards" },
+    { q: "screw", reason: "To fix the board to the frame" },
+  ] },
+  { test: /plumb|pipe|cpvc|tap|basin/i, picks: [
+    { q: "tape", reason: "To seal a threaded joint" },
+    { q: "cpvc", reason: "To complete the pipe run" },
+  ] },
+];
+
+export function relatedProducts(input: { cityId: number; productId: number; categoryName: string; name: string }) {
+  const rule = RELATED.find((row) => row.test.test(`${input.categoryName} ${input.name}`));
+  const picks = rule?.picks || [{ q: "tape", reason: "A small extra that usually goes with the job" }];
+  const seen = new Set<number>([input.productId]);
+  const cards: (ProductCard & { reason: string })[] = [];
+  for (const pick of picks) {
+    const matches = productCards({ cityId: input.cityId, query: pick.q, limit: 4 }).filter((card) => card.qty > 0 && !seen.has(card.id));
+    const match = matches[0];
+    if (!match) continue;
+    seen.add(match.id);
+    cards.push({ ...match, reason: pick.reason });
+    if (cards.length >= 5) break;
+  }
+  return cards;
+}
+
 export function cartCount(cartId: string | null): number {
   if (!cartId) return 0;
   const row = one<{ n: number }>(sql`SELECT COALESCE(SUM(qty), 0) as n FROM cart_items WHERE cart_id = ${cartId}`);

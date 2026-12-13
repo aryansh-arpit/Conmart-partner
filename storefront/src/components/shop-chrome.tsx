@@ -1,0 +1,252 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { checkPincode } from "@/lib/actions/store";
+import type { CityProfile } from "@/lib/city-ui";
+import { noticeText } from "@/lib/city-ui";
+
+export type PinSummary = { code: string; status: "invalid" | "unknown" | "soon" | "ok"; cityName: string; timing: string } | null;
+type WeatherKind = "rain" | "hot" | "cold" | "clear" | "loading";
+
+const WeatherContext = createContext<WeatherKind>("loading");
+export function useWeather() {
+  return useContext(WeatherContext);
+}
+
+const WORDS = ["cement", "tiles", "wires", "TMT bars", "paint", "pipes", "plywood", "switches", "sand", "bricks"];
+
+function TypingSearch({ compact }: { compact?: boolean }) {
+  const [text, setText] = useState("Search for cement");
+  useEffect(() => {
+    let word = 0;
+    let count = 0;
+    let deleting = false;
+    let timer = 0;
+    const tick = () => {
+      const full = `Search for ${WORDS[word]}`;
+      count = deleting ? count - 1 : count + 1;
+      setText(full.slice(0, Math.max(11, count)));
+      let delay = deleting ? 45 : 90;
+      if (!deleting && count >= full.length) {
+        delay = 1400;
+        deleting = true;
+      } else if (deleting && count <= 11) {
+        deleting = false;
+        word = (word + 1) % WORDS.length;
+        delay = 300;
+      }
+      timer = window.setTimeout(tick, delay);
+    };
+    timer = window.setTimeout(tick, 400);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <form action="/search" className={`flex items-center bg-paper ${compact ? "h-12 rounded-xl border border-line" : "h-[46px] min-w-0 flex-1 rounded-xl border-[1.5px] border-line focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]"}`}>
+      <input name="q" aria-label="Search" placeholder={text} className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-[#8C918D]" />
+      {compact ? <Link href="/search" aria-label="Filter" className="px-2 text-steel">☰</Link> : null}
+      <button aria-label="Search" className="px-3 text-steel">⌕</button>
+    </form>
+  );
+}
+
+function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
+  const [open, setOpen] = useState(!pin || pin.status !== "ok");
+  const message =
+    !pin ? "" :
+    pin.status === "invalid" ? "Please enter a valid 6-digit pincode." :
+    pin.status === "unknown" ? `Sorry, ${pin.code} is outside our ${city.name} service area right now.` :
+    pin.status === "soon" ? `${pin.cityName} is listed, but delivery is not open there yet.` :
+    `We deliver to ${pin.code} · ${pin.cityName}. Aim: ${pin.timing}.`;
+  return (
+    <section className="cm-soft mx-3 mt-3 md:mx-6">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3 py-3 text-left md:px-4">
+        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-extrabold">{pin?.status === "ok" ? `Delivering to ${pin.code}` : "Check availability via pincode"}</span>
+          <span className="block text-[12.5px] text-navy">{pin?.status === "ok" ? message : `Delivery across ${city.name} within ${city.radiusKm} km`}</span>
+        </span>
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-[#FDE7E1] text-coral-dk">{open ? "▴" : "▾"}</span>
+      </button>
+      {open ? (
+        <form action={checkPincode} className="flex flex-wrap items-center gap-2 px-3 pb-3 md:px-4">
+          <input name="pincode" inputMode="numeric" maxLength={6} defaultValue={pin?.code || ""} placeholder="Enter 6-digit pincode" className="h-11 min-w-[180px] flex-1 rounded-[10px] border border-line bg-white px-3 text-base" />
+          <button className="h-11 rounded-[10px] bg-coral px-5 text-sm font-extrabold text-white">Check</button>
+          {pin && pin.status !== "ok" ? <p className="w-full text-sm text-coral-dk">{message}</p> : null}
+        </form>
+      ) : null}
+    </section>
+  );
+}
+
+export function DeliveryPill({ city }: { city: CityProfile }) {
+  const weather = useWeather();
+  const rain = weather === "rain";
+  return <span className="rounded-full bg-[#E7F2F1] px-2 py-1 text-xs font-bold text-navy">{rain ? "75–90 min delivery" : city.badge}</span>;
+}
+
+export function ShopChrome({
+  city,
+  pin,
+  count,
+  categories,
+  children,
+  footer,
+}: {
+  city: CityProfile;
+  pin: PinSummary;
+  count: number;
+  categories: { slug: string; name: string }[];
+  children: ReactNode;
+  footer: ReactNode;
+}) {
+  const [weather, setWeather] = useState<WeatherKind>("loading");
+  const [notice, setNotice] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const forced = params.get("cmwx");
+    if (forced === "off") return;
+    if (forced === "rain" || forced === "hot" || forced === "cold" || forced === "none" || forced === "clear") {
+      setWeather(forced === "none" ? "clear" : forced === "clear" ? "clear" : forced);
+      return;
+    }
+    const key = `cmwx_${city.slug}`;
+    const saved = sessionStorage.getItem(key);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved) as { at: number; kind: WeatherKind };
+        if (Date.now() - parsed.at < 60 * 60 * 1000) {
+          setWeather(parsed.kind);
+          return;
+        }
+      } catch { /* fetch */ }
+    }
+    fetch(`/api/weather?city=${encodeURIComponent(city.slug)}`)
+      .then((response) => response.json())
+      .then((body: { kind?: WeatherKind }) => {
+        const kind = body.kind || "clear";
+        setWeather(kind);
+        sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), kind }));
+      })
+      .catch(() => setWeather("clear"));
+  }, [city.slug]);
+  const rain = weather === "rain";
+  const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
+  return (
+    <WeatherContext.Provider value={weather}>
+      <div className="safe-bottom md:pb-8">
+        {notice ? (
+          <div className={`no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
+            <p className="truncate">
+              {weather === "rain" ? "Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain" : weather === "hot" ? "Tez dhoop – cement, paint and chemicals ship in safe packing" : weather === "cold" ? "Kohra or cold – delivery can run a little late" : noticeText(city)}
+            </p>
+            <button type="button" aria-label="Dismiss notice" onClick={() => setNotice(false)} className="absolute right-3 top-1/2 -translate-y-1/2">×</button>
+          </div>
+        ) : null}
+        <header className="no-print sticky top-0 z-30 border-b border-line bg-paper">
+          <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-3 py-2 md:px-6 md:py-2.5">
+            <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
+            <Link href="/" className="shrink-0">
+              <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
+              <span className="block h-10 w-[88px] overflow-hidden md:hidden">
+                <Image src="/images/logo-mobile.webp" alt="Conmart" width={176} height={56} priority className="h-10 w-auto max-w-none object-left" />
+              </span>
+            </Link>
+            <div className="hidden min-w-0 border-l border-line pl-3 md:block">
+              <p className="text-[15px] font-extrabold leading-tight">{delivery}</p>
+              <p className="text-[12.5px] text-steel">📍 {pin?.status === "ok" ? pin.code : city.locality}</p>
+            </div>
+            <div className="min-w-0 flex-1 md:hidden">
+              <p className="truncate text-base font-extrabold leading-tight">{delivery}</p>
+              <p className="truncate text-xs text-steel">📍 {pin?.status === "ok" ? pin.code : city.locality}</p>
+            </div>
+            <div className="hidden min-w-0 flex-1 md:block"><TypingSearch /></div>
+            <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
+            <Link href="/account/login" className="hidden text-sm font-semibold md:inline">Login</Link>
+            <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
+              Cart
+              {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
+            </Link>
+          </div>
+          <div className="px-3 pb-2 md:hidden"><TypingSearch compact /></div>
+          {menu ? (
+            <nav className="hidden max-h-64 overflow-auto border-t border-line bg-white px-6 py-3 md:block">
+              <div className="flex flex-wrap gap-2">
+                {categories.map((category) => (
+                  <Link key={category.slug} href={`/c/${category.slug}`} onClick={() => setMenu(false)} className="rounded-full border border-line px-3 py-1 text-sm">{category.name}</Link>
+                ))}
+              </div>
+            </nav>
+          ) : null}
+        </header>
+        <PincodeCard city={city} pin={pin} />
+        <main className="mx-auto w-full max-w-[1440px]">{children}</main>
+        {footer}
+        <nav className="no-print fixed inset-x-0 bottom-3 z-30 flex items-end justify-center gap-2 px-3 md:hidden">
+          <ul className="flex h-14 flex-1 items-center justify-around rounded-full border border-white/60 bg-white/75 shadow-[0_2px_21px_rgba(0,0,0,.1)] backdrop-blur">
+            <li><Link href="/" className="grid place-items-center px-3 text-[10px] font-semibold">Home</Link></li>
+            <li><Link href="/#shop-categories" className="grid place-items-center px-3 text-[10px] font-semibold">Categories</Link></li>
+            <li><Link href="/cart" className="relative grid place-items-center px-3 text-[10px] font-semibold">Cart{count > 0 ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-navy text-[10px] text-white">{count}</span> : null}</Link></li>
+            <li><Link href="/account/orders" className="grid place-items-center px-3 text-[10px] font-semibold">Account</Link></li>
+          </ul>
+          <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="grid h-[54px] w-[54px] place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)]">
+            {help ? "×" : "?"}
+          </button>
+        </nav>
+        <button type="button" onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
+          {help ? "×" : "Help"}
+        </button>
+        {help ? <HelpPanel city={city} rain={rain} onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
+        {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
+      </div>
+    </WeatherContext.Provider>
+  );
+}
+
+const REPLIES: { test: RegExp; answer: string }[] = [
+  { test: /pincode|pin code|deliver|kab|kitni|time|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
+  { test: /track|order|status/i, answer: "Open Account to see your orders." },
+  { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
+  { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
+  { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
+  { test: /bulk|contractor|bada/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
+];
+
+function HelpPanel({ city, rain, onClose, onPincode }: { city: CityProfile; rain: boolean; onClose: () => void; onPincode: () => void }) {
+  const [messages, setMessages] = useState<{ from: "bot" | "me"; text: string }[]>([
+    { from: "bot", text: `Conmart ${city.name}. Ask about delivery, pincodes, orders or payment.` },
+  ]);
+  const [text, setText] = useState("");
+  function reply(question: string) {
+    const hit = REPLIES.find((row) => row.test.test(question));
+    const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "I'll connect you to our team. Call the store number in the footer.";
+    setMessages((rows) => [...rows, { from: "me", text: question }, { from: "bot", text: answer }]);
+  }
+  const chips = ["Delivery time", "Check my pincode", "Track my order", "Returns & refunds", "Payment options", "Cancel an order", "Bulk / contractor order"];
+  return (
+    <section className="no-print fixed bottom-24 right-3 z-40 flex h-[min(540px,70vh)] w-[min(340px,calc(100vw-24px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20">
+      <header className="flex items-center gap-2 bg-gradient-to-r from-navy to-navy-2 px-3 py-3 text-white">
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-white font-extrabold text-navy">C</span>
+        <span><span className="block text-sm font-extrabold">Conmart Help</span><span className="block text-xs text-white/80">Usually replies instantly</span></span>
+        <button type="button" onClick={onClose} className="ml-auto text-xl" aria-label="Close">×</button>
+      </header>
+      <div className="flex-1 space-y-2 overflow-auto p-3">
+        {messages.map((message, index) => (
+          <p key={index} className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm ${message.from === "me" ? "ml-auto bg-coral text-white" : "bg-white"}`}>{message.text}</p>
+        ))}
+        <div className="flex flex-wrap gap-1">
+          {chips.map((chip) => (
+            <button key={chip} type="button" onClick={() => { if (chip.includes("pincode")) onPincode(); else reply(chip); }} className="rounded-full border border-navy px-2 py-1 text-xs font-semibold text-navy">{chip}</button>
+          ))}
+        </div>
+      </div>
+      <form className="flex gap-2 border-t border-line p-2" onSubmit={(event) => { event.preventDefault(); if (!text.trim()) return; reply(text.trim()); setText(""); }}>
+        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Type your question..." className="h-11 flex-1 rounded-full border border-line bg-white px-3" />
+        <button className="grid h-11 w-11 place-items-center rounded-full bg-coral font-bold text-white">↑</button>
+      </form>
+    </section>
+  );
+}

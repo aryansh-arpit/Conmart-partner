@@ -35,6 +35,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           items={items}
           defs={SEARCH_FACETS}
           query={parseListingQuery(params)}
+          cart={Object.fromEntries(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]))}
         />
       ) : (
         <p className="text-steel">{t(shop.lang, "search_placeholder")}</p>

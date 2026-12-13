@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { CatalogBrowser } from "@/components/catalog-browser";
 import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
 import { parseListingQuery } from "@/lib/listing";
+import { cityProfile } from "@/lib/city-ui";
 import { categoryChildren, categoryNode, facetDefsFor, loadListing } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
 
@@ -12,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!category) return { title: "Category" };
   return {
     title: category.name,
-    description: `Buy ${category.name} from Conmart in Lucknow. Delivery time depends on your pincode.`,
+    description: `Buy ${category.name} from Conmart. Delivery time depends on your pincode.`,
   };
 }
 
@@ -41,16 +42,19 @@ export default async function CategoryPage({
   const defs = stored.length
     ? stored.map((row) => ({ key: row.key, label: row.label, kind: row.kind as FacetKind }))
     : facetConfigFor(rootName);
+  const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
   const items = loadListing({ cityId: shop.cityId, categoryId: category.id, includeChildren: !child });
+  const cart = Object.fromEntries(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
   return (
     <CatalogBrowser
       path={`/c/${slug}`}
       title={category.name}
-      description={category.description || `${category.name} for Lucknow sites. Open a type, then filter by brand, size and price.`}
+      description={category.description || `${category.name} for ${city.name} sites. Open a type, then filter by brand, size and price.`}
       chips={chips}
       items={items}
       defs={defs}
       query={parseListingQuery(await searchParams)}
+      cart={cart}
     />
   );
 }

@@ -1,6 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
-import { addToCartForm } from "@/lib/actions/store";
+import { ProductCard } from "@/components/product-card";
 import type { FacetDef } from "@/lib/facet-config";
 import {
   facetCounts,
@@ -14,8 +13,6 @@ import {
   type ListingQuery,
   type SortKey,
 } from "@/lib/listing";
-import { formatInr } from "@/lib/money";
-
 const SORT_LABELS: { key: SortKey; label: string }[] = [
   { key: "relevance", label: "Relevance" },
   { key: "price_asc", label: "Price: low to high" },
@@ -32,6 +29,7 @@ export function CatalogBrowser({
   items,
   defs,
   query,
+  cart = {},
 }: {
   path: string;
   title: string;
@@ -40,6 +38,7 @@ export function CatalogBrowser({
   items: ListingItem[];
   defs: FacetDef[];
   query: ListingQuery;
+  cart?: Record<number, { qty: number; itemId: number }>;
 }) {
   const matched = items.filter((item) => {
     if (query.inStock && item.qty <= 0 && item.listing !== "custom") return false;
@@ -91,7 +90,19 @@ export function CatalogBrowser({
           {page.slice.length ? (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
               {page.slice.map((product, index) => (
-                <CatalogCard key={product.id} product={product} priority={index < 2 && page.page === 1} />
+                <ProductCard
+                  key={product.id}
+                  slug={product.slug}
+                  name={product.name}
+                  pricePaise={product.pricePaise}
+                  comparePaise={product.comparePaise}
+                  image={product.image}
+                  variantId={product.variantId}
+                  listing={product.listing}
+                  priority={index < 2 && page.page === 1}
+                  cartQty={cart[product.variantId]?.qty || 0}
+                  itemId={cart[product.variantId]?.itemId}
+                />
               ))}
             </div>
           ) : (
@@ -193,30 +204,3 @@ function HiddenQuery({ query }: { query: ListingQuery }) {
   );
 }
 
-function CatalogCard({ product, priority }: { product: ListingItem; priority: boolean }) {
-  const custom = product.listing === "custom";
-  const discount = product.comparePaise && product.comparePaise > product.pricePaise ? Math.round((1 - product.pricePaise / product.comparePaise) * 100) : 0;
-  return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white">
-      <Link href={`/p/${product.slug}`} className="block bg-paper">
-        {product.image ? (
-          <Image src={product.image} alt={product.name} width={480} height={480} sizes="(max-width: 768px) 50vw, 33vw" priority={priority} className="aspect-square w-full object-cover" />
-        ) : (
-          <div className="grid aspect-square place-items-center text-3xl text-navy/30 display">C</div>
-        )}
-      </Link>
-      <div className="flex flex-1 flex-col gap-2 p-3">
-        <Link href={`/p/${product.slug}`} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5">{product.name}</Link>
-        <p className="text-base font-semibold">{custom ? `From ${formatInr(product.pricePaise)}` : formatInr(product.pricePaise)}</p>
-        {discount > 0 && product.comparePaise ? <p className="-mt-1 text-xs text-steel line-through">{formatInr(product.comparePaise)} · {discount}% off</p> : null}
-        <p className={`text-xs ${custom || product.qty > 0 ? "text-ok" : "text-bad"}`}>{custom ? "Made to order" : product.qty > 0 ? "In stock" : "Out of stock"}</p>
-        {!custom && product.qty > 0 ? (
-          <form action={addToCartForm} className="mt-auto">
-            <input type="hidden" name="variantId" value={product.variantId} />
-            <button className="h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white">Add to cart</button>
-          </form>
-        ) : null}
-      </div>
-    </article>
-  );
-}

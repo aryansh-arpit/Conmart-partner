@@ -1,30 +1,48 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-navy: #10233f;
-  --color-navy-2: #1b3a5f;
-  --color-ink: #142033;
-  --color-paper: #f3f5f8;
+  --color-navy: #0f6b68;
+  --color-navy-2: #0a5250;
+  --color-ink: #252525;
+  --color-paper: #f5f6f4;
   --color-card: #ffffff;
-  --color-line: #d5dde8;
-  --color-amber: #e2a008;
-  --color-steel: #5d6b80;
-  --color-ok: #0f7a4a;
-  --color-bad: #b42318;
-  --font-sans: var(--font-geist), var(--font-devanagari), sans-serif;
-  --font-display: var(--font-display);
+  --color-line: #e5e6e3;
+  --color-amber: #e45b3c;
+  --color-steel: #6e726f;
+  --color-ok: #0f6b68;
+  --color-bad: #b8422b;
+  --color-coral: #e45b3c;
+  --color-coral-dk: #b8422b;
+  --font-sans: var(--font-inter), var(--font-devanagari), system-ui, sans-serif;
+  --font-display: var(--font-inter);
 }
 
 html { color-scheme: light; }
-body { background: var(--color-paper); color: var(--color-ink); }
-::selection { background: #10233f; color: white; }
+body { background: #f5f6f4; color: #252525; font-size: 14px; }
+::selection { background: #0f6b68; color: white; }
 
-.display { font-family: var(--font-display), Impact, sans-serif; letter-spacing: 0.01em; }
-.safe-bottom { padding-bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
+.display { font-weight: 800; letter-spacing: -0.02em; }
+.safe-bottom { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+.cm-card { border: 1px solid #e5e6e3; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(20, 32, 28, .04), 0 4px 14px rgba(20, 32, 28, .05); }
+.cm-soft { border: 1px solid #f1d3ca; border-radius: 14px; background: linear-gradient(100deg, #fdf0ec 0%, #fff 55%); }
 
 .prose-details p { margin: 0.55rem 0; line-height: 1.55; }
 .prose-details ul, .prose-details ol { margin: 0.4rem 0 0.4rem 1.1rem; }
-.prose-details h2, .prose-details h3 { margin-top: 0.8rem; font-weight: 650; }
+.prose-details h2, .prose-details h3 { margin-top: 0.8rem; font-weight: 700; }
+
+.cm-rain { pointer-events: none; position: fixed; inset: 0; z-index: 40; overflow: hidden; }
+.cm-rain i {
+  position: absolute;
+  top: -10%;
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, .55);
+  animation: cm-fall 1.1s linear infinite;
+}
+@keyframes cm-fall { to { transform: translateY(110vh); } }
+@media (prefers-reduced-motion: reduce) {
+  .cm-rain { display: none; }
+}
 
 @media print {
   .no-print { display: none !important; }

@@ -1,0 +1,57 @@
+import Image from "next/image";
+import Link from "next/link";
+import { AddStepper } from "@/components/add-stepper";
+import { formatInr } from "@/lib/money";
+
+export function ProductCard({
+  slug,
+  name,
+  pricePaise,
+  comparePaise,
+  image,
+  variantId,
+  listing,
+  cartQty,
+  itemId,
+  priority,
+}: {
+  slug: string;
+  name: string;
+  pricePaise: number;
+  comparePaise: number | null;
+  image: string | null;
+  variantId: number;
+  listing?: string;
+  cartQty: number;
+  itemId?: number;
+  priority?: boolean;
+}) {
+  const custom = listing === "custom";
+  const discount = comparePaise && comparePaise > pricePaise ? Math.round((1 - pricePaise / comparePaise) * 100) : 0;
+  return (
+    <article className="cm-card flex flex-col p-2 transition hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(20,32,28,.1)]">
+      <Link href={`/p/${slug}`} className="relative block overflow-hidden rounded-[10px] bg-white p-2">
+        {discount > 0 ? (
+          <span className="absolute left-0 top-0 z-10 rounded-br-lg bg-navy px-1.5 py-1 text-[10.5px] font-extrabold text-white">{discount}% OFF</span>
+        ) : null}
+        {image ? (
+          <Image src={image} alt={name} width={360} height={360} sizes="(max-width: 768px) 46vw, 180px" priority={priority} className="aspect-square w-full object-contain" />
+        ) : (
+          <div className="grid aspect-square place-items-center text-2xl font-extrabold text-navy/30">C</div>
+        )}
+      </Link>
+      <Link href={`/p/${slug}`} className="mt-2 line-clamp-2 min-h-9 px-1 text-[13px] font-semibold leading-[18px]">{name}</Link>
+      <div className="mt-auto flex items-end justify-between gap-2 px-1 pb-1 pt-2">
+        <div>
+          <p className="text-[15px] font-extrabold">{custom ? `From ${formatInr(pricePaise)}` : formatInr(pricePaise)}</p>
+          {discount > 0 && comparePaise ? <p className="text-xs text-[#9A9E9B] line-through">{formatInr(comparePaise)}</p> : null}
+        </div>
+        {custom ? (
+          <Link href={`/p/${slug}`} className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border-[1.5px] border-coral text-[13px] font-extrabold uppercase tracking-wide text-coral-dk">View</Link>
+        ) : (
+          <AddStepper variantId={variantId} itemId={itemId} initialQty={cartQty} />
+        )}
+      </div>
+    </article>
+  );
+}

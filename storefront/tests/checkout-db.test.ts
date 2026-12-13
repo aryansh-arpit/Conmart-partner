@@ -65,4 +65,10 @@ test("checkout recomputes price, coupon, stock and pincode ETA from the database
   assert.equal(prepared.quote.totalPaise, priced.totalPaise);
   assert.equal(prepared.quote.discountPaise, Math.round((variant.pricePaise * 2 * 150) / 10000));
   assert.equal(prepared.quote.subtotalPaise, variant.pricePaise * 2);
+  const { suggestCatalog } = await import("../src/lib/search-suggest");
+  const cement = suggestCatalog("siment", "lucknow");
+  assert.ok(cement.products.some((product) => /cement/i.test(product.title)) || cement.categories.some((category) => /cement/i.test(category.name)));
+  const asian = suggestCatalog("asian", "lucknow");
+  assert.ok(asian.products.some((product) => /asian/i.test(`${product.title} ${product.brand}`)));
+  assert.ok(asian.products[0].pricePaise > 0);
 });

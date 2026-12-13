@@ -3,8 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import sanitizeHtml from "sanitize-html";
-import { AddStepper } from "@/components/add-stepper";
 import { CustomBuilder } from "@/components/custom-builder";
+import { PdpBuyBar } from "@/components/pdp-bar";
 import { ProductCard } from "@/components/product-card";
 import type { CustomConfig } from "@/lib/catalog-import";
 import { t } from "@/lib/i18n";
@@ -70,7 +70,7 @@ export default async function ProductPage({
   const variant = product.variants[0];
   const line = variant ? shop.lines.find((item) => item.variantId === variant.id) : undefined;
   return (
-    <article className="px-3 pb-24 md:px-6">
+    <article className="px-3 pb-40 md:px-6 md:pb-28">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="cm-card overflow-hidden p-3">
@@ -125,10 +125,13 @@ export default async function ProductPage({
         </section>
       ) : null}
       {variant && !custom && variant.qty > 0 ? (
-        <div className="no-print fixed inset-x-0 bottom-20 z-20 mx-auto flex max-w-3xl items-center gap-2 border-t border-line bg-white/95 px-3 py-2 backdrop-blur md:bottom-4 md:rounded-[14px] md:border">
-          <AddStepper variantId={variant.id} itemId={line?.itemId} initialQty={line?.qty || 0} wide />
-          <Link href="/cart" className="flex h-12 flex-1 items-center justify-center rounded-xl bg-coral font-extrabold text-white">Cart · {formatInr(variant.pricePaise)}</Link>
-        </div>
+        <PdpBuyBar
+          variantId={variant.id}
+          itemId={line?.itemId}
+          qty={line?.qty || 0}
+          pricePaise={variant.pricePaise}
+          cartTotalPaise={shop.lines.reduce((sum, item) => sum + item.unitPaise * item.qty, 0)}
+        />
       ) : null}
     </article>
   );

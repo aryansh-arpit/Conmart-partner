@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { LiveSearch } from "@/components/live-search";
 import { checkPincode } from "@/lib/actions/store";
 import type { CityProfile } from "@/lib/city-ui";
 import { noticeText } from "@/lib/city-ui";
@@ -13,42 +14,6 @@ type WeatherKind = "rain" | "hot" | "cold" | "clear" | "loading";
 const WeatherContext = createContext<WeatherKind>("loading");
 export function useWeather() {
   return useContext(WeatherContext);
-}
-
-const WORDS = ["cement", "tiles", "wires", "TMT bars", "paint", "pipes", "plywood", "switches", "sand", "bricks"];
-
-function TypingSearch({ compact }: { compact?: boolean }) {
-  const [text, setText] = useState("Search for cement");
-  useEffect(() => {
-    let word = 0;
-    let count = 0;
-    let deleting = false;
-    let timer = 0;
-    const tick = () => {
-      const full = `Search for ${WORDS[word]}`;
-      count = deleting ? count - 1 : count + 1;
-      setText(full.slice(0, Math.max(11, count)));
-      let delay = deleting ? 45 : 90;
-      if (!deleting && count >= full.length) {
-        delay = 1400;
-        deleting = true;
-      } else if (deleting && count <= 11) {
-        deleting = false;
-        word = (word + 1) % WORDS.length;
-        delay = 300;
-      }
-      timer = window.setTimeout(tick, delay);
-    };
-    timer = window.setTimeout(tick, 400);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return (
-    <form action="/search" className={`flex items-center bg-paper ${compact ? "h-12 rounded-xl border border-line" : "h-[46px] min-w-0 flex-1 rounded-xl border-[1.5px] border-line focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]"}`}>
-      <input name="q" aria-label="Search" placeholder={text} className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-[#8C918D]" />
-      {compact ? <Link href="/search" aria-label="Filter" className="px-2 text-steel">☰</Link> : null}
-      <button aria-label="Search" className="px-3 text-steel">⌕</button>
-    </form>
-  );
 }
 
 function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
@@ -105,6 +70,7 @@ export function ShopChrome({
   const [notice, setNotice] = useState(true);
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const forced = params.get("cmwx");
@@ -146,7 +112,7 @@ export function ShopChrome({
             <button type="button" aria-label="Dismiss notice" onClick={() => setNotice(false)} className="absolute right-3 top-1/2 -translate-y-1/2">×</button>
           </div>
         ) : null}
-        <header className="no-print sticky top-0 z-30 border-b border-line bg-paper">
+        <header className={`no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen ? "z-50" : "z-30"}`}>
           <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-3 py-2 md:px-6 md:py-2.5">
             <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
             <Link href="/" className="shrink-0">
@@ -167,7 +133,7 @@ export function ShopChrome({
               Cart
               {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
             </Link>
-            <div className="hidden min-w-0 flex-1 md:block"><TypingSearch /></div>
+            <div className="hidden min-w-0 flex-1 md:block"><LiveSearch citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
             <Link href="/account/login" className="hidden text-sm font-semibold md:inline">Login</Link>
             <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
@@ -175,7 +141,7 @@ export function ShopChrome({
               {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
             </Link>
           </div>
-          <div className="px-3 pb-2 md:hidden"><TypingSearch compact /></div>
+          <div className="px-3 pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
           {menu ? (
             <nav className="hidden max-h-64 overflow-auto border-t border-line bg-white px-6 py-3 md:block">
               <div className="flex flex-wrap gap-2">

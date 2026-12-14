@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
 import { formatInr } from "@/lib/money";
 import { productBySlug, relatedProducts } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
+import { absoluteSiteUrl } from "@/lib/site-url";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -56,7 +57,7 @@ export default async function ProductPage({
     description: product.summary,
     sku: product.sku,
     brand: product.brand || "Conmart",
-    image: product.images.map((image) => image.url),
+    image: product.images.map((image) => absoluteSiteUrl(image.url)).filter(Boolean),
     offers: custom
       ? undefined
       : {

@@ -18,6 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: base, changeFrequency: "daily", priority: 1 },
     { url: `${base}/search`, changeFrequency: "weekly", priority: 0.4 },
     ...policies,
+    { url: `${base}/image-credits`, changeFrequency: "monthly" as const, priority: 0.3 },
     ...categories.map((category) => ({ url: `${base}/c/${category.slug}`, changeFrequency: "daily" as const, priority: 0.8 })),
     ...products.map((product) => ({ url: `${base}/p/${product.slug}`, changeFrequency: "weekly" as const, priority: 0.6 })),
   ];

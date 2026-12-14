@@ -31,6 +31,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
               <Link href="/policies/terms">Terms</Link>
               <Link href="/policies/refunds">Refunds</Link>
               <Link href="/policies/shipping">Delivery</Link>
+              <Link href="/image-credits">Image credits</Link>
               <a href={`tel:${shop.settings.phone}`}>Contact</a>
             </div>
           </div>

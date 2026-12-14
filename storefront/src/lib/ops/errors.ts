@@ -44,6 +44,22 @@ export function opsErrorText(code: string | undefined): string {
       return "Photo JPG, PNG ya WEBP honi chahiye, 4 MB se chhoti.";
     case "idle":
       return "Screen band thi. Dubara PIN daalo.";
+    case "code_taken":
+      return "Yeh code pehle se hai.";
+    case "pin_mismatch":
+      return "Dono PIN same nahi hain.";
+    case "pin_format":
+      return "PIN 4 se 6 digit ka hona chahiye.";
+    case "last_manager":
+      return "Aakhri manager ko hata nahi sakte.";
+    case "self":
+      return "Apna ID band nahi kar sakte.";
+    case "name":
+      return "Naam likho.";
+    case "code":
+      return "Code 2 se 16 letters, numbers, ya dash.";
+    case "city":
+      return "City chuno.";
     default:
       return code ? "Kuch gadbad hai. Phir try karo." : "";
   }

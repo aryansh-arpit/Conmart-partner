@@ -11,6 +11,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
   const query = await searchParams;
   const canReceive = opsCan(session.role, "receive");
   const canApprove = opsCan(session.role, "approve");
+  const canAdmin = opsCan(session.role, "admin.view");
   const drafts = canReceive ? listGrns(session.warehouseId, ["draft"]).length : 0;
   const pending = canApprove ? listGrns(session.warehouseId, ["submitted"]).length : 0;
   return (
@@ -34,6 +35,11 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
           <TapLink href="/ops/receive/pending" tone="ghost" className="min-h-32 flex-col text-2xl">
             GRN approve
             <span className="text-lg font-semibold">{pending} pending</span>
+          </TapLink>
+        ) : null}
+        {canAdmin ? (
+          <TapLink href="/ops/admin" tone="ghost" className="min-h-32 text-2xl">
+            Staff / warehouse
           </TapLink>
         ) : null}
       </div>

@@ -14,7 +14,7 @@ export async function GET(_request: Request, context: { params: Promise<{ name: 
   const file = photoFile(name);
   if (!file) return NextResponse.json({ ok: false, error: "missing" }, { status: 404 });
   const ext = name.split(".").pop() || "";
-  const body = fs.readFileSync(file);
+  const body = fs.readFileSync(/*turbopackIgnore: true*/ file);
   return new NextResponse(new Uint8Array(body), {
     headers: {
       "Content-Type": TYPES[ext] || "application/octet-stream",

@@ -10,7 +10,9 @@ const TYPES: Record<string, string> = {
 };
 
 export function photosDir(): string {
-  return path.join(process.cwd(), "data", "ops-photos");
+  const configured = process.env.OPS_PHOTO_DIR?.trim();
+  if (!configured) return path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "ops-photos");
+  return path.resolve(/*turbopackIgnore: true*/ configured);
 }
 
 export function cleanPhotoUrl(raw: string): string {
@@ -43,15 +45,15 @@ export async function saveOpsPhoto(file: File): Promise<string> {
   const name = `${randomId(16)}.${ext}`;
   const dir = photosDir();
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, name), buf);
+  fs.writeFileSync(path.join(/*turbopackIgnore: true*/ dir, name), buf);
   return `/api/ops/photos/${name}`;
 }
 
 export function photoFile(name: string): string | null {
   if (!/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(name)) return null;
-  const dir = path.resolve(photosDir());
-  const file = path.resolve(dir, name);
+  const dir = path.resolve(/*turbopackIgnore: true*/ photosDir());
+  const file = path.resolve(/*turbopackIgnore: true*/ dir, name);
   if (!file.startsWith(`${dir}${path.sep}`)) return null;
-  if (!fs.existsSync(file)) return null;
+  if (!fs.existsSync(/*turbopackIgnore: true*/ file)) return null;
   return file;
 }

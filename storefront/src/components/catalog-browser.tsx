@@ -72,9 +72,9 @@ export function CatalogBrowser({
           ))}
         </ChipScroller>
       ) : null}
-      <div className="md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6">
+      <div className="cm-catalog">
         <FilterPanel path={path} query={query} defs={visible} counts={counts} className="hidden md:block" />
-        <div className="space-y-3">
+        <div className="cm-catalog-main space-y-3">
           <details className="rounded-2xl border border-line bg-white md:hidden">
             <summary className="cursor-pointer px-3 py-3 text-sm font-semibold">Filters and sort</summary>
             <div className="border-t border-line p-3">
@@ -89,7 +89,7 @@ export function CatalogBrowser({
             ))}
           </div>
           {page.slice.length ? (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <div className="cm-product-grid">
               {page.slice.map((product, index) => (
                 <ProductCard
                   key={product.id}

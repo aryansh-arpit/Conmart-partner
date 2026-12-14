@@ -22,7 +22,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const shop = await shopContext();
   const items = queryText ? loadListing({ cityId: shop.cityId, query: queryText }) : [];
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-4 px-4 py-4 md:px-8 md:py-6">
+    <div className="min-w-0 space-y-4">
       <form action="/search" className="flex gap-2">
         <input name="q" defaultValue={queryText} placeholder={t(shop.lang, "search_placeholder")} className="h-11 flex-1 rounded-xl border border-line bg-white px-3 text-base" />
         <button className="h-11 rounded-xl bg-navy px-4 text-sm font-semibold text-white">{t(shop.lang, "search_button")}</button>

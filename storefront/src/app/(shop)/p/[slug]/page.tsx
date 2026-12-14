@@ -71,7 +71,7 @@ export default async function ProductPage({
   const variant = product.variants[0];
   const line = variant ? shop.lines.find((item) => item.variantId === variant.id) : undefined;
   return (
-    <article className="px-3 pb-40 md:px-6 md:pb-28">
+    <article className="pb-40 md:pb-28">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="cm-card overflow-hidden p-3">

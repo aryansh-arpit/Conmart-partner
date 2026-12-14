@@ -10,7 +10,7 @@ export default async function OrdersPage() {
   const shop = await shopContext();
   if (!shop.customer) {
     return (
-      <div className="mx-auto max-w-md px-3">
+      <div className="mx-auto max-w-md">
         <CustomerLogin next="/account/orders" />
       </div>
     );

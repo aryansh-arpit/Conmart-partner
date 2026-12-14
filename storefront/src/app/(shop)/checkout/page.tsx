@@ -15,7 +15,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const next = `/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`;
   if (!shop.customer) {
     return (
-      <div className="mx-auto max-w-md space-y-3 px-3">
+      <div className="mx-auto max-w-md space-y-3">
         <h1 className="display text-4xl">{t(shop.lang, "checkout_title")}</h1>
         <p className="text-sm text-steel">Order place karne ke liye mobile number se login karein.</p>
         <CustomerLogin next={next} />

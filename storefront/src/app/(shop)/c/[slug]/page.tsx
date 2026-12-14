@@ -48,17 +48,15 @@ export default async function CategoryPage({
   const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
   const cart = Object.fromEntries(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-4 md:px-8 md:py-6">
-      <CatalogBrowser
-        path={`/c/${slug}`}
-        title={category.name}
-        description={category.description || `${category.name} for ${city.name} sites. Open a type, then filter by brand, size and price.`}
-        chips={chips}
-        items={items}
-        defs={defs}
-        query={parseListingQuery(await searchParams)}
-        cart={cart}
-      />
-    </div>
+    <CatalogBrowser
+      path={`/c/${slug}`}
+      title={category.name}
+      description={category.description || `${category.name} for ${city.name} sites. Open a type, then filter by brand, size and price.`}
+      chips={chips}
+      items={items}
+      defs={defs}
+      query={parseListingQuery(await searchParams)}
+      cart={cart}
+    />
   );
 }

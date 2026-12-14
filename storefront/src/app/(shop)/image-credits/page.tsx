@@ -26,7 +26,7 @@ function LicenceLink({ licence }: { licence: ImageCredit["licence"] }) {
 
 export default function ImageCreditsPage() {
   return (
-    <article className="mx-auto max-w-3xl space-y-4 px-3 py-2 md:px-6">
+    <article className="mx-auto max-w-3xl space-y-4 py-2">
       <h1 className="display text-4xl text-navy">Image credits</h1>
       <p className="text-sm leading-6">
         Some category photos come from <a href={WIKIMEDIA_COMMONS_URL} className={linkClass} target="_blank" rel="noreferrer">Wikimedia Commons</a> under Creative Commons Attribution licences. The authors are credited below. The photos were cropped, resized to 600x600 and converted to WebP.

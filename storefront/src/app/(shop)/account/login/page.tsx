@@ -6,7 +6,7 @@ export default async function LoginPage() {
   const shop = await shopContext();
   if (shop.customer) redirect("/account/orders");
   return (
-    <div className="mx-auto max-w-md px-3">
+    <div className="mx-auto max-w-md">
       <CustomerLogin next="/account/orders" />
     </div>
   );

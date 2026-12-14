@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { LoginProvider, useLogin } from "@/components/customer-login";
+import { PageContainer } from "@/components/page-container";
 import { LiveSearch } from "@/components/live-search";
 import { checkPincode } from "@/lib/actions/store";
 import type { CityProfile } from "@/lib/city-ui";
@@ -26,7 +27,7 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
     pin.status === "soon" ? `${pin.cityName} is listed, but delivery is not open there yet.` :
     `We deliver to ${pin.code} · ${pin.cityName}. Aim: ${pin.timing}.`;
   return (
-    <section className="cm-soft mx-3 mt-3 md:mx-6">
+    <section className="cm-soft cm-pin">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3 py-3 text-left md:px-4">
         <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
         <span className="min-w-0 flex-1">
@@ -154,7 +155,7 @@ export function ShopChrome({
           </div>
         ) : null}
         <header className={`no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen ? "z-50" : "z-30"}`}>
-          <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-3 py-2 md:px-6 md:py-2.5">
+          <div className="cm-page flex items-center gap-3 py-2 md:py-2.5">
             <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
             <Link href="/" className="shrink-0">
               <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
@@ -183,9 +184,9 @@ export function ShopChrome({
               {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
             </Link>
           </div>
-          <div className="px-3 pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
+          <div className="cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
           {menu ? (
-            <nav className="hidden max-h-64 overflow-auto border-t border-line bg-white px-6 py-3 md:block">
+            <nav className="cm-page hidden max-h-64 overflow-auto border-t border-line bg-white py-3 md:block">
               <div className="flex flex-wrap gap-2">
                 {categories.map((category) => (
                   <Link key={category.slug} href={`/c/${category.slug}`} onClick={() => setMenu(false)} className="rounded-full border border-line px-3 py-1 text-sm">{category.name}</Link>
@@ -194,9 +195,11 @@ export function ShopChrome({
             </nav>
           ) : null}
         </header>
-        <PincodeCard city={city} pin={pin} />
-        <main className="mx-auto w-full max-w-[1440px]">{children}</main>
-        {footer}
+        <PageContainer>
+          <PincodeCard city={city} pin={pin} />
+          <main className="min-w-0">{children}</main>
+          {footer}
+        </PageContainer>
         <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 flex items-end justify-center gap-2 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }}>
           <ul className="relative flex h-14 flex-1 items-stretch overflow-hidden rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
             <span aria-hidden className="pointer-events-none absolute inset-0 border border-white/60 bg-white/80 backdrop-blur" />

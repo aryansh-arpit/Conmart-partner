@@ -326,9 +326,24 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
   );
 }
 
-export function ProceedCheckout({ href, label }: { href: string; label: string }) {
+export function ProceedCheckout({ href, label, disabled = false, disabledHint }: { href: string; label: string; disabled?: boolean; disabledHint?: string }) {
   const { loggedIn, openLogin } = useLogin();
   const className = "flex h-12 w-full items-center justify-center rounded-xl bg-amber font-semibold text-navy";
+  if (disabled) {
+    return (
+      <button
+        type="button"
+        aria-disabled="true"
+        title={disabledHint}
+        data-testid="proceed-checkout"
+        data-disabled="true"
+        onClick={(event) => event.preventDefault()}
+        className="flex h-12 w-full cursor-not-allowed items-center justify-center rounded-xl bg-[#d9dbd8] font-semibold text-steel"
+      >
+        {label}
+      </button>
+    );
+  }
   if (loggedIn) {
     return <Link href={href} className={className} data-testid="proceed-checkout">{label}</Link>;
   }

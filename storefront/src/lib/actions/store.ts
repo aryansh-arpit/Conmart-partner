@@ -86,7 +86,7 @@ export async function updateCartItem(formData: FormData) {
   if (!item || item.cartId !== id) return;
   if (!Number.isFinite(qty) || qty <= 0) db.delete(cartItems).where(eq(cartItems.id, itemId)).run();
   else db.update(cartItems).set({ qty: Math.min(999, Math.floor(qty)) }).where(eq(cartItems.id, itemId)).run();
-  revalidatePath("/cart");
+  revalidatePath("/", "layout");
 }
 
 export async function requestOtp(formData: FormData): Promise<{ error?: string; sent?: boolean; dev?: boolean; devCode?: string }> {

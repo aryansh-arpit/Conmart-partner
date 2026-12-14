@@ -82,7 +82,7 @@ function AccountTab() {
 export function ShopChrome({
   city,
   pin,
-  count,
+  count: serverCount,
   categories,
   loggedIn,
   children,
@@ -96,6 +96,16 @@ export function ShopChrome({
   children: ReactNode;
   footer: ReactNode;
 }) {
+  const [count, setCount] = useState(serverCount);
+  useEffect(() => setCount(serverCount), [serverCount]);
+  useEffect(() => {
+    const onCount = (event: Event) => {
+      const next = Number((event as CustomEvent).detail);
+      if (Number.isFinite(next) && next >= 0) setCount(next);
+    };
+    window.addEventListener("conmart:cart-count", onCount);
+    return () => window.removeEventListener("conmart:cart-count", onCount);
+  }, []);
   const [weather, setWeather] = useState<WeatherKind>("loading");
   const [notice, setNotice] = useState(true);
   const [menu, setMenu] = useState(false);

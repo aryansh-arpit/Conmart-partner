@@ -127,3 +127,15 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   .no-print { display: none !important; }
   body { background: white; }
 }
+
+.ops-kiosk button,
+.ops-kiosk a,
+.ops-kiosk input,
+.ops-kiosk select,
+.ops-kiosk textarea {
+  touch-action: manipulation;
+}
+.ops-kiosk :focus-visible {
+  outline: 3px solid #0c3d3b;
+  outline-offset: 2px;
+}

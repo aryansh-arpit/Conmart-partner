@@ -1,0 +1,30 @@
+import { logoutOpsAction } from "@/lib/ops/actions";
+import { opsCan, roleLabel } from "@/lib/ops/roles";
+import type { OpsPrincipal } from "@/lib/ops/session";
+import { TapLink, tapClass } from "./ui";
+
+export function OpsHeader({ session }: { session: OpsPrincipal }) {
+  return (
+    <header className="sticky top-0 z-20 border-b-2 border-black bg-[#fffdf8]">
+      <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-2 px-4 py-2">
+        <TapLink href="/ops" tone="ghost" className="border-transparent bg-transparent px-0 text-2xl">
+          Conmart Ops
+        </TapLink>
+        <p className="text-lg font-semibold">
+          {session.warehouseCode} · {session.name.split(" ")[0]} · {roleLabel(session.role)}
+        </p>
+        <nav className="ml-auto flex flex-wrap gap-2">
+          <TapLink href="/ops">Home</TapLink>
+          {opsCan(session.role, "receive") ? <TapLink href="/ops/receive">Receive</TapLink> : null}
+          <TapLink href="/ops/lookup">Stock</TapLink>
+          {opsCan(session.role, "approve") ? <TapLink href="/ops/receive/pending">Approve</TapLink> : null}
+          {opsCan(session.role, "admin.view") ? <TapLink href="/ops/admin">Admin</TapLink> : null}
+          {session.warehouseIds.length > 1 ? <TapLink href="/ops/switch">Warehouse</TapLink> : null}
+          <form action={logoutOpsAction}>
+            <button className={tapClass("danger")}>Logout</button>
+          </form>
+        </nav>
+      </div>
+    </header>
+  );
+}

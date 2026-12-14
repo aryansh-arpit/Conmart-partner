@@ -14,6 +14,7 @@
     "test": "node --import tsx --test tests/**/*.test.ts",
     "import:hyperzod": "node --import tsx scripts/import-hyperzod.ts",
     "seed:ops": "node --import tsx scripts/seed-ops.ts",
+    "seed:ops2": "node --import tsx scripts/seed-ops2.ts",
     "ops:bootstrap": "node --import tsx scripts/ops-bootstrap.ts"
   },
   "dependencies": {

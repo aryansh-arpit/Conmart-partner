@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "../passwords";
 import { getDb, nowIso } from "../db";
-import { cities, opsLocations, opsStaff, opsStaffWarehouses, opsWarehouses } from "../db/schema";
+import { cities, opsLocations, opsStaff, opsStaffWarehouses, opsWarehouses, stores } from "../db/schema";
 import { opsAudit } from "./audit";
+import { syncWarehouseStock } from "./reservations";
 import { isOpsRole, opsCan, type OpsRole } from "./roles";
 
 export type AdminActor = { staffId: number; role: OpsRole; warehouseId: number };
@@ -249,6 +250,8 @@ export type AdminWarehouse = {
   name: string;
   address: string;
   active: boolean;
+  storeId: number | null;
+  stockSync: boolean;
 };
 
 export function listAdminWarehouses(): AdminWarehouse[] {
@@ -265,6 +268,8 @@ export function listAdminWarehouses(): AdminWarehouse[] {
       name: row.name,
       address: row.address,
       active: row.active,
+      storeId: row.storeId ?? null,
+      stockSync: row.stockSync,
     }))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
@@ -423,4 +428,49 @@ export function updateLocation(
     .run();
   opsAudit(actor.staffId, row.warehouseId, "location.update", "ops_location", String(row.id), `${code} sort ${input.sortKey}`);
   return { ok: true };
+}
+
+export function listStoresForCity(cityId: number): { id: number; name: string; enabled: boolean }[] {
+  return getDb()
+    .select({ id: stores.id, name: stores.name, enabled: stores.enabled })
+    .from(stores)
+    .where(eq(stores.cityId, cityId))
+    .all()
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Link a warehouse to the storefront store it serves and switch storefront stock sync on/off.
+ * The store must be in the warehouse's city. Turning sync on runs one full sync immediately.
+ */
+export function updateWarehouseFulfilment(
+  actor: AdminActor,
+  input: { warehouseId: number; storeId: number | null; stockSync: boolean },
+): Ok<{ synced: number }> | Fail {
+  const denied = managerOnly(actor);
+  if (denied) return { ok: false, error: denied };
+  const db = getDb();
+  const row = db.select().from(opsWarehouses).where(eq(opsWarehouses.id, input.warehouseId)).get();
+  if (!row) return { ok: false, error: "missing" };
+  let storeId: number | null = null;
+  if (input.storeId) {
+    const store = db.select().from(stores).where(eq(stores.id, input.storeId)).get();
+    if (!store || store.cityId !== row.cityId) return { ok: false, error: "city" };
+    const taken = db.select().from(opsWarehouses).where(eq(opsWarehouses.storeId, store.id)).get();
+    if (taken && taken.id !== row.id) return { ok: false, error: "store_taken" };
+    storeId = store.id;
+  }
+  const stockSync = Boolean(storeId) && input.stockSync;
+  db.update(opsWarehouses).set({ storeId, stockSync }).where(eq(opsWarehouses.id, row.id)).run();
+  const synced = stockSync ? syncWarehouseStock(row.id).updated : 0;
+  opsAudit(actor.staffId, row.id, "warehouse.fulfilment", "ops_warehouse", String(row.id), `store ${storeId ?? "-"} sync ${stockSync ? "on" : "off"} updated ${synced}`);
+  return { ok: true, synced };
+}
+
+export function runWarehouseSync(actor: AdminActor, warehouseId: number): Ok<{ updated: number; checked: number; off: boolean }> | Fail {
+  const denied = managerOnly(actor);
+  if (denied) return { ok: false, error: denied };
+  const result = syncWarehouseStock(warehouseId);
+  opsAudit(actor.staffId, warehouseId, "warehouse.sync", "ops_warehouse", String(warehouseId), `updated ${result.updated} of ${result.checked}`);
+  return { ok: true, ...result };
 }

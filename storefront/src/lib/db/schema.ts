@@ -211,6 +211,22 @@ export const customerSessions = sqliteTable("customer_sessions", {
   expiresAt: text("expires_at").notNull(),
 });
 
+export const pushTokens = sqliteTable(
+  "push_tokens",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    token: text("token").notNull().unique(),
+    app: text("app").notNull(),
+    platform: text("platform").notNull(),
+    citySlug: text("city_slug").notNull(),
+    customerId: integer("customer_id").references(() => customers.id),
+    riderId: integer("rider_id"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("push_tokens_customer").on(table.customerId), index("push_tokens_rider").on(table.riderId)],
+);
+
 export const staff = sqliteTable("staff", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),

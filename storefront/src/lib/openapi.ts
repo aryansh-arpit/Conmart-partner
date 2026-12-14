@@ -42,6 +42,10 @@ export function openApiDocument() {
       "/auth/otp": { post: op("Request a customer OTP. No SMS unless CUSTOMER_OTP_DISPATCH=true.", { requestBody: { content: json } }) },
       "/auth/verify": { post: op("Verify OTP and issue a bearer token plus cookie", { requestBody: { content: json } }) },
       "/auth/me": { get: op("Current customer", { security: bearer }) },
+      "/devices/push-token": {
+        post: op("Upsert an Expo push token for the signed-in customer or rider. userId and riderId must match the session when sent.", { security: bearer, requestBody: { content: json } }),
+        delete: op("Remove an Expo push token on logout. Body is { token }.", { security: bearer, requestBody: { content: json } }),
+      },
       "/cart": { get: op("Read the cart", { security: bearer }) },
       "/cart/items": {
         post: op("Add a variant to the cart", { security: bearer, requestBody: { content: json } }),

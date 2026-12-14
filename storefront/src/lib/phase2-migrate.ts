@@ -89,6 +89,22 @@ const TABLES = [
     created_at text NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS partner_sync_log_created ON partner_sync_log (created_at)`,
+  `CREATE TABLE IF NOT EXISTS push_tokens (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    token text NOT NULL,
+    app text NOT NULL,
+    platform text NOT NULL,
+    city_slug text NOT NULL,
+    customer_id integer,
+    rider_id integer,
+    created_at text NOT NULL,
+    updated_at text NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES customers(id),
+    FOREIGN KEY (rider_id) REFERENCES riders(id)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS push_tokens_token ON push_tokens (token)`,
+  `CREATE INDEX IF NOT EXISTS push_tokens_customer ON push_tokens (customer_id)`,
+  `CREATE INDEX IF NOT EXISTS push_tokens_rider ON push_tokens (rider_id)`,
 ];
 
 const ORDER_COLUMNS: [string, string][] = [

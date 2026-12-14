@@ -223,7 +223,7 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   assert.equal(response.status, 200);
   const spec = await response.json() as { openapi: string; paths: Record<string, unknown> };
   assert.equal(spec.openapi, "3.1.0");
-  for (const route of ["/cities", "/pincode/check", "/config", "/catalog", "/categories", "/search", "/auth/otp", "/cart", "/checkout/quote", "/orders", "/orders/{id}/track", "/custom/quote", "/rider/auth", "/rider/me", "/rider/location", "/rider/orders/{id}/pod", "/partner/sync/catalog"]) {
+  for (const route of ["/cities", "/pincode/check", "/config", "/catalog", "/categories", "/search", "/auth/otp", "/cart", "/checkout/quote", "/orders", "/orders/{id}/track", "/custom/quote", "/devices/push-token", "/rider/auth", "/rider/me", "/rider/location", "/rider/orders/{id}/pod", "/partner/sync/catalog"]) {
     assert.ok(spec.paths[route], route);
   }
 });

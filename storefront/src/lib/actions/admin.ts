@@ -31,6 +31,7 @@ import {
   cityPrices,
 } from "../db/schema";
 import { audit, notifyOrder } from "../notify";
+import { scheduleOrderStatusPush } from "../push";
 import { lowestCustomEstimate } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { parseRupees, rupeesToPaise } from "../money";
@@ -161,6 +162,7 @@ export async function setOrderStatus(formData: FormData) {
     .run();
   getDb().insert(orderEvents).values({ orderId: id, status, note, actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.status", "order", String(id), `${order.status} -> ${status}`);
+  scheduleOrderStatusPush(id, status);
   await notifyOrder(id);
   go(`/admin/orders/${id}`, "Status updated");
 }
@@ -686,6 +688,7 @@ export async function acceptOrder(formData: FormData) {
     .run();
   getDb().insert(orderEvents).values({ orderId: id, status: "confirmed", note: "Accepted at store", actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.accept", "order", String(id), order.number);
+  scheduleOrderStatusPush(id, "confirmed");
   await notifyOrder(id);
   go("/ops", "Order accepted");
 }
@@ -707,6 +710,7 @@ export async function riderStatus(formData: FormData) {
     .where(eq(orders.id, id))
     .run();
   getDb().insert(orderEvents).values({ orderId: id, status, note: "Rider update", actor: user.email, createdAt: nowIso() }).run();
+  scheduleOrderStatusPush(id, status);
   await notifyOrder(id);
   go("/rider", "Updated");
 }

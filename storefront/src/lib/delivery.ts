@@ -3,6 +3,7 @@ import { otpDevMode } from "./auth";
 import { getSqlite, nowIso } from "./db";
 import { canCarry, etaMinutes, isVehicle, pickRider, saveOrderPlan } from "./fleet";
 import { storeMedia } from "./media";
+import { scheduleOrderStatusPush, scheduleRiderAssignmentPush } from "./push";
 import { loadRider } from "./rider-auth";
 
 export const DELIVERY_FLOW = ["ASSIGNED", "ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"] as const;
@@ -38,18 +39,20 @@ function mirrorCommerce(orderId: number, deliveryStatus: DeliveryStatus) {
   const sqlite = getSqlite();
   const now = nowIso();
   if (deliveryStatus === "OUT_FOR_DELIVERY") {
-    sqlite
+    const updated = sqlite
       .prepare("UPDATE orders SET status = 'out_for_delivery', updated_at = ? WHERE id = ? AND status IN ('placed', 'confirmed', 'quote')")
       .run(now, orderId);
+    if (updated.changes > 0) scheduleOrderStatusPush(orderId, "out_for_delivery");
   }
   if (deliveryStatus === "DELIVERED") {
-    sqlite
+    const updated = sqlite
       .prepare(
         `UPDATE orders SET status = 'delivered',
          payment_status = CASE WHEN payment_method = 'cod' THEN 'paid' ELSE payment_status END,
          updated_at = ? WHERE id = ? AND status != 'cancelled'`,
       )
       .run(now, orderId);
+    if (updated.changes > 0) scheduleOrderStatusPush(orderId, "delivered");
   }
 }
 
@@ -104,6 +107,7 @@ export function assignRider(orderId: number, riderId: number, actor: string, mod
     .run(riderId, plan.warehouseId, nowIso(), orderId);
   const note = mode === "auto" ? `Auto-assigned ${rider.name}` : `Assigned ${rider.name}${rider.online ? "" : " (offline)"}`;
   addEvent(orderId, "ASSIGNED", note, actor, riderId);
+  scheduleRiderAssignmentPush(orderId, riderId);
   return { ok: true, riderName: rider.name };
 }
 

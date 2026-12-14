@@ -19,6 +19,15 @@ import { openApiDocument } from "../openapi";
 import { acceptPartnerSync, type SyncKind } from "../partner-sync";
 import { cartLines, categoryChildren, categoryNode, listRootCategories, lookupPin, productBySlug, productCards } from "../read";
 import { loadRider, loginRider, requestRiderOtp, riderFromToken } from "../rider-auth";
+import {
+  claimedAccountId,
+  normalizePushToken,
+  parsePushApp,
+  parsePushPlatform,
+  removePushToken,
+  savePushToken,
+  type PushApp,
+} from "../push";
 import { clientIp, rateLimit } from "../security";
 import { suggestCatalog } from "../search-suggest";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
@@ -165,6 +174,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
       return apiOk({ customer });
+    }
+    if (key === "POST devices/push-token" || key === "DELETE devices/push-token") {
+      return pushTokenRoute(request, method === "DELETE");
     }
 
     if (key === "GET cart" || key === "POST cart/items" || key === "PATCH cart/items" || (method === "DELETE" && parts[0] === "cart" && parts[1] === "items")) {
@@ -362,6 +374,85 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     if (message.startsWith("JSON") || message.includes("JSON")) return apiError("invalid_json", "Request body must be JSON.", 400);
     return apiError("error", "Could not complete that request.", 400);
   }
+}
+
+function requestIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (forwarded || request.headers.get("x-real-ip") || "local").slice(0, 64);
+}
+
+async function optionalToken(request: Request, cookieName: string): Promise<string> {
+  const header = request.headers.get("authorization") || "";
+  const match = header.match(/^Bearer\s+(\S+)/i);
+  if (match) return match[1];
+  try {
+    const jar = await cookies();
+    return jar.get(cookieName)?.value || "";
+  } catch {
+    return "";
+  }
+}
+
+async function pushTokenRoute(request: Request, remove: boolean): Promise<Response> {
+  if (!rateLimit(`push-token:${requestIp(request)}`, 30, 15 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  const body = await readJson(request);
+  const token = normalizePushToken(body.token);
+  if (!token) return apiError("invalid", "token must be an ExponentPushToken.", 400);
+  if (remove) {
+    const customer = customerFromToken(await optionalToken(request, "cm_customer"));
+    const rider = riderFromToken(await optionalToken(request, "cm_rider"));
+    if (!customer && !rider) return apiError("unauthorized", "Sign in required.", 401);
+    const kind = customer ? "customer" : "rider";
+    const id = customer?.id ?? rider?.id ?? 0;
+    if (!rateLimit(`push-token:${kind}:${id}`, 40, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+    const removed = removePushToken(token, { customerId: customer?.id ?? null, riderId: rider?.id ?? null });
+    return apiOk({ removed });
+  }
+  const app = parsePushApp(body.app);
+  const platform = parsePushPlatform(body.platform);
+  if (!app) return apiError("invalid", "app must be customer or rider.", 400);
+  if (!platform) return apiError("invalid", "platform must be ios or android.", 400);
+  const citySlug = typeof body.citySlug === "string" ? body.citySlug : "";
+  if (app === "customer") {
+    return saveDevice(request, "cm_customer", "customer", async (sessionId) => {
+      const claimed = claimedAccountId(body.userId);
+      if (claimed === "bad") return apiError("invalid", "userId is not valid.", 400);
+      if (claimed != null && claimed !== sessionId) return apiError("forbidden", "userId does not match the signed-in customer.", 403);
+      return null;
+    }, { token, app, platform, citySlug });
+  }
+  return saveDevice(request, "cm_rider", "rider", async (sessionId) => {
+    const claimed = claimedAccountId(body.riderId);
+    if (claimed === "bad") return apiError("invalid", "riderId is not valid.", 400);
+    if (claimed != null && claimed !== sessionId) return apiError("forbidden", "riderId does not match the signed-in rider.", 403);
+    return null;
+  }, { token, app, platform, citySlug });
+}
+
+async function saveDevice(
+  request: Request,
+  cookieName: string,
+  app: PushApp,
+  checkClaim: (sessionId: number) => Promise<Response | null>,
+  input: { token: string; app: PushApp; platform: "ios" | "android"; citySlug: string },
+): Promise<Response> {
+  const session = app === "customer"
+    ? customerFromToken(await optionalToken(request, cookieName))
+    : riderFromToken(await optionalToken(request, cookieName));
+  if (!session) return apiError("unauthorized", app === "customer" ? "Sign in required." : "Rider sign-in required.", 401);
+  const claimError = await checkClaim(session.id);
+  if (claimError) return claimError;
+  if (!rateLimit(`push-token:${app}:${session.id}`, 40, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  const saved = savePushToken({
+    token: input.token,
+    app,
+    platform: input.platform,
+    citySlug: input.citySlug,
+    customerId: app === "customer" ? session.id : null,
+    riderId: app === "rider" ? session.id : null,
+  });
+  if (!saved.ok) return apiError(saved.code, saved.error, saved.code === "city" ? 404 : saved.code === "unauthorized" ? 401 : 400);
+  return apiOk({ app, platform: input.platform, citySlug: saved.citySlug, customerId: saved.customerId, riderId: saved.riderId });
 }
 
 async function readPod(request: Request): Promise<{ otp: string; recipient: string; note: string; photo: { bytes: Buffer; contentType: string; filename: string } }> {

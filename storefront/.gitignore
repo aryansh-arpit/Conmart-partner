@@ -36,6 +36,7 @@ yarn-error.log*
 data/*.db
 data/*.db-*
 data/uploads
+data/ops-photos
 
 # vercel
 .vercel

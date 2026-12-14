@@ -43,6 +43,19 @@ On an empty database the first boot loads `data/catalog.json` (727 products impo
 
 `npm run dev` is the hot-reload server.
 
+## Warehouse ops
+
+The touchscreen desk is `/ops` (PIN login, separate from the customer and admin cookies). The older store desk for accepting placed orders is `/desk`.
+
+Demo warehouse data is manual and refuses `ENV=production` or `ENV=staging`:
+
+```bash
+cd storefront
+npm run seed:ops
+```
+
+That creates Lucknow warehouse `LKO-WH1`, racks A and B, bins A-01, A-02 and B-01, two suppliers, an open PO when the catalog has a priced variant, and one staff ID per role. Demo PINs, not for a live warehouse: Receiver `RCV01` / `1111`, Picker `PCK01` / `2222`, Packer `PKR01` / `3333`, Dispatcher `DSP01` / `4444`, Supervisor `SUP01` / `5555`, Manager `MGR01` / `6666`.
+
 Refresh the catalog from Hyperzod:
 
 ```bash

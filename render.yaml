@@ -1,0 +1,70 @@
+# Render Blueprint for the Conmart home-screen web apps (PWAs).
+# Lives at the root of the orphan branch "mobile-pwa" of github.com/aryansh-arpit/Conmart-partner.
+# The branch holds ONLY the built output (customer/ and rider/) - never merge it into main.
+services:
+  - type: web
+    runtime: static
+    name: conmart-customer-app
+    repo: https://github.com/aryansh-arpit/Conmart-partner
+    branch: mobile-pwa
+    rootDir: customer
+    buildCommand: echo "prebuilt output, nothing to build"
+    staticPublishPath: .
+    autoDeploy: true
+    pullRequestPreviewsEnabled: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /manifest.json
+        name: Cache-Control
+        value: no-cache
+      - path: /version.json
+        name: Cache-Control
+        value: no-cache
+      - path: /_expo/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+  - type: web
+    runtime: static
+    name: conmart-rider-app
+    repo: https://github.com/aryansh-arpit/Conmart-partner
+    branch: mobile-pwa
+    rootDir: rider
+    buildCommand: echo "prebuilt output, nothing to build"
+    staticPublishPath: .
+    autoDeploy: true
+    pullRequestPreviewsEnabled: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /manifest.json
+        name: Cache-Control
+        value: no-cache
+      - path: /version.json
+        name: Cache-Control
+        value: no-cache
+      - path: /_expo/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

@@ -1,5 +1,6 @@
 import type { CityCharge } from "./pricing";
 import type { VehicleType } from "./weight";
+import type { AddressType, DeliveryInstructionCode, DeliverySlotId, PaymentMethod, SiteContact } from "./delivery";
 
 export const DEFAULT_API_BASE_URL = "https://www.conmart.in";
 
@@ -76,6 +77,7 @@ export type CategoryCard = {
   name: string;
   count: number;
   gstRateBps: number;
+  image?: string | null;
 };
 
 export type ChildCategory = {
@@ -130,11 +132,31 @@ export type VariantView = {
   pricePaise: number;
   comparePaise: number | null;
   qty: number;
+  /** Unit weight in kg: stated pack weight, otherwise a category estimate; null when unknown. */
+  weightKg?: number | null;
+  /** True when weightKg is a category/subcategory estimate. */
+  weightEstimated?: boolean;
 };
 
 export type ProductImage = {
   url: string;
   thumb: string | null;
+};
+
+export type ProductAddon = {
+  slug: string;
+  title: string;
+  reason: string;
+  image: string | null;
+  pricePaise: number;
+  comparePaise: number | null;
+  /** Numeric variant id accepted by the cart API. */
+  variantId: number;
+  inStock: boolean;
+  madeToOrder: boolean;
+  /** Unit weight in kg: stated pack weight, otherwise a category estimate; null/absent when unknown. */
+  weightKg?: number | null;
+  weightEstimated?: boolean;
 };
 
 export type ProductDetail = {
@@ -151,6 +173,10 @@ export type ProductDetail = {
   image: string | null;
   images: ProductImage[];
   faqs: { question: string; answer: string }[];
+  /** Label/value specifications from the storefront product page (optional for older API payloads). */
+  specs?: { label: string; value: string }[];
+  /** "Frequently used with this" items (optional for older API payloads). */
+  addons?: ProductAddon[];
   variants: VariantView[];
   categoryName: string | null;
   categorySlug: string | null;
@@ -220,6 +246,8 @@ export type CartLine = {
   unitPaise: number;
   gstRateBps: number;
   weightGrams: number;
+  /** True when weightGrams comes from a category estimate. */
+  weightEstimated?: boolean;
   image: string | null;
   stock: number;
   listing: string;
@@ -254,16 +282,48 @@ export type PlaceOrderInput = {
   name: string;
   phone: string;
   address: string;
+  /** Address line 2 / area. */
   area?: string;
   landmark?: string;
   pincode: string;
   coupon?: string;
+  /** Legacy free-text note. The app also sends it equal to deliveryNote for older backends. */
   note?: string;
+  /** City the customer is ordering in (multi-city). The server still resolves the city from the pincode. */
+  citySlug?: string;
+  addressType?: AddressType;
+  deliverySlot?: DeliverySlotId;
+  /** Selected delivery instruction codes, e.g. ["leave_at_door_gate", "dont_ring_bell"]. */
+  deliveryInstructions?: DeliveryInstructionCode[];
+  /** Free-text "Other instructions", max 250 chars. */
+  deliveryNote?: string;
+  /** Person at the site/home to hand over to, if different from the orderer. */
+  siteContact?: SiteContact | null;
+  paymentMethod?: PaymentMethod;
 };
 
 export type PlaceOrderResult =
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number }
+  | {
+      ok: true;
+      orderId: number;
+      number: string;
+      token: string;
+      totalPaise: number;
+      /** Echoed by the local fallback so the app can confirm what was saved. */
+      delivery?: OrderDeliveryDetails;
+    }
   | { ok: false; code: string; message: string };
+
+/** Delivery preferences saved on an order and echoed back on tracking. */
+export type OrderDeliveryDetails = {
+  citySlug: string;
+  addressType: AddressType | null;
+  deliverySlot: DeliverySlotId | null;
+  deliveryInstructions: DeliveryInstructionCode[];
+  deliveryNote: string;
+  siteContact: SiteContact | null;
+  paymentMethod: PaymentMethod;
+};
 
 export type CustomerOrderSummary = {
   id: number;
@@ -293,6 +353,8 @@ export type TrackPayload = {
   failureReason: string;
   /** Not in the Phase 2 track payload. Present only on the local fallback so a practice delivery can finish. */
   deliveryOtp?: string | null;
+  /** Delivery preferences for this order, when the server (or local fallback) returns them. */
+  delivery?: OrderDeliveryDetails | null;
 };
 
 export type CustomQuoteInput = {

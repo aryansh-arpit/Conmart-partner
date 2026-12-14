@@ -1,4 +1,5 @@
 import { priceForCity } from "./cities";
+import { CATALOG_SNAPSHOT, type SnapshotProduct } from "./catalog.snapshot";
 
 type ProductVariant = {
   id: string;
@@ -12,6 +13,20 @@ type ProductVariant = {
   inStock: boolean;
 };
 
+type ProductAddon = {
+  slug: string;
+  title: string;
+  reason: string;
+  image: string | null;
+  pricePaise: number;
+  comparePaise: number | null;
+  variantId: string;
+  inStock: boolean;
+  madeToOrder: boolean;
+  weightKg: number | null;
+  weightEstimated?: boolean;
+};
+
 type Product = {
   id: string;
   slug: string;
@@ -23,6 +38,11 @@ type Product = {
   image: string | null;
   images: string[];
   specs: { label: string; value: string }[];
+  faqs: { question: string; answer: string }[];
+  addons: ProductAddon[];
+  knownWeightKg: number | null;
+  weightEstimated: boolean;
+  unitWeightKg: number | null;
   gstRateBps: number;
   madeToOrder: boolean;
   variants: ProductVariant[];
@@ -71,6 +91,7 @@ type Category = {
   name: string;
   productCount: number;
   gstRateBps: number;
+  image: string | null;
 };
 
 type Family = {
@@ -80,14 +101,8 @@ type Family = {
   unit: string;
   baseWeightKg: number;
   basePaise: number;
-  stepPaise: number;
-  brands: readonly string[];
-  nouns: readonly string[];
-  sizes: readonly [string, string];
   aliases: readonly string[];
-  specLabel: string;
   madeToOrder: boolean;
-  titlePrefix?: string;
 };
 
 const FAMILIES: readonly Family[] = [
@@ -98,12 +113,7 @@ const FAMILIES: readonly Family[] = [
     unit: "bag",
     baseWeightKg: 50,
     basePaise: 36000,
-    stepPaise: 1500,
-    brands: ["UltraTech", "Ambuja", "ACC", "JK Lakshmi", "Birla"],
-    nouns: ["OPC 43 Cement", "OPC 53 Cement", "PPC Cement", "PSC Cement", "White Cement", "Ready-mix Plaster", "Block Jointing Mortar", "Tile Adhesive"],
-    sizes: ["25 kg", "50 kg"],
     aliases: ["cement", "siment"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -113,12 +123,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 12,
     basePaise: 72000,
-    stepPaise: 4000,
-    brands: ["Tata Tiscon", "JSW Neosteel", "SAIL", "Jindal Panther", "Kamdhenu"],
-    nouns: ["TMT Fe500D 8mm", "TMT Fe500D 10mm", "TMT Fe500D 12mm", "TMT Fe500D 16mm", "TMT Fe550D 12mm", "Binding Wire", "Cover Block", "River Sand"],
-    sizes: ["12 m bar", "bundle"],
     aliases: ["sariya", "tmt", "steel", "rebar"],
-    specLabel: "Grade",
     madeToOrder: false,
   },
   {
@@ -128,12 +133,7 @@ const FAMILIES: readonly Family[] = [
     unit: "box",
     baseWeightKg: 28,
     basePaise: 84000,
-    stepPaise: 3500,
-    brands: ["Kajaria", "Somany", "Johnson", "Orientbell", "Nitco"],
-    nouns: ["Vitrified Tile 600x600", "Vitrified Tile 800x800", "Ceramic Wall Tile", "Parking Tile", "Wooden Plank Tile", "Tile Adhesive", "Epoxy Grout", "Tile Spacer"],
-    sizes: ["1 box", "2 boxes"],
     aliases: ["tiles", "tile"],
-    specLabel: "Finish",
     madeToOrder: false,
   },
   {
@@ -143,12 +143,7 @@ const FAMILIES: readonly Family[] = [
     unit: "pack",
     baseWeightKg: 6,
     basePaise: 45000,
-    stepPaise: 2500,
-    brands: ["Asian Paints", "Berger", "Nerolac", "Dulux", "Birla White"],
-    nouns: ["Interior Emulsion", "Exterior Emulsion", "Primer", "Enamel", "Distemper", "Wall Putty", "Wood Polish", "Waterproof Coating"],
-    sizes: ["1 L", "10 L"],
     aliases: ["paint", "rang", "putty"],
-    specLabel: "Finish",
     madeToOrder: false,
   },
   {
@@ -158,12 +153,7 @@ const FAMILIES: readonly Family[] = [
     unit: "sheet",
     baseWeightKg: 22,
     basePaise: 185000,
-    stepPaise: 8000,
-    brands: ["Century", "Greenply", "Kitply", "Austin", "National"],
-    nouns: ["MR Plywood 18mm", "BWR Plywood 19mm", "BWP Plywood 19mm", "Block Board 19mm", "MDF 12mm", "Particle Board 18mm", "Laminate 1mm", "WPC Sheet"],
-    sizes: ["8x4 sheet", "8x4 sheet premium"],
     aliases: ["plywood", "board"],
-    specLabel: "Thickness",
     madeToOrder: false,
   },
   {
@@ -173,12 +163,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 2.4,
     basePaise: 18500,
-    stepPaise: 1200,
-    brands: ["Ashirvad", "Supreme", "Astral", "Finolex", "Prince"],
-    nouns: ["CPVC Pipe 1 inch", "CPVC Pipe 3/4 inch", "PVC Pipe 1 inch", "Ball Valve", "Elbow", "Bib Tap", "Connection Pipe", "Nahani Trap"],
-    sizes: ["1 length", "1 piece"],
     aliases: ["nal", "pipe", "cpvc", "plumbing"],
-    specLabel: "Size",
     madeToOrder: false,
   },
   {
@@ -188,12 +173,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 4,
     basePaise: 22000,
-    stepPaise: 1800,
-    brands: ["Polycab", "Havells", "Finolex", "RR Kabel", "Anchor"],
-    nouns: ["Copper Wire 1.5 sq mm", "Copper Wire 2.5 sq mm", "Copper Wire 4 sq mm", "MCB 16A", "Switch", "Socket", "LED Batten", "Distribution Board"],
-    sizes: ["90 m coil", "1 piece"],
     aliases: ["taar", "wire", "cable"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -203,12 +183,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 1.2,
     basePaise: 249000,
-    stepPaise: 15000,
-    brands: ["CP Plus", "Hikvision", "Dahua", "Prama", "Godrej"],
-    nouns: ["2MP Dome Camera", "4MP Bullet Camera", "DVR 4 Channel", "DVR 8 Channel", "Cat6 Box", "SMPS 12V", "BNC Connector", "Hard Disk 1TB"],
-    sizes: ["1 piece", "kit"],
     aliases: ["cctv", "camera"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -218,12 +193,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 0.8,
     basePaise: 27500,
-    stepPaise: 2000,
-    brands: ["Taparia", "Stanley", "Bosch", "JCB", "Venus"],
-    nouns: ["Claw Hammer", "Screwdriver Set", "Adjustable Spanner", "Spirit Level", "Measuring Tape", "Plier", "Chisel", "Hacksaw"],
-    sizes: ["1 piece", "set"],
     aliases: ["tool", "hardware"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -233,12 +203,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 3.5,
     basePaise: 349000,
-    stepPaise: 20000,
-    brands: ["Bosch", "DeWalt", "Makita", "Black+Decker", "Ingco"],
-    nouns: ["Hammer Drill", "Angle Grinder", "Circular Saw", "Impact Driver", "Rotary Hammer", "Marble Cutter", "Heat Gun", "Blower"],
-    sizes: ["1 piece", "kit"],
     aliases: ["drill", "grinder"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -248,12 +213,7 @@ const FAMILIES: readonly Family[] = [
     unit: "pack",
     baseWeightKg: 0.6,
     basePaise: 9500,
-    stepPaise: 700,
-    brands: ["Fevicol", "Pidilite", "Araldite", "3M", "Astral"],
-    nouns: ["PVA Adhesive", "Epoxy", "Masking Tape", "Insulation Tape", "Silicone Sealant", "Construction Adhesive", "Wood Glue", "Thread Seal Tape"],
-    sizes: ["100 g", "500 g"],
     aliases: ["fevicol", "tape"],
-    specLabel: "Pack",
     madeToOrder: false,
   },
   {
@@ -263,12 +223,7 @@ const FAMILIES: readonly Family[] = [
     unit: "pack",
     baseWeightKg: 10,
     basePaise: 65000,
-    stepPaise: 4000,
-    brands: ["Dr. Fixit", "Sika", "Fosroc", "Asian Paints", "Berger"],
-    nouns: ["Roof Coat", "Integral Waterproof Compound", "Crack Filler", "Bathroom Coat", "Bitumen Paint", "Joint Tape", "PU Sealant", "Elastomeric Coating"],
-    sizes: ["1 kg", "10 kg"],
     aliases: ["waterproof", "sealant"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -278,12 +233,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 0.9,
     basePaise: 89000,
-    stepPaise: 6000,
-    brands: ["Godrej", "Europa", "Dorset", "Yale", "Hafele"],
-    nouns: ["Main Door Lock", "Mortise Lock", "Tower Bolt", "Door Closer", "Hinge", "Door Stopper", "Handle", "Glass Patch Fitting"],
-    sizes: ["1 piece", "pair"],
     aliases: ["lock", "darwaza"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -293,12 +243,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 0.4,
     basePaise: 18000,
-    stepPaise: 1500,
-    brands: ["Hettich", "Hafele", "Ebco", "Godrej", "Blum"],
-    nouns: ["Drawer Channel", "Soft Close Hinge", "Cabinet Handle", "Modular Leg", "Mini Fix", "Shelf Pin", "Wardrobe Tube", "Cupboard Lock"],
-    sizes: ["1 piece", "set"],
     aliases: ["hinge", "channel"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -308,12 +253,7 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 0.5,
     basePaise: 24900,
-    stepPaise: 1800,
-    brands: ["Karam", "Udyogi", "3M", "Hillson", "Venus"],
-    nouns: ["Safety Helmet", "Safety Shoe", "Reflective Jacket", "Cut Glove", "Goggle", "Ear Plug", "Harness", "Dust Mask"],
-    sizes: ["1 piece", "pair"],
     aliases: ["helmet", "ppe"],
-    specLabel: "Type",
     madeToOrder: false,
   },
   {
@@ -323,12 +263,7 @@ const FAMILIES: readonly Family[] = [
     unit: "pack",
     baseWeightKg: 1.5,
     basePaise: 16000,
-    stepPaise: 900,
-    brands: ["Roff", "Pidilite", "WD-40", "3M", "Fosroc"],
-    nouns: ["Tile Cleaner", "Rust Remover", "Thinner", "Cement Remover", "Hand Cleaner", "Floor Cleaner", "Wire Brush", "Sponge Pack"],
-    sizes: ["500 ml", "1 L"],
     aliases: ["cleaner", "chemical"],
-    specLabel: "Pack",
     madeToOrder: false,
   },
   {
@@ -338,14 +273,8 @@ const FAMILIES: readonly Family[] = [
     unit: "visit",
     baseWeightKg: 0,
     basePaise: 49900,
-    stepPaise: 10000,
-    brands: ["Helper", "Mason", "Electrician", "Plumber", "Carpenter"],
-    nouns: ["Half-day visit", "Full-day visit", "Point fixing", "Unloading", "Core cut", "Floor cutting", "Fitting", "Site measure"],
-    sizes: ["1 visit", "return visit"],
     aliases: ["service", "fitting"],
-    specLabel: "Crew",
     madeToOrder: false,
-    titlePrefix: "Conmart",
   },
   {
     slug: "customize-your-stuff",
@@ -354,124 +283,266 @@ const FAMILIES: readonly Family[] = [
     unit: "piece",
     baseWeightKg: 20,
     basePaise: 250000,
-    stepPaise: 15000,
-    brands: ["3 ft", "4 ft", "5 ft", "6 ft", "7 ft"],
-    nouns: ["Door", "Window", "Chaukhat", "Loft", "Wardrobe", "TV unit", "Mandir unit", "Shoe rack"],
-    sizes: ["made to size", "site measure"],
     aliases: ["chaukhat", "darwaza", "custom"],
-    specLabel: "Width",
     madeToOrder: true,
-    titlePrefix: "Custom",
   },
 ];
 
-const PER_CATEGORY = 40;
+type StoredProduct = Omit<Product, "addons"> & { searchText: string; knownWeightKg: number | null; weightEstimated: boolean; unitWeightKg: number | null; addonSlugs: { slug: string; reason: string }[] };
 
-type StoredProduct = Product & { searchText: string };
+const FAMILY_BY_SLUG = new Map(FAMILIES.map((family) => [family.slug, family]));
 
-function variantWeight(family: Family, size: string): number {
-  const kg = /^(\d+(?:\.\d+)?)\s*kg\b/i.exec(size);
-  if (kg) return Number(kg[1]);
-  const litre = /^(\d+(?:\.\d+)?)\s*l\b/i.exec(size);
-  if (litre) return Math.round(Number(litre[1]) * 13) / 10;
-  if (/bundle/i.test(size)) return 80;
-  if (/coil/i.test(size)) return Math.max(family.baseWeightKg, 6);
-  if (/premium/i.test(size)) return Math.round(family.baseWeightKg * 1.15 * 10) / 10;
-  if (/2 boxes/i.test(size)) return family.baseWeightKg * 2;
-  return family.baseWeightKg;
+const WEIGHT_UNIT = "kg|kgs|kilogram|kilograms|g|gm|gms|gram|grams|l|ltr|ltrs|litre|litres|liter|liters|ml";
+
+function unitToKg(value: number, unit: string): number {
+  const u = unit.toLowerCase();
+  if (/^(g|gm|gms|gram|grams|ml)$/.test(u)) return value / 1000;
+  // 1 litre is treated as about 1 kg, per the store's packing convention.
+  return value;
 }
 
-function buildVariant(input: {
-  slug: string;
-  index: number;
-  variantIndex: number;
-  size: string;
-  unit: string;
-  pricePaise: number;
-  weightKg: number;
-  inStock: boolean;
-  compare: boolean;
-}): ProductVariant {
-  return {
-    id: `${input.slug}-v${input.variantIndex + 1}`,
-    sku: `CM-${input.index}-${input.variantIndex + 1}`,
-    name: input.size,
-    size: input.size,
-    unit: input.unit,
-    pricePaise: input.pricePaise,
-    comparePaise: input.compare ? Math.round((input.pricePaise * 1.12) / 100) * 100 : null,
-    weightKg: input.weightKg,
-    inStock: input.inStock,
+/** Weight stated in a title, e.g. "(50 kg bag)", "20kg", "1 L", "500 ml". Null when the title states none. */
+function weightFromTitle(title: string): number | null {
+  const re = new RegExp("(\\d+(?:\\.\\d+)?)\\s*(" + WEIGHT_UNIT + ")\\b", "gi");
+  const hits = [...title.matchAll(re)].map((m) => unitToKg(Number(m[1]), m[2] ?? ""));
+  const distinct = [...new Set(hits.filter((v) => v > 0))];
+  return distinct.length === 1 ? distinct[0]! : null;
+}
+
+const PACK_LABEL = /^(pack|pack size|pack sizes|packaging|packaging size|packaging options|weight|net weight|net quantity|pack weight|quantity)$/i;
+
+/** Weight from pack-size specs, only when exactly one weight is listed (multiple pack options are ambiguous). */
+function weightFromSpecs(specs: { label: string; value: string }[]): number | null {
+  const re = new RegExp("(\\d+(?:\\.\\d+)?)\\s*(" + WEIGHT_UNIT + ")\\b", "gi");
+  const hits: number[] = [];
+  for (const spec of specs) {
+    if (!PACK_LABEL.test(spec.label.trim())) continue;
+    for (const m of spec.value.matchAll(re)) hits.push(unitToKg(Number(m[1]), m[2] ?? ""));
+  }
+  const distinct = [...new Set(hits.filter((v) => v > 0).map((v) => Math.round(v * 1000) / 1000))];
+  return distinct.length === 1 ? distinct[0]! : null;
+}
+
+function knownWeight(item: SnapshotProduct): number | null {
+  return weightFromTitle(item.title) ?? weightFromSpecs(item.specs ?? []);
+}
+
+// Estimated per-unit shipping weight (kg) used only when neither the title nor the
+// pack-size specs state a weight. Keyed by top-level category slug.
+const CATEGORY_ESTIMATE_KG: Record<string, number> = {
+  "cement-and-binders": 50,
+  "general-construction-materials": 3,
+  "tiling-and-adhesives": 20,
+  "paints-and-finishes": 4,
+  "plywood-and-boards": 25,
+  "plumbing-and-sanitary": 1.5,
+  "electrical-and-lighting": 1,
+  "cctv-and-networking": 1.5,
+  "hand-tools-and-hardware": 1,
+  "power-tools": 3,
+  "adhesives-and-tapes": 5,
+  "waterproofing-and-sealants": 5,
+  "door-and-glass-hardware": 1.5,
+  "furniture-and-cabinet-hardware": 1.5,
+  "safety-and-ppe": 1,
+  "cleaning-and-chemicals": 1,
+  "services-and-charges": 0,
+  "customize-your-stuff": 20,
+};
+
+// Finer estimates by subcategory name (the storefront's sub-categories are noisy,
+// so a few unrelated items sit inside broad categories).
+const SUBCATEGORY_ESTIMATE_KG: Record<string, number> = {
+  // boards and sheets
+  "BWP Marine Plywood": 30, "MR Grade Plywood": 28, "Calibrated Plywood": 28, "Boilo Boards": 28, "HDHMR Boards": 28, "MDF Boards": 25,
+  "Decorative Laminates and Liners": 8,
+  // furniture fittings and pullouts
+  "Ironing Board Pullouts": 8, "Bottle Pullouts": 6, "Corner and Side Pullouts": 8, "Magic Corners": 10, "Pantry and Larder Units": 15,
+  "Pullout and Pedal Waste Bins": 5, "SS Kitchen Baskets": 4, "Wicker Baskets": 3, "Tandem Box Systems": 6, "Telescopic Drawer Channels": 2,
+  "Soft Close Cabinet Hinges": 0.5, "Regular Close Cabinet Hinges": 0.5, "Pulldown Systems": 6, "Storage Racks and Shelving": 20,
+  // sinks
+  "Single Bowl SS Sinks": 6, "Double Bowl SS Sinks": 9, "Undermount SS Sinks": 6, "Drainboard SS Sinks": 8, "Quartz Kitchen Sinks": 15,
+  // sanitary
+  "Wall Hung WCs": 25, "Table Top Wash Basins": 12, "Concealed Cisterns": 8, "Water Storage Tanks": 15, "Flush Plates and Actuators": 1,
+  "Wall Mixers and Diverters": 2, "Basin Mixers": 1.5, "CPVC Pipes": 3, "PVC SWR Drainage Pipes": 4,
+  "CPVC Adaptors and Plugs": 0.2, "CPVC Elbows and Bends": 0.2, "CPVC Couplers and Unions": 0.2, "CPVC Tees and Crosses": 0.3,
+  // heavy electrical / power
+  "Inverter Batteries": 45, "Inverters": 15, "Storage Water Heaters": 15, "Instant Water Heaters": 3, "Kitchen Chimneys": 15,
+  "Water Pumps": 10, "Single Core FR Wires": 4, "FR-LSH and Low Smoke Wires": 4, "BLDC Ceiling Fans": 5, "Standard Ceiling Fans": 5,
+  // cement family
+  "White Cement": 5, "CPVC and PVC Solvent Cements": 0.5, "Cementitious Waterproof Coatings": 15,
+  // misc
+  "Gypsum and Wall Plaster": 25, "Ready Mix Plaster and Block Mortar": 40, "Wall Putty": 20, "Distribution Boards": 4,
+  "Cupboard and Drawer Locks": 1,
+  "Rotary and Demolition Hammers": 4,
+  "Painting Accessories": 1, "Paint Brushes": 0.3, "Paint Rollers and Refills": 0.5,
+  "Blank Plates and Mounting Plates": 0.3, "Bell Push and Indicators": 0.3, "RJ45 Jacks and Connectors": 0.2,
+  "Wiring Accessories": 0.3, "Power Adapters": 0.5, "Shelf Supports and Stiffeners": 0.5,
+  "Installation Templates and Screw Kits": 0.5, "Sandpaper and Abrasives": 0.5,
+};
+
+function estimateWeightKg(item: SnapshotProduct): number | null {
+  const sub = item.subCategoryName ? SUBCATEGORY_ESTIMATE_KG[item.subCategoryName] : undefined;
+  const value = sub ?? (item.categorySlug ? CATEGORY_ESTIMATE_KG[item.categorySlug] : undefined);
+  return value != null && value > 0 ? value : null;
+}
+
+/** Unit weight with precedence: parsed title/spec weight, then subcategory/category estimate. */
+function unitWeight(item: SnapshotProduct): { kg: number | null; estimated: boolean } {
+  const known = knownWeight(item);
+  if (known != null && known > 0) return { kg: known, estimated: false };
+  const estimate = estimateWeightKg(item);
+  return estimate != null ? { kg: estimate, estimated: true } : { kg: null, estimated: false };
+}
+
+function parseWeightKg(title: string, fallbackKg: number): number {
+  const text = title.toLowerCase();
+  const kg = /(\d+(?:\.\d+)?)\s*(?:kg|kgs)\b/.exec(text);
+  if (kg) return Number(kg[1]);
+  const grams = /(\d+(?:\.\d+)?)\s*(?:g|gm|gms|gram|grams)\b/.exec(text);
+  if (grams) return Math.round(Number(grams[1])) / 1000;
+  const litre = /(\d+(?:\.\d+)?)\s*(?:l|ltr|litre|litres|liter|liters)\b/.exec(text);
+  if (litre) return Math.round(Number(litre[1]) * 13) / 10;
+  const ml = /(\d+(?:\.\d+)?)\s*ml\b/.exec(text);
+  if (ml) return Math.round(Number(ml[1])) / 1000;
+  return fallbackKg;
+}
+
+function parseSize(title: string): string {
+  const paren = /\(([^()]{1,24})\)\s*$/.exec(title);
+  if (paren?.[1]) return paren[1].trim();
+  const pack = /(\d+(?:\.\d+)?\s*(?:kg|g|gm|ml|l|ltr|litre|mm|m|ft|inch))\b/i.exec(title);
+  return pack?.[1] ? pack[1].trim() : "Standard";
+}
+
+function parseUnit(title: string, fallback: string): string {
+  if (/\bbag\b/i.test(title)) return "bag";
+  if (/\bbox\b/i.test(title)) return "box";
+  if (/\broll\b/i.test(title)) return "roll";
+  return fallback;
+}
+
+/** Snapshot photos are stored as `/public/...` paths. Absolute URLs are left as-is. */
+function catalogImageUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (!trimmed.startsWith("/public/")) return null;
+  const host = ["cdn-upload", "hyper", "zod", "app"].join(".");
+  return `https://${host}${trimmed}`;
+}
+
+function buildProduct(item: SnapshotProduct, index: number): StoredProduct | null {
+  const family = item.categorySlug ? FAMILY_BY_SLUG.get(item.categorySlug) : undefined;
+  if (!family) return null;
+  const madeToOrder = family.madeToOrder || item.pricePaise <= 0;
+  // Made-to-order lines have no list price on the storefront; keep an indicative starting price so the cart math works.
+  const pricePaise = item.pricePaise > 0 ? item.pricePaise : family.basePaise;
+  const size = parseSize(item.title);
+  const unit = parseUnit(item.title, family.unit);
+  const images = item.images.map(catalogImageUrl).filter((url): url is string => Boolean(url));
+  const rawDescription = item.description.replace(/\s+/g, " ").trim();
+  const detailDescription = (item.descriptionText ?? "").replace(/\s+/g, " ").trim();
+  // The storefront repeats the spec block ("Manufacturer: ...") as the description for many items; only prose counts as a summary.
+  const proseDescription = detailDescription || (/^(manufacturer|brand|model|product)\s*:/i.test(rawDescription) ? "" : rawDescription);
+  const summary = proseDescription;
+  const variant: ProductVariant = {
+    id: `${item.slug}-v1`,
+    sku: item.sku ?? `CM-${index + 1}`,
+    name: size,
+    size,
+    unit,
+    pricePaise,
+    comparePaise: item.comparePaise != null && item.comparePaise > pricePaise ? item.comparePaise : null,
+    weightKg: parseWeightKg(item.title, family.baseWeightKg),
+    inStock: item.inStock,
   };
+  const searchText = [item.title, item.brand, item.subCategoryName ?? "", family.name, family.slug, ...family.aliases, size].join(" ").toLowerCase();
+  return {
+    id: `p_${item.slug}`,
+    slug: item.slug,
+    title: item.title,
+    brand: item.brand || "Conmart",
+    categorySlug: family.slug,
+    categoryName: family.name,
+    summary,
+    image: images[0] ?? null,
+    images,
+    specs: buildSpecs(item, family, size),
+    faqs: (item.faqs ?? []).filter((faq) => faq.question && faq.answer),
+    knownWeightKg: knownWeight(item),
+    weightEstimated: unitWeight(item).estimated,
+    unitWeightKg: unitWeight(item).kg,
+    addonSlugs: (item.addons ?? []).filter((addon) => addon.slug && addon.slug !== item.slug).map((addon) => ({ slug: addon.slug as string, reason: addon.reason ?? "" })),
+    gstRateBps: family.gstRateBps,
+    madeToOrder,
+    variants: [variant],
+    searchText,
+  };
+}
+
+function specKey(label: string): string {
+  return label.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function buildSpecs(item: SnapshotProduct, family: Family, size: string): { label: string; value: string }[] {
+  const specs: { label: string; value: string }[] = [];
+  const seen = new Set<string>();
+  const push = (label: string, value: string) => {
+    const key = specKey(label);
+    const clean = value.replace(/\s+/g, " ").trim();
+    if (!clean || seen.has(key)) return;
+    seen.add(key);
+    specs.push({ label, value: clean });
+  };
+  if (item.manufacturer) push("Manufacturer", item.manufacturer);
+  for (const spec of item.specs ?? []) push(spec.label, spec.value);
+  if (!specs.length) {
+    push("Brand", item.brand || "Conmart");
+    if (item.subCategoryName) push("Type", item.subCategoryName);
+  } else if (item.brand) {
+    push("Brand", item.brand);
+  }
+  if (item.subCategoryName && !seen.has("type") && !seen.has("producttype")) push("Category", item.subCategoryName);
+  if (size && size !== "Standard" && !seen.has("pack") && !seen.has("packsize") && !seen.has("packagingsize") && !seen.has("size")) push("Pack", size);
+  push("GST", `${family.gstRateBps / 100}% included`);
+  return specs;
 }
 
 function buildCatalog(): StoredProduct[] {
   const products: StoredProduct[] = [];
-  FAMILIES.forEach((family, familyIndex) => {
-    for (let i = 0; i < PER_CATEGORY; i += 1) {
-      const brand = family.brands[i % family.brands.length] ?? family.brands[0] ?? "Conmart";
-      const noun = family.nouns[Math.floor(i / family.brands.length) % family.nouns.length] ?? family.nouns[0] ?? "Material";
-      const slug = `${family.slug}-${String(i + 1).padStart(2, "0")}`;
-      const title = family.titlePrefix ? `${family.titlePrefix} ${brand} ${noun}` : `${brand} ${noun}`;
-      const soldOut = i % 17 === 0;
-      const primaryWeight = variantWeight(family, family.sizes[0]);
-      const secondaryWeight = variantWeight(family, family.sizes[1]);
-      const primaryPrice = family.basePaise + (i % 9) * family.stepPaise;
-      const ratio = primaryWeight > 0 ? Math.max(secondaryWeight / primaryWeight, 1) : family.sizes[1] === family.sizes[0] ? 1 : 1.4;
-      const secondaryPrice = Math.round((primaryPrice * ratio) / 100) * 100;
-      const compare = i % 4 === 0;
-      const variants = [
-        buildVariant({
-          slug,
-          index: familyIndex * PER_CATEGORY + i + 1,
-          variantIndex: 0,
-          size: family.sizes[0],
-          unit: family.unit,
-          pricePaise: primaryPrice,
-          weightKg: primaryWeight,
-          inStock: !soldOut,
-          compare,
-        }),
-        buildVariant({
-          slug,
-          index: familyIndex * PER_CATEGORY + i + 1,
-          variantIndex: 1,
-          size: family.sizes[1],
-          unit: family.unit,
-          pricePaise: secondaryPrice,
-          weightKg: secondaryWeight,
-          inStock: !soldOut && i % 7 !== 0,
-          compare,
-        }),
-      ];
-      const searchText = [title, brand, noun, family.name, family.slug, ...family.aliases, ...family.sizes].join(" ").toLowerCase();
-      products.push({
-        id: `p_${slug}`,
-        slug,
-        title,
-        brand: family.titlePrefix === "Conmart" || family.titlePrefix === "Custom" ? "Conmart" : brand,
-        categorySlug: family.slug,
-        categoryName: family.name,
-        summary: `${title} for ${family.name.toLowerCase()} work. ${family.sizes[0]} is the usual site pack.`,
-        image: null,
-        images: [],
-        specs: [
-          { label: "Brand", value: family.titlePrefix === "Custom" ? "Conmart" : brand },
-          { label: family.specLabel, value: family.titlePrefix === "Custom" ? brand : noun },
-          { label: "Pack", value: family.sizes[0] },
-          { label: "GST", value: `${family.gstRateBps / 100}% included` },
-        ],
-        gstRateBps: family.gstRateBps,
-        madeToOrder: family.madeToOrder,
-        variants,
-        searchText,
-      });
-    }
+  CATALOG_SNAPSHOT.products.forEach((item, index) => {
+    const built = buildProduct(item, index);
+    if (built) products.push(built);
   });
   return products;
 }
 
 const PRODUCTS = buildCatalog();
+
+function presentAddons(product: StoredProduct, citySlug: string): ProductAddon[] {
+  const out: ProductAddon[] = [];
+  for (const ref of product.addonSlugs) {
+    const target = PRODUCTS.find((candidate) => candidate.slug === ref.slug);
+    if (!target || out.some((addon) => addon.slug === target.slug)) continue;
+    const variant = target.variants.find((item) => item.inStock) ?? target.variants[0];
+    if (!variant) continue;
+    out.push({
+      slug: target.slug,
+      title: target.title,
+      reason: ref.reason,
+      image: target.image,
+      pricePaise: priceForCity(variant.pricePaise, citySlug),
+      comparePaise: variant.comparePaise == null ? null : priceForCity(variant.comparePaise, citySlug),
+      variantId: variant.id,
+      inStock: target.variants.some((item) => item.inStock),
+      madeToOrder: target.madeToOrder,
+      weightKg: target.unitWeightKg,
+      weightEstimated: target.weightEstimated,
+    });
+  }
+  return out;
+}
 
 function presentVariant(variant: ProductVariant, citySlug: string): ProductVariant {
   return {
@@ -493,6 +564,11 @@ function presentProduct(product: StoredProduct, citySlug: string): Product {
     image: product.image,
     images: product.images,
     specs: product.specs,
+    faqs: product.faqs,
+    addons: presentAddons(product, citySlug),
+    knownWeightKg: product.knownWeightKg,
+    weightEstimated: product.weightEstimated,
+    unitWeightKg: product.unitWeightKg,
     gstRateBps: product.gstRateBps,
     madeToOrder: product.madeToOrder,
     variants: product.variants.map((variant) => presentVariant(variant, citySlug)),
@@ -555,7 +631,17 @@ export function listCatalogCategories(): Category[] {
     name: family.name,
     productCount: PRODUCTS.filter((product) => product.categorySlug === family.slug).length,
     gstRateBps: family.gstRateBps,
+    image: PRODUCTS.find((product) => product.categorySlug === family.slug && product.image)?.image ?? null,
   }));
+}
+
+export type CatalogLineWeight = { slug: string; weightKg: number | null; estimated: boolean };
+
+/** Unit weight for a cart line, looked up by slug (falls back to an exact title match). */
+export function catalogLineWeight(slug: string, title?: string): CatalogLineWeight | null {
+  const found = PRODUCTS.find((product) => product.slug === slug) ?? (title ? PRODUCTS.find((product) => product.title === title) : undefined);
+  if (!found) return null;
+  return { slug: found.slug, weightKg: found.unitWeightKg, estimated: found.weightEstimated };
 }
 
 export function getCatalogProduct(slug: string, citySlug: string): Product | null {
@@ -587,4 +673,9 @@ export function queryCatalog(input: ProductQuery): ProductPage {
     total: items.length,
     brands,
   };
+}
+
+/** First available product image for a category slug (also usable with live API categories). */
+export function categoryImageFor(slug: string): string | null {
+  return PRODUCTS.find((product) => product.categorySlug === slug && product.image)?.image ?? null;
 }

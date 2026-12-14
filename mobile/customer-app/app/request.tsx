@@ -2,9 +2,10 @@ import { formatPaise, type CustomQuote } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
+import { BottomNav } from "@/src/nav";
 import { Banner, Button, Card, Field, Muted, Screen, errorText, param } from "@/src/ui";
 
 export default function RequestScreen() {
@@ -42,6 +43,7 @@ export default function RequestScreen() {
   }
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen>
       <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "800" }}>Custom size quote</Text>
       <Muted>
@@ -77,5 +79,7 @@ export default function RequestScreen() {
         </Card>
       ) : null}
     </Screen>
+    <BottomNav />
+    </View>
   );
 }

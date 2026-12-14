@@ -26,6 +26,8 @@ type SessionValue = {
   signOut: () => Promise<void>;
   cart: CartPayload | null;
   refreshCart: () => Promise<void>;
+  /** Optimistically replace the in-memory cart (e.g. before the server/mock answers). */
+  setCartSnapshot: (next: CartPayload) => void;
   acceptOrders: boolean;
   orderMessage: string;
   fallback: boolean;
@@ -67,6 +69,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const next = cityProfile(slug);
     setCityState(next);
     void writeStore(CITY_KEY, next.slug);
+  }, []);
+
+  const setCartSnapshot = useCallback((next: CartPayload) => {
+    setCart(next);
   }, []);
 
   const refreshCart = useCallback(async () => {
@@ -147,12 +153,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       cart,
       refreshCart,
+      setCartSnapshot,
       acceptOrders,
       orderMessage,
       fallback,
       health,
     }),
-    [ready, city, applyCity, pin, checkPin, customer, refreshCustomer, signOut, cart, refreshCart, acceptOrders, orderMessage, fallback, health],
+    [ready, city, applyCity, pin, checkPin, customer, refreshCustomer, signOut, cart, refreshCart, setCartSnapshot, acceptOrders, orderMessage, fallback, health],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

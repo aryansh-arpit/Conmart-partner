@@ -1,10 +1,10 @@
-import { HINGLISH_SUGGEST_CHIPS, noticeText, pinSummary, stockLine, type CategoryCard, type ProductCard } from "@conmart/shared";
+import { HINGLISH_SUGGEST_CHIPS, categoryImageFor, noticeText, pinSummary, stockLine, type CategoryCard, type ProductCard } from "@conmart/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
-import { Badge, Banner, Card, Loading, Muted, Price, Screen, errorText } from "@/src/ui";
+import { Badge, Banner, Card, Loading, Muted, Price, ProductImage, Screen, errorText } from "@/src/ui";
 import { colors } from "@conmart/shared";
 
 export default function HomeScreen() {
@@ -70,7 +70,7 @@ export default function HomeScreen() {
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={{ fontWeight: "800", fontSize: 18, color: colors.ink }}>Shop by category</Text>
-        <Pressable onPress={() => router.push("/categories")}>
+        <Pressable onPress={() => router.navigate("/(tabs)/categories")}>
           <Text style={{ color: colors.coral, fontWeight: "700" }}>See all</Text>
         </Pressable>
       </View>
@@ -83,6 +83,7 @@ export default function HomeScreen() {
             onPress={() => router.push({ pathname: "/category/[slug]", params: { slug: category.slug, name: category.name } })}
             style={{ width: "48%", backgroundColor: colors.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.line, gap: 4 }}
           >
+            <ProductImage uri={category.image ?? categoryImageFor(category.slug)} height={84} radius={10} />
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{category.name}</Text>
             <Muted>{category.count} items</Muted>
           </Pressable>
@@ -92,9 +93,14 @@ export default function HomeScreen() {
       {featured.map((product) => (
         <Pressable key={product.slug} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: product.slug } })}>
           <Card>
-            <Text style={{ color: colors.steel, fontSize: 12 }}>{product.brand}</Text>
-            <Text style={{ color: colors.ink, fontWeight: "700" }}>{product.name}</Text>
-            <Price paise={product.pricePaise} compare={product.comparePaise} />
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <ProductImage uri={product.image} size={72} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: colors.steel, fontSize: 12 }}>{product.brand}</Text>
+                <Text style={{ color: colors.ink, fontWeight: "700" }} numberOfLines={3}>{product.name}</Text>
+                <Price paise={product.pricePaise} compare={product.comparePaise} />
+              </View>
+            </View>
           </Card>
         </Pressable>
       ))}

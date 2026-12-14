@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Pressable, Switch, Text, TextInput, View } from "react-native";
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
-import { Button, Card, Loading, Muted, Price, Screen, errorText, param } from "@/src/ui";
+import { BottomNav } from "@/src/nav";
+import { Button, Card, Loading, Muted, Price, ProductImage, Screen, errorText, param } from "@/src/ui";
 
 const PAGE = 20;
 
@@ -57,6 +58,7 @@ export default function CategoryScreen() {
   const visible = inStock ? items.filter((item) => item.qty > 0) : items;
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen>
       <Muted>
         {city.name} prices. Showing {offset + 1}–{offset + visible.length}. The catalog API pages with limit and offset.
@@ -79,10 +81,15 @@ export default function CategoryScreen() {
       {visible.map((product) => (
         <Pressable key={product.slug} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: product.slug } })}>
           <Card>
-            <Text style={{ color: colors.steel, fontSize: 12 }}>{product.brand}</Text>
-            <Text style={{ color: colors.ink, fontWeight: "800" }}>{product.name}</Text>
-            <Price paise={product.pricePaise} compare={product.comparePaise} />
-            <Muted>{product.qty > 0 ? `${product.qty} in stock` : "Out of stock"}</Muted>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <ProductImage uri={product.image} size={72} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: colors.steel, fontSize: 12 }}>{product.brand}</Text>
+                <Text style={{ color: colors.ink, fontWeight: "800" }} numberOfLines={3}>{product.name}</Text>
+                <Price paise={product.pricePaise} compare={product.comparePaise} />
+                <Muted>{product.qty > 0 ? `${product.qty} in stock` : "Out of stock"}</Muted>
+              </View>
+            </View>
           </Card>
         </Pressable>
       ))}
@@ -96,5 +103,7 @@ export default function CategoryScreen() {
         </View>
       </View>
     </Screen>
+    <BottomNav active="categories" />
+    </View>
   );
 }

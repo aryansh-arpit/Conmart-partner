@@ -1,5 +1,7 @@
 import { createMockBackend, type MockBackend } from "./mock";
 import { createMemoryTokenStore, type TokenStore } from "./storage";
+import { clampDeliveryNote, isAddressType, isDeliverySlotId, sanitizeDeliveryInstructions } from "./delivery";
+import { normalizePhone } from "./validate";
 import {
   CART_ID_KEY,
   CUSTOMER_TOKEN_KEY,
@@ -19,6 +21,7 @@ import {
   type CustomerOrderSummary,
   type HealthResponse,
   type OtpRequestResult,
+  type OrderDeliveryDetails,
   type PinCheck,
   type PlaceOrderInput,
   type PlaceOrderResult,
@@ -83,6 +86,16 @@ function timeoutSignal(ms: number): AbortSignal | undefined {
   return factory(ms);
 }
 
+function buildUrl(base: string, path: string, params?: Record<string, unknown>): string {
+  const root = base.replace(/\/+$/, "");
+  const suffix = path.startsWith("/") ? path : `/${path}`;
+  const query = Object.entries(params ?? {})
+    .filter(([, value]) => value != null && value !== "")
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .join("&");
+  return query ? `${root}${suffix}?${query}` : `${root}${suffix}`;
+}
+
 async function readJson(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) return null;
@@ -133,6 +146,8 @@ export class ConmartClient {
   private readonly timeoutMs: number;
   private readonly mock: MockBackend;
   private fallback = false;
+  /** When v1 looks undeployed, skip the network round trip until this time (ms). */
+  private skipV1Until = 0;
 
   constructor(options: ConmartClientOptions = {}) {
     this.baseUrl = resolveApiBaseUrl(options.baseUrl);
@@ -149,7 +164,7 @@ export class ConmartClient {
 
   async health(): Promise<HealthResponse> {
     try {
-      const response = await this.fetchImpl(new URL("/api/health", this.baseUrl), {
+      const response = await this.fetchImpl(buildUrl(this.baseUrl, "/api/health"), {
         headers: { Accept: "application/json" },
         signal: timeoutSignal(this.timeoutMs),
       });
@@ -176,10 +191,9 @@ export class ConmartClient {
     const q = query.trim().slice(0, 40);
     if (!q) return { source: "empty", city: null, categories: [], products: [] };
     const slug = citySlug(city);
+    if (this.fallback && Date.now() < this.skipV1Until) return this.legacySuggest(q, slug);
     try {
-      const url = new URL("/api/v1/search", this.baseUrl);
-      url.searchParams.set("q", q);
-      url.searchParams.set("city", slug);
+      const url = buildUrl(this.baseUrl, "/api/v1/search", { q, city: slug });
       const response = await this.fetchImpl(url, {
         headers: { Accept: "application/json" },
         signal: timeoutSignal(this.timeoutMs),
@@ -187,18 +201,24 @@ export class ConmartClient {
       const payload = await readJson(response);
       if (isUndeployed(response.status, payload)) {
         this.fallback = true;
+        this.skipV1Until = Date.now() + 5 * 60 * 1000;
         return this.legacySuggest(q, slug);
       }
       if (!response.ok || (isRecord(payload) && payload.ok === false)) {
         const err = errorOf(payload, "Search is unavailable right now.");
         throw new ApiError(response.status, err.message, err.code);
       }
+      if (!isRecord(payload) || payload.ok !== true || payload.data == null) {
+        this.fallback = true;
+        this.skipV1Until = Date.now() + 5 * 60 * 1000;
+        return this.legacySuggest(q, slug);
+      }
       this.fallback = false;
-      const data = isRecord(payload) && "data" in payload ? payload.data : payload;
-      return { source: "v1", ...normalizeSearch(data) };
+      return { source: "v1", ...normalizeSearch(payload.data) };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       this.fallback = true;
+        this.skipV1Until = Date.now() + 5 * 60 * 1000;
       return this.legacySuggest(q, slug);
     }
   }
@@ -361,11 +381,11 @@ export class ConmartClient {
       const cartId = await this.rememberedCart();
       const data = await this.requestV1<PlaceOrderResult>(
         "/api/v1/orders",
-        { method: "POST", body: { ...input, cartId } },
+        { method: "POST", body: { ...normalizePlaceOrderInput(input), cartId } },
         () => this.mock.placeOrder(),
       );
       if (isRecord(data) && data.ok === true && typeof data.orderId === "number" && typeof data.number === "string") {
-        return data;
+        return data as PlaceOrderResult;
       }
       return { ok: false, code: "place_failed", message: "The order could not be placed." };
     } catch (error) {
@@ -383,8 +403,9 @@ export class ConmartClient {
     return data.orders ?? [];
   }
 
-  track(id: number, token: string): Promise<TrackPayload> {
-    return this.requestV1(`/api/v1/orders/${encodeURIComponent(String(id))}/track`, { search: { token } }, () => this.mock.track(id, token));
+  async track(id: number, token: string): Promise<TrackPayload> {
+    const data = await this.requestV1(`/api/v1/orders/${encodeURIComponent(String(id))}/track`, { search: { token } }, () => this.mock.track(id, token));
+    return { ...data, delivery: normalizeDeliveryDetails(data.delivery) ?? deliveryFromOrder(data) };
   }
 
   customQuote(input: CustomQuoteInput): Promise<CustomQuote> {
@@ -502,9 +523,7 @@ export class ConmartClient {
 
   private async legacySuggest(q: string, city: string): Promise<SearchResult> {
     try {
-      const url = new URL("/api/search/suggest", this.baseUrl);
-      url.searchParams.set("q", q);
-      url.searchParams.set("city", city);
+      const url = buildUrl(this.baseUrl, "/api/search/suggest", { q, city });
       const response = await this.fetchImpl(url, {
         headers: { Accept: "application/json" },
         signal: timeoutSignal(this.timeoutMs),
@@ -512,6 +531,12 @@ export class ConmartClient {
       const payload = await readJson(response);
       if (!response.ok) throw new ApiError(response.status, "Search is unavailable right now.");
       const normalized = normalizeSearch(payload);
+      if (payload == null || (normalized.products.length === 0 && normalized.categories.length === 0)) {
+        const local = this.mock.search(q, city);
+        if (local.products.length || local.categories.length) {
+          return { source: "mock", city: null, categories: local.categories, products: local.products };
+        }
+      }
       return { source: "suggest", city: null, categories: normalized.categories, products: normalized.products };
     } catch {
       const local = this.mock.search(q, city);
@@ -532,13 +557,8 @@ export class ConmartClient {
   }
 
   private async requestV1<T>(path: string, init: RequestInitBody | undefined, mock: () => T | Promise<T>): Promise<T> {
-    const url = new URL(path, this.baseUrl);
-    if (init?.search) {
-      for (const [key, value] of Object.entries(init.search)) {
-        if (value == null || value === "") continue;
-        url.searchParams.set(key, String(value));
-      }
-    }
+    const url = buildUrl(this.baseUrl, path, init?.search as Record<string, unknown> | undefined);
+    if (this.fallback && Date.now() < this.skipV1Until) return await mock();
     try {
       const token = await this.tokenStore.get(this.tokenKey);
       const headers: Record<string, string> = { Accept: "application/json" };
@@ -553,6 +573,7 @@ export class ConmartClient {
       const payload = await readJson(response);
       if (isUndeployed(response.status, payload)) {
         this.fallback = true;
+        this.skipV1Until = Date.now() + 5 * 60 * 1000;
         return await mock();
       }
       if (init?.nullOnNotFound && response.status === 404) return null as T;
@@ -560,12 +581,18 @@ export class ConmartClient {
         const err = errorOf(payload, `Request failed (${response.status}).`);
         throw new ApiError(response.status || 400, err.message, err.code);
       }
+      if (!isRecord(payload) || payload.ok !== true || !("data" in payload) || payload.data == null) {
+        // Not a Conmart v1 envelope (e.g. an HTML page or empty body): treat v1 as not deployed.
+        this.fallback = true;
+        this.skipV1Until = Date.now() + 5 * 60 * 1000;
+        return await mock();
+      }
       this.fallback = false;
-      if (isRecord(payload) && payload.ok === true && "data" in payload) return payload.data as T;
-      return payload as T;
+      return payload.data as T;
     } catch (error) {
       if (error instanceof ApiError) throw error;
       this.fallback = true;
+        this.skipV1Until = Date.now() + 5 * 60 * 1000;
       return await mock();
     }
   }
@@ -603,6 +630,49 @@ function normalizeSearch(payload: unknown): { city: SearchResult["city"]; catego
       ];
     }),
   };
+}
+
+/** Cleans the checkout payload before it goes to POST /api/v1/orders. */
+function normalizePlaceOrderInput(input: PlaceOrderInput): PlaceOrderInput {
+  const deliveryNote = clampDeliveryNote(input.deliveryNote ?? input.note ?? "");
+  const siteName = input.siteContact?.name?.trim().slice(0, 80) ?? "";
+  const sitePhone = input.siteContact?.phone ? normalizePhone(input.siteContact.phone) ?? "" : "";
+  const out: PlaceOrderInput = {
+    ...input,
+    note: deliveryNote || (input.note ?? ""),
+    deliveryNote,
+    deliveryInstructions: sanitizeDeliveryInstructions(input.deliveryInstructions),
+    deliverySlot: isDeliverySlotId(input.deliverySlot) ? input.deliverySlot : "express",
+    siteContact: siteName || sitePhone ? { name: siteName, phone: sitePhone } : null,
+    paymentMethod: "cod",
+  };
+  if (isAddressType(input.addressType)) out.addressType = input.addressType;
+  else delete out.addressType;
+  if (input.citySlug) out.citySlug = citySlug(input.citySlug);
+  return out;
+}
+
+function normalizeDeliveryDetails(value: unknown): OrderDeliveryDetails | null {
+  if (!isRecord(value)) return null;
+  const site = isRecord(value.siteContact) ? value.siteContact : null;
+  const siteName = site ? stringField(site.name) ?? "" : "";
+  const sitePhone = site ? stringField(site.phone) ?? "" : "";
+  return {
+    citySlug: stringField(value.citySlug) ?? "",
+    addressType: isAddressType(value.addressType) ? value.addressType : null,
+    deliverySlot: isDeliverySlotId(value.deliverySlot) ? value.deliverySlot : null,
+    deliveryInstructions: sanitizeDeliveryInstructions(value.deliveryInstructions),
+    deliveryNote: clampDeliveryNote(value.deliveryNote),
+    siteContact: siteName || sitePhone ? { name: siteName, phone: sitePhone } : null,
+    paymentMethod: "cod",
+  };
+}
+
+/** A live server may return the preferences flat on the order instead of nested under delivery. */
+function deliveryFromOrder(order: unknown): OrderDeliveryDetails | null {
+  if (!isRecord(order)) return null;
+  if (!("deliveryInstructions" in order) && !("deliveryNote" in order) && !("deliverySlot" in order) && !("siteContact" in order)) return null;
+  return normalizeDeliveryDetails(order);
 }
 
 function normalizeStoreConfig(payload: unknown): StoreConfig {

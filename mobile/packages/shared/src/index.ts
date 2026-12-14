@@ -18,14 +18,31 @@ export {
   weightClassLabel,
   VEHICLE_MAX_KG,
   VEHICLES,
-} from "./weight";
+  loadLabel, cartLoad, UNKNOWN_WEIGHT_LABEL } from "./weight";
 export type { VehicleClass, VehicleType, WeightClass } from "./weight";
 export { DELIVERY_GST_BPS, DEV_COUPON, STANDARD_CITY_CHARGE, deliveryFee, gstFromInclusive, quoteTotals } from "./pricing";
 export type { CityCharge, CouponSpec, QuoteLine } from "./pricing";
 export { createMemoryTokenStore, createSecureTokenStore } from "./storage";
 export type { SecureStoreAdapter, TokenStore } from "./storage";
 export { isOtp, isPin, normalizePhone } from "./validate";
-export { catalogProductCount, getCatalogProduct, listCatalogCategories, queryCatalog } from "./catalog";
+export {
+  ADDRESS_TYPES,
+  DELIVERY_INSTRUCTIONS,
+  DELIVERY_NOTE_MAX,
+  DELIVERY_SLOT_IDS,
+  addressTypeLabel,
+  clampDeliveryNote,
+  deliveryInstructionLabel,
+  deliverySlotLabel,
+  deliverySlotOptions,
+  isAddressType,
+  isDeliveryInstructionCode,
+  isDeliverySlotId,
+  sanitizeDeliveryInstructions,
+  toggleDeliveryInstruction,
+} from "./delivery";
+export type { AddressType, DeliveryInstructionCode, DeliveryInstructionOption, DeliverySlotId, DeliverySlotOption, PaymentMethod, SiteContact } from "./delivery";
+export { catalogProductCount, categoryImageFor, getCatalogProduct, listCatalogCategories, queryCatalog } from "./catalog";
 export { ApiError, createConmartClient, readPublicApiBaseUrl, resolveApiBaseUrl } from "./client";
 export type { ConmartClient, ConmartClientOptions } from "./client";
 export { pinSummary } from "./types";
@@ -60,11 +77,13 @@ export type {
   DeliveryStatus,
   HealthResponse,
   OtpRequestResult,
+  OrderDeliveryDetails,
   PinCheck,
   PlaceOrderInput,
   PlaceOrderResult,
   PodInput,
   ProductCard,
+  ProductAddon,
   ProductDetail,
   ProductPayload,
   QuoteMoney,

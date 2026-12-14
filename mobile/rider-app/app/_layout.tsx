@@ -12,6 +12,7 @@ export default function RootLayout() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.teal },
           headerTintColor: colors.white,
+          headerBackButtonDisplayMode: "minimal",
           headerTitleStyle: { fontWeight: "700" },
           contentStyle: { backgroundColor: colors.background },
         }}

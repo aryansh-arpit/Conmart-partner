@@ -1,5 +1,6 @@
-import { getCatalogProduct, listCatalogCategories, queryCatalog } from "./catalog";
+import { catalogLineWeight, getCatalogProduct, listCatalogCategories, queryCatalog } from "./catalog";
 import { checkPincode, cityProfile, listCities } from "./cities";
+import { clampDeliveryNote, isAddressType, isDeliverySlotId, sanitizeDeliveryInstructions } from "./delivery";
 import { quoteTotals } from "./pricing";
 import {
   ORDERS_CLOSED_MESSAGE,
@@ -13,6 +14,8 @@ import {
   type CityRef,
   type CustomQuote,
   type CustomQuoteInput,
+  type OrderDeliveryDetails,
+  type PlaceOrderInput,
   type Customer,
   type CustomerOrderSummary,
   type OtpRequestResult,
@@ -62,6 +65,8 @@ export class MockBackend {
   private seq = 10;
   private riderOnline = false;
   private jobs = seedJobs();
+  private placed = new Map<number, { token: string; number: string; cityName: string; totalPaise: number; createdAt: string; delivery: OrderDeliveryDetails }>();
+  private placedSeq = 20000;
 
   storeConfig(): StoreConfig {
     return {
@@ -113,6 +118,7 @@ export class MockBackend {
       name: category.name,
       count: category.productCount,
       gstRateBps: category.gstRateBps,
+      image: category.image,
     }));
   }
 
@@ -175,6 +181,8 @@ export class MockBackend {
       pricePaise: variant.pricePaise,
       comparePaise: variant.comparePaise,
       qty: variant.inStock ? 40 : 0,
+      weightKg: stored.unitWeightKg,
+      weightEstimated: stored.weightEstimated,
     }));
     const detail: ProductDetail = {
       id: stableId(slug),
@@ -189,7 +197,9 @@ export class MockBackend {
       listing: stored.madeToOrder ? "custom" : "priced",
       image: stored.image,
       images: stored.image ? [{ url: stored.image, thumb: stored.image }] : [],
-      faqs: [],
+      faqs: stored.faqs,
+      specs: stored.specs,
+      addons: stored.addons.map((addon) => ({ ...addon, variantId: stableId(`${addon.slug}:0`) })),
       variants,
       categoryName: stored.categoryName,
       categorySlug: stored.categorySlug,
@@ -219,8 +229,16 @@ export class MockBackend {
     };
   }
 
+  /** Recompute unit weights from the catalog so lines added before weight estimates existed are corrected too. */
+  private weighed(line: CartLine): CartLine {
+    const found = catalogLineWeight(line.slug, line.name);
+    if (!found) return { ...line, weightEstimated: line.weightEstimated ?? false };
+    const grams = found.weightKg != null ? Math.round(found.weightKg * 1000) : 0;
+    return { ...line, slug: found.slug, weightGrams: grams, weightEstimated: found.estimated };
+  }
+
   cart(city: string): CartPayload {
-    return { cartId: "cart_local", city: cityRef(city), acceptOrders: false, lines: this.lines.map((line) => ({ ...line })) };
+    return { cartId: "cart_local", city: cityRef(city), acceptOrders: false, lines: this.lines.map((line) => this.weighed(line)) };
   }
 
   addItem(input: { city: string; variantId: number; qty: number; preview?: Partial<CartLine> }): CartPayload {
@@ -264,7 +282,7 @@ export class MockBackend {
       acceptOrders: false,
       closedMessage: ORDERS_CLOSED_MESSAGE,
       cartId: "cart_local",
-      lines: this.lines.map((line) => ({ ...line })),
+      lines: this.lines.map((line) => this.weighed(line)),
       pin: pin.status === "ok" ? { code: pin.code, cityName: pin.cityName, timing: pin.timing } : null,
     };
     if (pin.status !== "ok" || !pin.charge) {
@@ -278,7 +296,7 @@ export class MockBackend {
     }
     const code = coupon.trim().toUpperCase();
     const priced = quoteTotals({
-      lines: this.lines.map((line) => ({
+      lines: this.lines.map((raw) => this.weighed(raw)).map((line) => ({
         unitPaise: line.unitPaise,
         qty: line.qty,
         gstRateBps: line.gstRateBps,
@@ -293,8 +311,38 @@ export class MockBackend {
     return { ...base, quote: priced.quote, error: "" };
   }
 
+  /** The local fallback never accepts real orders: ordering stays paused (acceptOrders is false). */
   placeOrder(): PlaceOrderResult {
     return { ok: false, code: "orders_closed", message: ORDERS_CLOSED_MESSAGE };
+  }
+
+  /**
+   * Practice order used only for local testing and smoke checks. It stores the delivery
+   * preferences and echoes them from placeOrder and track. It is not reachable from the
+   * app while ordering is paused, because the client checks acceptOrders first.
+   */
+  placeOrderForTesting(input: PlaceOrderInput): PlaceOrderResult {
+    const pin = this.checkPincode(input.pincode);
+    if (pin.status !== "ok") return { ok: false, code: "not_serviceable", message: "That pincode is not serviceable." };
+    const priced = this.quote(input.pincode, input.coupon ?? "");
+    if (!priced.quote) return { ok: false, code: "quote_failed", message: priced.error || "The cart could not be priced." };
+    this.placedSeq += 1;
+    const id = this.placedSeq;
+    const token = "local" + id;
+    const siteName = input.siteContact?.name?.trim() ?? "";
+    const sitePhone = input.siteContact?.phone ? normalizePhone(input.siteContact.phone) : null;
+    const delivery: OrderDeliveryDetails = {
+      citySlug: pin.citySlug,
+      addressType: isAddressType(input.addressType) ? input.addressType : null,
+      deliverySlot: isDeliverySlotId(input.deliverySlot) ? input.deliverySlot : "express",
+      deliveryInstructions: sanitizeDeliveryInstructions(input.deliveryInstructions),
+      deliveryNote: clampDeliveryNote(input.deliveryNote ?? input.note ?? ""),
+      siteContact: siteName || sitePhone ? { name: siteName.slice(0, 80), phone: sitePhone ?? "" } : null,
+      paymentMethod: "cod",
+    };
+    const number = "CM" + id;
+    this.placed.set(id, { token, number, cityName: pin.cityName, totalPaise: priced.quote.totalPaise, createdAt: new Date().toISOString(), delivery });
+    return { ok: true, orderId: id, number, token, totalPaise: priced.quote.totalPaise, delivery: { ...delivery } };
   }
 
   requestOtp(phoneRaw: string): OtpRequestResult {
@@ -341,6 +389,28 @@ export class MockBackend {
   }
 
   track(id: number, token: string): TrackPayload {
+    const placed = this.placed.get(id);
+    if (placed) {
+      if (token && token !== placed.token) throw new Error("We could not find that delivery.");
+      return {
+        id,
+        number: placed.number,
+        status: "placed",
+        deliveryStatus: "ASSIGNED",
+        cityName: placed.cityName,
+        placedAt: placed.createdAt,
+        etaMinutes: null,
+        vehicleClass: "",
+        riderName: "",
+        vehicleType: "",
+        location: null,
+        timeline: [{ status: "PLACED", note: "", at: placed.createdAt }],
+        pod: null,
+        failureReason: "",
+        deliveryOtp: null,
+        delivery: { ...placed.delivery },
+      };
+    }
     const order = this.orders("mock.customer.9800000010").find((row) => row.id === id);
     if (!order || (token && token !== order.token)) throw new Error("We could not find that delivery.");
     const drift = Math.sin(Date.now() / 60000) * 0.01;
@@ -368,6 +438,25 @@ export class MockBackend {
       pod: active ? null : { recipient: "Site contact", note: "", photoUrl: "", verifiedAt: order.createdAt },
       failureReason: "",
       deliveryOtp: active ? PRACTICE_OTP : null,
+      delivery: active
+        ? {
+            citySlug: "lucknow",
+            addressType: "site",
+            deliverySlot: "express",
+            deliveryInstructions: ["call_on_arrival", "unload_at_site"],
+            deliveryNote: "Unload near the site gate, not on the road.",
+            siteContact: { name: "Site supervisor", phone: "" },
+            paymentMethod: "cod",
+          }
+        : {
+            citySlug: "lucknow",
+            addressType: "home",
+            deliverySlot: "today_evening",
+            deliveryInstructions: ["leave_at_door_gate", "dont_ring_bell"],
+            deliveryNote: "",
+            siteContact: null,
+            paymentMethod: "cod",
+          },
     };
   }
 

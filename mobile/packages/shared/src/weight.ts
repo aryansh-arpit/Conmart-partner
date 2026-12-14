@@ -107,3 +107,28 @@ export function loadSummary(qty: number, unit: string, unitWeightKg: number): st
   const total = qty * unitWeightKg;
   return `${formatQty(qty, unit)} · ${formatWeight(total)} · ${vehicleLabel(vehicleClassForKg(total))}`;
 }
+
+export const UNKNOWN_WEIGHT_LABEL = "Weight confirm hoga · vehicle at checkout";
+
+/**
+ * Summary text for a load. Never prints "0 kg": an unknown or zero total shows the
+ * confirmation note, and any estimated line is marked with "~" and "(approx)".
+ */
+export function loadLabel(totalKg: number, estimated: boolean): string {
+  if (!Number.isFinite(totalKg) || totalKg <= 0) return UNKNOWN_WEIGHT_LABEL;
+  const vehicle = vehicleLabel(vehicleForLoadKg(totalKg));
+  return estimated ? `~${formatWeight(totalKg)} (approx) · ${vehicle}` : `${formatWeight(totalKg)} · ${vehicle}`;
+}
+
+export type WeightedLine = { weightGrams: number; qty: number; weightEstimated?: boolean };
+
+/** Total kg of cart lines plus whether any line's weight is an estimate. */
+export function cartLoad(lines: WeightedLine[]): { kg: number; estimated: boolean } {
+  let grams = 0;
+  let estimated = false;
+  for (const line of lines) {
+    grams += Math.max(0, line.weightGrams) * line.qty;
+    if (line.weightEstimated) estimated = true;
+  }
+  return { kg: grams / 1000, estimated };
+}

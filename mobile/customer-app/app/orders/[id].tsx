@@ -1,4 +1,5 @@
-import { vehicleLabel, type TrackPayload } from "@conmart/shared";
+import { BottomNav } from "@/src/nav";
+import { addressTypeLabel, deliveryInstructionLabel, deliverySlotLabel, vehicleLabel, type TrackPayload } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -44,6 +45,7 @@ export default function TrackScreen() {
   }
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen>
       <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "800" }}>{order.number}</Text>
       <Badge label={(order.deliveryStatus || order.status).replaceAll("_", " ")} />
@@ -84,6 +86,30 @@ export default function TrackScreen() {
         )}
         {order.vehicleClass ? <Muted>Load class {vehicleLabel(order.vehicleClass)}</Muted> : null}
       </Card>
+      {order.delivery ? (
+        <Card>
+          <Text style={{ color: colors.ink, fontWeight: "800" }}>Delivery preferences</Text>
+          {order.delivery.addressType ? <Muted>Address type: {addressTypeLabel(order.delivery.addressType)}</Muted> : null}
+          {order.delivery.deliverySlot ? <Muted>Slot: {deliverySlotLabel(order.delivery.deliverySlot)}</Muted> : null}
+          {order.delivery.deliveryInstructions.length ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {order.delivery.deliveryInstructions.map((code) => (
+                <Badge key={code} label={deliveryInstructionLabel(code)} />
+              ))}
+            </View>
+          ) : (
+            <Muted>No special instructions.</Muted>
+          )}
+          {order.delivery.deliveryNote ? <Muted>Note: {order.delivery.deliveryNote}</Muted> : null}
+          {order.delivery.siteContact ? (
+            <Muted>
+              Site contact: {order.delivery.siteContact.name || "—"}
+              {order.delivery.siteContact.phone ? " · " + order.delivery.siteContact.phone : ""}
+            </Muted>
+          ) : null}
+          <Muted>Payment: Cash on delivery</Muted>
+        </Card>
+      ) : null}
       {order.deliveryOtp ? (
         <Card>
           <Text style={{ color: colors.ink, fontWeight: "800" }}>Delivery code {order.deliveryOtp}</Text>
@@ -99,5 +125,7 @@ export default function TrackScreen() {
       {order.failureReason ? <Muted>Failed: {order.failureReason}</Muted> : null}
       <Muted>Order total is on the orders list. This screen follows GET /api/v1/orders/{order.id}/track.</Muted>
     </Screen>
+    <BottomNav active="orders" />
+    </View>
   );
 }

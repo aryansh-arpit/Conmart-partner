@@ -12,13 +12,13 @@ export default function RootLayout() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.teal },
           headerTintColor: colors.white,
+          headerBackButtonDisplayMode: "minimal",
           headerTitleStyle: { fontWeight: "700" },
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
         <Stack.Screen name="city" options={{ title: "City & pincode" }} />
-        <Stack.Screen name="categories" options={{ title: "Categories" }} />
         <Stack.Screen name="category/[slug]" options={{ title: "Products" }} />
         <Stack.Screen name="product/[slug]" options={{ title: "Product" }} />
         <Stack.Screen name="checkout" options={{ title: "Checkout" }} />

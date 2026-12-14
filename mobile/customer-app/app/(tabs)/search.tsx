@@ -2,10 +2,10 @@ import { HINGLISH_SUGGEST_CHIPS, type SearchResult } from "@conmart/shared";
 import { colors } from "@conmart/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
-import { Card, Loading, Muted, Price, Screen, errorText, param } from "@/src/ui";
+import { Card, Loading, Muted, Price, Screen, errorText, param, ProductImage } from "@/src/ui";
 
 export default function SearchScreen() {
   const params = useLocalSearchParams<{ q?: string }>();
@@ -71,7 +71,7 @@ export default function SearchScreen() {
         ))}
       </View>
       <Muted>
-        {data.source === "v1" ? `Phase 2 search for ${city.name}` : data.source === "suggest" ? `Live suggestions for ${city.name}` : `Suggestions for ${city.name}`}
+        {`Results for ${city.name}`}
       </Muted>
       {loading ? <Loading /> : null}
       {error ? <Muted>{error}</Muted> : null}
@@ -103,7 +103,7 @@ export default function SearchScreen() {
         >
           <Card>
             <View style={{ flexDirection: "row", gap: 12 }}>
-              {product.image ? <Image source={{ uri: product.image }} style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: colors.mint }} /> : <View style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: colors.mint }} />}
+              <ProductImage uri={product.image} size={64} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: colors.steel, fontSize: 12 }}>{product.brand || product.categoryName}</Text>
                 <Text style={{ color: colors.ink, fontWeight: "700" }}>{product.title}</Text>

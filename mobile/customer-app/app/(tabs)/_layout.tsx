@@ -2,6 +2,7 @@ import { colors } from "@conmart/shared";
 import { Tabs, useRouter } from "expo-router";
 import { Pressable, Text } from "react-native";
 import { useSession } from "@/src/session";
+import { BottomNav } from "@/src/nav";
 
 function CityButton() {
   const { city } = useSession();
@@ -14,10 +15,11 @@ function CityButton() {
 }
 
 export default function TabLayout() {
-  const { cart } = useSession();
-  const count = cart?.lines.reduce((sum, item) => sum + item.qty, 0) ?? 0;
   return (
     <Tabs
+      tabBar={(props) => (
+        <BottomNav active={props.state.routes[props.state.index]?.name} />
+      )}
       screenOptions={{
         headerStyle: { backgroundColor: colors.teal },
         headerTintColor: colors.white,
@@ -29,8 +31,9 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Home" }} />
+      <Tabs.Screen name="categories" options={{ title: "Categories" }} />
       <Tabs.Screen name="search" options={{ title: "Search" }} />
-      <Tabs.Screen name="cart" options={{ title: "Cart", tabBarBadge: count > 0 ? count : undefined }} />
+      <Tabs.Screen name="cart" options={{ title: "Cart" }} />
       <Tabs.Screen name="orders" options={{ title: "Orders" }} />
     </Tabs>
   );

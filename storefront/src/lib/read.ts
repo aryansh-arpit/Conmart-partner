@@ -4,7 +4,7 @@ import { etaLabel, etaMinutesFor } from "./eta";
 import { getDb, many, one, sql } from "./db";
 import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
-import type { ListingItem } from "./listing";
+import { listedFacetValues, type ListingItem } from "./listing";
 
 export type PinJudge =
   | { status: "invalid"; code: string }
@@ -250,13 +250,11 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
   `);
 }
 
-export type ChildCategory = { id: number; slug: string; name: string; count: number };
+export type ChildCategory = { id: number; slug: string; name: string };
 
 export function categoryChildren(parentId: number): ChildCategory[] {
   return many<ChildCategory>(sql`
-    SELECT c.id, c.slug, c.name,
-      (SELECT COUNT(*) FROM product_categories pc JOIN products p ON p.id = pc.product_id AND p.enabled = 1
-        WHERE pc.category_id = c.id) as count
+    SELECT c.id, c.slug, c.name
     FROM categories c WHERE c.parent_id = ${parentId} AND c.enabled = 1 ORDER BY c.name
   `);
 }
@@ -270,7 +268,7 @@ export function categoryNode(slug: string) {
   `);
 }
 
-type ListingRow = Omit<ListingItem, "facets">;
+type ListingRow = Omit<ListingItem, "facets"> & { variantSize: string };
 
 export function listingItems(input: { cityId: number; categoryId?: number; includeChildren?: boolean; query?: string }): ListingRow[] {
   bootstrap();
@@ -282,13 +280,20 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
     SELECT p.id, p.slug, p.name, p.brand, p.featured as featured,
       COALESCE(p.listing, 'priced') as listing,
       v.id as variantId,
+      v.size as variantSize,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
         WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
       (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
         JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty,
+      (SELECT c.id FROM product_categories pc
+        JOIN categories c ON c.id = pc.category_id
+        WHERE pc.product_id = p.id AND c.enabled = 1
+          AND (${categoryId} = 0 OR c.id = ${categoryId} OR (${children} = 1 AND c.parent_id = ${categoryId}))
+        ORDER BY CASE WHEN c.parent_id IS NULL THEN 1 ELSE 0 END, c.id
+        LIMIT 1) as categoryId
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
@@ -333,11 +338,15 @@ export function facetDefsFor(categoryId: number) {
 export function loadListing(input: { cityId: number; categoryId?: number; includeChildren?: boolean; query?: string }): ListingItem[] {
   const rows = listingItems(input);
   const facets = facetsFor(rows.map((row) => row.id));
-  return rows.map((row) => ({
-    ...row,
-    featured: Boolean(row.featured),
-    facets: facets.get(row.id) || {},
-  }));
+  return rows.map((row) => {
+    const { variantSize, ...item } = row;
+    return {
+      ...item,
+      featured: Boolean(row.featured),
+      categoryId: Number(row.categoryId) || 0,
+      facets: listedFacetValues(facets.get(row.id) || {}, { size: variantSize, name: row.name }),
+    };
+  });
 }
 
 const RELATED: { test: RegExp; picks: { q: string; reason: string }[] }[] = [

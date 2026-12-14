@@ -22,6 +22,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 ::selection { background: #0f6b68; color: white; }
 
 .display { font-weight: 800; letter-spacing: -0.02em; }
+.cm-shop { scroll-padding-top: 7.5rem; }
 .safe-bottom { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
 .cm-card { border: 1px solid #e5e6e3; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(20, 32, 28, .04), 0 4px 14px rgba(20, 32, 28, .05); }
 .cm-soft { border: 1px solid #f1d3ca; border-radius: 14px; background: linear-gradient(100deg, #fdf0ec 0%, #fff 55%); }

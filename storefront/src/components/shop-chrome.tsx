@@ -144,7 +144,7 @@ export function ShopChrome({
   return (
     <LoginProvider loggedIn={loggedIn}>
     <WeatherContext.Provider value={weather}>
-      <div className="safe-bottom md:pb-8">
+      <div className="cm-shop safe-bottom md:pb-8">
         {notice ? (
           <div className={`no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
             <p className="truncate">

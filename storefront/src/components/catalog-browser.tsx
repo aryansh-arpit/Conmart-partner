@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChipScroller } from "@/components/chip-scroller";
 import { ProductCard } from "@/components/product-card";
 import type { FacetDef } from "@/lib/facet-config";
 import {
@@ -55,23 +56,23 @@ export function CatalogBrowser({
   const ordered = sortListing(matched, query.sort);
   const page = paginate(ordered, query.page, PAGE_SIZE);
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="display text-4xl text-navy">{title}</h1>
-        {description ? <p className="mt-1 text-sm text-steel">{description}</p> : null}
+    <div className="min-w-0 space-y-4">
+      <div className="scroll-mt-32">
+        <h1 className="display scroll-mt-32 text-3xl leading-snug text-navy md:text-4xl">{title}</h1>
+        {description ? <p className="mt-1 max-w-3xl text-sm leading-5 text-steel">{description}</p> : null}
         <p className="mt-1 text-xs text-steel">{matched.length} products</p>
       </div>
       {chips.length ? (
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <ChipScroller>
           {chips.map((chip) => (
             <Link key={chip.href} href={chip.href} className={`shrink-0 rounded-full border px-3 py-2 text-sm font-semibold ${chip.active ? "border-navy bg-navy text-white" : "border-line bg-white text-navy"}`}>
               {chip.label}
-              <span className="ml-1 text-xs opacity-70">{chip.count}</span>
+              <span className="ml-2 text-xs tabular-nums opacity-70">{chip.count}</span>
             </Link>
           ))}
-        </div>
+        </ChipScroller>
       ) : null}
-      <div className="md:grid md:grid-cols-[220px_1fr] md:gap-5">
+      <div className="md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6">
         <FilterPanel path={path} query={query} defs={visible} counts={counts} className="hidden md:block" />
         <div className="space-y-3">
           <details className="rounded-2xl border border-line bg-white md:hidden">
@@ -171,9 +172,9 @@ function FilterPanel({
               <ul className="max-h-52 space-y-1 overflow-auto">
                 {rows.map((row) => (
                   <li key={row.value}>
-                    <Link href={toggleFacetHref(path, query, def.key, row.value)} className="flex items-center justify-between gap-2 text-sm">
-                      <span className={selected.has(row.value) ? "font-semibold text-navy" : ""}>{row.value}</span>
-                      <span className="text-xs text-steel">{row.count}</span>
+                    <Link href={toggleFacetHref(path, query, def.key, row.value)} className="flex items-baseline justify-between gap-4 py-0.5 text-sm">
+                      <span className={`min-w-0 ${selected.has(row.value) ? "font-semibold text-navy" : ""}`}>{row.value}</span>
+                      <span className="shrink-0 pl-3 text-xs tabular-nums text-steel">{row.count}</span>
                     </Link>
                   </li>
                 ))}

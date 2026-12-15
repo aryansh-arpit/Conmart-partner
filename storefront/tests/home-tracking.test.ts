@@ -86,6 +86,16 @@ test("home feed, rider offers, catalog gaps, and tracking payload", async () => 
   assert.equal(preflight.headers.get("access-control-allow-origin"), "https://conmart-rider-app.onrender.com");
   const stranger = await handleV1(new Request("http://127.0.0.1/api/v1/cities", { headers: { origin: "https://example.com" } }), ["cities"]);
   assert.equal(stranger.headers.get("access-control-allow-origin"), null);
+  for (const origin of [
+    "https://deis8f1g07zz0.cloudfront.net",
+    "https://d1hb39ccivk32e.cloudfront.net",
+  ]) {
+    const allowed = await handleV1(new Request("http://127.0.0.1/api/v1/cities", { headers: { origin } }), ["cities"]);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+    const cloudfrontPreflight = await handleV1(new Request("http://127.0.0.1/api/v1/cities", { method: "OPTIONS", headers: { origin } }), ["cities"]);
+    assert.equal(cloudfrontPreflight.status, 204);
+    assert.equal(cloudfrontPreflight.headers.get("access-control-allow-origin"), origin);
+  }
 
   const catalog = await handleV1(new Request("http://127.0.0.1/api/v1/catalog?city=lucknow&brand=Maha&sort=price_asc&limit=5"), ["catalog"]);
   const catalogBody = await catalog.json() as { ok: boolean; data: { total: number; products: { brand: string; pricePaise: number; slug: string }[] } };

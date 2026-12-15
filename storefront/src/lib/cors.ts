@@ -1,6 +1,8 @@
 const ALLOWED_ORIGINS = new Set([
   "https://conmart-customer-app.onrender.com",
   "https://conmart-rider-app.onrender.com",
+  "https://deis8f1g07zz0.cloudfront.net",
+  "https://d1hb39ccivk32e.cloudfront.net",
 ]);
 
 function apply(headers: Headers, origin: string) {

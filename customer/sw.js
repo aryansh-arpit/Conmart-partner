@@ -2,9 +2,9 @@
  * - Pages (navigations): network first, so a new deploy shows up on the next open. Last good page is kept for offline.
  * - /_expo/static/* files have hashed names and never change, so they are cache-first.
  * - Everything else (APIs, images) goes straight to the network.
- * 20261215-053730 is stamped at build time, so every deploy installs a fresh worker and drops the old caches.
+ * 20261215-054440 is stamped at build time, so every deploy installs a fresh worker and drops the old caches.
  */
-var BUILD = "20261215-053730";
+var BUILD = "20261215-054440";
 var CACHE = "conmart-" + BUILD;
 
 self.addEventListener("install", function () {

@@ -36,6 +36,13 @@
       "when": 1795018000000,
       "tag": "0005_ops_warehouse",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795021000000,
+      "tag": "0006_ops_phase2",
+      "breakpoints": true
     }
   ]
 }

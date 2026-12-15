@@ -60,6 +60,48 @@ export function opsErrorText(code: string | undefined): string {
       return "Code 2 se 16 letters, numbers, ya dash.";
     case "city":
       return "City chuno.";
+    case "no_store":
+      return "Is warehouse se koi store linked nahi hai. Manager admin mein store link kare.";
+    case "store_taken":
+      return "Yeh store pehle se doosre warehouse se linked hai.";
+    case "no_orders":
+      return "Pehle kam se kam ek order chuno.";
+    case "order_status":
+      return "Yeh order ab is step ke liye ready nahi hai.";
+    case "unpaid":
+      return "Online payment abhi pending hai. Paid hone ke baad pick karo.";
+    case "bin":
+      return "Yeh bin is warehouse mein nahi mila.";
+    case "bin_stock":
+      return "Is bin mein itna stock system mein nahi hai. Doosra bin scan karo ya short mark karo.";
+    case "product_mismatch":
+      return "Galat item scan hua. Sahi item uthao.";
+    case "scan_needed":
+      return "Pehle bin aur item scan karo, ya haath se confirm tick karo.";
+    case "short_reason":
+      return "Short ka reason chuno.";
+    case "not_picked":
+      return "Sab lines pick ya short honi chahiye.";
+    case "nothing_picked":
+      return "Is order mein kuch bhi pick nahi hua. Supervisor se baat karo.";
+    case "short_ack":
+      return "Short items dekh ke tick karo.";
+    case "weight":
+      return "Weight kg mein sahi daalo.";
+    case "driver":
+      return "Driver ka naam likho.";
+    case "phone":
+      return "Phone 10 digit ka daalo.";
+    case "vehicle":
+      return "Gaadi number sahi daalo.";
+    case "same_warehouse":
+      return "Doosra warehouse chuno.";
+    case "available":
+      return "Itna stock free nahi hai (kuch orders ke liye reserved hai).";
+    case "variance_reason":
+      return "Kam maal aaya hai to reason likho.";
+    case "negative":
+      return "Stock kam pad raha hai. Location check karo.";
     default:
       return code ? "Kuch gadbad hai. Phir try karo." : "";
   }

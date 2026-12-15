@@ -13,6 +13,7 @@ import {
 import { opsAudit } from "./audit";
 import { OpsError } from "./errors";
 import { accessDecision, type OpsRole } from "./roles";
+import { syncWarehouseStock } from "./reservations";
 import { postMovementBatch, type MovementInput } from "./stock";
 
 export type Actor = {
@@ -196,6 +197,7 @@ export function approveGrn(actor: Actor, input: { grnId: number; locationId: num
           now: approvedAt,
         }));
       if (moves.length) postMovementBatch(moves);
+      if (moves.length) syncWarehouseStock(grn.warehouseId, moves.map((move) => move.variantId));
       for (const line of lines) {
         if (line.poLineId && line.qtyReceived > 0) {
           sqlite.prepare("UPDATE ops_purchase_order_lines SET qty_received = qty_received + ? WHERE id = ?").run(line.qtyReceived, line.poLineId);

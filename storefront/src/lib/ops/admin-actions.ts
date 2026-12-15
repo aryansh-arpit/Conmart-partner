@@ -7,6 +7,8 @@ import {
   createStaff,
   createWarehouse,
   resetStaffPin,
+  runWarehouseSync,
+  updateWarehouseFulfilment,
   setStaffActive,
   unlockStaff,
   updateLocation,
@@ -157,4 +159,29 @@ export async function updateLocationAction(formData: FormData) {
   });
   if (!result.ok) go(`/ops/admin/warehouses/${warehouseId}`, result.error);
   redirect(`/ops/admin/warehouses/${warehouseId}?ok=location`);
+}
+
+export async function updateWarehouseFulfilmentAction(formData: FormData) {
+  const session = await requireOps("admin");
+  await assertSameOrigin();
+  const warehouseId = Number(formData.get("warehouseId"));
+  const storeRaw = Number(formData.get("storeId") || 0);
+  const result = updateWarehouseFulfilment(actorFrom(session), {
+    warehouseId,
+    storeId: Number.isInteger(storeRaw) && storeRaw > 0 ? storeRaw : null,
+    stockSync: formData.get("stockSync") === "1",
+  });
+  if (!result.ok) go(`/ops/admin/warehouses/${warehouseId}`, result.error);
+  if (!result.ok) return;
+  redirect(`/ops/admin/warehouses/${warehouseId}?ok=fulfilment&synced=${result.synced}`);
+}
+
+export async function runWarehouseSyncAction(formData: FormData) {
+  const session = await requireOps("admin");
+  await assertSameOrigin();
+  const warehouseId = Number(formData.get("warehouseId"));
+  const result = runWarehouseSync(actorFrom(session), warehouseId);
+  if (!result.ok) go(`/ops/admin/warehouses/${warehouseId}`, result.error);
+  if (!result.ok) return;
+  redirect(`/ops/admin/warehouses/${warehouseId}?ok=sync&synced=${result.updated}`);
 }

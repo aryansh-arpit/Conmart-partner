@@ -1,7 +1,13 @@
 import { notFound } from "next/navigation";
 import { ErrorBanner, PageMain, TapLink, tapClass } from "@/components/ops/ui";
-import { listAdminLocations, listAdminWarehouses, listCities } from "@/lib/ops/admin";
-import { createLocationAction, updateLocationAction, updateWarehouseAction } from "@/lib/ops/admin-actions";
+import { listAdminLocations, listAdminWarehouses, listCities, listStoresForCity } from "@/lib/ops/admin";
+import {
+  createLocationAction,
+  runWarehouseSyncAction,
+  updateLocationAction,
+  updateWarehouseAction,
+  updateWarehouseFulfilmentAction,
+} from "@/lib/ops/admin-actions";
 import { opsErrorText } from "@/lib/ops/errors";
 import { opsCan } from "@/lib/ops/roles";
 import { requireOps } from "@/lib/ops/session";
@@ -29,6 +35,8 @@ export default async function WarehouseDetailPage({
   const locations = listAdminLocations(warehouse.id);
   const racks = locations.filter((row) => row.kind === "rack");
   const cityRows = listCities();
+  const storeRows = listStoresForCity(warehouse.cityId);
+  const linkedStore = storeRows.find((store) => store.id === warehouse.storeId);
   return (
     <PageMain>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -41,7 +49,47 @@ export default async function WarehouseDetailPage({
         <TapLink href="/ops/admin/warehouses">List</TapLink>
       </div>
       <ErrorBanner message={opsErrorText(one(query.error))} />
-      {one(query.ok) ? <p className="text-xl font-bold">Save ho gaya.</p> : null}
+      {one(query.ok) === "sync" ? <p className="text-xl font-bold">Sync ho gaya. {one(query.synced) || 0} product ka website stock badla.</p> : null}
+      {one(query.ok) === "fulfilment" ? <p className="text-xl font-bold">Save ho gaya. {one(query.synced) || 0} product ka website stock badla.</p> : null}
+      {one(query.ok) && one(query.ok) !== "sync" && one(query.ok) !== "fulfilment" ? <p className="text-xl font-bold">Save ho gaya.</p> : null}
+
+      <section className="space-y-3 rounded-2xl border-2 border-black bg-white p-4">
+        <h2 className="text-2xl font-extrabold">Website orders aur stock</h2>
+        <p className="text-lg">
+          Store: <b>{linkedStore ? linkedStore.name : "link nahi"}</b> · Website stock sync: <b>{warehouse.stockSync ? "ON" : "OFF"}</b>
+        </p>
+        <p className="text-base">
+          Store link karne par us store ke naye orders yahan pick ke liye aayenge aur stock reserve hoga. Sync ON karne par jin items ka is warehouse mein ledger hai (GRN/transfer), unka website stock = on hand − reserved ho jayega. Baaki items ka website stock waisa hi rahega.
+        </p>
+        {canEdit ? (
+          <form action={updateWarehouseFulfilmentAction} className="space-y-3">
+            <input type="hidden" name="warehouseId" value={warehouse.id} />
+            <label className="block text-xl font-bold">
+              Store ({warehouse.cityName})
+              <select name="storeId" defaultValue={warehouse.storeId ?? 0} className="mt-1 h-14 w-full rounded-2xl border-2 border-black bg-white px-3 text-xl font-bold">
+                <option value={0}>Koi store nahi</option>
+                {storeRows.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.name}
+                    {store.enabled ? "" : " (band)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-h-14 items-center gap-3 text-xl font-bold">
+              <input type="checkbox" name="stockSync" value="1" defaultChecked={warehouse.stockSync} className="h-7 w-7" />
+              Website stock sync ON
+            </label>
+            <button className={tapClass("primary", "h-14 w-full")}>Save</button>
+          </form>
+        ) : null}
+        {canEdit && warehouse.stockSync ? (
+          <form action={runWarehouseSyncAction}>
+            <input type="hidden" name="warehouseId" value={warehouse.id} />
+            <button className={tapClass("ghost", "h-14 w-full")}>Abhi sync karo</button>
+          </form>
+        ) : null}
+      </section>
 
       {canEdit ? (
         <form action={updateWarehouseAction} className="space-y-3 rounded-2xl border-2 border-black bg-white p-4">

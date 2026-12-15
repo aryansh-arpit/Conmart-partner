@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { clearPreauth, loginStaff, logoutStaff, readPreauth, requireStaff, setPreauth } from "../auth";
 import { returnStock } from "../checkout";
+import { opsAfterOrderCancelled } from "../ops/reservations";
 import { getDb, many, nowIso, sql } from "../db";
 import {
   banners,
@@ -142,6 +143,11 @@ export async function setOrderStatus(formData: FormData) {
   if (status === "cancelled") {
     const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, id)).all();
     if (order.storeId) returnStock(order.storeId, items);
+    try {
+      opsAfterOrderCancelled(id, user.email);
+    } catch (error) {
+      console.error("ops cancel hook failed", error);
+    }
     if (order.couponCode) {
       const coupon = getDb().select().from(coupons).where(eq(coupons.code, order.couponCode)).get();
       if (coupon && coupon.usedCount > 0) {

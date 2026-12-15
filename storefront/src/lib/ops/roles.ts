@@ -1,15 +1,28 @@
 export const OPS_ROLES = ["receiver", "picker", "packer", "dispatcher", "supervisor", "manager"] as const;
 export type OpsRole = (typeof OPS_ROLES)[number];
 
-export type OpsPerm = "receive" | "lookup" | "approve" | "admin.view" | "admin";
+export type OpsPerm =
+  | "receive"
+  | "lookup"
+  | "approve"
+  | "admin.view"
+  | "admin"
+  | "picklist"
+  | "pick"
+  | "pack"
+  | "dispatch"
+  | "transfer"
+  | "transfer.receive";
+
+const FLOOR: OpsPerm[] = ["picklist", "pick", "pack", "dispatch", "transfer", "transfer.receive"];
 
 const MATRIX: Record<OpsRole, OpsPerm[]> = {
-  receiver: ["receive", "lookup"],
-  picker: ["lookup"],
-  packer: ["lookup"],
-  dispatcher: ["lookup"],
-  supervisor: ["receive", "lookup", "approve", "admin.view"],
-  manager: ["receive", "lookup", "approve", "admin.view", "admin"],
+  receiver: ["receive", "lookup", "transfer.receive"],
+  picker: ["lookup", "picklist", "pick"],
+  packer: ["lookup", "pack"],
+  dispatcher: ["lookup", "dispatch", "transfer", "transfer.receive"],
+  supervisor: ["receive", "lookup", "approve", "admin.view", ...FLOOR],
+  manager: ["receive", "lookup", "approve", "admin.view", "admin", ...FLOOR],
 };
 
 export function isOpsRole(value: string): value is OpsRole {

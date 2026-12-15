@@ -165,11 +165,11 @@ export function ShopChrome({
             </Link>
             <div className="hidden min-w-0 border-l border-line pl-3 md:block">
               <p className="text-[15px] font-extrabold leading-tight">{delivery}</p>
-              <p className="text-[12.5px] text-steel">📍 {pin?.status === "ok" ? pin.code : city.locality}</p>
+              {pin?.status === "ok" ? <p className="text-[12.5px] text-steel">📍 {pin.code}</p> : null}
             </div>
             <div className="min-w-0 flex-1 md:hidden">
               <p className="truncate text-base font-extrabold leading-tight">{delivery}</p>
-              <p className="truncate text-xs text-steel">📍 {pin?.status === "ok" ? pin.code : city.locality}</p>
+              {pin?.status === "ok" ? <p className="truncate text-xs text-steel">📍 {pin.code}</p> : null}
             </div>
             <HeaderAccount compact />
             <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white md:hidden">

@@ -26,12 +26,21 @@ export function getDb(): DB {
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
   const db = drizzle(sqlite, { schema });
+  // 0003_phase2 and 0004_push_tokens share timestamps with migrations a staging
+  // database has already recorded (0005, and later 0006). Drizzle skips those
+  // files. Create their tables first so later migrations can reference riders.
+  if (tableExists(sqlite, "cities") && tableExists(sqlite, "orders")) ensurePhase2(sqlite);
   migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   ensurePhase2(sqlite);
   ensureAdditive(sqlite);
   globalForDb.conmartSqlite = sqlite;
   globalForDb.conmartDb = db;
   return db;
+}
+
+function tableExists(sqlite: Database.Database, table: string): boolean {
+  const row = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { name: string } | undefined;
+  return Boolean(row);
 }
 
 export function getSqlite(): Database.Database {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TestTag } from "@/components/test-tag";
 import { eq } from "drizzle-orm";
 import { assignRider, refundOrder, setOrderStatus } from "@/lib/actions/admin";
 import { requireStaff } from "@/lib/auth";
@@ -29,7 +30,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
       {query.error ? <p className="text-sm text-bad">That update was not allowed.</p> : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="display text-4xl">{order.number}</h1>
+          <h1 className="display text-4xl">{order.number}<TestTag on={order.isTest} /></h1>
           <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {city.name} · {order.status.replaceAll("_", " ")}</p>
         </div>
         <Link href={`/admin/orders/${order.id}/invoice`} className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold leading-[2.75rem] text-white">GST bill</Link>

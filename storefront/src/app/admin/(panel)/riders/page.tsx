@@ -1,3 +1,4 @@
+import { TestTag } from "@/components/test-tag";
 import { payRider, saveRider } from "@/lib/actions/admin";
 import { deleteDeliveryRider, saveDeliveryRider } from "@/lib/actions/phase2";
 import { otpDevMode } from "@/lib/auth";
@@ -40,10 +41,12 @@ export default async function RidersPage({ searchParams }: { searchParams: Promi
               <input name="maxLoadKg" defaultValue={String(rider.max_load_kg)} className={field} />
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="online" defaultChecked={Boolean(rider.online)} /> Online</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={Boolean(rider.active)} /> Active</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="test" defaultChecked={Boolean(rider.is_test)} /> Test rider</label>
               <button className="h-11 rounded-lg bg-navy text-sm text-white">Save</button>
             </form>
             <p className="text-sm">
               {rider.demo ? "DEMO · " : ""}
+              {rider.is_test ? <TestTag on /> : null}{" "}
               Delivered {completedDeliveries(Number(rider.id))} · last ping {rider.last_ping_at ? formatWhen(String(rider.last_ping_at)) : "none"}
               {hint ? ` · dev PIN ${hint}` : ""}
             </p>
@@ -60,11 +63,12 @@ export default async function RidersPage({ searchParams }: { searchParams: Promi
         <select name="vehicleType" className={field}>{VEHICLES.map((vehicle) => <option key={vehicle} value={vehicle}>{VEHICLE_LABELS[vehicle]}</option>)}</select>
         <input name="maxLoadKg" placeholder="Max kg" defaultValue="30" className={field} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked /> Active</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="test" /> Test rider</label>
         <button className="h-11 rounded-lg bg-amber font-semibold text-navy">Add delivery partner</button>
       </form>
       <h2 className="pt-4 text-xl font-extrabold">Staff login riders</h2>
       {staffRiders.map((rider) => {
-        const delivered = sqlite.prepare("SELECT COUNT(*) as n FROM orders WHERE rider_id = ? AND status = 'delivered'").get(rider.id) as { n: number };
+        const delivered = sqlite.prepare("SELECT COUNT(*) as n FROM orders WHERE rider_id = ? AND status = 'delivered' AND COALESCE(is_test, 0) = 0").get(rider.id) as { n: number };
         const paid = sqlite.prepare("SELECT COALESCE(SUM(amount_paise),0) as n FROM rider_payouts WHERE rider_id = ?").get(rider.id) as { n: number };
         const due = delivered.n * Number(rider.commission_paise) - paid.n;
         return (

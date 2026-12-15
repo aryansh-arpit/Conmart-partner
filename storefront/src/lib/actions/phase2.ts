@@ -68,6 +68,7 @@ export async function saveDeliveryRider(formData: FormData) {
     maxLoadKg: Number(formData.get("maxLoadKg") || 0),
     online: formData.get("online") === "on",
     active: formData.get("active") === "on" || !id,
+    test: formData.get("test") === "on",
   });
   if (!saved.ok) fail("/admin/riders", saved.error);
   audit(user.id, "rider.save", "rider", String(saved.id), vehicle);

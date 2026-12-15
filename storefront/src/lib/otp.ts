@@ -3,6 +3,7 @@ import { hashOtp, newOtpCode, safeEqual } from "./auth";
 import { getDb } from "./db";
 import { customers, otpChallenges, rateLimits } from "./db/schema";
 import { normalizePhone } from "./phone";
+import { isTestPhone, testOtpCode } from "./sandbox";
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_MAX_ATTEMPTS = 5;
@@ -184,6 +185,16 @@ export async function issueCustomerOtp(input: {
   if (!phone) return { ok: false, error: OTP_MESSAGES.badPhone };
   const now = input.now ?? Date.now();
   const env = input.env ?? process.env;
+  if (isTestPhone(phone, env)) {
+    const fixed = testOtpCode(env);
+    if (!fixed) return { ok: false, error: OTP_MESSAGES.unconfigured };
+    const gated = phoneGate(phone, now);
+    if (gated) return gated;
+    if (!consumeIp(input.ip)) return { ok: false, error: OTP_MESSAGES.ip };
+    const saved = saveChallenge(phone, fixed, now, false);
+    if (saved) return saved;
+    return { ok: true };
+  }
   const msg91 = msg91Settings(env);
   const dev = !msg91 && otpDevEnabled(env);
   if (!msg91 && !dev) return { ok: false, error: OTP_MESSAGES.unconfigured };

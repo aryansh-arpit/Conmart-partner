@@ -3,6 +3,7 @@ import { getSqlite, nowIso } from "./db";
 import { isVehicle, type VehicleType } from "./fleet";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
+import { isTestPhone, testOtpCode } from "./sandbox";
 
 const PIN_PEPPER = "rider-pin";
 
@@ -25,6 +26,7 @@ export type RiderPublic = {
   online: boolean;
   active: boolean;
   demo: boolean;
+  test: boolean;
   lastLat: number | null;
   lastLon: number | null;
   lastPingAt: string | null;
@@ -43,6 +45,7 @@ type RiderRow = {
   online: number;
   active: number;
   demo: number;
+  is_test?: number;
   last_lat: number | null;
   last_lon: number | null;
   last_ping_at: string | null;
@@ -66,6 +69,7 @@ function publicRider(row: RiderRow): RiderPublic {
     online: row.online === 1,
     active: row.active === 1,
     demo: row.demo === 1,
+    test: row.is_test === 1,
     lastLat: row.last_lat,
     lastLon: row.last_lon,
     lastPingAt: row.last_ping_at,
@@ -124,19 +128,22 @@ export function loginRider(phoneRaw: string, secret: string): { ok: true; token:
 }
 
 export function requestRiderOtp(phoneRaw: string): { ok: true; devCode?: string } | { ok: false; error: string } {
-  if (!otpDevMode()) return { ok: false, error: "Rider OTP messages are not enabled." };
   const phone = normalizePhone(phoneRaw);
   if (!phone) return { ok: false, error: "Enter a valid mobile number." };
+  const test = isTestPhone(phone);
+  if (!otpDevMode() && !test) return { ok: false, error: "Rider OTP messages are not enabled." };
   const rider = getSqlite().prepare("SELECT id FROM riders WHERE phone = ? AND active = 1").get(phone) as { id: number } | undefined;
   if (!rider) return { ok: false, error: "Phone or PIN did not match." };
-  const code = newOtpCode();
+  const fixed = test ? testOtpCode() : null;
+  if (test && !fixed) return { ok: false, error: "Test OTP is not configured." };
+  const code = fixed || newOtpCode();
   getSqlite()
     .prepare(
       `INSERT INTO otp_challenges (channel, destination, code_hash, dev_code, attempts, expires_at, created_at)
        VALUES ('rider', ?, ?, ?, 0, ?, ?)`,
     )
-    .run(phone, hashOtp(code), code, new Date(Date.now() + 10 * 60 * 1000).toISOString(), nowIso());
-  return { ok: true, devCode: code };
+    .run(phone, hashOtp(code), test ? null : code, new Date(Date.now() + 10 * 60 * 1000).toISOString(), nowIso());
+  return test ? { ok: true } : { ok: true, devCode: code };
 }
 
 export function logoutRider(token: string | null): void {
@@ -160,6 +167,7 @@ export function saveRiderRecord(input: {
   maxLoadKg: number;
   online: boolean;
   active: boolean;
+  test?: boolean;
 }): { ok: true; id: number } | { ok: false; error: string } {
   const phone = normalizePhone(input.phone);
   if (!phone) return { ok: false, error: "Enter a 10-digit mobile number." };
@@ -186,8 +194,8 @@ export function saveRiderRecord(input: {
   if (!input.id) {
     const inserted = sqlite
       .prepare(
-        `INSERT INTO riders (name, phone, pin_hash, city_id, warehouse_id, vehicle_type, max_load_kg, online, active, demo, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        `INSERT INTO riders (name, phone, pin_hash, city_id, warehouse_id, vehicle_type, max_load_kg, online, active, demo, is_test, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       )
       .run(
         input.name.trim(),
@@ -199,6 +207,7 @@ export function saveRiderRecord(input: {
         Math.round(input.maxLoadKg),
         input.online ? 1 : 0,
         input.active ? 1 : 0,
+        input.test ? 1 : 0,
         nowIso(),
       );
     return { ok: true, id: Number(inserted.lastInsertRowid) };
@@ -207,7 +216,7 @@ export function saveRiderRecord(input: {
     sqlite
       .prepare(
         `UPDATE riders SET name = ?, phone = ?, pin_hash = ?, city_id = ?, warehouse_id = ?, vehicle_type = ?,
-         max_load_kg = ?, online = ?, active = ? WHERE id = ?`,
+         max_load_kg = ?, online = ?, active = ?, is_test = ? WHERE id = ?`,
       )
       .run(
         input.name.trim(),
@@ -219,13 +228,14 @@ export function saveRiderRecord(input: {
         Math.round(input.maxLoadKg),
         input.online ? 1 : 0,
         input.active ? 1 : 0,
+        input.test ? 1 : 0,
         input.id,
       );
   } else {
     sqlite
       .prepare(
         `UPDATE riders SET name = ?, phone = ?, city_id = ?, warehouse_id = ?, vehicle_type = ?,
-         max_load_kg = ?, online = ?, active = ? WHERE id = ?`,
+         max_load_kg = ?, online = ?, active = ?, is_test = ? WHERE id = ?`,
       )
       .run(
         input.name.trim(),
@@ -236,6 +246,7 @@ export function saveRiderRecord(input: {
         Math.round(input.maxLoadKg),
         input.online ? 1 : 0,
         input.active ? 1 : 0,
+        input.test ? 1 : 0,
         input.id,
       );
   }
@@ -259,7 +270,7 @@ export function removeRider(id: number): { ok: true; removed: "deleted" | "deact
 
 export function completedDeliveries(riderId: number): number {
   const row = getSqlite()
-    .prepare("SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status = 'DELIVERED'")
+    .prepare("SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status = 'DELIVERED' AND COALESCE(is_test, 0) = 0")
     .get(riderId) as { n: number };
   return row.n;
 }

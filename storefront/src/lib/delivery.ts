@@ -73,6 +73,7 @@ type OrderRow = {
   vehicleClass: string;
   podOtp: string;
   failureReason: string;
+  isTest: number;
 };
 
 function readOrder(orderId: number): OrderRow | undefined {
@@ -80,7 +81,7 @@ function readOrder(orderId: number): OrderRow | undefined {
     .prepare(
       `SELECT id, number, city_id as cityId, status, delivery_status as deliveryStatus, delivery_rider_id as riderId,
               warehouse_id as warehouseId, load_grams as loadGrams, vehicle_class as vehicleClass,
-              pod_otp as podOtp, failure_reason as failureReason
+              pod_otp as podOtp, failure_reason as failureReason, is_test as isTest
        FROM orders WHERE id = ?`,
     )
     .get(orderId) as OrderRow | undefined;
@@ -110,6 +111,12 @@ export function assignRider(
     return { ok: false, error: `This load needs a ${plan.vehicle} (${formatLoad(plan.kg)}). That rider cannot carry it.` };
   }
   if (mode === "auto" && !rider.online) return { ok: false, error: "Auto-assign only uses riders who are online." };
+  if (Boolean(order.isTest) !== rider.test) {
+    return {
+      ok: false,
+      error: order.isTest ? "Test orders can only be assigned to a test rider." : "Live orders cannot be assigned to a test rider.",
+    };
+  }
   const sqlite = getSqlite();
   const now = nowIso();
   const attemptRow = sqlite.prepare("SELECT COALESCE(MAX(attempt), 0) as n FROM rider_offers WHERE order_id = ?").get(orderId) as { n: number };
@@ -178,6 +185,7 @@ export function offerNextRider(orderId: number, actor: string): { ok: true; ride
     warehouseId: plan.warehouseId,
     orderId,
     exclude: excludedRiders(orderId),
+    testOnly: order.isTest === 1,
   });
   if (!rider) {
     addEvent(orderId, "UNASSIGNED", "No online free rider with a fitting vehicle.", actor, null);

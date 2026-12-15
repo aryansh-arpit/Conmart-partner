@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, type SQL } from "drizzle-orm";
 import { bootstrap } from "./bootstrap";
 import { etaLabel, etaMinutesFor } from "./eta";
 import { getDb, many, one, sql } from "./db";
+import { productSearchSql } from "./search-suggest";
 import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
 import { listedFacetValues, type ListingItem } from "./listing";
@@ -65,16 +66,60 @@ export function listCategories(): CategoryCard[] {
   `);
 }
 
+export function categoryAndDescendantIds(categoryId: number): number[] {
+  bootstrap();
+  return descendantCategoryIds([categoryId]);
+}
+
+function descendantCategoryIds(roots: number[]): number[] {
+  if (!roots.length) return [];
+  const rows = many<{ id: number; parentId: number | null }>(sql`SELECT id, parent_id as parentId FROM categories WHERE enabled = 1`);
+  const children = new Map<number, number[]>();
+  for (const row of rows) {
+    if (row.parentId == null) continue;
+    const list = children.get(row.parentId) || [];
+    list.push(row.id);
+    children.set(row.parentId, list);
+  }
+  const seen = new Set<number>();
+  const stack = [...roots];
+  while (stack.length) {
+    const id = stack.pop() as number;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const child of children.get(id) || []) stack.push(child);
+  }
+  return [...seen];
+}
+
+function idIn(ids: number[]): SQL {
+  if (!ids.length) return sql`0`;
+  return sql.join(ids.map((id) => sql`${id}`), sql`, `);
+}
+
+function categoryIdsForSlug(slug: string): number[] {
+  const root = one<{ id: number }>(sql`SELECT id FROM categories WHERE slug = ${slug} AND enabled = 1`);
+  if (!root) return [-1];
+  return descendantCategoryIds([root.id]);
+}
+
 export function listRootCategories(): CategoryCard[] {
   bootstrap();
-  return many<CategoryCard>(sql`
-    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps,
-      (SELECT COUNT(DISTINCT p.id) FROM products p
-        JOIN product_categories pc ON pc.product_id = p.id
-        JOIN categories ch ON ch.id = pc.category_id
-        WHERE p.enabled = 1 AND (ch.id = c.id OR ch.parent_id = c.id)) as count
+  const roots = many<Omit<CategoryCard, "count">>(sql`
+    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps
     FROM categories c WHERE c.enabled = 1 AND c.parent_id IS NULL ORDER BY c.sort_order, c.name
   `);
+  const links = many<{ productId: number; categoryId: number }>(sql`
+    SELECT DISTINCT pc.product_id as productId, pc.category_id as categoryId
+    FROM product_categories pc
+    JOIN products p ON p.id = pc.product_id AND p.enabled = 1
+    JOIN categories c ON c.id = pc.category_id AND c.enabled = 1
+  `);
+  return roots.map((root) => {
+    const ids = new Set(descendantCategoryIds([root.id]));
+    const products = new Set(links.filter((link) => ids.has(link.categoryId)).map((link) => link.productId));
+    return { ...root, count: products.size };
+  });
 }
 
 export type ProductCard = {
@@ -94,10 +139,11 @@ export type CatalogSort = "price_asc" | "price_desc" | "name" | "newest";
 
 function catalogFilter(input: { cityId: number; categorySlug?: string; query?: string; featured?: boolean; brand?: string }) {
   const city = input.cityId;
-  const slug = input.categorySlug || "";
+  const slug = (input.categorySlug || "").trim();
   const featured = input.featured ? 1 : 0;
-  const q = input.query ? `%${input.query.replace(/[%_]/g, "")}%` : "";
   const brand = (input.brand || "").trim();
+  const search = productSearchSql(input.query || "");
+  const categoryIds = slug ? categoryIdsForSlug(slug) : [];
   const where = sql`
     FROM products p
     JOIN variants v ON v.id = (
@@ -110,11 +156,8 @@ function catalogFilter(input: { cityId: number; categorySlug?: string; query?: s
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${city}
     WHERE p.enabled = 1
       AND (${featured} = 0 OR p.featured = 1)
-      AND (${q} = '' OR p.name LIKE ${q} OR p.sku LIKE ${q} OR p.brand LIKE ${q} OR p.search_text LIKE ${q})
-      AND (${slug} = '' OR EXISTS (
-        SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id
-        WHERE pc.product_id = p.id AND c.slug = ${slug}
-      ))
+      AND (${search ?? sql`1`})
+      AND (${slug ? sql`EXISTS (SELECT 1 FROM product_categories pc WHERE pc.product_id = p.id AND pc.category_id IN (${idIn(categoryIds)}))` : sql`1`})
       AND (${brand} = '' OR lower(p.brand) = lower(${brand}))
   `;
   return { city, where };
@@ -307,8 +350,9 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
   bootstrap();
   const city = input.cityId;
   const categoryId = input.categoryId || 0;
-  const children = input.includeChildren ? 1 : 0;
-  const q = input.query ? `%${input.query.replace(/[%_]/g, "")}%` : "";
+  const scoped = !categoryId ? [] : input.includeChildren ? descendantCategoryIds([categoryId]) : [categoryId];
+  const search = productSearchSql(input.query || "");
+  const inScope = () => (categoryId ? sql`c.id IN (${idIn(scoped)})` : sql`1`);
   return many<ListingRow>(sql`
     SELECT p.id, p.slug, p.name, p.brand, p.featured as featured,
       COALESCE(p.listing, 'priced') as listing,
@@ -324,7 +368,7 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
       (SELECT c.id FROM product_categories pc
         JOIN categories c ON c.id = pc.category_id
         WHERE pc.product_id = p.id AND c.enabled = 1
-          AND (${categoryId} = 0 OR c.id = ${categoryId} OR (${children} = 1 AND c.parent_id = ${categoryId}))
+          AND (${categoryId} = 0 OR ${inScope()})
         ORDER BY CASE WHEN c.parent_id IS NULL THEN 1 ELSE 0 END, c.id
         LIMIT 1) as categoryId
     FROM products p
@@ -333,11 +377,11 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
     )
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${city}
     WHERE p.enabled = 1
-      AND (${q} = '' OR p.name LIKE ${q} OR p.sku LIKE ${q} OR p.brand LIKE ${q} OR p.search_text LIKE ${q})
+      AND (${search ?? sql`1`})
       AND (${categoryId} = 0 OR EXISTS (
         SELECT 1 FROM product_categories pc
         JOIN categories c ON c.id = pc.category_id
-        WHERE pc.product_id = p.id AND (c.id = ${categoryId} OR (${children} = 1 AND c.parent_id = ${categoryId}))
+        WHERE pc.product_id = p.id AND ${inScope()}
       ))
     ORDER BY p.name
   `);

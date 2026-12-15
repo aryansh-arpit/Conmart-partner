@@ -39,6 +39,7 @@ type OrderPushRow = {
   status: string;
   customerId: number | null;
   citySlug: string;
+  isTest: number;
 };
 
 let chain: Promise<void> = Promise.resolve();
@@ -171,7 +172,7 @@ function tokensFor(app: PushApp, id: number): string[] {
 function loadOrder(orderId: number): OrderPushRow | undefined {
   return getSqlite()
     .prepare(
-      `SELECT o.id, o.number, o.status, o.customer_id as customerId, c.slug as citySlug
+      `SELECT o.id, o.number, o.status, o.customer_id as customerId, o.is_test as isTest, c.slug as citySlug
        FROM orders o JOIN cities c ON c.id = o.city_id WHERE o.id = ?`,
     )
     .get(orderId) as OrderPushRow | undefined;
@@ -285,7 +286,7 @@ async function sendExpo(messages: PushMessage[]): Promise<void> {
 export async function deliverOrderStatusPush(orderId: number, status: string): Promise<PushMessage[]> {
   if (!(PUSH_ORDER_STATUSES as readonly string[]).includes(status)) return [];
   const order = loadOrder(orderId);
-  if (!order || order.status !== status || order.customerId == null) return [];
+  if (!order || order.isTest || order.status !== status || order.customerId == null) return [];
   if (!pushAllowed(order.customerId)) {
     console.info(`[push] allowlist skipped customer ${order.customerId}`);
     return [];

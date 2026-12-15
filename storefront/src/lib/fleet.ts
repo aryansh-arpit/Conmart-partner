@@ -210,15 +210,15 @@ export type RiderCandidate = {
   active: number;
 };
 
-export function pickRider(input: { cityId: number; loadKg: number; warehouseId: number | null; onlineOnly: boolean }): RiderCandidate | null {
+export function pickRider(input: { cityId: number; loadKg: number; warehouseId: number | null; onlineOnly: boolean; testOnly?: boolean }): RiderCandidate | null {
   const sqlite = getSqlite();
   const rows = sqlite
     .prepare(
       `SELECT id, name, phone, city_id as cityId, warehouse_id as warehouseId, vehicle_type as vehicleType,
               max_load_kg as maxLoadKg, online, active
-       FROM riders WHERE active = 1 AND city_id = ? AND (? = 0 OR online = 1)`,
+       FROM riders WHERE active = 1 AND city_id = ? AND (? = 0 OR online = 1) AND COALESCE(is_test, 0) = ?`,
     )
-    .all(input.cityId, input.onlineOnly ? 1 : 0) as RiderCandidate[];
+    .all(input.cityId, input.onlineOnly ? 1 : 0, input.testOnly ? 1 : 0) as RiderCandidate[];
   const needed = vehicleForLoadKg(input.loadKg);
   const eligible = rows.filter((rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg));
   eligible.sort((a, b) => {
@@ -239,6 +239,7 @@ export function nearestFreeRider(input: {
   warehouseId: number | null;
   orderId: number;
   exclude?: Set<number>;
+  testOnly?: boolean;
 }): (RiderCandidate & { distanceKm: number }) | null {
   const sqlite = getSqlite();
   const target = input.warehouseId
@@ -250,9 +251,9 @@ export function nearestFreeRider(input: {
               r.max_load_kg as maxLoadKg, r.online, r.active, r.last_lat as lastLat, r.last_lon as lastLon,
               w.lat as baseLat, w.lon as baseLon
        FROM riders r LEFT JOIN warehouses w ON w.id = r.warehouse_id
-       WHERE r.active = 1 AND r.online = 1 AND r.city_id = ?`,
+       WHERE r.active = 1 AND r.online = 1 AND r.city_id = ? AND COALESCE(r.is_test, 0) = ?`,
     )
-    .all(input.cityId) as (RiderCandidate & { lastLat: number | null; lastLon: number | null; baseLat: number | null; baseLon: number | null })[];
+    .all(input.cityId, input.testOnly ? 1 : 0) as (RiderCandidate & { lastLat: number | null; lastLon: number | null; baseLat: number | null; baseLon: number | null })[];
   const busy = new Set(
     (
       sqlite

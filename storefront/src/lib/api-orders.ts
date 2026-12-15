@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "./accept-orders";
+import { ORDERS_CLOSED_MESSAGE } from "./accept-orders";
+import { canPlaceOrder, isTestPhone } from "./sandbox";
 import { fulfillingStore, takeStock } from "./checkout";
 import { getDb, getSqlite, nowIso } from "./db";
 import { setExplicitDrop } from "./drop-point";
@@ -44,7 +45,7 @@ export async function createApiOrder(
 > {
   const method = paymentOf(input.payment);
   if (!method) return { ok: false, code: "invalid", error: "Payment must be cod, razorpay, upi, or khata." };
-  if (!ordersAccepted()) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
+  if (!canPlaceOrder(input.phone)) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const name = input.name.trim();
   const phone = normalizePhone(input.phone);
   const address = input.address.trim();
@@ -165,6 +166,7 @@ export async function createApiOrder(
           taxPaise: priced.taxPaise,
           totalPaise: priced.totalPaise,
           note: (input.note || "").slice(0, 400),
+          isTest: isTestPhone(phone),
           createdAt: nowIso(),
           updatedAt: nowIso(),
         })

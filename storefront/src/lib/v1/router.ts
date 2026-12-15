@@ -19,11 +19,12 @@ import {
   trackingPayload,
   transitionDelivery,
 } from "../delivery";
+import { healthPayload } from "../health";
 import { homePayload } from "../home-feed";
 import { storePickupPhoto } from "../media";
 import { openApiDocument } from "../openapi";
 import { acceptPartnerSync, type SyncKind } from "../partner-sync";
-import { cartLines, categoryChildren, categoryNode, listRootCategories, lookupPin, productBySlug, productCardTotal, productCards, type CatalogSort } from "../read";
+import { cartLines, categoryChildren, categoryNode, listRootCategories, lookupPin, productBySlug, productCardTotal, productCards, type CatalogSort, type CartLine, type ProductCard } from "../read";
 import { loadRider, loginRider, logoutRider, requestRiderOtp, riderFromToken } from "../rider-auth";
 import {
   claimedAccountId,
@@ -35,7 +36,8 @@ import {
   type PushApp,
 } from "../push";
 import { clientIp, rateLimit } from "../security";
-import { suggestCatalog } from "../search-suggest";
+import { suggestCatalog, type SuggestProduct } from "../search-suggest";
+import { absoluteImageUrl } from "../site-url";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 
 function apiOk(data: unknown, status = 200) {
@@ -117,7 +119,34 @@ function publicProduct(slug: string, cityId: number) {
       custom = null;
     }
   }
-  return { ...product, customConfig: undefined, custom };
+  const imageUrl = absoluteImageUrl(product.image);
+  return {
+    ...product,
+    customConfig: undefined,
+    custom,
+    image: imageUrl,
+    imageUrl,
+    images: product.images.map((image) => ({
+      url: absoluteImageUrl(image.url) || "",
+      thumb: absoluteImageUrl(image.thumb),
+      imageUrl: absoluteImageUrl(image.url),
+    })),
+  };
+}
+
+function apiCard(card: ProductCard) {
+  const imageUrl = absoluteImageUrl(card.image);
+  return { ...card, image: imageUrl, imageUrl };
+}
+
+function apiLine(line: CartLine) {
+  const imageUrl = absoluteImageUrl(line.image);
+  return { ...line, image: imageUrl, imageUrl };
+}
+
+function apiSuggestProduct(product: SuggestProduct) {
+  const imageUrl = absoluteImageUrl(product.image);
+  return { ...product, image: imageUrl, imageUrl };
 }
 
 async function cartContext(request: Request, body: Record<string, unknown>) {
@@ -142,6 +171,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
   if (method === "GET" && parts.length === 1 && parts[0] === "openapi.json") {
     return NextResponse.json(openApiDocument());
   }
+  if (method === "GET" && parts.length === 1 && parts[0] === "health") return healthPayload();
   try {
     bootstrap();
   } catch {
@@ -180,7 +210,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         const query = url.searchParams.get("q") || "";
         const categorySlug = url.searchParams.get("category") || "";
         const filter = { cityId: city.id, query, categorySlug, brand, sort };
-        const products = productCards({ ...filter, limit, offset });
+        const products = productCards({ ...filter, limit, offset }).map(apiCard);
         const total = productCardTotal(filter);
         return apiOk({ city, acceptOrders: ordersAccepted(), products, total });
       }
@@ -188,14 +218,34 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       if (parts[0] === "categories" && parts[1]) {
         const node = categoryNode(parts[1]);
         if (!node) return apiError("not_found", "That category was not found.", 404);
-        return apiOk({ category: node, children: categoryChildren(node.id), products: productCards({ cityId: city.id, categorySlug: node.slug, limit: 48 }) });
+        const limit = Math.min(100, Math.max(1, num(url.searchParams.get("limit")) || 48));
+        const offset = Math.max(0, num(url.searchParams.get("offset")));
+        const filter = { cityId: city.id, categorySlug: node.slug };
+        return apiOk({
+          category: node,
+          children: categoryChildren(node.id),
+          products: productCards({ ...filter, limit, offset }).map(apiCard),
+          total: productCardTotal(filter),
+          limit,
+          offset,
+        });
       }
       if (parts[0] === "products" && parts[1]) {
         const product = publicProduct(parts[1], city.id);
         if (!product) return apiError("not_found", "That product was not found.", 404);
         return apiOk({ city, product });
       }
-      return apiOk({ city, ...suggestCatalog(url.searchParams.get("q") || "", city.slug) });
+      const limit = Math.min(50, Math.max(1, num(url.searchParams.get("limit")) || 20));
+      const page = Math.max(1, Math.floor(num(url.searchParams.get("page")) || 1));
+      const found = suggestCatalog(url.searchParams.get("q") || "", city.slug, { limit, offset: (page - 1) * limit });
+      return apiOk({
+        city,
+        categories: found.categories,
+        products: found.products.map(apiSuggestProduct),
+        total: found.total,
+        page,
+        limit,
+      });
     }
 
     if (key === "POST auth/otp") {
@@ -245,7 +295,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         const removed = setCartQty(cartId, itemId, 0);
         if (!removed.ok) return apiError("invalid", removed.error, 400);
       }
-      const lines = "error" in city ? [] : cartLines(cartId, city.id);
+      const lines = "error" in city ? [] : cartLines(cartId, city.id).map(apiLine);
       return apiOk({ cartId, city: "error" in city ? null : city, acceptOrders: ordersAccepted(), lines });
     }
 
@@ -318,7 +368,10 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const result = trackingPayload(num(parts[1]), { token: url.searchParams.get("token") || url.searchParams.get("t") || "", customerId: customer?.id });
       if (!result.ok) return apiError(result.code, result.error, 404);
-      return apiOk(result.data);
+      const data = result.data.pod?.photoUrl
+        ? { ...result.data, pod: { ...result.data.pod, photoUrl: absoluteImageUrl(result.data.pod.photoUrl) || result.data.pod.photoUrl } }
+        : result.data;
+      return apiOk(data);
     }
 
     if (key === "POST custom/quote") {
@@ -451,7 +504,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           pickupPhotoUrl,
         });
         if (!moved.ok) return apiError("invalid", moved.error, 400);
-        return apiOk({ status, pickupPhotoUrl });
+        return apiOk({ status, pickupPhotoUrl: absoluteImageUrl(pickupPhotoUrl) });
       }
       if (method === "POST" && parts[1] === "orders" && parts[3] === "pod") {
         const pod = await readPod(request);

@@ -4,6 +4,7 @@ import { getDb, getSqlite, nowIso } from "./db";
 import { customers, customerSessions, otpChallenges } from "./db/schema";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
+import { isTestPhone, testOtpCode } from "./sandbox";
 
 export type ApiCustomer = { id: number; name: string; phone: string; email: string };
 
@@ -33,6 +34,23 @@ export function issueCustomerToken(customerId: number): string {
 export function requestCustomerOtp(phoneRaw: string): { ok: true; devCode?: string } | { ok: false; code: string; error: string } {
   const phone = normalizePhone(phoneRaw);
   if (!phone) return { ok: false, code: "invalid", error: "Enter a 10-digit Indian mobile number." };
+  if (isTestPhone(phone)) {
+    const code = testOtpCode();
+    if (!code) return { ok: false, code: "otp_dispatch_disabled", error: "Test OTP is not configured." };
+    getDb()
+      .insert(otpChallenges)
+      .values({
+        channel: "sms",
+        destination: phone,
+        codeHash: hashOtp(code),
+        devCode: null,
+        attempts: 0,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        createdAt: nowIso(),
+      })
+      .run();
+    return { ok: true };
+  }
   const dispatch = process.env.CUSTOMER_OTP_DISPATCH === "true";
   const dev = otpDevMode();
   const canSend = Boolean(process.env.MSG91_AUTHKEY && process.env.MSG91_OTP_TEMPLATE_ID);

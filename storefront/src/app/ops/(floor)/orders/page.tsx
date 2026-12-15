@@ -1,3 +1,4 @@
+import { TestTag } from "@/components/test-tag";
 import { ErrorBanner, PageMain, TapLink, tapClass } from "@/components/ops/ui";
 import { SelectAll } from "@/components/ops/select-all";
 import { createPickListAction } from "@/lib/ops/floor-actions";
@@ -36,7 +37,7 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
                 <input type="checkbox" name="orderId" value={row.id} disabled={!row.payable || !canCreate} className="h-8 w-8 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-2xl font-extrabold">
-                    {row.number} <span className="text-lg font-semibold">· {row.itemCount} item · {row.qty} qty</span>
+                    {row.number}<TestTag on={row.isTest} /> <span className="text-lg font-semibold">· {row.itemCount} item · {row.qty} qty</span>
                   </span>
                   <span className="block text-lg font-semibold">
                     {row.name} · {row.area || row.pincode} · {row.paymentMethod.toUpperCase()} {formatInr(row.totalPaise)}

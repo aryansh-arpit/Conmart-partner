@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TestTag } from "@/components/test-tag";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { formatInr, formatWhen } from "@/lib/money";
@@ -20,7 +21,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const cities = getSqlite().prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
   const rows = getSqlite()
     .prepare(
-      `SELECT o.id, o.number, o.status, o.total_paise as total, o.guest_name as name, o.guest_phone as phone,
+      `SELECT o.id, o.number, o.status, o.total_paise as total, o.guest_name as name, o.guest_phone as phone, o.is_test as isTest,
         o.pincode, o.created_at as createdAt, c.name as city, s.name as store, r.name as rider
        FROM orders o
        JOIN cities c ON c.id = o.city_id
@@ -30,7 +31,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
        ORDER BY o.id DESC LIMIT 200`,
     )
     .all({ city: cityId, store: storeId }) as {
-      id: number; number: string; status: string; total: number; name: string; phone: string; pincode: string; createdAt: string; city: string; store: string | null; rider: string | null;
+      id: number; number: string; status: string; total: number; name: string; phone: string; pincode: string; createdAt: string; city: string; store: string | null; rider: string | null; isTest: number;
     }[];
   return (
     <div className="space-y-4">
@@ -49,7 +50,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <div className="space-y-2">
               {rows.filter((order) => order.status === status).map((order) => (
                 <Link key={order.id} href={`/admin/orders/${order.id}`} className="block rounded-xl border border-line p-2 text-sm">
-                  <p className="font-semibold">{order.number}</p>
+                  <p className="font-semibold">{order.number}<TestTag on={order.isTest} /></p>
                   <p>{order.name} · {order.city}</p>
                   <p className="text-steel">{formatInr(order.total)} · {order.pincode}</p>
                   <p className="text-xs text-steel">{formatWhen(order.createdAt)}{order.rider ? ` · ${order.rider}` : ""}</p>

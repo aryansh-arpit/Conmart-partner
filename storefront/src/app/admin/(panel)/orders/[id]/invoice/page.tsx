@@ -27,7 +27,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </div>
         <div className="text-right">
           <p className="font-semibold">Tax invoice</p>
-          <p>{order.number}</p>
+          <p>{order.number}{order.isTest ? " · TEST" : ""}</p>
           <p>{formatWhen(order.createdAt)}</p>
           <p>Place of supply: {city.name}</p>
         </div>

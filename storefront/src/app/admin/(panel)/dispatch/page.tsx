@@ -1,3 +1,4 @@
+import { TestTag } from "@/components/test-tag";
 import { dispatchAssign, pushSyncPing } from "@/lib/actions/phase2";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
@@ -13,7 +14,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
   const query = await searchParams;
   const sqlite = getSqlite();
   const orders = sqlite.prepare(
-    `SELECT o.id, o.number, o.status, o.delivery_status as deliveryStatus, o.guest_name as name, o.address_line as address,
+    `SELECT o.id, o.number, o.status, o.is_test as isTest, o.delivery_status as deliveryStatus, o.guest_name as name, o.address_line as address,
             o.pincode, o.load_grams as loadGrams, o.vehicle_class as vehicleClass, o.failure_reason as failureReason,
             o.pod_photo_url as podPhoto, o.pod_recipient as podRecipient, o.pod_otp as podOtp, o.pod_verified_at as podAt,
             o.total_paise as total, o.city_id as cityId, c.name as cityName, w.name as warehouseName
@@ -23,9 +24,9 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
      ORDER BY o.id DESC LIMIT 40`,
   ).all() as Record<string, string | number | null>[];
   const riders = sqlite.prepare(
-    `SELECT r.id, r.name, r.vehicle_type as vehicleType, r.max_load_kg as maxLoadKg, r.online, r.city_id as cityId, c.name as city
+    `SELECT r.id, r.name, r.vehicle_type as vehicleType, r.max_load_kg as maxLoadKg, r.online, r.is_test as isTest, r.city_id as cityId, c.name as city
      FROM riders r LEFT JOIN cities c ON c.id = r.city_id WHERE r.active = 1 ORDER BY c.name, r.name`,
-  ).all() as { id: number; name: string; vehicleType: string; maxLoadKg: number; online: number; cityId: number; city: string }[];
+  ).all() as { id: number; name: string; vehicleType: string; maxLoadKg: number; online: number; isTest: number; cityId: number; city: string }[];
   const sync = recentSync(8);
   return (
     <div className="space-y-4">
@@ -44,7 +45,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
         const cityRiders = riders.filter((rider) => rider.cityId === Number(order.cityId));
         return (
           <article key={String(order.id)} className="space-y-2 rounded-2xl border border-line bg-white p-3">
-            <p className="font-semibold">{order.number} · {order.cityName} · {formatInr(Number(order.total))}</p>
+            <p className="font-semibold">{order.number}<TestTag on={Number(order.isTest)} /> · {order.cityName} · {formatInr(Number(order.total))}</p>
             <p className="text-sm">{order.name} · {order.address} {order.pincode}</p>
             <p className="text-sm">{formatKg(Number(order.loadGrams || 0))} · {String(order.vehicleClass || "unplanned").replaceAll("_", " ")} · {order.warehouseName || "No warehouse"} · {order.deliveryStatus || order.status}</p>
             <ul className="text-sm">{items.map((item) => <li key={item.name}>{item.qty} × {item.name}</li>)}</ul>
@@ -53,7 +54,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                 <input type="hidden" name="orderId" value={String(order.id)} />
                 <input type="hidden" name="mode" value="manual" />
                 <select name="riderId" className="h-11 rounded-lg border border-line px-2">
-                  {cityRiders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name} · {rider.vehicleType} · {rider.maxLoadKg} kg{rider.online ? " · online" : ""}</option>)}
+                  {cityRiders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}{rider.isTest ? " · TEST" : ""} · {rider.vehicleType} · {rider.maxLoadKg} kg{rider.online ? " · online" : ""}</option>)}
                 </select>
                 <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Assign</button>
               </form>

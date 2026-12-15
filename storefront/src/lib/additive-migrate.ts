@@ -24,6 +24,8 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "offered_at", "ALTER TABLE orders ADD COLUMN offered_at text"],
   ["orders", "accepted_at", "ALTER TABLE orders ADD COLUMN accepted_at text"],
   ["orders", "pickup_photo_url", "ALTER TABLE orders ADD COLUMN pickup_photo_url text NOT NULL DEFAULT ''"],
+  ["orders", "is_test", "ALTER TABLE orders ADD COLUMN is_test integer NOT NULL DEFAULT 0"],
+  ["riders", "is_test", "ALTER TABLE riders ADD COLUMN is_test integer NOT NULL DEFAULT 0"],
 ];
 
 const TABLES = [

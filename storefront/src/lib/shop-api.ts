@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "./accept-orders";
+import { canPlaceOrder, isTestPhone } from "./sandbox";
 import { createApiOrder } from "./api-orders";
 import { prepareCheckout } from "./checkout";
 import type { CustomConfig } from "./catalog-import";
@@ -144,7 +145,7 @@ export function placeCustomApiOrder(input: {
   intent: "quote" | "order";
   customerId?: number | null;
 }): { ok: true; orderId: number; number: string; token: string } | { ok: false; code: string; error: string } {
-  if (input.intent !== "quote" && !ordersAccepted()) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
+  if (input.intent !== "quote" && !canPlaceOrder(input.phone)) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const loaded = readCustom(input.slug);
   if ("error" in loaded) return { ok: false, code: "invalid", error: loaded.error };
   const quote = quoteCustom(input);
@@ -188,6 +189,7 @@ export function placeCustomApiOrder(input: {
       taxPaise: gstFromInclusive(totalPaise, loaded.product.gstRateBps),
       totalPaise,
       note,
+      isTest: isTestPhone(phone),
       createdAt: nowIso(),
       updatedAt: nowIso(),
     })
@@ -229,7 +231,7 @@ export async function placeCartOrder(input: {
   dropLat?: number;
   dropLon?: number;
 }) {
-  if (!ordersAccepted()) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
+  if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "" });
   if (!prepared.ok) return { ok: false as const, code: "invalid", error: prepared.error };
   const placed = await createApiOrder({

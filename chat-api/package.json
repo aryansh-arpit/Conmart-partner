@@ -1,0 +1,1 @@
+{"name":"conmart-chat-api","private":true,"type":"module","engines":{"node":">=20"},"scripts":{"start":"node server.mjs"},"build":"20261215-053730"}

@@ -18,22 +18,22 @@ export default async function HomePage() {
   const shop = await shopContext();
   const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
   const cart = new Map(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
-  const recommended = productCards({ cityId: shop.cityId, limit: 8 });
+  const recommended = productCards({ cityId: shop.cityId, limit: 12 });
   const sections = shop.categories.map((category) => ({
     category,
-    products: loadListing({ cityId: shop.cityId, categoryId: category.id, includeChildren: true }).slice(0, 4),
+    products: loadListing({ cityId: shop.cityId, categoryId: category.id, includeChildren: true }).slice(0, 12),
   }));
   return (
     <div className="pb-8">
-      <section className="cm-card mx-3 mt-3 px-4 py-3 md:mx-6">
+      <section className="cm-card px-4 py-3">
         <h1 className="text-lg font-extrabold md:text-xl">{city.storeTitle}</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-steel">
           <DeliveryPill city={city} />
           {city.addressLine}
         </p>
       </section>
-      <div className="mt-3 grid items-start gap-3 md:mx-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <section id="shop-categories" className="cm-card mx-3 p-4 md:mx-3">
+      <div className="mt-3 grid items-start gap-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <section id="shop-categories" className="cm-card p-4">
           <h2 className="text-xl font-extrabold">Shop by category</h2>
           <p className="text-sm text-steel">Explore the materials that shape your next project.</p>
           <div className="mt-3 grid grid-cols-4 gap-2 md:grid-cols-2">
@@ -48,36 +48,36 @@ export default async function HomePage() {
             ))}
           </div>
         </section>
-        <div className="mx-3 md:mx-3"><BannerCarousel /></div>
+        <div><BannerCarousel /></div>
       </div>
       <TrustAndCalculators city={city} lang={shop.lang} whatsapp={shop.settings.whatsapp || ""} />
-      <section className="mx-3 mt-6 md:mx-6">
+      <section className="mt-6">
         <h2 className="text-xl font-extrabold">Recommended Products</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-4 lg:grid-cols-7">
+        <div className="cm-product-grid mt-3">
           {recommended.map((product, index) => (
             <ProductCard key={product.id} {...product} priority={index < 2} cartQty={cart.get(product.variantId)?.qty || 0} itemId={cart.get(product.variantId)?.itemId} />
           ))}
         </div>
       </section>
-      <nav className="sticky top-[108px] z-20 mt-6 flex gap-2 overflow-x-auto border-b border-line bg-paper px-3 py-2 md:top-[73px] md:px-6">
+      <nav className="sticky top-[108px] z-20 mt-6 flex gap-2 overflow-x-auto border-b border-line bg-paper py-2 md:top-[73px]">
         {shop.categories.map((category) => (
           <a key={category.id} href={`#cat-${category.slug}`} className="shrink-0 rounded-full border border-line bg-white px-3.5 py-1.5 text-[13.5px] font-semibold text-[#3B3F3C]">{category.name}</a>
         ))}
       </nav>
       {sections.map(({ category, products }) => (
-        <section key={category.id} id={`cat-${category.slug}`} className="mx-3 mt-5 scroll-mt-28 md:mx-6">
+        <section key={category.id} id={`cat-${category.slug}`} className="mt-5 scroll-mt-28">
           <div className="mb-3 flex items-end justify-between gap-3">
             <h2 className="text-lg font-extrabold md:text-xl">{category.name}</h2>
             <Link href={`/c/${category.slug}`} className="text-sm font-bold text-coral-dk">View all</Link>
           </div>
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 lg:grid-cols-7">
+          <div className="cm-product-grid">
             {products.map((product) => (
               <ProductCard key={product.id} {...product} cartQty={cart.get(product.variantId)?.qty || 0} itemId={cart.get(product.variantId)?.itemId} />
             ))}
           </div>
         </section>
       ))}
-      <section className="mx-3 mt-10 grid gap-4 md:mx-6 md:grid-cols-[1.4fr_.8fr] md:items-center">
+      <section className="mt-10 grid gap-4 md:grid-cols-[1.4fr_.8fr] md:items-center">
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-navy">Conmart · {city.name}</p>
           <h2 className="mt-1 text-4xl font-extrabold tracking-tight">Materials, considered.</h2>
@@ -89,7 +89,7 @@ export default async function HomePage() {
           <p className="mt-2 text-2xl font-extrabold leading-tight">Reliable brands.<br />Clear choices.<br />Right to site.</p>
         </aside>
       </section>
-      <p className="mx-3 mt-4 text-center text-sm text-steel md:mx-6">Genuine brands · GST invoice · Site delivery · Bulk orders welcome</p>
+      <p className="mt-4 text-center text-sm text-steel">Genuine brands · GST invoice · Site delivery · Bulk orders welcome</p>
     </div>
   );
 }

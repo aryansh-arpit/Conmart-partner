@@ -117,7 +117,7 @@ export async function requireStaff(perm?: string): Promise<StaffSession> {
   if (!user) redirect("/admin/login");
   if (perm && !can(user.role, perm)) {
     if (user.role === "rider") redirect("/rider");
-    if (can(user.role, "ops") && !can(user.role, "dashboard")) redirect("/ops");
+    if (can(user.role, "ops") && !can(user.role, "dashboard")) redirect("/desk");
     if (can(user.role, "dashboard")) redirect("/admin?error=not-allowed");
     redirect("/admin/login");
   }

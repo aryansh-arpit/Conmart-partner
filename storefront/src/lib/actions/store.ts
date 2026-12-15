@@ -7,15 +7,10 @@ import {
   cartId,
   currentCustomer,
   ensureCartId,
-  hashOtp,
   loginCustomer,
   logoutCustomer,
-  newOtpCode,
-  otpDevMode,
   razorpayEnabled,
   readPin,
-  recentOtpCount,
-  safeEqual,
   setLang,
   setPin,
 } from "../auth";
@@ -28,7 +23,8 @@ import { gstFromInclusive } from "../pricing";
 import { lookupPin } from "../read";
 import { getDb, nowIso, one, sql } from "../db";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
-import { checkoutSchema, otpRequestSchema } from "../validate";
+import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
+import { checkoutSchema } from "../validate";
 import {
   cartItems,
   carts,
@@ -38,7 +34,6 @@ import {
   orderEvents,
   orderItems,
   orders,
-  otpChallenges,
   products,
 } from "../db/schema";
 import { normalizeGstin, normalizePhone, validGstin } from "../phone";
@@ -93,113 +88,32 @@ export async function updateCartItem(formData: FormData) {
   if (!item || item.cartId !== id) return;
   if (!Number.isFinite(qty) || qty <= 0) db.delete(cartItems).where(eq(cartItems.id, itemId)).run();
   else db.update(cartItems).set({ qty: Math.min(999, Math.floor(qty)) }).where(eq(cartItems.id, itemId)).run();
-  revalidatePath("/cart");
+  revalidatePath("/", "layout");
 }
 
-export async function requestOtp(formData: FormData): Promise<{ error?: string; sent?: boolean }> {
+export async function requestOtp(formData: FormData): Promise<{ error?: string; sent?: boolean; dev?: boolean; devCode?: string }> {
   await assertSameOrigin();
-  if (!rateLimit(`otp-ip:${await clientIp()}`, 10, 60 * 60 * 1000)) return { error: "Too many codes from this network. Try again later." };
-  const parsed = otpRequestSchema.safeParse({
-    channel: String(formData.get("channel") || "sms"),
-    phone: String(formData.get("phone") || ""),
-    email: String(formData.get("email") || ""),
+  const result = await issueCustomerOtp({
+    phoneRaw: String(formData.get("phone") || ""),
+    ip: await clientIp(),
   });
-  if (!parsed.success) return { error: "Check the phone or email and try again." };
-  const channel = parsed.data.channel;
-  const phone = normalizePhone(parsed.data.phone || "");
-  const email = (parsed.data.email || "").trim().toLowerCase();
-  const destination = channel === "email" ? email : phone;
-  if (channel === "email") {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
-    if (!otpDevMode() && !process.env.RESEND_API_KEY) return { error: "Email OTP is not configured." };
-  } else if (!phone) {
-    return { error: "Enter a 10-digit Indian mobile number." };
-  }
-  if (!destination) return { error: "Enter a phone or email." };
-  if (recentOtpCount(destination) >= 5) return { error: "Too many codes. Try again in an hour." };
-  const code = newOtpCode();
-  const dev = otpDevMode();
-  getDb()
-    .insert(otpChallenges)
-    .values({
-      channel,
-      destination,
-      codeHash: hashOtp(code),
-      devCode: dev ? code : null,
-      attempts: 0,
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-      createdAt: nowIso(),
-    })
-    .run();
-  if (channel === "sms" && process.env.MSG91_AUTHKEY && process.env.MSG91_OTP_TEMPLATE_ID && phone) {
-    const url = new URL("https://control.msg91.com/api/v5/otp");
-    url.searchParams.set("template_id", process.env.MSG91_OTP_TEMPLATE_ID);
-    url.searchParams.set("mobile", phone);
-    url.searchParams.set("otp", code);
-    url.searchParams.set("otp_expiry", "10");
-    const response = await fetch(url, { method: "POST", headers: { authkey: process.env.MSG91_AUTHKEY } });
-    if (!response.ok && !dev) return { error: "Could not send the SMS code." };
-  } else if (channel === "email" && process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
-        to: [email],
-        subject: "Your Conmart code",
-        text: `Your Conmart login code is ${code}. It expires in 10 minutes.`,
-      }),
-    });
-    if (!response.ok && !dev) return { error: "Could not send the email code." };
-  } else if (!dev) {
-    return { error: "OTP is not configured yet. Set MSG91 or turn on OTP_DEV_MODE." };
-  }
+  if (!result.ok) return { error: result.error };
+  if (result.devCode) return { sent: true, dev: true, devCode: result.devCode };
   return { sent: true };
 }
 
-export async function verifyOtp(formData: FormData): Promise<{ error?: string }> {
+export async function verifyOtp(formData: FormData): Promise<{ error?: string; ok?: boolean }> {
   await assertSameOrigin();
-  if (!rateLimit(`otp-verify:${await clientIp()}`, 20, 60 * 60 * 1000)) return { error: "Too many attempts. Try again later." };
-  const channel = String(formData.get("channel") || "sms");
-  const phone = normalizePhone(String(formData.get("phone") || ""));
-  const email = String(formData.get("email") || "").trim().toLowerCase();
-  const destination = channel === "email" ? email : phone;
-  const code = String(formData.get("code") || "").replace(/\D/g, "");
-  if (!destination || code.length !== 6) return { error: "Enter the 6-digit code." };
-  const db = getDb();
-  const challenge = db
-    .select()
-    .from(otpChallenges)
-    .all()
-    .filter((row) => row.destination === destination && !row.consumedAt)
-    .sort((a, b) => b.id - a.id)[0];
-  if (!challenge || challenge.expiresAt < nowIso()) return { error: "That code has expired. Request a new one." };
-  if (challenge.attempts >= 5) return { error: "Too many tries. Request a new code." };
-  if (!safeEqual(challenge.codeHash, hashOtp(code))) {
-    db.update(otpChallenges).set({ attempts: challenge.attempts + 1 }).where(eq(otpChallenges.id, challenge.id)).run();
-    return { error: "That code does not match." };
-  }
-  db.update(otpChallenges).set({ consumedAt: nowIso() }).where(eq(otpChallenges.id, challenge.id)).run();
-  let customer = phone
-    ? db.select().from(customers).where(eq(customers.phone, phone)).get()
-    : db.select().from(customers).all().find((row) => row.email === email);
-  if (!customer) {
-    const inserted = db
-      .insert(customers)
-      .values({
-        phone: phone || null,
-        email: email || "",
-        name: "",
-        createdAt: nowIso(),
-      })
-      .run();
-    customer = db.select().from(customers).where(eq(customers.id, Number(inserted.lastInsertRowid))).get();
-  }
-  if (!customer) return { error: "Could not open the account." };
-  await loginCustomer(customer.id);
+  const result = verifyCustomerOtp({
+    phoneRaw: String(formData.get("phone") || ""),
+    code: String(formData.get("code") || ""),
+  });
+  if (!result.ok) return { error: result.error };
+  await loginCustomer(result.customerId);
   const id = await cartId();
-  if (id) db.update(carts).set({ customerId: customer.id }).where(eq(carts.id, id)).run();
-  redirect("/account/orders");
+  if (id) getDb().update(carts).set({ customerId: result.customerId }).where(eq(carts.id, id)).run();
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function logout() {
@@ -235,7 +149,6 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   });
   if (!prepared.ok) return { error: prepared.error };
   const name = parsed.data.name;
-  const phone = normalizePhone(parsed.data.phone);
   const email = parsed.data.email || "";
   const address = parsed.data.address;
   const area = parsed.data.area || "";
@@ -244,13 +157,14 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   const note = parsed.data.note || "";
   const method = parsed.data.payment;
   if (name.length < 2) return { error: "Add the name for the delivery." };
-  if (!phone) return { error: "Add a 10-digit mobile number." };
   if (address.length < 8) return { error: "Add the site or house address." };
   if (!validGstin(gstin)) return { error: "That GSTIN does not look valid." };
   if (method === "razorpay" && !razorpayEnabled()) return { error: "Online payment is not switched on." };
   const customer = await currentCustomer();
+  if (!customer) return { error: "Order place karne se pehle mobile number se login karein." };
+  const phone = normalizePhone(customer.phone);
+  if (!phone) return { error: "Add a 10-digit mobile number." };
   if (method === "khata") {
-    if (!customer) return { error: "Khata is available after you log in." };
     if (customer.khataLimitPaise <= 0) return { error: "No khata limit is set on this account." };
     if (customer.khataBalancePaise + prepared.quote.totalPaise > customer.khataLimitPaise) {
       return { error: "This order would cross the khata limit." };
@@ -263,25 +177,15 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   try {
     db.transaction((tx) => {
       takeStock(prepared.store.id, prepared.lines);
-      let customerId = customer?.id ?? null;
-      const byPhone = tx.select().from(customers).where(eq(customers.phone, phone)).get();
-      if (byPhone) {
-        customerId = byPhone.id;
-        tx.update(customers)
-          .set({
-            name: name || byPhone.name,
-            email: email || byPhone.email,
-            gstin: gstin || byPhone.gstin,
-          })
-          .where(eq(customers.id, byPhone.id))
-          .run();
-      } else if (!customerId) {
-        const inserted = tx
-          .insert(customers)
-          .values({ phone, email, name, gstin, createdAt: nowIso() })
-          .run();
-        customerId = Number(inserted.lastInsertRowid);
-      }
+      const customerId = customer.id;
+      tx.update(customers)
+        .set({
+          name: name || customer.name,
+          email: email || customer.email,
+          gstin: gstin || customer.gstin,
+        })
+        .where(eq(customers.id, customerId))
+        .run();
       const paymentStatus = method === "cod" ? "pending" : method === "khata" ? "credit" : "pending";
       const inserted = tx
         .insert(orders)

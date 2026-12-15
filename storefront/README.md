@@ -10,9 +10,9 @@ Branch `staging/storefront-mvp` is the shop MVP. Do not merge it to `main`. `mai
 
 The free service has no disk. `DATABASE_URL` is `file:/tmp/storefront.db`. Every boot with an empty database loads `data/seed/catalog-source.json` (667 construction SKUs from the product workbook) and `data/seed/custom-source.json` (13 made-to-order products). Orders disappear when the free instance restarts. Set `ADMIN_PASSWORD` before the first boot. If it is missing while `ENV` is `production` or `staging`, the process stays up, the owner is not created, and `/api/health` returns 503 with the reason.
 
-`OTP_DEV_MODE=true` stores login codes only in Admin → OTP log. They are not printed in the server log and not shown on the customer page.
+`OTP_DEV_MODE=true` shows the login code in a yellow test banner on the customer login sheet. The code is hashed in SQLite. It is not written to the server log. When `MSG91_AUTH_KEY` (or `MSG91_AUTHKEY`) and `MSG91_OTP_TEMPLATE_ID` are set, MSG91 sends the SMS and the banner is hidden.
 
-Google login is hidden until both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Register this redirect URI, with no trailing slash on the origin:
+Customer login is mobile number and SMS OTP only. The Google button is not shown. The Google callback routes stay in place if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set later. Register this redirect URI, with no trailing slash on the origin:
 
 `{APP_BASE_URL}/api/auth/google/callback`
 
@@ -42,6 +42,30 @@ On an empty database the first boot loads `data/catalog.json` (727 products impo
 - Password: `conmart-local` when `ADMIN_PASSWORD` is unset and `ENV` is not `production`
 
 `npm run dev` is the hot-reload server.
+
+## Warehouse ops
+
+The touchscreen desk is `/ops` (PIN login, separate from the customer and admin cookies). The older store desk for accepting placed orders is `/desk`.
+
+Demo warehouse data is manual and refuses `ENV=production` or `ENV=staging`:
+
+```bash
+cd storefront
+npm run seed:ops
+```
+
+That creates Lucknow warehouse `LKO-WH1`, racks A and B, bins A-01, A-02 and B-01, two suppliers, an open PO when the catalog has a priced variant, and one staff ID per role. Demo PINs, not for a live warehouse: Receiver `RCV01` / `1111`, Picker `PCK01` / `2222`, Packer `PKR01` / `3333`, Dispatcher `DSP01` / `4444`, Supervisor `SUP01` / `5555`, Manager `MGR01` / `6666`.
+
+Production bootstrap does not create demo staff or racks. It is safe to run more than once, including when `ENV=production`. Put a 4–6 digit PIN in the environment. The script does not print it.
+
+```bash
+cd storefront
+OPS_BOOTSTRAP_PIN=•••• npm run ops:bootstrap
+```
+
+That ensures warehouse `LKO-WH1` (Conmart Lucknow Warehouse, Lucknow) and manager `MGR-ARPIT` (Arpit Agarwal) on that warehouse. A second run leaves an existing PIN unchanged.
+
+GRN photos are written to `OPS_PHOTO_DIR`. When it is unset, files go to `data/ops-photos` in the storefront directory. On a disk, set `OPS_PHOTO_DIR=/opt/conmart/data/ops-photos`.
 
 Refresh the catalog from Hyperzod:
 
@@ -92,12 +116,12 @@ If Render shows a different `*.onrender.com` hostname for the storefront service
 | `APP_BASE_URL` | Public origin, no trailing slash. Used for canonical links and the sitemap. |
 | `ADMIN_EMAIL` | Owner login. Default `owner@conmart.in`. |
 | `ADMIN_PASSWORD` | Owner password. Created only when the staff table is empty. Required when `ENV` is `production` or `staging`. |
-| `OTP_DEV_MODE` | `true` stores the login code in Admin → OTP log and the server log. Forced off in production unless you set it to `true`. The code is never shown on the customer page. |
-| `MSG91_AUTHKEY` | MSG91 auth key for SMS OTP. |
-| `MSG91_OTP_TEMPLATE_ID` | DLT-approved OTP template. OTP SMS is skipped until this is set. |
-| `MSG91_SENDER_ID` | Sender id, when the template needs it. |
+| `OTP_DEV_MODE` | `true` returns the login code to the login sheet as a yellow test banner. Off in production unless set to `true`. Codes are not written to the server log. |
+| `MSG91_AUTH_KEY` | MSG91 auth key for the login OTP SMS. `MSG91_AUTHKEY` is accepted as the same value. |
+| `MSG91_OTP_TEMPLATE_ID` | DLT-approved OTP template id. Required together with the auth key. |
+| `MSG91_SENDER_ID` | DLT sender id, sent when the template needs it. |
 | `MSG91_ORDER_TEMPLATE_ID` | Optional order-status SMS flow. |
-| `RESEND_API_KEY` | Optional. Sends the admin new-order email and email OTP. |
+| `RESEND_API_KEY` | Optional. Sends the admin new-order email. |
 | `EMAIL_FROM` | From address on that Resend account. |
 | `ADMIN_NOTIFY_EMAIL` | Inbox for new orders. Falls back to the store email in Settings. |
 | `RAZORPAY_KEY_ID` | Razorpay key. Online payment is hidden until both Razorpay values are set. |
@@ -156,7 +180,7 @@ Cash on delivery is on. Razorpay appears only when both keys are set. Khata is a
 - Staff, customer, and cart cookies are `HttpOnly` and `SameSite=Lax`. They are marked `Secure` in production.
 - Staff passwords are hashed with Argon2id. Older scrypt hashes are upgraded on the next successful login.
 - Every admin page and action checks the signed-in role on the server. A store manager cannot open owner settings by typing the URL.
-- Login, OTP, and checkout are rate limited. OTP codes are hashed. In production the plain code is not stored unless `OTP_DEV_MODE=true`.
+- Login, OTP, and checkout are rate limited in SQLite (30 seconds and 5 sends an hour per mobile number, 20 sends an hour per IP). OTP codes are hashed, expire in 5 minutes, and lock after 5 wrong tries. The plain code is not stored or logged unless `OTP_DEV_MODE=true` and MSG91 is not configured.
 - Mutations reject a foreign `Origin`. The catalog download rejects cross-site requests.
 - Checkout, login, and OTP inputs are checked with Zod. Prices, delivery, coupons, and stock are read from the database again at checkout. The browser cannot send a price.
 - Razorpay's return signature is checked, then the payment is fetched from Razorpay and the amount must match the order. `POST /api/razorpay/webhook` checks `RAZORPAY_WEBHOOK_SECRET` before it marks an order paid.

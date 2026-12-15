@@ -17,6 +17,7 @@ export type ListingItem = {
   variantId: number;
   listing: string;
   featured: boolean;
+  categoryId: number;
   facets: Record<string, string[]>;
 };
 
@@ -86,13 +87,76 @@ export function facetCounts(items: ListingItem[], query: ListingQuery, keys: str
     const pool = items.filter((item) => matchesListing(item, query, key));
     const map = new Map<string, number>();
     for (const item of pool) {
-      for (const value of item.facets[key] || []) map.set(value, (map.get(value) || 0) + 1);
+      const seen = new Set<string>();
+      for (const value of item.facets[key] || []) {
+        if (seen.has(value)) continue;
+        seen.add(value);
+        map.set(value, (map.get(value) || 0) + 1);
+      }
     }
     out[key] = [...map.entries()]
       .map(([value, count]) => ({ value, count }))
       .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
   }
   return out;
+}
+
+const ONE_PER_PRODUCT = new Set(["pack", "bag_kg", "size", "length_m", "thickness_mm", "diameter_mm", "sqmm"]);
+
+function compact(value: string): string {
+  return value.replace(/\s+/g, "").trim().toLowerCase();
+}
+
+function mentions(haystack: string, value: string): boolean {
+  const needle = compact(value);
+  const text = compact(haystack);
+  if (!needle || !text) return false;
+  let from = 0;
+  while (from <= text.length - needle.length) {
+    const index = text.indexOf(needle, from);
+    if (index < 0) return false;
+    const before = index === 0 ? "" : text[index - 1];
+    const after = text[index + needle.length] || "";
+    if ((!before || !/[0-9.]/.test(before)) && (!after || !/[0-9.]/.test(after))) return true;
+    from = index + 1;
+  }
+  return false;
+}
+
+export function listedFacetValues(facets: Record<string, string[]>, hints: { size?: string; name?: string } = {}): Record<string, string[]> {
+  const sizeHint = (hints.size || "").replace(/\s+/g, " ").trim();
+  const nameHint = hints.name || "";
+  const out: Record<string, string[]> = {};
+  for (const [key, raw] of Object.entries(facets)) {
+    const values = [...new Set(raw.map((value) => value.trim()).filter(Boolean))];
+    if (!values.length) continue;
+    if (!ONE_PER_PRODUCT.has(key) || values.length === 1) {
+      out[key] = values;
+      continue;
+    }
+    const bySize = sizeHint ? values.find((value) => compact(value) === compact(sizeHint) || mentions(sizeHint, value)) : undefined;
+    const byName = values
+      .slice()
+      .sort((a, b) => b.length - a.length || a.localeCompare(b))
+      .find((value) => mentions(nameHint, value));
+    out[key] = [bySize || byName || values.slice().sort((a, b) => a.localeCompare(b))[0]];
+  }
+  return out;
+}
+
+export function isListedInCity(item: { qty: number; listing: string }): boolean {
+  if (item.listing === "custom") return true;
+  return Number(item.qty) > 0;
+}
+
+export function countByCategory(items: { id: number; categoryId: number }[]): Map<number, number> {
+  const groups = new Map<number, Set<number>>();
+  for (const item of items) {
+    const ids = groups.get(item.categoryId) || new Set<number>();
+    ids.add(item.id);
+    groups.set(item.categoryId, ids);
+  }
+  return new Map([...groups].map(([categoryId, ids]) => [categoryId, ids.size]));
 }
 
 export function visibleFacetDefs(defs: FacetDef[], counts: Record<string, { value: string; count: number }[]>): FacetDef[] {

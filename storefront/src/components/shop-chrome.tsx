@@ -3,6 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { LoginProvider, useLogin } from "@/components/customer-login";
+import { PageContainer } from "@/components/page-container";
 import { LiveSearch } from "@/components/live-search";
 import { checkPincode } from "@/lib/actions/store";
 import type { CityProfile } from "@/lib/city-ui";
@@ -25,7 +27,7 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
     pin.status === "soon" ? `${pin.cityName} is listed, but delivery is not open there yet.` :
     `We deliver to ${pin.code} · ${pin.cityName}. Aim: ${pin.timing}.`;
   return (
-    <section className="cm-soft mx-3 mt-3 md:mx-6">
+    <section className="cm-soft cm-pin">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3 py-3 text-left md:px-4">
         <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
         <span className="min-w-0 flex-1">
@@ -51,11 +53,39 @@ export function DeliveryPill({ city }: { city: CityProfile }) {
   return <span className="rounded-full bg-[#E7F2F1] px-2 py-1 text-xs font-bold text-navy">{rain ? "75–90 min delivery" : city.badge}</span>;
 }
 
+function AccountGlyph() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden className="fill-none stroke-current stroke-[1.8]">
+      <circle cx="12" cy="8" r="3.2" />
+      <path d="M5 19.2c1.4-3 3.8-4.4 7-4.4s5.6 1.4 7 4.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function HeaderAccount({ compact }: { compact?: boolean }) {
+  const { loggedIn, openLogin } = useLogin();
+  const className = compact
+    ? "grid h-11 w-11 shrink-0 place-items-center rounded-full text-navy md:hidden"
+    : "hidden h-11 w-11 shrink-0 place-items-center rounded-full text-navy md:grid";
+  if (loggedIn) {
+    return <Link href="/account/orders" aria-label="Account" className={className}><AccountGlyph /></Link>;
+  }
+  return <button type="button" aria-label="Account" className={className} onClick={() => openLogin("/account/orders")}><AccountGlyph /></button>;
+}
+
+function AccountTab() {
+  const { loggedIn, openLogin } = useLogin();
+  const className = "flex min-h-11 w-full flex-col items-center justify-center px-1 text-[11px] font-semibold";
+  if (loggedIn) return <Link href="/account/orders" className={className}>Account</Link>;
+  return <button type="button" className={className} onClick={() => openLogin("/account/orders")}>Account</button>;
+}
+
 export function ShopChrome({
   city,
   pin,
-  count,
+  count: serverCount,
   categories,
+  loggedIn,
   children,
   footer,
 }: {
@@ -63,9 +93,20 @@ export function ShopChrome({
   pin: PinSummary;
   count: number;
   categories: { slug: string; name: string }[];
+  loggedIn: boolean;
   children: ReactNode;
   footer: ReactNode;
 }) {
+  const [count, setCount] = useState(serverCount);
+  useEffect(() => setCount(serverCount), [serverCount]);
+  useEffect(() => {
+    const onCount = (event: Event) => {
+      const next = Number((event as CustomEvent).detail);
+      if (Number.isFinite(next) && next >= 0) setCount(next);
+    };
+    window.addEventListener("conmart:cart-count", onCount);
+    return () => window.removeEventListener("conmart:cart-count", onCount);
+  }, []);
   const [weather, setWeather] = useState<WeatherKind>("loading");
   const [notice, setNotice] = useState(true);
   const [menu, setMenu] = useState(false);
@@ -102,8 +143,9 @@ export function ShopChrome({
   const rain = weather === "rain";
   const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
   return (
+    <LoginProvider loggedIn={loggedIn}>
     <WeatherContext.Provider value={weather}>
-      <div className="safe-bottom md:pb-8">
+      <div className="cm-shop safe-bottom md:pb-8">
         {notice ? (
           <div className={`no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
             <p className="truncate">
@@ -113,7 +155,7 @@ export function ShopChrome({
           </div>
         ) : null}
         <header className={`no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen ? "z-50" : "z-30"}`}>
-          <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-3 py-2 md:px-6 md:py-2.5">
+          <div className="cm-page flex items-center gap-3 py-2 md:py-2.5">
             <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
             <Link href="/" className="shrink-0">
               <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
@@ -129,21 +171,22 @@ export function ShopChrome({
               <p className="truncate text-base font-extrabold leading-tight">{delivery}</p>
               <p className="truncate text-xs text-steel">📍 {pin?.status === "ok" ? pin.code : city.locality}</p>
             </div>
+            <HeaderAccount compact />
             <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white md:hidden">
               Cart
               {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
             </Link>
             <div className="hidden min-w-0 flex-1 md:block"><LiveSearch citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
-            <Link href="/account/login" className="hidden text-sm font-semibold md:inline">Login</Link>
+            <HeaderAccount />
             <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
               Cart
               {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
             </Link>
           </div>
-          <div className="px-3 pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
+          <div className="cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
           {menu ? (
-            <nav className="hidden max-h-64 overflow-auto border-t border-line bg-white px-6 py-3 md:block">
+            <nav className="cm-page hidden max-h-64 overflow-auto border-t border-line bg-white py-3 md:block">
               <div className="flex flex-wrap gap-2">
                 {categories.map((category) => (
                   <Link key={category.slug} href={`/c/${category.slug}`} onClick={() => setMenu(false)} className="rounded-full border border-line px-3 py-1 text-sm">{category.name}</Link>
@@ -152,9 +195,11 @@ export function ShopChrome({
             </nav>
           ) : null}
         </header>
-        <PincodeCard city={city} pin={pin} />
-        <main className="mx-auto w-full max-w-[1440px]">{children}</main>
-        {footer}
+        <PageContainer>
+          <PincodeCard city={city} pin={pin} />
+          <main className="min-w-0">{children}</main>
+          {footer}
+        </PageContainer>
         <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 flex items-end justify-center gap-2 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }}>
           <ul className="relative flex h-14 flex-1 items-stretch overflow-hidden rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
             <span aria-hidden className="pointer-events-none absolute inset-0 border border-white/60 bg-white/80 backdrop-blur" />
@@ -162,7 +207,6 @@ export function ShopChrome({
               ["/", "Home"],
               ["/#shop-categories", "Categories"],
               ["/cart", "Cart"],
-              ["/account/orders", "Account"],
             ].map(([href, label]) => (
               <li key={label} className="relative z-10 flex min-w-0 flex-1">
                 <Link href={href} className="flex min-h-11 w-full flex-col items-center justify-center px-1 text-[11px] font-semibold">
@@ -171,6 +215,7 @@ export function ShopChrome({
                 </Link>
               </li>
             ))}
+            <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
           </ul>
           <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)]">
             {help ? "×" : "?"}
@@ -183,6 +228,7 @@ export function ShopChrome({
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
       </div>
     </WeatherContext.Provider>
+    </LoginProvider>
   );
 }
 

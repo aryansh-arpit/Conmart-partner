@@ -22,6 +22,81 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 ::selection { background: #0f6b68; color: white; }
 
 .display { font-weight: 800; letter-spacing: -0.02em; }
+.cm-shop { scroll-padding-top: 7.5rem; }
+
+/* Unlayered on purpose. Tailwind utilities live in @layer and use calc(var(--spacing)).
+   Safari before 15.4 drops @layer entirely, so these gutters are plain px. */
+.cm-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+@media (min-width: 768px) {
+  .cm-page {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+@media (min-width: 1024px) {
+  .cm-page {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+.cm-pin {
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+.cm-foot {
+  margin-top: 32px;
+  padding-top: 32px;
+  padding-bottom: 32px;
+}
+.cm-product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.cm-product-grid > * {
+  min-width: 0;
+}
+@media (min-width: 768px) {
+  .cm-product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+  }
+}
+@media (min-width: 1024px) {
+  .cm-product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 12px;
+  }
+}
+@media (min-width: 1280px) {
+  .cm-product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: 12px;
+  }
+}
+.cm-catalog {
+  display: block;
+  min-width: 0;
+}
+@media (min-width: 768px) {
+  .cm-catalog {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    column-gap: 24px;
+    align-items: start;
+  }
+}
+.cm-catalog-main {
+  min-width: 0;
+}
 .safe-bottom { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
 .cm-card { border: 1px solid #e5e6e3; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(20, 32, 28, .04), 0 4px 14px rgba(20, 32, 28, .05); }
 .cm-soft { border: 1px solid #f1d3ca; border-radius: 14px; background: linear-gradient(100deg, #fdf0ec 0%, #fff 55%); }
@@ -51,4 +126,16 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 @media print {
   .no-print { display: none !important; }
   body { background: white; }
+}
+
+.ops-kiosk button,
+.ops-kiosk a,
+.ops-kiosk input,
+.ops-kiosk select,
+.ops-kiosk textarea {
+  touch-action: manipulation;
+}
+.ops-kiosk :focus-visible {
+  outline: 3px solid #0c3d3b;
+  outline-offset: 2px;
 }

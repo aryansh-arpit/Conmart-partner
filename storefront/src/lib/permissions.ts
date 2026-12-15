@@ -64,7 +64,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/audit", label: "Audit", perm: "audit.read" },
   { href: "/admin/settings", label: "Settings", perm: "settings.manage" },
   { href: "/admin/otp", label: "OTP log", perm: "otp.read" },
-  { href: "/ops", label: "Store desk", perm: "ops" },
+  { href: "/desk", label: "Store desk", perm: "ops" },
 ];
 
 export const ORDER_STATUSES = [

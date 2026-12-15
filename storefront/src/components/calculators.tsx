@@ -38,7 +38,7 @@ export function TrustAndCalculators({ city, lang, whatsapp }: { city: CityProfil
   const text = COPY[lang];
   const realWhatsapp = /^\d{10,15}$/.test(whatsapp.replace(/\D/g, "")) ? whatsapp.replace(/\D/g, "") : "";
   return (
-    <div className="mx-3 mt-3 space-y-3 md:mx-6">
+    <div className="mt-3 space-y-3">
       <div className="cm-card flex flex-wrap items-center gap-3 px-3 py-2.5 text-[13px] font-bold">
         <span className="text-navy">✓ {text.gst}</span>
         <span className="text-navy">✓ {text.delivery(city)}</span>

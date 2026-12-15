@@ -12,7 +12,9 @@
     "lint": "tsc --noEmit",
     "audit": "npm audit --audit-level=high",
     "test": "node --import tsx --experimental-test-isolation=process --test tests/**/*.test.ts",
-    "import:hyperzod": "node --import tsx scripts/import-hyperzod.ts"
+    "import:hyperzod": "node --import tsx scripts/import-hyperzod.ts",
+    "seed:ops": "node --import tsx scripts/seed-ops.ts",
+    "ops:bootstrap": "node --import tsx scripts/ops-bootstrap.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

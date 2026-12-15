@@ -73,7 +73,7 @@ export async function staffLogin(formData: FormData) {
   audit(row.id, "login.ok", "staff", String(row.id), row.role);
   await loginStaff(row.id);
   if (row.role === "rider") redirect("/rider");
-  if (row.role === "store_manager") redirect("/ops");
+  if (row.role === "store_manager") redirect("/desk");
   redirect("/admin");
 }
 
@@ -91,7 +91,7 @@ export async function verifyStaffTotp(formData: FormData) {
   audit(row.id, "login.ok", "staff", String(row.id), "2fa");
   await loginStaff(row.id);
   if (row.role === "rider") redirect("/rider");
-  if (row.role === "store_manager") redirect("/ops");
+  if (row.role === "store_manager") redirect("/desk");
   redirect("/admin");
 }
 
@@ -679,8 +679,8 @@ export async function acceptOrder(formData: FormData) {
   const user = await requireStaff("orders.accept");
   const id = Number(formData.get("id"));
   const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
-  if (!order || order.status !== "placed") redirect("/ops");
-  if (user.storeId && order.storeId && order.storeId !== user.storeId) redirect("/ops?error=not-allowed");
+  if (!order || order.status !== "placed") redirect("/desk");
+  if (user.storeId && order.storeId && order.storeId !== user.storeId) redirect("/desk?error=not-allowed");
   getDb()
     .update(orders)
     .set({ status: "confirmed", storeId: order.storeId || user.storeId, updatedAt: nowIso() })
@@ -690,7 +690,7 @@ export async function acceptOrder(formData: FormData) {
   audit(user.id, "order.accept", "order", String(id), order.number);
   scheduleOrderStatusPush(id, "confirmed");
   await notifyOrder(id);
-  go("/ops", "Order accepted");
+  go("/desk", "Order accepted");
 }
 
 export async function riderStatus(formData: FormData) {

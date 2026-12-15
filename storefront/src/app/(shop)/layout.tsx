@@ -17,9 +17,10 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       city={city}
       pin={pin}
       count={shop.count}
+      loggedIn={Boolean(shop.customer)}
       categories={shop.categories.map((category) => ({ slug: category.slug, name: category.name }))}
       footer={
-        <footer className="mx-auto mt-8 max-w-[1440px] border-t border-line px-4 py-8 text-sm text-steel">
+        <footer className="cm-foot border-t border-line text-sm text-steel">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-lg font-extrabold text-ink">Conmart</p>
@@ -30,6 +31,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
               <Link href="/policies/terms">Terms</Link>
               <Link href="/policies/refunds">Refunds</Link>
               <Link href="/policies/shipping">Delivery</Link>
+              <Link href="/image-credits">Image credits</Link>
               <a href={`tel:${shop.settings.phone}`}>Contact</a>
             </div>
           </div>

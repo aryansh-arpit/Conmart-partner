@@ -1,14 +1,18 @@
 import type { NextConfig } from "next";
 
 function securityHeaders() {
-  const production = process.env.ENV === "production";
+  const env = (process.env.ENV || "development").toLowerCase();
+  const production = env === "production";
+  const dev = env === "development";
   const csp = [
     "default-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",
-    "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
+    dev
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com"
+      : "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://cdn-upload.hyperzod.app https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com",
     "font-src 'self'",
@@ -31,6 +35,7 @@ function securityHeaders() {
 const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3", "@node-rs/argon2"],
   poweredByHeader: false,
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders() }];
   },

@@ -15,6 +15,12 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Conmart Rider" />
     <meta name="format-detection" content="telephone=no" />
+    <script>
+      // iOS home-screen app (navigator.standalone) or any installed PWA: fill the full standalone viewport.
+      if (navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches)) {
+        document.documentElement.classList.add("conmart-standalone");
+      }
+    </script>
     <style id="expo-reset">
       html,
       body {
@@ -33,6 +39,14 @@
         display: flex;
         height: 100%;
         flex: 1;
+      }
+      /* iPhone home-screen app: html/body { height: 100% } is sized to the short viewport that iOS
+         gives standalone apps with black-translucent, which leaves a strip at the bottom (painted
+         with the page background). 100vh fills the full standalone viewport. Safari tabs keep 100%. */
+      html.conmart-standalone,
+      html.conmart-standalone body,
+      html.conmart-standalone #root {
+        height: 100vh;
       }
       input, textarea { font-size: 16px; }
     </style>
@@ -67,6 +81,6 @@
         });
       })();
     </script>
-  <script src="/_expo/static/js/web/__expo-metro-runtime-6e3724ee93cf01d4fc4eda69f1d718fc.js" defer></script><script src="/_expo/static/js/web/__common-f96cfba35f1db7ce66cf9bc2493b4316.js" defer></script><script src="/_expo/static/js/web/entry-784c4688aea7ef5b8edc6277d0827c19.js" defer></script>
+  <script src="/_expo/static/js/web/__expo-metro-runtime-6e3724ee93cf01d4fc4eda69f1d718fc.js" defer></script><script src="/_expo/static/js/web/__common-8c0e14909cfe4ae1b73be00a774a5ff5.js" defer></script><script src="/_expo/static/js/web/entry-5f7c748a55f4dfa4ecebaeb84601bacc.js" defer></script>
 </body>
 </html>

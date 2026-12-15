@@ -1,4 +1,7 @@
 -- Shared home banners, offer display fields, per-city travel speeds, and custom requests.
+-- banners, coupons, cities, and pincodes already exist after 0000-0006. This file only
+-- adds columns, so the production rows stay. New banner columns default to platform
+-- both, every city (empty city_slugs), and a blank CTA. active is left untouched.
 -- Column adds are also applied idempotently from ensureAdditive on boot.
 ALTER TABLE `banners` ADD COLUMN `cta_label` text NOT NULL DEFAULT '';--> statement-breakpoint
 ALTER TABLE `banners` ADD COLUMN `platform` text NOT NULL DEFAULT 'both';--> statement-breakpoint

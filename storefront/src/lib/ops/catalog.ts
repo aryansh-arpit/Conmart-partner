@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, getSqlite } from "../db";
 import { opsSuppliers } from "../db/schema";
+import { reservedInWarehouse } from "./reservations";
 import { incomingForVariant } from "./stock";
 
 export type SupplierRow = { id: number; name: string };
@@ -228,6 +229,7 @@ export function productStockReport(productId: number, warehouseId: number): Prod
       variant.reserved += row.reserved;
     }
   }
+  for (const variant of byVariant.values()) variant.reserved += reservedInWarehouse(warehouseId, variant.id);
   return { ...product, variants: [...byVariant.values()] };
 }
 

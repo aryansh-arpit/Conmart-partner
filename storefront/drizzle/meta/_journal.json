@@ -54,12 +54,19 @@
     {
       "idx": 7,
       "version": "6",
+      "when": 1795021000000,
+      "tag": "0006_ops_phase2",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
       "when": 1795022000000,
       "tag": "0007_banners_offers",
       "breakpoints": true
     },
     {
-      "idx": 8,
+      "idx": 9,
       "version": "6",
       "when": 1795023000000,
       "tag": "0008_rider_tracking",

@@ -41,6 +41,7 @@ import { normalizeGstin, normalizePhone, validGstin } from "../phone";
 import { randomId } from "../passwords";
 import { notifyOrder } from "../notify";
 import { getSetting } from "../settings";
+import { opsAfterOrderPlaced } from "../ops/reservations";
 
 export async function setLanguage(formData: FormData) {
   const lang = formData.get("lang") === "hi" ? "hi" : "en";
@@ -236,6 +237,8 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
       tx.insert(orderEvents)
         .values({ orderId, status: "placed", note: method, actor: name, createdAt: nowIso() })
         .run();
+      // Warehouse ops: reserve stock when this store is served by an ops warehouse. No-op otherwise.
+      opsAfterOrderPlaced(orderId);
       if (prepared.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, prepared.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();

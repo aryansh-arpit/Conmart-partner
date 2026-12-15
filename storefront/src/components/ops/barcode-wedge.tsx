@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-export function BarcodeWedge({ mode, grnId }: { mode: "lookup" | "grn"; grnId?: number }) {
+export function BarcodeWedge({ mode, grnId, transferId }: { mode: "lookup" | "grn" | "transfer"; grnId?: number; transferId?: number }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [note, setNote] = useState("Scanner on. Barcode scan karo.");
@@ -45,7 +45,7 @@ export function BarcodeWedge({ mode, grnId }: { mode: "lookup" | "grn"; grnId?: 
     const params = new URLSearchParams();
     params.set("product", String(data.productId));
     if (data.variantId) params.set("variant", String(data.variantId));
-    router.push(`/ops/receive/${grnId}?${params.toString()}`);
+    router.push(mode === "transfer" ? `/ops/transfers/${transferId}?${params.toString()}` : `/ops/receive/${grnId}?${params.toString()}`);
     setNote(`Mila. Item ${data.productId}.`);
   }
 

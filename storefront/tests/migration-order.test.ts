@@ -23,20 +23,22 @@ test("journal keeps 0004_push_tokens at its original when, in when order", () =>
   assert.equal(when["0004_push_tokens"], 1795018000000);
   assert.equal(when["0005_ops_warehouse"], 1795018000000);
   assert.equal(when["0003_phase2"], 1795015000000);
-  assert.ok(when["0007_banners_offers"] > 1795021000000);
+  assert.equal(when["0006_ops_phase2"], 1795021000000);
+  assert.ok(when["0007_banners_offers"] > when["0006_ops_phase2"]);
   assert.ok(when["0008_rider_tracking"] > when["0007_banners_offers"]);
   const tags = journal.entries.map((entry) => entry.tag);
+  assert.ok(tags.indexOf("0006_ops_phase2") < tags.indexOf("0007_banners_offers"));
   assert.ok(tags.indexOf("0003_phase2") < tags.indexOf("0004_push_tokens"));
   assert.ok(tags.indexOf("0004_push_tokens") < tags.indexOf("0005_ops_warehouse"));
 });
 
-test("a database that already has 0005 and 0006 still accepts later migrations", async () => {
+test("a database that already has 0005 and 0006 still applies 0007 and 0008", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conmart-mig-"));
   const file = path.join(dir, "store.db");
   const sqlite = new Database(file);
   sqlite.pragma("foreign_keys = ON");
   const folder = path.join(process.cwd(), "drizzle");
-  for (const tag of ["0000_init", "0001_security", "0002_mvp", "0003_otp_index", "0005_ops_warehouse"]) {
+  for (const tag of ["0000_init", "0001_security", "0002_mvp", "0003_otp_index", "0005_ops_warehouse", "0006_ops_phase2"]) {
     applySql(sqlite, path.join(folder, `${tag}.sql`));
   }
   sqlite.exec(`CREATE TABLE IF NOT EXISTS __drizzle_migrations (
@@ -59,11 +61,13 @@ test("a database that already has 0005 and 0006 still accepts later migrations",
   assert.equal(columns("orders").has("drop_lat"), true);
   assert.equal(columns("orders").has("offer_expires_at"), true);
   assert.equal(columns("cities").has("eta_config"), true);
-  for (const table of ["push_tokens", "riders", "warehouses", "rider_offers", "custom_requests", "ops_warehouses"]) {
+  for (const table of ["push_tokens", "riders", "warehouses", "rider_offers", "custom_requests", "ops_warehouses", "ops_reservations"]) {
     assert.equal(Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)), true, table);
   }
+  assert.equal(columns("ops_warehouses").has("store_id"), true);
   const applied = db.prepare("SELECT created_at as at FROM __drizzle_migrations ORDER BY created_at").all() as { at: number }[];
   assert.equal(applied.filter((row) => row.at === 1795018000000).length, 1);
+  assert.equal(applied.filter((row) => row.at === 1795021000000).length, 1);
   assert.equal(applied.some((row) => row.at === 1795020000000), false);
   assert.equal(applied.some((row) => row.at === 1795022000000), true);
   assert.equal(applied.some((row) => row.at === 1795023000000), true);

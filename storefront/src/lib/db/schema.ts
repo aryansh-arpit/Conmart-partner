@@ -461,6 +461,8 @@ export const opsWarehouses = sqliteTable("ops_warehouses", {
   name: text("name").notNull(),
   address: text("address").notNull().default(""),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
+  storeId: integer("store_id").references(() => stores.id),
+  stockSync: integer("stock_sync", { mode: "boolean" }).notNull().default(false),
 });
 
 export const opsLocations = sqliteTable(
@@ -652,6 +654,14 @@ export const opsTransfers = sqliteTable("ops_transfers", {
     .references(() => opsWarehouses.id),
   status: text("status").notNull().default("draft"),
   createdAt: text("created_at").notNull(),
+  createdBy: integer("created_by").references(() => opsStaff.id),
+  note: text("note").notNull().default(""),
+  vehicleNo: text("vehicle_no").notNull().default(""),
+  driverName: text("driver_name").notNull().default(""),
+  dispatchedBy: integer("dispatched_by").references(() => opsStaff.id),
+  dispatchedAt: text("dispatched_at"),
+  receivedBy: integer("received_by").references(() => opsStaff.id),
+  receivedAt: text("received_at"),
 });
 
 export const opsTransferLines = sqliteTable("ops_transfer_lines", {
@@ -665,6 +675,8 @@ export const opsTransferLines = sqliteTable("ops_transfer_lines", {
   qty: integer("qty").notNull(),
   fromLocationId: integer("from_location_id").references(() => opsLocations.id),
   toLocationId: integer("to_location_id").references(() => opsLocations.id),
+  qtyReceived: integer("qty_received"),
+  varianceReason: text("variance_reason").notNull().default(""),
 });
 
 export const opsAuditLog = sqliteTable("ops_audit_log", {
@@ -677,3 +689,114 @@ export const opsAuditLog = sqliteTable("ops_audit_log", {
   detail: text("detail").notNull().default(""),
   createdAt: text("created_at").notNull(),
 });
+
+export const opsReservations = sqliteTable(
+  "ops_reservations",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    warehouseId: integer("warehouse_id")
+      .notNull()
+      .references(() => opsWarehouses.id),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id),
+    variantId: integer("variant_id")
+      .notNull()
+      .references(() => variants.id),
+    kind: text("kind").notNull(),
+    qtyDelta: integer("qty_delta").notNull(),
+    staffId: integer("staff_id").references(() => opsStaff.id),
+    note: text("note").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("ops_reservations_once").on(table.orderId, table.variantId, table.kind),
+    index("ops_reservations_wh_variant").on(table.warehouseId, table.variantId),
+  ],
+);
+
+export const opsPickLists = sqliteTable(
+  "ops_pick_lists",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    number: text("number").notNull().unique(),
+    warehouseId: integer("warehouse_id")
+      .notNull()
+      .references(() => opsWarehouses.id),
+    status: text("status").notNull().default("open"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => opsStaff.id),
+    assignedTo: integer("assigned_to").references(() => opsStaff.id),
+    createdAt: text("created_at").notNull(),
+    completedAt: text("completed_at"),
+  },
+  (table) => [index("ops_pick_lists_wh_status").on(table.warehouseId, table.status)],
+);
+
+export const opsDispatches = sqliteTable("ops_dispatches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  number: text("number").notNull().unique(),
+  warehouseId: integer("warehouse_id")
+    .notNull()
+    .references(() => opsWarehouses.id),
+  driverName: text("driver_name").notNull(),
+  driverPhone: text("driver_phone").notNull().default(""),
+  vehicleNo: text("vehicle_no").notNull().default(""),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => opsStaff.id),
+  createdAt: text("created_at").notNull(),
+});
+
+export const opsFulfilments = sqliteTable(
+  "ops_fulfilments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id),
+    warehouseId: integer("warehouse_id")
+      .notNull()
+      .references(() => opsWarehouses.id),
+    status: text("status").notNull().default("picking"),
+    pickListId: integer("pick_list_id").references(() => opsPickLists.id),
+    packedBy: integer("packed_by").references(() => opsStaff.id),
+    packedAt: text("packed_at"),
+    weightGrams: integer("weight_grams"),
+    photoUrl: text("photo_url").notNull().default(""),
+    packages: integer("packages").notNull().default(1),
+    dispatchId: integer("dispatch_id").references(() => opsDispatches.id),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [uniqueIndex("ops_fulfilments_order").on(table.orderId), index("ops_fulfilments_wh_status").on(table.warehouseId, table.status)],
+);
+
+export const opsPickLines = sqliteTable(
+  "ops_pick_lines",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    pickListId: integer("pick_list_id")
+      .notNull()
+      .references(() => opsPickLists.id),
+    fulfilmentId: integer("fulfilment_id")
+      .notNull()
+      .references(() => opsFulfilments.id),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id),
+    variantId: integer("variant_id")
+      .notNull()
+      .references(() => variants.id),
+    locationId: integer("location_id").references(() => opsLocations.id),
+    qtyRequired: integer("qty_required").notNull(),
+    qtyPicked: integer("qty_picked").notNull().default(0),
+    status: text("status").notNull().default("open"),
+    shortReason: text("short_reason").notNull().default(""),
+    manual: integer("manual", { mode: "boolean" }).notNull().default(false),
+    pickedBy: integer("picked_by").references(() => opsStaff.id),
+    pickedAt: text("picked_at"),
+  },
+  (table) => [index("ops_pick_lines_list").on(table.pickListId), index("ops_pick_lines_fulfilment").on(table.fulfilmentId)],
+);

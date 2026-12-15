@@ -10,6 +10,7 @@ import { buildCtaLink } from "../home-feed";
 import { storeMedia } from "../media";
 import { seedPincodeCentres } from "../drop-point";
 import { defaultEtaProfile } from "../travel-eta";
+import { opsAfterOrderCancelled } from "../ops/reservations";
 import {
   banners,
   categories,
@@ -156,6 +157,11 @@ export async function setOrderStatus(formData: FormData) {
   if (status === "cancelled") {
     const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, id)).all();
     if (order.storeId) returnStock(order.storeId, items);
+    try {
+      opsAfterOrderCancelled(id, user.email);
+    } catch (error) {
+      console.error("ops cancel hook failed", error);
+    }
     if (order.couponCode) {
       const coupon = getDb().select().from(coupons).where(eq(coupons.code, order.couponCode)).get();
       if (coupon && coupon.usedCount > 0) {

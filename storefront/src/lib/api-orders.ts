@@ -8,6 +8,7 @@ import { saveOrderPlan } from "./fleet";
 import { createRazorpayOrder, razorpayCheckout, type RazorpayCheckout } from "./payments";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
+import { opsAfterOrderPlaced } from "./ops/reservations";
 import { quote } from "./pricing";
 import { lookupPin } from "./read";
 import { intSetting } from "./settings";
@@ -184,6 +185,7 @@ export async function createApiOrder(
           .run();
       }
       tx.insert(orderEvents).values({ orderId, status: "placed", note: "api", actor: name, createdAt: nowIso() }).run();
+      opsAfterOrderPlaced(orderId);
       if (method === "khata" && khataCustomer) {
         const account = tx.select().from(customers).where(eq(customers.id, khataCustomer.id)).get();
         if (account) {

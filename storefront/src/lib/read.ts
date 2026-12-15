@@ -9,7 +9,7 @@ import { listedFacetValues, type ListingItem } from "./listing";
 export type PinJudge =
   | { status: "invalid"; code: string }
   | { status: "unknown"; code: string }
-  | { status: "soon"; code: string; cityName: string }
+  | { status: "soon"; code: string; cityName: string; citySlug: string }
   | { status: "ok"; code: string; cityId: number; cityName: string; citySlug: string; distanceKm: number; charge: CityCharge; timing: string };
 
 export function normalizePin(raw: string): string {
@@ -25,7 +25,7 @@ export function lookupPin(raw: string): PinJudge {
   if (!pin) return { status: "unknown", code };
   const city = db.select().from(cities).where(eq(cities.id, pin.cityId)).get();
   if (!city) return { status: "unknown", code };
-  if (!city.enabled || !pin.enabled) return { status: "soon", code, cityName: city.name };
+  if (!city.enabled || !pin.enabled) return { status: "soon", code, cityName: city.name, citySlug: city.slug };
   return {
     status: "ok",
     code,
@@ -90,29 +90,15 @@ export type ProductCard = {
   variantId: number;
 };
 
-export function productCards(input: {
-  cityId: number;
-  categorySlug?: string;
-  query?: string;
-  featured?: boolean;
-  limit: number;
-  offset?: number;
-}): ProductCard[] {
-  bootstrap();
+export type CatalogSort = "price_asc" | "price_desc" | "name" | "newest";
+
+function catalogFilter(input: { cityId: number; categorySlug?: string; query?: string; featured?: boolean; brand?: string }) {
   const city = input.cityId;
   const slug = input.categorySlug || "";
   const featured = input.featured ? 1 : 0;
   const q = input.query ? `%${input.query.replace(/[%_]/g, "")}%` : "";
-  return many<ProductCard>(sql`
-    SELECT p.id, p.slug, p.name, p.brand, p.summary,
-      v.id as variantId,
-      COALESCE(cp.price_paise, v.price_paise) as pricePaise,
-      v.compare_paise as comparePaise,
-      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
-        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
-      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-        JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+  const brand = (input.brand || "").trim();
+  const where = sql`
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2
@@ -129,7 +115,53 @@ export function productCards(input: {
         SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id
         WHERE pc.product_id = p.id AND c.slug = ${slug}
       ))
-    ORDER BY p.featured DESC, p.name
+      AND (${brand} = '' OR lower(p.brand) = lower(${brand}))
+  `;
+  return { city, where };
+}
+
+function catalogOrder(sort?: CatalogSort) {
+  if (sort === "price_asc") return sql`ORDER BY pricePaise ASC, p.name`;
+  if (sort === "price_desc") return sql`ORDER BY pricePaise DESC, p.name`;
+  if (sort === "name") return sql`ORDER BY p.name`;
+  if (sort === "newest") return sql`ORDER BY p.id DESC`;
+  return sql`ORDER BY p.featured DESC, p.name`;
+}
+
+export function productCardTotal(input: { cityId: number; categorySlug?: string; query?: string; featured?: boolean; brand?: string }): number {
+  bootstrap();
+  const { where } = catalogFilter(input);
+  const row = one<{ n: number }>(sql`
+    SELECT COUNT(*) as n
+    ${where}
+  `);
+  return row?.n || 0;
+}
+
+export function productCards(input: {
+  cityId: number;
+  categorySlug?: string;
+  query?: string;
+  featured?: boolean;
+  brand?: string;
+  sort?: CatalogSort;
+  limit: number;
+  offset?: number;
+}): ProductCard[] {
+  bootstrap();
+  const { city, where } = catalogFilter(input);
+  return many<ProductCard>(sql`
+    SELECT p.id, p.slug, p.name, p.brand, p.summary,
+      v.id as variantId,
+      COALESCE(cp.price_paise, v.price_paise) as pricePaise,
+      v.compare_paise as comparePaise,
+      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
+        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
+      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
+        JOIN stores s ON s.id = inv.store_id
+        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+    ${where}
+    ${catalogOrder(input.sort)}
     LIMIT ${input.limit} OFFSET ${input.offset || 0}
   `);
 }
@@ -163,6 +195,7 @@ export type ProductView = {
   sku: string;
   gstRateBps: number;
   hsn: string;
+  weightGrams: number;
   listing: string;
   customConfig: string;
   image: string | null;
@@ -177,7 +210,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
   bootstrap();
   const product = one<Omit<ProductView, "images" | "faqs" | "variants" | "image" | "categoryName" | "categorySlug">>(sql`
     SELECT p.id, p.slug, p.name, p.summary, p.details_html as detailsHtml, p.brand, p.sku,
-      p.gst_rate_bps as gstRateBps, p.hsn, COALESCE(p.listing, 'priced') as listing,
+      p.gst_rate_bps as gstRateBps, p.hsn, p.weight_grams as weightGrams, COALESCE(p.listing, 'priced') as listing,
       COALESCE(p.custom_config, '') as customConfig
     FROM products p WHERE p.slug = ${slug} AND p.enabled = 1
   `);

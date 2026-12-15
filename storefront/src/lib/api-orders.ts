@@ -1,0 +1,237 @@
+import { eq } from "drizzle-orm";
+import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "./accept-orders";
+import { fulfillingStore, takeStock } from "./checkout";
+import { getDb, getSqlite, nowIso } from "./db";
+import { setExplicitDrop } from "./drop-point";
+import { customers, khataEntries, orderEvents, orderItems, orders } from "./db/schema";
+import { saveOrderPlan } from "./fleet";
+import { createRazorpayOrder, razorpayCheckout, type RazorpayCheckout } from "./payments";
+import { randomId } from "./passwords";
+import { normalizePhone } from "./phone";
+import { opsAfterOrderPlaced } from "./ops/reservations";
+import { quote } from "./pricing";
+import { lookupPin } from "./read";
+import { intSetting } from "./settings";
+
+export type ApiPayment = "cod" | "razorpay" | "upi" | "khata";
+
+export type ApiOrderInput = {
+  customerId?: number | null;
+  name: string;
+  phone: string;
+  address: string;
+  area?: string;
+  landmark?: string;
+  pincode: string;
+  note?: string;
+  payment?: string;
+  dropLat?: number;
+  dropLon?: number;
+  lines: { variantId: number; qty: number }[];
+};
+
+function paymentOf(value: string | undefined): ApiPayment | null {
+  if (!value || value === "cod") return "cod";
+  if (value === "razorpay" || value === "upi" || value === "khata") return value;
+  return null;
+}
+
+export async function createApiOrder(
+  input: ApiOrderInput,
+): Promise<
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null }
+  | { ok: false; code: string; error: string }
+> {
+  const method = paymentOf(input.payment);
+  if (!method) return { ok: false, code: "invalid", error: "Payment must be cod, razorpay, upi, or khata." };
+  if (!ordersAccepted()) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
+  const name = input.name.trim();
+  const phone = normalizePhone(input.phone);
+  const address = input.address.trim();
+  if (name.length < 2) return { ok: false, code: "invalid", error: "Add the name for the delivery." };
+  if (!phone) return { ok: false, code: "invalid", error: "Add a 10-digit mobile number." };
+  if (address.length < 8) return { ok: false, code: "invalid", error: "Add the site or house address." };
+  if (!input.lines.length || input.lines.length > 30) return { ok: false, code: "invalid", error: "Add between 1 and 30 lines." };
+  const pin = lookupPin(input.pincode);
+  if (pin.status !== "ok") return { ok: false, code: "pincode", error: "That pincode is not open for delivery." };
+  const sqlite = getSqlite();
+  const pricedLines: {
+    variantId: number;
+    productId: number;
+    name: string;
+    listing: string;
+    gstRateBps: number;
+    weightGrams: number;
+    variantName: string;
+    unitPaise: number;
+    qty: number;
+  }[] = [];
+  for (const line of input.lines) {
+    const qty = Math.floor(Number(line.qty));
+    if (!Number.isInteger(qty) || qty < 1 || qty > 999) return { ok: false, code: "invalid", error: "Quantity must be between 1 and 999." };
+    const variant = sqlite
+      .prepare(
+        `SELECT v.id as variantId, p.id as productId, p.name, p.listing, p.gst_rate_bps as gstRateBps, p.weight_grams as weightGrams,
+                v.name as variantName, COALESCE(cp.price_paise, v.price_paise) as unitPaise
+         FROM variants v JOIN products p ON p.id = v.product_id
+         LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ?
+         WHERE v.id = ? AND v.enabled = 1 AND p.enabled = 1`,
+      )
+      .get(pin.cityId, line.variantId) as
+      | {
+          variantId: number;
+          productId: number;
+          name: string;
+          listing: string;
+          gstRateBps: number;
+          weightGrams: number;
+          variantName: string;
+          unitPaise: number;
+        }
+      | undefined;
+    if (!variant) return { ok: false, code: "invalid", error: "A product in this order is not available." };
+    if (variant.listing === "custom") return { ok: false, code: "invalid", error: `${variant.name} is made to order.` };
+    pricedLines.push({ ...variant, qty });
+  }
+  const store = fulfillingStore(
+    pin.cityId,
+    pricedLines.map((line) => ({ variantId: line.variantId, qty: line.qty })),
+  );
+  if (!store) return { ok: false, code: "stock", error: "No single dark store can cover this order." };
+  const priced = quote({
+    lines: pricedLines.map((line) => ({
+      unitPaise: line.unitPaise,
+      qty: line.qty,
+      gstRateBps: line.gstRateBps,
+      weightGrams: line.weightGrams,
+    })),
+    coupon: null,
+    city: pin.charge,
+    distanceKm: pin.distanceKm,
+    deliveryGstBps: intSetting("delivery_gst_bps", 1800),
+  });
+  if (!priced.ok) return { ok: false, code: "invalid", error: priced.error };
+  const db = getDb();
+  let khataCustomer: { id: number; khataLimitPaise: number; khataBalancePaise: number } | null = null;
+  if (method === "khata") {
+    const accountId = input.customerId || null;
+    const account = accountId ? db.select().from(customers).where(eq(customers.id, accountId)).get() : undefined;
+    if (!account || account.khataLimitPaise <= 0) return { ok: false, code: "khata", error: "No khata limit is set on this account." };
+    if (account.khataBalancePaise + priced.totalPaise > account.khataLimitPaise) {
+      return { ok: false, code: "khata", error: "This order would cross the khata limit." };
+    }
+    khataCustomer = account;
+  }
+  const numberRow = sqlite
+    .prepare("UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'order_seq' RETURNING value")
+    .get() as { value: string } | undefined;
+  const number = `CM${numberRow?.value || "10001"}`;
+  const token = randomId(12);
+  let orderId = 0;
+  try {
+    db.transaction((tx) => {
+      takeStock(
+        store.id,
+        pricedLines.map((line) => ({ variantId: line.variantId, qty: line.qty })),
+      );
+      let customerId = input.customerId ?? null;
+      const byPhone = tx.select().from(customers).where(eq(customers.phone, phone)).get();
+      if (byPhone) customerId = byPhone.id;
+      else if (!customerId) {
+        const inserted = tx.insert(customers).values({ phone, email: "", name, gstin: "", createdAt: nowIso() }).run();
+        customerId = Number(inserted.lastInsertRowid);
+      }
+      const inserted = tx
+        .insert(orders)
+        .values({
+          number,
+          publicToken: token,
+          customerId,
+          guestName: name,
+          guestPhone: phone,
+          guestEmail: "",
+          cityId: pin.cityId,
+          storeId: store.id,
+          addressLine: address,
+          area: input.area || "",
+          pincode: pin.code,
+          landmark: input.landmark || "",
+          status: "placed",
+          paymentMethod: method,
+          paymentStatus: method === "khata" ? "credit" : "pending",
+          subtotalPaise: priced.subtotalPaise,
+          discountPaise: priced.discountPaise,
+          deliveryPaise: priced.deliveryPaise,
+          taxPaise: priced.taxPaise,
+          totalPaise: priced.totalPaise,
+          note: (input.note || "").slice(0, 400),
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        })
+        .run();
+      orderId = Number(inserted.lastInsertRowid);
+      for (const line of pricedLines) {
+        tx.insert(orderItems)
+          .values({
+            orderId,
+            variantId: line.variantId,
+            name: line.variantName && line.variantName !== "Standard" ? `${line.name} · ${line.variantName}` : line.name,
+            sku: "",
+            qty: line.qty,
+            unitPaise: line.unitPaise,
+            gstRateBps: line.gstRateBps,
+            weightGrams: line.weightGrams,
+          })
+          .run();
+      }
+      tx.insert(orderEvents).values({ orderId, status: "placed", note: "api", actor: name, createdAt: nowIso() }).run();
+      opsAfterOrderPlaced(orderId);
+      if (method === "khata" && khataCustomer) {
+        const account = tx.select().from(customers).where(eq(customers.id, khataCustomer.id)).get();
+        if (account) {
+          tx.update(customers)
+            .set({ khataBalancePaise: account.khataBalancePaise + priced.totalPaise })
+            .where(eq(customers.id, account.id))
+            .run();
+          tx.insert(khataEntries)
+            .values({ customerId: account.id, orderId, amountPaise: priced.totalPaise, note: `Order ${number}`, createdAt: nowIso() })
+            .run();
+        }
+      }
+    });
+  } catch (error) {
+    return { ok: false, code: "stock", error: error instanceof Error ? error.message : "Could not place the order." };
+  }
+  if (input.dropLat != null && input.dropLon != null) setExplicitDrop(orderId, input.dropLat, input.dropLon);
+  try {
+    saveOrderPlan(orderId);
+  } catch (error) {
+    console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
+  }
+  let razorpay: RazorpayCheckout | null = null;
+  if (method === "razorpay" || method === "upi") {
+    const gateway = await createRazorpayOrder(number, priced.totalPaise);
+    if (gateway) {
+      getDb().update(orders).set({ razorpayOrderId: gateway.orderId }).where(eq(orders.id, orderId)).run();
+      razorpay = razorpayCheckout(gateway.orderId, priced.totalPaise);
+    }
+  }
+  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay };
+}
+
+export function listCustomerOrders(customerId: number) {
+  return getSqlite()
+    .prepare(
+      `SELECT id, number, status, delivery_status as deliveryStatus, total_paise as totalPaise, created_at as createdAt, public_token as token
+       FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50`,
+    )
+    .all(customerId) as {
+    id: number;
+    number: string;
+    status: string;
+    deliveryStatus: string;
+    totalPaise: number;
+    createdAt: string;
+    token: string;
+  }[];
+}

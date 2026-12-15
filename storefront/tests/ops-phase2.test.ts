@@ -159,7 +159,10 @@ test("0006 migration is additive, journaled after 0005, and applies on a phase 1
   for (const file of fs.readdirSync(path.join(process.cwd(), "drizzle"))) {
     if (file.endsWith(".sql") && file !== "0006_ops_phase2.sql") fs.copyFileSync(path.join(process.cwd(), "drizzle", file), path.join(p1Dir, file));
   }
-  fs.writeFileSync(path.join(p1Dir, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.filter((entry) => entry.tag !== "0006_ops_phase2") }));
+  fs.writeFileSync(
+    path.join(p1Dir, "meta/_journal.json"),
+    JSON.stringify({ ...journal, entries: journal.entries.filter((entry) => entry.when <= p1.when) }),
+  );
   const raw = new Database(path.join(p1Dir, "live.db"));
   raw.pragma("foreign_keys = ON");
   const live = drizzle(raw);

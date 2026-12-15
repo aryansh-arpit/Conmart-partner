@@ -1,4 +1,5 @@
 import { CartView } from "@/components/cart-view";
+import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { prepareCheckout } from "@/lib/checkout";
 import { t } from "@/lib/i18n";
 import { shopContext } from "@/lib/shop-context";
@@ -29,6 +30,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
         }
         minOrderPaise={minOrderPaise}
         checkoutHref={`/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`}
+        notice={shop.lines.length && !ordersAccepted() ? ORDERS_CLOSED_MESSAGE : ""}
         labels={{
           title: t(shop.lang, "cart_title"),
           empty: t(shop.lang, "cart_empty"),

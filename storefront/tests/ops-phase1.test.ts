@@ -75,13 +75,22 @@ async function fixture() {
   return { ...ctx, db, cityId, productId, variantId, variantB, warehouseId, otherWarehouseId, locationId, supplierId, staff };
 }
 
-test("ops migration is 0005 so it does not take PR 18's 0004 name", () => {
-  const journal = JSON.parse(fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+test("ops migration stays 0005 and phase 2 keeps 0003 and 0004", () => {
+  const journal = JSON.parse(fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8")) as { entries: { tag: string; when: number }[] };
   const tags = journal.entries.map((entry) => entry.tag);
   assert.ok(tags.includes("0005_ops_warehouse"));
-  assert.equal(tags.includes("0004_push_tokens"), false);
+  assert.ok(tags.includes("0004_push_tokens"));
+  assert.ok(tags.includes("0003_phase2"));
+  assert.ok(tags.includes("0003_otp_index"));
   assert.equal(fs.existsSync(path.join(process.cwd(), "drizzle/0005_ops_warehouse.sql")), true);
-  assert.equal(fs.existsSync(path.join(process.cwd(), "drizzle/0004_push_tokens.sql")), false);
+  assert.equal(fs.existsSync(path.join(process.cwd(), "drizzle/0004_push_tokens.sql")), true);
+  const when = Object.fromEntries(journal.entries.map((entry) => [entry.tag, entry.when]));
+  assert.equal(when["0004_push_tokens"], 1795018000000);
+  assert.equal(when["0005_ops_warehouse"], 1795018000000);
+  assert.ok(tags.indexOf("0004_push_tokens") < tags.indexOf("0005_ops_warehouse"));
+  const whens = journal.entries.map((entry) => entry.when);
+  assert.ok(whens.every((value, index) => index === 0 || value >= whens[index - 1]));
+  assert.ok(when["0007_banners_offers"] > 1795021000000);
 });
 
 test("PIN is stored hashed, locks after repeated failures, and uses a separate cookie name", async () => {

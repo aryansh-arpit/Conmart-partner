@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { setAcceptOrders } from "@/lib/actions/phase2";
+import { acceptOrdersLockedOff, ordersAccepted } from "@/lib/accept-orders";
 import { requireStaff } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { recentSync } from "@/lib/partner-sync";
 import { many, one, sql } from "@/lib/db";
 import { formatInr, istDay, startOfIstDay } from "@/lib/money";
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ city?: string; store?: string; error?: string }> }) {
-  await requireStaff("dashboard");
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ city?: string; store?: string; error?: string; notice?: string }> }) {
+  const user = await requireStaff("dashboard");
   const query = await searchParams;
   const cityId = Number(query.city || 0);
   const storeId = Number(query.store || 0);
@@ -39,10 +43,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return { day: day.slice(5), orders: matched.length, sales, aov: matched.length ? Math.round(sales / matched.length) : 0 };
   });
   const open = one<{ n: number }>(sql`SELECT COUNT(*) as n FROM orders WHERE status IN ('placed','confirmed','out_for_delivery')`) || { n: 0 };
+  const accepting = ordersAccepted();
+  const sync = recentSync(3);
   return (
     <div className="space-y-4">
       <h1 className="display text-4xl">Dashboard</h1>
       {query.error ? <p className="text-sm text-bad">That section is not on your role.</p> : null}
+      {query.notice ? <p className="text-sm">{query.notice}</p> : null}
+      <section className="rounded-2xl border border-line bg-white p-3">
+        <p className="font-semibold">Accept orders: {accepting ? "On" : "Off"}</p>
+        <p className="mt-1 text-sm text-steel">Browsing and carts stay available. New orders are blocked while this is off, and no customer SMS, WhatsApp, or email is sent by the rider tools.</p>
+        {acceptOrdersLockedOff() ? <p className="mt-1 text-sm text-bad">ACCEPT_ORDERS=false on the server keeps this off.</p> : can(user.role, "settings.manage") ? (
+          <form action={setAcceptOrders} className="mt-2">
+            <input type="hidden" name="accept" value={accepting ? "false" : "true"} />
+            <button className="h-11 rounded-lg bg-amber px-3 font-semibold text-navy">{accepting ? "Stop accepting orders" : "Start accepting orders"}</button>
+          </form>
+        ) : null}
+        <p className="mt-3 text-sm text-steel">Partner sync {sync[0] ? `${sync[0].kind} ${sync[0].direction} · ${sync[0].detail}` : "no payloads yet"}</p>
+      </section>
       <form className="flex flex-wrap gap-2">
         <select name="city" defaultValue={query.city || ""} className="h-11 rounded-lg border border-line bg-white px-2 text-base">
           <option value="">All cities</option>

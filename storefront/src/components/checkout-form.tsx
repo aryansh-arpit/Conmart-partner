@@ -28,6 +28,8 @@ export function CheckoutForm({
   khata,
   coupon,
   pincode,
+  ordersOpen = true,
+  closedMessage = "",
 }: {
   labels: Labels;
   defaults: { name: string; phone: string; email: string; gstin: string };
@@ -35,6 +37,8 @@ export function CheckoutForm({
   khata: boolean;
   coupon: string;
   pincode: string;
+  ordersOpen?: boolean;
+  closedMessage?: string;
 }) {
   const [state, action, pending] = useActionState(placeOrder, { error: "" });
   const opened = useRef("");
@@ -66,8 +70,9 @@ export function CheckoutForm({
         {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {labels.khata}</label> : null}
       </fieldset>
       {state.error ? <p className="text-sm text-bad">{state.error}</p> : null}
+      {!ordersOpen ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{closedMessage}</p> : null}
       <p className="text-xs text-steel">{labels.guest}</p>
-      <button disabled={pending} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
+      <button disabled={pending || !ordersOpen} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
     </form>
   );
 }

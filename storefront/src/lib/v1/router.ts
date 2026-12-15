@@ -1,0 +1,581 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
+import { createApiOrder, listCustomerOrders } from "../api-orders";
+import { corsify, preflight } from "../cors";
+import { createCustomRequest } from "../custom-request";
+import { customerFromToken, requestCustomerOtp, revokeCustomerToken, verifyCustomerOtp } from "../customer-api";
+import { bootstrap } from "../bootstrap";
+import { prepareCheckout } from "../checkout";
+import { getSqlite } from "../db";
+import {
+  completePod,
+  isDeliveryStatus,
+  listRiderJobs,
+  recordRiderLocation,
+  rejectRiderOffer,
+  riderJob,
+  setRiderShift,
+  trackingPayload,
+  transitionDelivery,
+} from "../delivery";
+import { homePayload } from "../home-feed";
+import { storePickupPhoto } from "../media";
+import { openApiDocument } from "../openapi";
+import { acceptPartnerSync, type SyncKind } from "../partner-sync";
+import { cartLines, categoryChildren, categoryNode, listRootCategories, lookupPin, productBySlug, productCardTotal, productCards, type CatalogSort } from "../read";
+import { loadRider, loginRider, logoutRider, requestRiderOtp, riderFromToken } from "../rider-auth";
+import {
+  claimedAccountId,
+  normalizePushToken,
+  parsePushApp,
+  parsePushPlatform,
+  removePushToken,
+  savePushToken,
+  type PushApp,
+} from "../push";
+import { clientIp, rateLimit } from "../security";
+import { suggestCatalog } from "../search-suggest";
+import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
+
+function apiOk(data: unknown, status = 200) {
+  return NextResponse.json({ ok: true, data }, { status });
+}
+
+function apiError(code: string, message: string, status = 400) {
+  return NextResponse.json({ ok: false, error: { code, message } }, { status });
+}
+
+function cookieBase(maxAge: number) {
+  return { httpOnly: true, sameSite: "lax" as const, secure: process.env.ENV === "production", path: "/", maxAge };
+}
+
+async function cookieJar() {
+  try {
+    return await cookies();
+  } catch {
+    return null;
+  }
+}
+
+async function tokenFrom(request: Request, cookieName: string): Promise<string> {
+  const header = request.headers.get("authorization") || "";
+  const match = header.match(/^Bearer\s+(\S+)/i);
+  if (match) return match[1];
+  const jar = await cookieJar();
+  return jar?.get(cookieName)?.value || "";
+}
+
+async function readJson(request: Request, max = 1_000_000): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  if (text.length > max) throw new Error("too_large");
+  if (!text.trim()) return {};
+  const value = JSON.parse(text) as unknown;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("JSON body must be an object.");
+  return value as Record<string, unknown>;
+}
+
+function num(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function cityBySlug(slug: string | null, includeDisabled = false): { id: number; slug: string; name: string; enabled: number } | { error: string } {
+  const sqlite = getSqlite();
+  if (slug) {
+    const city = sqlite.prepare("SELECT id, slug, name, enabled FROM cities WHERE slug = ?").get(slug) as
+      | { id: number; slug: string; name: string; enabled: number }
+      | undefined;
+    if (!city) return { error: "That city is not in the directory." };
+    if (!city.enabled && !includeDisabled) return { error: `${city.name} is listed, but delivery is not open there yet.` };
+    return city;
+  }
+  const city = sqlite.prepare("SELECT id, slug, name, enabled FROM cities WHERE enabled = 1 ORDER BY name LIMIT 1").get() as
+    | { id: number; slug: string; name: string; enabled: number }
+    | undefined;
+  if (!city) return { error: "No city is open yet." };
+  return city;
+}
+
+function coord(value: unknown): number | undefined {
+  if (value == null || value === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+const CATALOG_SORTS = new Set<CatalogSort>(["price_asc", "price_desc", "name", "newest"]);
+
+function publicProduct(slug: string, cityId: number) {
+  const product = productBySlug(slug, cityId);
+  if (!product) return null;
+  let custom: unknown = null;
+  if (product.listing === "custom" && product.customConfig) {
+    try {
+      const parsed = JSON.parse(product.customConfig) as { measure: string; formulaEnabled: boolean; confirmed: boolean; rates: unknown; sizes: unknown };
+      custom = { measure: parsed.measure, formulaEnabled: parsed.formulaEnabled, confirmed: parsed.confirmed, rates: parsed.rates, sizes: parsed.sizes };
+    } catch {
+      custom = null;
+    }
+  }
+  return { ...product, customConfig: undefined, custom };
+}
+
+async function cartContext(request: Request, body: Record<string, unknown>) {
+  const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+  const jar = await cookieJar();
+  const cartId = ensureApiCart({
+    cartId: String(body.cartId || new URL(request.url).searchParams.get("cartId") || jar?.get("cm_cart")?.value || ""),
+    customerId: customer?.id ?? null,
+  });
+  jar?.set("cm_cart", cartId, cookieBase(60 * 60 * 24 * 30));
+  return { customer, cartId };
+}
+
+export async function handleV1(request: Request, parts: string[]): Promise<Response> {
+  if (request.method.toUpperCase() === "OPTIONS") return preflight(request);
+  const response = await dispatchV1(request, parts);
+  return corsify(request, response);
+}
+
+export async function dispatchV1(request: Request, parts: string[]): Promise<Response> {
+  const method = request.method.toUpperCase();
+  if (method === "GET" && parts.length === 1 && parts[0] === "openapi.json") {
+    return NextResponse.json(openApiDocument());
+  }
+  try {
+    bootstrap();
+  } catch {
+    return apiError("boot", "Store is not ready.", 503);
+  }
+  try {
+    const url = new URL(request.url);
+    const key = `${method} ${parts.join("/")}`;
+
+    if (key === "GET config") return apiOk(storeConfig());
+    if (key === "GET cities") return apiOk({ cities: listCities().map((city) => ({ ...city, enabled: city.enabled === 1 })) });
+    if (key === "POST pincode/check") {
+      const body = await readJson(request);
+      const pin = lookupPin(String(body.pincode || ""));
+      return apiOk({ ...pin, acceptOrders: ordersAccepted() });
+    }
+    if (key === "GET home") {
+      const requested = (url.searchParams.get("city") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null, true);
+      if ("error" in city) return apiError("city", city.error, 404);
+      const response = apiOk(homePayload(city.slug, "app", true));
+      response.headers.set("Cache-Control", "public, max-age=60");
+      return response;
+    }
+
+    if (key === "GET catalog" || key === "GET categories" || key.startsWith("GET categories/") || key.startsWith("GET products/") || key === "GET search") {
+      const requested = (url.searchParams.get("city") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null);
+      if ("error" in city) return apiError("city", city.error, 404);
+      if (key === "GET catalog") {
+        const limit = Math.min(100, Math.max(1, num(url.searchParams.get("limit")) || 24));
+        const offset = Math.max(0, num(url.searchParams.get("offset")));
+        const sortRaw = url.searchParams.get("sort") || "";
+        const sort = CATALOG_SORTS.has(sortRaw as CatalogSort) ? (sortRaw as CatalogSort) : undefined;
+        const brand = url.searchParams.get("brand") || "";
+        const query = url.searchParams.get("q") || "";
+        const categorySlug = url.searchParams.get("category") || "";
+        const filter = { cityId: city.id, query, categorySlug, brand, sort };
+        const products = productCards({ ...filter, limit, offset });
+        const total = productCardTotal(filter);
+        return apiOk({ city, acceptOrders: ordersAccepted(), products, total });
+      }
+      if (key === "GET categories") return apiOk({ categories: listRootCategories() });
+      if (parts[0] === "categories" && parts[1]) {
+        const node = categoryNode(parts[1]);
+        if (!node) return apiError("not_found", "That category was not found.", 404);
+        return apiOk({ category: node, children: categoryChildren(node.id), products: productCards({ cityId: city.id, categorySlug: node.slug, limit: 48 }) });
+      }
+      if (parts[0] === "products" && parts[1]) {
+        const product = publicProduct(parts[1], city.id);
+        if (!product) return apiError("not_found", "That product was not found.", 404);
+        return apiOk({ city, product });
+      }
+      return apiOk({ city, ...suggestCatalog(url.searchParams.get("q") || "", city.slug) });
+    }
+
+    if (key === "POST auth/otp") {
+      if (!rateLimit(`api-otp:${await clientIp()}`, 10, 60 * 60 * 1000)) return apiError("rate", "Too many codes. Try again later.", 429);
+      const body = await readJson(request);
+      const result = requestCustomerOtp(String(body.phone || ""));
+      return result.ok ? apiOk(result) : apiError(result.code, result.error, result.code === "otp_dispatch_disabled" ? 403 : 400);
+    }
+    if (key === "POST auth/verify") {
+      if (!rateLimit(`api-verify:${await clientIp()}`, 20, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+      const body = await readJson(request);
+      const result = verifyCustomerOtp(String(body.phone || ""), String(body.code || ""));
+      if (!result.ok) return apiError(result.code, result.error, 401);
+      const jar = await cookieJar();
+      jar?.set("cm_customer", result.token, cookieBase(60 * 60 * 24 * 30));
+      return apiOk({ token: result.token, customer: result.customer });
+    }
+    if (key === "GET auth/me") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      return apiOk({ customer });
+    }
+    if (key === "POST auth/logout") {
+      const token = await tokenFrom(request, "cm_customer");
+      revokeCustomerToken(token);
+      const jar = await cookieJar();
+      jar?.delete("cm_customer");
+      return apiOk({ loggedOut: true });
+    }
+    if (key === "POST devices/push-token" || key === "DELETE devices/push-token") {
+      return pushTokenRoute(request, method === "DELETE");
+    }
+
+    if (key === "GET cart" || key === "POST cart/items" || key === "PATCH cart/items" || (method === "DELETE" && parts[0] === "cart" && parts[1] === "items")) {
+      const body = method === "GET" || method === "DELETE" ? {} : await readJson(request);
+      const { cartId } = await cartContext(request, body);
+      const requested = (url.searchParams.get("city") || String(body.city || "")).replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null, key === "GET cart");
+      if (key === "POST cart/items") {
+        const added = addCartItem(cartId, num(body.variantId), num(body.qty) || 1);
+        if (!added.ok) return apiError("invalid", added.error, 400);
+      } else if (key === "PATCH cart/items") {
+        const updated = setCartQty(cartId, num(body.itemId), num(body.qty));
+        if (!updated.ok) return apiError("invalid", updated.error, 400);
+      } else if (method === "DELETE") {
+        const itemId = num(parts[2] || url.searchParams.get("itemId"));
+        const removed = setCartQty(cartId, itemId, 0);
+        if (!removed.ok) return apiError("invalid", removed.error, 400);
+      }
+      const lines = "error" in city ? [] : cartLines(cartId, city.id);
+      return apiOk({ cartId, city: "error" in city ? null : city, acceptOrders: ordersAccepted(), lines });
+    }
+
+    if (key === "POST checkout/quote") {
+      const body = await readJson(request);
+      const { cartId } = await cartContext(request, body);
+      const prepared = prepareCheckout({ cartId, pinRaw: String(body.pincode || ""), couponCode: String(body.coupon || "") });
+      const acceptOrders = ordersAccepted();
+      return apiOk({
+        acceptOrders,
+        closedMessage: acceptOrders ? "" : ORDERS_CLOSED_MESSAGE,
+        cartId,
+        quote: prepared.ok ? prepared.quote : null,
+        lines: prepared.ok ? prepared.lines : [],
+        pin: prepared.ok ? { code: prepared.pin.code, cityName: prepared.pin.cityName, timing: prepared.pin.timing } : null,
+        error: prepared.ok ? "" : prepared.error,
+      });
+    }
+
+    if (key === "GET orders") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      return apiOk({ orders: listCustomerOrders(customer.id).map((order) => ({ ...order, trackPath: `/orders/${order.id}/track?t=${order.token}` })) });
+    }
+    if (key === "POST orders") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const body = await readJson(request);
+      if (body.cartId || (!body.lines && customer)) {
+        const { cartId } = await cartContext(request, body);
+        const placed = await placeCartOrder({
+          cartId,
+          customerId: customer?.id,
+          name: String(body.name || customer?.name || ""),
+          phone: String(body.phone || customer?.phone || ""),
+          address: String(body.address || ""),
+          area: String(body.area || ""),
+          landmark: String(body.landmark || ""),
+          pincode: String(body.pincode || ""),
+          coupon: String(body.coupon || ""),
+          note: String(body.note || ""),
+          payment: String(body.payment || body.paymentMethod || "cod"),
+          dropLat: coord(body.dropLat),
+          dropLon: coord(body.dropLon),
+        });
+        if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+        return apiOk(placed, 201);
+      }
+      const lines = Array.isArray(body.lines) ? body.lines : [];
+      const placed = await createApiOrder({
+        customerId: customer?.id,
+        name: String(body.name || ""),
+        phone: String(body.phone || ""),
+        address: String(body.address || ""),
+        area: String(body.area || ""),
+        landmark: String(body.landmark || ""),
+        pincode: String(body.pincode || ""),
+        note: String(body.note || ""),
+        payment: String(body.payment || body.paymentMethod || "cod"),
+        dropLat: coord(body.dropLat),
+        dropLon: coord(body.dropLon),
+        lines: lines.map((line) => {
+          const row = line as { variantId?: unknown; qty?: unknown };
+          return { variantId: num(row.variantId), qty: num(row.qty) };
+        }),
+      });
+      if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+      return apiOk(placed, 201);
+    }
+    if (method === "GET" && parts[0] === "orders" && parts[2] === "track") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const result = trackingPayload(num(parts[1]), { token: url.searchParams.get("token") || url.searchParams.get("t") || "", customerId: customer?.id });
+      if (!result.ok) return apiError(result.code, result.error, 404);
+      return apiOk(result.data);
+    }
+
+    if (key === "POST custom/quote") {
+      const body = await readJson(request);
+      const quote = quoteCustom({
+        slug: String(body.slug || ""),
+        rate: String(body.rate || ""),
+        width: num(body.width),
+        height: num(body.height),
+        length: num(body.length),
+        sides: String(body.sides || ""),
+      });
+      if (!quote.ok) return apiError("invalid", quote.error, 400);
+      return apiOk(quote);
+    }
+    if (key === "POST custom/order") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const body = await readJson(request);
+      const placed = placeCustomApiOrder({
+        slug: String(body.slug || ""),
+        rate: String(body.rate || ""),
+        width: num(body.width),
+        height: num(body.height),
+        length: num(body.length),
+        sides: String(body.sides || ""),
+        name: String(body.name || customer?.name || ""),
+        phone: String(body.phone || customer?.phone || ""),
+        address: String(body.address || ""),
+        area: String(body.area || ""),
+        pincode: String(body.pincode || ""),
+        note: String(body.note || ""),
+        intent: body.intent === "quote" ? "quote" : "order",
+        customerId: customer?.id,
+      });
+      if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+      return apiOk(placed, 201);
+    }
+    if (key === "POST custom/request") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const body = await readJson(request);
+      const saved = createCustomRequest({
+        citySlug: String(body.city || url.searchParams.get("city") || ""),
+        text: String(body.text || body.note || ""),
+        name: String(body.name || customer?.name || ""),
+        phone: String(body.phone || customer?.phone || ""),
+        pincode: String(body.pincode || ""),
+        customerId: customer?.id,
+      });
+      if (!saved.ok) return apiError(saved.code, saved.error, saved.code === "city" ? 404 : 400);
+      return apiOk(saved, 201);
+    }
+
+    if (key === "POST rider/auth") {
+      if (!rateLimit(`rider-auth:${await clientIp()}`, 20, 15 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+      const body = await readJson(request);
+      if (String(body.intent || "") === "otp") {
+        const otp = requestRiderOtp(String(body.phone || ""));
+        return otp.ok ? apiOk(otp) : apiError("disabled", otp.error, 403);
+      }
+      const result = loginRider(String(body.phone || ""), String(body.pin || body.otp || ""));
+      if (!result.ok) return apiError("unauthorized", result.error, 401);
+      const jar = await cookieJar();
+      jar?.set("cm_rider", result.token, cookieBase(60 * 60 * 24 * 14));
+      return apiOk({ token: result.token, rider: result.rider });
+    }
+
+    if (key === "POST rider/logout") {
+      const token = await tokenFrom(request, "cm_rider");
+      logoutRider(token);
+      const jar = await cookieJar();
+      jar?.delete("cm_rider");
+      return apiOk({ loggedOut: true });
+    }
+
+    if (parts[0] === "rider") {
+      const rider = riderFromToken(await tokenFrom(request, "cm_rider"));
+      if (!rider) return apiError("unauthorized", "Rider sign-in required.", 401);
+      if (key === "GET rider/me" || key === "GET rider/availability") {
+        const fresh = loadRider(rider.id);
+        return apiOk({ rider: fresh });
+      }
+      if (key === "POST rider/availability") {
+        const body = await readJson(request);
+        const saved = setRiderShift({
+          riderId: rider.id,
+          online: typeof body.online === "boolean" ? body.online : undefined,
+          vehicleType: body.vehicleType ? String(body.vehicleType) : undefined,
+          maxLoadKg: body.maxLoadKg == null ? undefined : num(body.maxLoadKg),
+          cityId: body.cityId == null ? undefined : num(body.cityId) || null,
+          warehouseId: body.warehouseId == null ? undefined : num(body.warehouseId) || null,
+        });
+        if (!saved.ok) return apiError("invalid", saved.error, 400);
+        return apiOk({ rider: loadRider(rider.id) });
+      }
+      if (key === "GET rider/orders") return apiOk({ orders: listRiderJobs(rider.id) });
+      if (method === "GET" && parts[1] === "orders" && parts[2] && !parts[3]) {
+        const job = riderJob(rider.id, num(parts[2]));
+        if (!job) return apiError("not_found", "That job is not assigned to you.", 404);
+        return apiOk({ order: job });
+      }
+      if (method === "POST" && parts[1] === "orders" && parts[3] === "reject") {
+        const body = await readJson(request);
+        const rejected = rejectRiderOffer(num(parts[2]), rider.id, String(body.reason || ""));
+        if (!rejected.ok) return apiError("invalid", rejected.error, 400);
+        return apiOk({ rejected: true, orders: listRiderJobs(rider.id) });
+      }
+      if (key === "POST rider/location") {
+        const body = await readJson(request);
+        const source = body.source === "simulated" || body.source === "manual" ? body.source : "gps";
+        const saved = recordRiderLocation(rider.id, { lat: num(body.lat), lon: num(body.lon), accuracy: body.accuracy == null ? null : num(body.accuracy), source });
+        if (!saved.ok) return apiError("invalid", saved.error, 400);
+        return apiOk(saved);
+      }
+      if (method === "POST" && parts[1] === "orders" && parts[3] === "status") {
+        const body = await readJson(request, 8_000_000);
+        const status = String(body.status || "").toUpperCase();
+        if (!isDeliveryStatus(status)) return apiError("invalid", "Unknown delivery status.", 400);
+        let pickupPhotoUrl = "";
+        if (status === "PICKED_UP" && body.photoBase64) {
+          try {
+            const bytes = Buffer.from(String(body.photoBase64), "base64");
+            if (bytes.length) pickupPhotoUrl = await storePickupPhoto(bytes, String(body.contentType || "image/jpeg"));
+          } catch (error) {
+            return apiError("invalid", error instanceof Error ? error.message : "Could not store the photo.", 400);
+          }
+        }
+        const moved = transitionDelivery(num(parts[2]), rider.id, status, {
+          reason: String(body.reason || ""),
+          actor: `rider:${rider.id}`,
+          pickupPhotoUrl,
+        });
+        if (!moved.ok) return apiError("invalid", moved.error, 400);
+        return apiOk({ status, pickupPhotoUrl });
+      }
+      if (method === "POST" && parts[1] === "orders" && parts[3] === "pod") {
+        const pod = await readPod(request);
+        const saved = await completePod({ orderId: num(parts[2]), riderId: rider.id, ...pod, actor: `rider:${rider.id}` });
+        if (!saved.ok) return apiError("invalid", saved.error, 400);
+        return apiOk({ status: "DELIVERED" });
+      }
+    }
+
+    if (method === "POST" && parts[0] === "partner" && parts[1] === "sync" && parts[2]) {
+      const kind = parts[2] as SyncKind;
+      if (kind !== "catalog" && kind !== "stock" && kind !== "orders") return apiError("not_found", "Unknown sync.", 404);
+      const raw = await request.text();
+      const result = acceptPartnerSync(kind, raw, request.headers.get("x-conmart-signature"));
+      return NextResponse.json(result.body, { status: result.status });
+    }
+
+    return apiError("not_found", "That API path does not exist.", 404);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Request failed";
+    if (message === "too_large") return apiError("payload_too_large", "Request is too large.", 413);
+    if (message.startsWith("JSON") || message.includes("JSON")) return apiError("invalid_json", "Request body must be JSON.", 400);
+    return apiError("error", "Could not complete that request.", 400);
+  }
+}
+
+function requestIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (forwarded || request.headers.get("x-real-ip") || "local").slice(0, 64);
+}
+
+async function optionalToken(request: Request, cookieName: string): Promise<string> {
+  const header = request.headers.get("authorization") || "";
+  const match = header.match(/^Bearer\s+(\S+)/i);
+  if (match) return match[1];
+  try {
+    const jar = await cookieJar();
+    return jar?.get(cookieName)?.value || "";
+  } catch {
+    return "";
+  }
+}
+
+async function pushTokenRoute(request: Request, remove: boolean): Promise<Response> {
+  if (!rateLimit(`push-token:${requestIp(request)}`, 30, 15 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  const body = await readJson(request);
+  const token = normalizePushToken(body.token);
+  if (!token) return apiError("invalid", "token must be an ExponentPushToken.", 400);
+  if (remove) {
+    const customer = customerFromToken(await optionalToken(request, "cm_customer"));
+    const rider = riderFromToken(await optionalToken(request, "cm_rider"));
+    if (!customer && !rider) return apiError("unauthorized", "Sign in required.", 401);
+    const kind = customer ? "customer" : "rider";
+    const id = customer?.id ?? rider?.id ?? 0;
+    if (!rateLimit(`push-token:${kind}:${id}`, 40, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+    const removed = removePushToken(token, { customerId: customer?.id ?? null, riderId: rider?.id ?? null });
+    return apiOk({ removed });
+  }
+  const app = parsePushApp(body.app);
+  const platform = parsePushPlatform(body.platform);
+  if (!app) return apiError("invalid", "app must be customer or rider.", 400);
+  if (!platform) return apiError("invalid", "platform must be ios or android.", 400);
+  const citySlug = typeof body.citySlug === "string" ? body.citySlug : "";
+  if (app === "customer") {
+    return saveDevice(request, "cm_customer", "customer", async (sessionId) => {
+      const claimed = claimedAccountId(body.userId);
+      if (claimed === "bad") return apiError("invalid", "userId is not valid.", 400);
+      if (claimed != null && claimed !== sessionId) return apiError("forbidden", "userId does not match the signed-in customer.", 403);
+      return null;
+    }, { token, app, platform, citySlug });
+  }
+  return saveDevice(request, "cm_rider", "rider", async (sessionId) => {
+    const claimed = claimedAccountId(body.riderId);
+    if (claimed === "bad") return apiError("invalid", "riderId is not valid.", 400);
+    if (claimed != null && claimed !== sessionId) return apiError("forbidden", "riderId does not match the signed-in rider.", 403);
+    return null;
+  }, { token, app, platform, citySlug });
+}
+
+async function saveDevice(
+  request: Request,
+  cookieName: string,
+  app: PushApp,
+  checkClaim: (sessionId: number) => Promise<Response | null>,
+  input: { token: string; app: PushApp; platform: "ios" | "android"; citySlug: string },
+): Promise<Response> {
+  const session = app === "customer"
+    ? customerFromToken(await optionalToken(request, cookieName))
+    : riderFromToken(await optionalToken(request, cookieName));
+  if (!session) return apiError("unauthorized", app === "customer" ? "Sign in required." : "Rider sign-in required.", 401);
+  const claimError = await checkClaim(session.id);
+  if (claimError) return claimError;
+  if (!rateLimit(`push-token:${app}:${session.id}`, 40, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  const saved = savePushToken({
+    token: input.token,
+    app,
+    platform: input.platform,
+    citySlug: input.citySlug,
+    customerId: app === "customer" ? session.id : null,
+    riderId: app === "rider" ? session.id : null,
+  });
+  if (!saved.ok) return apiError(saved.code, saved.error, saved.code === "city" ? 404 : saved.code === "unauthorized" ? 401 : 400);
+  return apiOk({ app, platform: input.platform, citySlug: saved.citySlug, customerId: saved.customerId, riderId: saved.riderId });
+}
+
+async function readPod(request: Request): Promise<{ otp: string; recipient: string; note: string; photo: { bytes: Buffer; contentType: string; filename: string } }> {
+  const type = request.headers.get("content-type") || "";
+  if (type.includes("application/json")) {
+    const body = await readJson(request);
+    const bytes = Buffer.from(String(body.photoBase64 || ""), "base64");
+    return {
+      otp: String(body.otp || ""),
+      recipient: String(body.recipient || ""),
+      note: String(body.note || ""),
+      photo: { bytes, contentType: String(body.contentType || "image/jpeg"), filename: "pod.jpg" },
+    };
+  }
+  const form = await request.formData();
+  const file = form.get("photo");
+  if (!(file instanceof File)) throw new Error("Add a delivery photo.");
+  return {
+    otp: String(form.get("otp") || ""),
+    recipient: String(form.get("recipient") || ""),
+    note: String(form.get("note") || ""),
+    photo: { bytes: Buffer.from(await file.arrayBuffer()), contentType: file.type || "image/jpeg", filename: file.name || "pod.jpg" },
+  };
+}

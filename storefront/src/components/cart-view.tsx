@@ -44,12 +44,14 @@ export function CartView({
   minOrderPaise,
   checkoutHref,
   labels,
+  notice = "",
 }: {
   lines: CartViewLine[];
   preview: CartPreview;
   minOrderPaise: number | null;
   checkoutHref: string;
   labels: CartViewLabels;
+  notice?: string;
 }) {
   const [lines, setLines] = useState(serverLines);
   const [error, setError] = useState("");
@@ -238,6 +240,7 @@ export function CartView({
           ) : null}
           {showServerError ? <p className="text-sm text-bad">{preview.ok ? "" : preview.error}</p> : null}
           {error ? <p className="text-sm text-bad" role="alert">{error}</p> : null}
+          {notice ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{notice}</p> : null}
           <ProceedCheckout href={checkoutHref} label={labels.proceed} disabled={min.below} disabledHint="Minimum order poora hone par hi aage badh sakte hain" />
         </>
       ) : null}

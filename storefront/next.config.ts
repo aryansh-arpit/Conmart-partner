@@ -14,7 +14,7 @@ function securityHeaders() {
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com"
       : "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://cdn-upload.hyperzod.app",
+    "img-src 'self' data: blob: https://cdn-upload.hyperzod.app https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com",
     "font-src 'self'",
     "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
     "frame-src https://api.razorpay.com https://checkout.razorpay.com",
@@ -25,7 +25,7 @@ function securityHeaders() {
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" },
     { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
   ];
   if (production) headers.push({ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" });
@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders() }];
+  },
+  async rewrites() {
+    return [{ source: "/uploads/:path*", destination: "/media-files/:path*" }];
   },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "cdn-upload.hyperzod.app", pathname: "/**" }],

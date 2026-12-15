@@ -1,5 +1,5 @@
 -- Warehouse ops phase 1. on_hand and reserved change only while ops_stock_guard.open = 1 (the stock ledger).
-CREATE TABLE `ops_warehouses` (
+CREATE TABLE IF NOT EXISTS `ops_warehouses` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`city_id` integer NOT NULL,
 	`code` text NOT NULL,
@@ -9,9 +9,9 @@ CREATE TABLE `ops_warehouses` (
 	FOREIGN KEY (`city_id`) REFERENCES `cities`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `ops_warehouses_code` ON `ops_warehouses` (`code`);
+CREATE UNIQUE INDEX IF NOT EXISTS `ops_warehouses_code` ON `ops_warehouses` (`code`);
 --> statement-breakpoint
-CREATE TABLE `ops_locations` (
+CREATE TABLE IF NOT EXISTS `ops_locations` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`warehouse_id` integer NOT NULL,
 	`parent_id` integer,
@@ -25,11 +25,11 @@ CREATE TABLE `ops_locations` (
 	CHECK ((`kind` = 'rack' AND `parent_id` IS NULL) OR (`kind` = 'bin' AND `parent_id` IS NOT NULL))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `ops_locations_wh_code` ON `ops_locations` (`warehouse_id`, `code`);
+CREATE UNIQUE INDEX IF NOT EXISTS `ops_locations_wh_code` ON `ops_locations` (`warehouse_id`, `code`);
 --> statement-breakpoint
-CREATE INDEX `ops_locations_sort` ON `ops_locations` (`warehouse_id`, `sort_key`);
+CREATE INDEX IF NOT EXISTS `ops_locations_sort` ON `ops_locations` (`warehouse_id`, `sort_key`);
 --> statement-breakpoint
-CREATE TABLE `ops_staff` (
+CREATE TABLE IF NOT EXISTS `ops_staff` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`code` text NOT NULL,
 	`name` text NOT NULL,
@@ -42,9 +42,9 @@ CREATE TABLE `ops_staff` (
 	CHECK (`role` IN ('receiver', 'picker', 'packer', 'dispatcher', 'supervisor', 'manager'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `ops_staff_code` ON `ops_staff` (`code`);
+CREATE UNIQUE INDEX IF NOT EXISTS `ops_staff_code` ON `ops_staff` (`code`);
 --> statement-breakpoint
-CREATE TABLE `ops_staff_warehouses` (
+CREATE TABLE IF NOT EXISTS `ops_staff_warehouses` (
 	`staff_id` integer NOT NULL,
 	`warehouse_id` integer NOT NULL,
 	PRIMARY KEY(`staff_id`, `warehouse_id`),
@@ -52,7 +52,7 @@ CREATE TABLE `ops_staff_warehouses` (
 	FOREIGN KEY (`warehouse_id`) REFERENCES `ops_warehouses`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE TABLE `ops_sessions` (
+CREATE TABLE IF NOT EXISTS `ops_sessions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`staff_id` integer NOT NULL,
 	`warehouse_id` integer NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE `ops_sessions` (
 	FOREIGN KEY (`warehouse_id`) REFERENCES `ops_warehouses`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE TABLE `ops_stock` (
+CREATE TABLE IF NOT EXISTS `ops_stock` (
 	`variant_id` integer NOT NULL,
 	`location_id` integer NOT NULL,
 	`on_hand` integer DEFAULT 0 NOT NULL,
@@ -72,7 +72,7 @@ CREATE TABLE `ops_stock` (
 	FOREIGN KEY (`location_id`) REFERENCES `ops_locations`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE TABLE `ops_stock_movements` (
+CREATE TABLE IF NOT EXISTS `ops_stock_movements` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`warehouse_id` integer NOT NULL,
 	`location_id` integer NOT NULL,
@@ -92,18 +92,18 @@ CREATE TABLE `ops_stock_movements` (
 	FOREIGN KEY (`staff_id`) REFERENCES `ops_staff`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE INDEX `ops_stock_movements_variant` ON `ops_stock_movements` (`variant_id`, `created_at`);
+CREATE INDEX IF NOT EXISTS `ops_stock_movements_variant` ON `ops_stock_movements` (`variant_id`, `created_at`);
 --> statement-breakpoint
-CREATE INDEX `ops_stock_movements_ref` ON `ops_stock_movements` (`reference_type`, `reference_id`);
+CREATE INDEX IF NOT EXISTS `ops_stock_movements_ref` ON `ops_stock_movements` (`reference_type`, `reference_id`);
 --> statement-breakpoint
-CREATE TABLE `ops_stock_guard` (
+CREATE TABLE IF NOT EXISTS `ops_stock_guard` (
 	`id` integer PRIMARY KEY NOT NULL CHECK (`id` = 1),
 	`open` integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
-INSERT INTO `ops_stock_guard` (`id`, `open`) VALUES (1, 0);
+INSERT OR IGNORE INTO `ops_stock_guard` (`id`, `open`) VALUES (1, 0);
 --> statement-breakpoint
-CREATE TRIGGER `ops_stock_guard_insert`
+CREATE TRIGGER IF NOT EXISTS `ops_stock_guard_insert`
 BEFORE INSERT ON `ops_stock`
 FOR EACH ROW
 WHEN (SELECT `open` FROM `ops_stock_guard` WHERE `id` = 1) = 0
@@ -111,7 +111,7 @@ BEGIN
   SELECT RAISE(ABORT, 'stock must change through the ledger');
 END;
 --> statement-breakpoint
-CREATE TRIGGER `ops_stock_guard_update`
+CREATE TRIGGER IF NOT EXISTS `ops_stock_guard_update`
 BEFORE UPDATE OF `on_hand`, `reserved` ON `ops_stock`
 FOR EACH ROW
 WHEN (SELECT `open` FROM `ops_stock_guard` WHERE `id` = 1) = 0
@@ -119,7 +119,7 @@ BEGIN
   SELECT RAISE(ABORT, 'stock must change through the ledger');
 END;
 --> statement-breakpoint
-CREATE TRIGGER `ops_stock_guard_delete`
+CREATE TRIGGER IF NOT EXISTS `ops_stock_guard_delete`
 BEFORE DELETE ON `ops_stock`
 FOR EACH ROW
 WHEN (SELECT `open` FROM `ops_stock_guard` WHERE `id` = 1) = 0
@@ -127,7 +127,7 @@ BEGIN
   SELECT RAISE(ABORT, 'stock must change through the ledger');
 END;
 --> statement-breakpoint
-CREATE TABLE `ops_suppliers` (
+CREATE TABLE IF NOT EXISTS `ops_suppliers` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`name` text NOT NULL,
 	`phone` text DEFAULT '' NOT NULL,
@@ -137,7 +137,7 @@ CREATE TABLE `ops_suppliers` (
 	FOREIGN KEY (`city_id`) REFERENCES `cities`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE TABLE `ops_purchase_orders` (
+CREATE TABLE IF NOT EXISTS `ops_purchase_orders` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`number` text NOT NULL,
 	`warehouse_id` integer NOT NULL,
@@ -150,9 +150,9 @@ CREATE TABLE `ops_purchase_orders` (
 	CHECK (`status` IN ('draft', 'open', 'partial', 'received', 'cancelled'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `ops_purchase_orders_number` ON `ops_purchase_orders` (`number`);
+CREATE UNIQUE INDEX IF NOT EXISTS `ops_purchase_orders_number` ON `ops_purchase_orders` (`number`);
 --> statement-breakpoint
-CREATE TABLE `ops_purchase_order_lines` (
+CREATE TABLE IF NOT EXISTS `ops_purchase_order_lines` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`po_id` integer NOT NULL,
 	`variant_id` integer NOT NULL,
@@ -162,7 +162,7 @@ CREATE TABLE `ops_purchase_order_lines` (
 	FOREIGN KEY (`variant_id`) REFERENCES `variants`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE TABLE `ops_grns` (
+CREATE TABLE IF NOT EXISTS `ops_grns` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`number` text NOT NULL,
 	`warehouse_id` integer NOT NULL,
@@ -188,11 +188,11 @@ CREATE TABLE `ops_grns` (
 	CHECK (`status` IN ('draft', 'submitted', 'approved', 'rejected'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `ops_grns_number` ON `ops_grns` (`number`);
+CREATE UNIQUE INDEX IF NOT EXISTS `ops_grns_number` ON `ops_grns` (`number`);
 --> statement-breakpoint
-CREATE INDEX `ops_grns_wh_status` ON `ops_grns` (`warehouse_id`, `status`);
+CREATE INDEX IF NOT EXISTS `ops_grns_wh_status` ON `ops_grns` (`warehouse_id`, `status`);
 --> statement-breakpoint
-CREATE TABLE `ops_grn_lines` (
+CREATE TABLE IF NOT EXISTS `ops_grn_lines` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`grn_id` integer NOT NULL,
 	`variant_id` integer NOT NULL,
@@ -206,7 +206,7 @@ CREATE TABLE `ops_grn_lines` (
 	FOREIGN KEY (`po_line_id`) REFERENCES `ops_purchase_order_lines`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE TABLE `ops_transfers` (
+CREATE TABLE IF NOT EXISTS `ops_transfers` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`number` text NOT NULL,
 	`from_warehouse_id` integer NOT NULL,
@@ -218,9 +218,9 @@ CREATE TABLE `ops_transfers` (
 	CHECK (`status` IN ('draft', 'in_transit', 'received', 'cancelled'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `ops_transfers_number` ON `ops_transfers` (`number`);
+CREATE UNIQUE INDEX IF NOT EXISTS `ops_transfers_number` ON `ops_transfers` (`number`);
 --> statement-breakpoint
-CREATE TABLE `ops_transfer_lines` (
+CREATE TABLE IF NOT EXISTS `ops_transfer_lines` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`transfer_id` integer NOT NULL,
 	`variant_id` integer NOT NULL,
@@ -233,7 +233,7 @@ CREATE TABLE `ops_transfer_lines` (
 	FOREIGN KEY (`to_location_id`) REFERENCES `ops_locations`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE TABLE `ops_audit_log` (
+CREATE TABLE IF NOT EXISTS `ops_audit_log` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`staff_id` integer,
 	`warehouse_id` integer,

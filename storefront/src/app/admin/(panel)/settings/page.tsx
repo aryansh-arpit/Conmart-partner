@@ -1,4 +1,5 @@
 import { beginTotp, confirmTotp, disableTotp, saveSettings } from "@/lib/actions/admin";
+import { acceptOrdersLockedOff } from "@/lib/accept-orders";
 import { requireStaff } from "@/lib/auth";
 import { allSettings } from "@/lib/settings";
 
@@ -19,6 +20,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       ))}
       <label className="flex gap-2 text-sm"><input type="checkbox" name="prices_include_gst" defaultChecked={settings.prices_include_gst === "true"} /> Prices include GST</label>
       <label className="flex gap-2 text-sm"><input type="checkbox" name="accept_outside_hours" defaultChecked={settings.accept_outside_hours === "true"} /> Accept orders outside store hours</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="accept_orders" defaultChecked={settings.accept_orders === "true"} disabled={acceptOrdersLockedOff()} /> Accept customer orders</label>
+      <p className="text-sm text-steel">This stays off until you turn it on. Checkout and the apps will not place orders while it is off. Nothing is texted or emailed from this switch.</p>
+      {acceptOrdersLockedOff() ? <p className="text-sm text-bad">ACCEPT_ORDERS=false on the server keeps checkout closed.</p> : null}
       <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save settings</button>
     </form>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">

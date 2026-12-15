@@ -21,6 +21,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   theme_amber: "#e2a008",
   logo_url: "/brand/logo.webp",
   accept_outside_hours: "true",
+  accept_orders: "false",
   order_seq: "10000",
 };
 

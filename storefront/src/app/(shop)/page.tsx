@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BannerCarousel } from "@/components/banners";
+import { BannerCarousel, OffersStrip } from "@/components/banners";
+import { homePayload } from "@/lib/home-feed";
 import { TrustAndCalculators } from "@/components/calculators";
 import { DeliveryPill } from "@/components/shop-chrome";
 import { ProductCard } from "@/components/product-card";
@@ -16,6 +17,8 @@ const TILE = [
 
 export default async function HomePage() {
   const shop = await shopContext();
+  const citySlug = shop.pin && (shop.pin.status === "ok" || shop.pin.status === "soon") ? shop.pin.citySlug : "lucknow";
+  const promos = homePayload(citySlug, "web", false);
   const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
   const cart = new Map(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
   const recommended = productCards({ cityId: shop.cityId, limit: 12 });
@@ -32,7 +35,7 @@ export default async function HomePage() {
           {city.addressLine}
         </p>
       </section>
-      <div className="mt-3 grid items-start gap-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div className={promos.banners.length ? "mt-3 grid items-start gap-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]" : "mt-3"}>
         <section id="shop-categories" className="cm-card p-4">
           <h2 className="text-xl font-extrabold">Shop by category</h2>
           <p className="text-sm text-steel">Explore the materials that shape your next project.</p>
@@ -48,8 +51,9 @@ export default async function HomePage() {
             ))}
           </div>
         </section>
-        <div><BannerCarousel /></div>
+        {promos.banners.length ? <BannerCarousel banners={promos.banners} /> : null}
       </div>
+      <OffersStrip offers={promos.offers} />
       <TrustAndCalculators city={city} lang={shop.lang} whatsapp={shop.settings.whatsapp || ""} />
       <section className="mt-6">
         <h2 className="text-xl font-extrabold">Recommended Products</h2>

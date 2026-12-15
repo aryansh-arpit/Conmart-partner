@@ -14,12 +14,15 @@ import {
   setLang,
   setPin,
 } from "../auth";
+import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
 import { prepareCheckout, takeStock } from "../checkout";
+import { saveOrderPlan } from "../fleet";
 import { customPrice, type CustomMeasure } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { gstFromInclusive } from "../pricing";
 import { lookupPin } from "../read";
 import { getDb, nowIso, one, sql } from "../db";
+import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
 import { checkoutSchema } from "../validate";
@@ -125,6 +128,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   if (!rateLimit(`checkout:${await clientIp()}`, 8, 10 * 60 * 1000)) {
     return { error: "Too many checkout attempts. Wait a few minutes." };
   }
+  if (!ordersAccepted()) return { error: ORDERS_CLOSED_MESSAGE };
   const checkoutCartId = await cartId();
   const parsed = checkoutSchema.safeParse({
     name: String(formData.get("name") || ""),
@@ -262,6 +266,11 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };
   }
+  try {
+    saveOrderPlan(orderId);
+  } catch (error) {
+    console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
+  }
   if (method === "razorpay") {
     const gateway = await createRazorpayOrder(number, prepared.quote.totalPaise);
     if (!gateway) return { error: "Online payment could not be started. The order is saved as unpaid." };
@@ -290,23 +299,6 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
 function nextOrderNumber(): string {
   const row = one<{ value: string }>(sql`UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'order_seq' RETURNING value`);
   return `CM${row?.value || "10001"}`;
-}
-
-async function createRazorpayOrder(receipt: string, amount: number): Promise<{ orderId: string } | null> {
-  const key = process.env.RAZORPAY_KEY_ID;
-  const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!key || !secret) return null;
-  const response = await fetch("https://api.razorpay.com/v1/orders", {
-    method: "POST",
-    headers: {
-      authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ amount, currency: "INR", receipt }),
-  });
-  if (!response.ok) return null;
-  const body = (await response.json()) as { id?: string };
-  return body.id ? { orderId: body.id } : null;
 }
 
 export type RazorpayPayload = {
@@ -361,6 +353,7 @@ export async function placeCustomOrder(formData: FormData) {
   const productId = Number(formData.get("productId"));
   const product = getDb().select().from(products).where(eq(products.id, productId)).get();
   if (!product || product.listing !== "custom" || !product.customConfig) redirect("/");
+  if (!ordersAccepted()) redirect(`/p/${product.slug}?error=closed`);
   const config = JSON.parse(product.customConfig) as CustomConfig;
   const rate = config.rates.find((item) => item.code === String(formData.get("rate") || ""));
   const preset = String(formData.get("presetSize") || "");
@@ -456,6 +449,11 @@ export async function placeCustomOrder(formData: FormData) {
       createdAt: nowIso(),
     })
     .run();
+  try {
+    saveOrderPlan(orderId);
+  } catch (error) {
+    console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
+  }
   await notifyOrder(orderId);
   redirect(`/order/${number}?t=${token}`);
 }

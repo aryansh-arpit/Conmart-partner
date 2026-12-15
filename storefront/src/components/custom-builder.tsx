@@ -83,7 +83,7 @@ export function CustomBuilder({
       <label className="block text-sm font-semibold">Notes
         <input name="note" className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
       </label>
-      {error ? <p className="text-sm text-bad">{error === "pin" ? "That pincode is not open for delivery." : error === "details" ? "Add a name, mobile and address." : "Choose a rate and a size."}</p> : null}
+      {error ? <p className="text-sm text-bad">{error === "closed" ? "Conmart is not accepting new orders right now. You can keep browsing, and anything in your cart stays saved." : error === "pin" ? "That pincode is not open for delivery." : error === "details" ? "Add a name, mobile and address." : "Choose a rate and a size."}</p> : null}
       <div className="grid gap-2 sm:grid-cols-2">
         <button name="intent" value="order" className="h-12 rounded-xl bg-amber font-semibold text-navy">Order this estimate (COD)</button>
         <button name="intent" value="quote" className="h-12 rounded-xl border border-navy font-semibold text-navy">Request a quote</button>

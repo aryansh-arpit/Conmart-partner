@@ -190,5 +190,7 @@ export function bootstrap(): void {
       }
     }
   }
-  seedPhase2();
+  // Demo warehouses, demo riders and demo godown stock are for local development only.
+  // Never seed them on a staging or production database (live is ENV=staging).
+  if ((process.env.ENV || "development").trim().toLowerCase() === "development") seedPhase2();
 }

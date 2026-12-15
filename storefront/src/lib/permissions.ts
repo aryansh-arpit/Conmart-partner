@@ -57,7 +57,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/customers", label: "Customers", perm: "customers.read" },
   { href: "/admin/riders", label: "Riders", perm: "riders.manage" },
   { href: "/admin/coupons", label: "Coupons", perm: "coupons.read" },
-  { href: "/admin/banners", label: "Banners", perm: "content.manage" },
+  { href: "/admin/banners", label: "Banners & Offers", perm: "content.manage" },
   { href: "/admin/notifications", label: "Notifications", perm: "content.manage" },
   { href: "/admin/payments", label: "Payments", perm: "finance.read" },
   { href: "/admin/staff", label: "Staff", perm: "staff.manage" },

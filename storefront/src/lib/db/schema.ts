@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const cities = sqliteTable("cities", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -14,6 +14,7 @@ export const cities = sqliteTable("cities", {
   surgePercent: integer("surge_percent").notNull().default(0),
   deliveryTimeText: text("delivery_time_text").notNull().default("60 minutes"),
   serviceRadiusKm: integer("service_radius_km").notNull().default(20),
+  etaConfig: text("eta_config").notNull().default(""),
 });
 
 export const pincodes = sqliteTable(
@@ -27,6 +28,8 @@ export const pincodes = sqliteTable(
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     distanceKm: integer("distance_km").notNull().default(6),
     etaMinutes: integer("eta_minutes"),
+    lat: real("lat"),
+    lon: real("lon"),
   },
   (table) => [uniqueIndex("pincodes_code").on(table.code)],
 );
@@ -285,6 +288,10 @@ export const coupons = sqliteTable("coupons", {
   usedCount: integer("used_count").notNull().default(0),
   startsAt: text("starts_at"),
   endsAt: text("ends_at"),
+  showOnHome: integer("show_on_home", { mode: "boolean" }).notNull().default(false),
+  displayTitle: text("display_title").notNull().default(""),
+  description: text("description").notNull().default(""),
+  citySlugs: text("city_slugs").notNull().default(""),
 });
 
 export const banners = sqliteTable("banners", {
@@ -296,6 +303,11 @@ export const banners = sqliteTable("banners", {
   sortOrder: integer("sort_order").notNull().default(0),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   cityId: integer("city_id").references(() => cities.id),
+  ctaLabel: text("cta_label").notNull().default(""),
+  platform: text("platform").notNull().default("both"),
+  startsAt: text("starts_at"),
+  endsAt: text("ends_at"),
+  citySlugs: text("city_slugs").notNull().default(""),
 });
 
 export const carts = sqliteTable("carts", {

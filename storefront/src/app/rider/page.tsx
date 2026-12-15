@@ -75,9 +75,9 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
   };
   const cities = sqlite.prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
   const warehouses = sqlite.prepare("SELECT id, name, city_id as cityId FROM warehouses WHERE active = 1 ORDER BY name").all() as { id: number; name: string; cityId: number }[];
-  const jobs = listRiderJobs(riderId).filter((job) => ["ASSIGNED", "ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY"].includes(job.deliveryStatus));
-  const nextStatus: Record<string, string> = { ASSIGNED: "ACCEPTED", ACCEPTED: "PICKED_UP", PICKED_UP: "OUT_FOR_DELIVERY" };
-  const nextLabel: Record<string, string> = { ASSIGNED: "Accept", ACCEPTED: "Picked up", PICKED_UP: "Out for delivery" };
+  const jobs = listRiderJobs(riderId).filter((job) => ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY"].includes(job.deliveryStatus));
+  const nextStatus: Record<string, string> = { ASSIGNED: "ACCEPTED", ACCEPTED: "AT_WAREHOUSE", AT_WAREHOUSE: "PICKED_UP", PICKED_UP: "OUT_FOR_DELIVERY" };
+  const nextLabel: Record<string, string> = { ASSIGNED: "Accept", ACCEPTED: "At warehouse", AT_WAREHOUSE: "Picked up", PICKED_UP: "Out for delivery" };
   return (
     <div className="mt-4 space-y-4">
       <div className="flex items-center justify-between">

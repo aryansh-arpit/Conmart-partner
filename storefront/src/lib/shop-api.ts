@@ -144,7 +144,7 @@ export function placeCustomApiOrder(input: {
   intent: "quote" | "order";
   customerId?: number | null;
 }): { ok: true; orderId: number; number: string; token: string } | { ok: false; code: string; error: string } {
-  if (!ordersAccepted()) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
+  if (input.intent !== "quote" && !ordersAccepted()) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const loaded = readCustom(input.slug);
   if ("error" in loaded) return { ok: false, code: "invalid", error: loaded.error };
   const quote = quoteCustom(input);
@@ -214,7 +214,7 @@ export function placeCustomApiOrder(input: {
   return { ok: true, orderId, number, token };
 }
 
-export function placeCartOrder(input: {
+export async function placeCartOrder(input: {
   cartId: string;
   customerId?: number | null;
   name: string;
@@ -225,11 +225,14 @@ export function placeCartOrder(input: {
   pincode: string;
   coupon?: string;
   note?: string;
+  payment?: string;
+  dropLat?: number;
+  dropLon?: number;
 }) {
   if (!ordersAccepted()) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "" });
   if (!prepared.ok) return { ok: false as const, code: "invalid", error: prepared.error };
-  const placed = createApiOrder({
+  const placed = await createApiOrder({
     customerId: input.customerId,
     name: input.name,
     phone: input.phone,
@@ -238,6 +241,9 @@ export function placeCartOrder(input: {
     landmark: input.landmark,
     pincode: input.pincode,
     note: input.note,
+    payment: input.payment,
+    dropLat: input.dropLat,
+    dropLon: input.dropLon,
     lines: prepared.lines.map((line) => ({ variantId: line.variantId, qty: line.qty })),
   });
   if (!placed.ok) return placed;

@@ -22,6 +22,7 @@ import type { CustomConfig } from "../catalog-import";
 import { gstFromInclusive } from "../pricing";
 import { lookupPin } from "../read";
 import { getDb, nowIso, one, sql } from "../db";
+import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
 import { checkoutSchema } from "../validate";
@@ -295,23 +296,6 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
 function nextOrderNumber(): string {
   const row = one<{ value: string }>(sql`UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'order_seq' RETURNING value`);
   return `CM${row?.value || "10001"}`;
-}
-
-async function createRazorpayOrder(receipt: string, amount: number): Promise<{ orderId: string } | null> {
-  const key = process.env.RAZORPAY_KEY_ID;
-  const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!key || !secret) return null;
-  const response = await fetch("https://api.razorpay.com/v1/orders", {
-    method: "POST",
-    headers: {
-      authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ amount, currency: "INR", receipt }),
-  });
-  if (!response.ok) return null;
-  const body = (await response.json()) as { id?: string };
-  return body.id ? { orderId: body.id } : null;
 }
 
 export type RazorpayPayload = {

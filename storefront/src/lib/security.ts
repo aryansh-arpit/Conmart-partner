@@ -5,9 +5,13 @@ import { getDb } from "./db";
 import { rateLimits } from "./db/schema";
 
 export async function clientIp(): Promise<string> {
-  const header = await headers();
-  const forwarded = header.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || header.get("x-real-ip") || "local";
+  try {
+    const header = await headers();
+    const forwarded = header.get("x-forwarded-for")?.split(",")[0]?.trim();
+    return forwarded || header.get("x-real-ip") || "local";
+  } catch {
+    return "local";
+  }
 }
 
 export async function assertSameOrigin(): Promise<void> {

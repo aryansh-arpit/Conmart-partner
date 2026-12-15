@@ -28,6 +28,7 @@ export type RiderPublic = {
   lastLat: number | null;
   lastLon: number | null;
   lastPingAt: string | null;
+  cityName: string;
 };
 
 type RiderRow = {
@@ -47,6 +48,12 @@ type RiderRow = {
   last_ping_at: string | null;
 };
 
+function cityNameFor(cityId: number | null): string {
+  if (!cityId) return "";
+  const city = getSqlite().prepare("SELECT name FROM cities WHERE id = ?").get(cityId) as { name: string } | undefined;
+  return city?.name || "";
+}
+
 function publicRider(row: RiderRow): RiderPublic {
   return {
     id: row.id,
@@ -62,6 +69,7 @@ function publicRider(row: RiderRow): RiderPublic {
     lastLat: row.last_lat,
     lastLon: row.last_lon,
     lastPingAt: row.last_ping_at,
+    cityName: cityNameFor(row.city_id),
   };
 }
 

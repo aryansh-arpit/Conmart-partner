@@ -2,23 +2,29 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
 import { createApiOrder, listCustomerOrders } from "../api-orders";
+import { corsify, preflight } from "../cors";
+import { createCustomRequest } from "../custom-request";
+import { customerFromToken, requestCustomerOtp, revokeCustomerToken, verifyCustomerOtp } from "../customer-api";
 import { bootstrap } from "../bootstrap";
 import { prepareCheckout } from "../checkout";
-import { customerFromToken, requestCustomerOtp, verifyCustomerOtp } from "../customer-api";
 import { getSqlite } from "../db";
 import {
   completePod,
   isDeliveryStatus,
   listRiderJobs,
   recordRiderLocation,
+  rejectRiderOffer,
+  riderJob,
   setRiderShift,
   trackingPayload,
   transitionDelivery,
 } from "../delivery";
+import { homePayload } from "../home-feed";
+import { storePickupPhoto } from "../media";
 import { openApiDocument } from "../openapi";
 import { acceptPartnerSync, type SyncKind } from "../partner-sync";
-import { cartLines, categoryChildren, categoryNode, listRootCategories, lookupPin, productBySlug, productCards } from "../read";
-import { loadRider, loginRider, requestRiderOtp, riderFromToken } from "../rider-auth";
+import { cartLines, categoryChildren, categoryNode, listRootCategories, lookupPin, productBySlug, productCardTotal, productCards, type CatalogSort } from "../read";
+import { loadRider, loginRider, logoutRider, requestRiderOtp, riderFromToken } from "../rider-auth";
 import {
   claimedAccountId,
   normalizePushToken,
@@ -44,17 +50,25 @@ function cookieBase(maxAge: number) {
   return { httpOnly: true, sameSite: "lax" as const, secure: process.env.ENV === "production", path: "/", maxAge };
 }
 
+async function cookieJar() {
+  try {
+    return await cookies();
+  } catch {
+    return null;
+  }
+}
+
 async function tokenFrom(request: Request, cookieName: string): Promise<string> {
   const header = request.headers.get("authorization") || "";
   const match = header.match(/^Bearer\s+(\S+)/i);
   if (match) return match[1];
-  const jar = await cookies();
-  return jar.get(cookieName)?.value || "";
+  const jar = await cookieJar();
+  return jar?.get(cookieName)?.value || "";
 }
 
-async function readJson(request: Request): Promise<Record<string, unknown>> {
+async function readJson(request: Request, max = 1_000_000): Promise<Record<string, unknown>> {
   const text = await request.text();
-  if (text.length > 1_000_000) throw new Error("too_large");
+  if (text.length > max) throw new Error("too_large");
   if (!text.trim()) return {};
   const value = JSON.parse(text) as unknown;
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("JSON body must be an object.");
@@ -66,22 +80,30 @@ function num(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function cityBySlug(slug: string | null): { id: number; slug: string; name: string } | { error: string } {
+function cityBySlug(slug: string | null, includeDisabled = false): { id: number; slug: string; name: string; enabled: number } | { error: string } {
   const sqlite = getSqlite();
   if (slug) {
     const city = sqlite.prepare("SELECT id, slug, name, enabled FROM cities WHERE slug = ?").get(slug) as
       | { id: number; slug: string; name: string; enabled: number }
       | undefined;
     if (!city) return { error: "That city is not in the directory." };
-    if (!city.enabled) return { error: `${city.name} is listed, but delivery is not open there yet.` };
+    if (!city.enabled && !includeDisabled) return { error: `${city.name} is listed, but delivery is not open there yet.` };
     return city;
   }
-  const city = sqlite.prepare("SELECT id, slug, name FROM cities WHERE enabled = 1 ORDER BY name LIMIT 1").get() as
-    | { id: number; slug: string; name: string }
+  const city = sqlite.prepare("SELECT id, slug, name, enabled FROM cities WHERE enabled = 1 ORDER BY name LIMIT 1").get() as
+    | { id: number; slug: string; name: string; enabled: number }
     | undefined;
   if (!city) return { error: "No city is open yet." };
   return city;
 }
+
+function coord(value: unknown): number | undefined {
+  if (value == null || value === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+const CATALOG_SORTS = new Set<CatalogSort>(["price_asc", "price_desc", "name", "newest"]);
 
 function publicProduct(slug: string, cityId: number) {
   const product = productBySlug(slug, cityId);
@@ -100,13 +122,19 @@ function publicProduct(slug: string, cityId: number) {
 
 async function cartContext(request: Request, body: Record<string, unknown>) {
   const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
-  const jar = await cookies();
+  const jar = await cookieJar();
   const cartId = ensureApiCart({
-    cartId: String(body.cartId || new URL(request.url).searchParams.get("cartId") || jar.get("cm_cart")?.value || ""),
+    cartId: String(body.cartId || new URL(request.url).searchParams.get("cartId") || jar?.get("cm_cart")?.value || ""),
     customerId: customer?.id ?? null,
   });
-  jar.set("cm_cart", cartId, cookieBase(60 * 60 * 24 * 30));
+  jar?.set("cm_cart", cartId, cookieBase(60 * 60 * 24 * 30));
   return { customer, cartId };
+}
+
+export async function handleV1(request: Request, parts: string[]): Promise<Response> {
+  if (request.method.toUpperCase() === "OPTIONS") return preflight(request);
+  const response = await dispatchV1(request, parts);
+  return corsify(request, response);
 }
 
 export async function dispatchV1(request: Request, parts: string[]): Promise<Response> {
@@ -130,6 +158,14 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const pin = lookupPin(String(body.pincode || ""));
       return apiOk({ ...pin, acceptOrders: ordersAccepted() });
     }
+    if (key === "GET home") {
+      const requested = (url.searchParams.get("city") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null, true);
+      if ("error" in city) return apiError("city", city.error, 404);
+      const response = apiOk(homePayload(city.slug, "app", true));
+      response.headers.set("Cache-Control", "public, max-age=60");
+      return response;
+    }
 
     if (key === "GET catalog" || key === "GET categories" || key.startsWith("GET categories/") || key.startsWith("GET products/") || key === "GET search") {
       const requested = (url.searchParams.get("city") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
@@ -138,8 +174,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       if (key === "GET catalog") {
         const limit = Math.min(100, Math.max(1, num(url.searchParams.get("limit")) || 24));
         const offset = Math.max(0, num(url.searchParams.get("offset")));
-        const products = productCards({ cityId: city.id, query: url.searchParams.get("q") || "", categorySlug: url.searchParams.get("category") || "", limit, offset });
-        return apiOk({ city, acceptOrders: ordersAccepted(), products });
+        const sortRaw = url.searchParams.get("sort") || "";
+        const sort = CATALOG_SORTS.has(sortRaw as CatalogSort) ? (sortRaw as CatalogSort) : undefined;
+        const brand = url.searchParams.get("brand") || "";
+        const query = url.searchParams.get("q") || "";
+        const categorySlug = url.searchParams.get("category") || "";
+        const filter = { cityId: city.id, query, categorySlug, brand, sort };
+        const products = productCards({ ...filter, limit, offset });
+        const total = productCardTotal(filter);
+        return apiOk({ city, acceptOrders: ordersAccepted(), products, total });
       }
       if (key === "GET categories") return apiOk({ categories: listRootCategories() });
       if (parts[0] === "categories" && parts[1]) {
@@ -166,14 +209,21 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const body = await readJson(request);
       const result = verifyCustomerOtp(String(body.phone || ""), String(body.code || ""));
       if (!result.ok) return apiError(result.code, result.error, 401);
-      const jar = await cookies();
-      jar.set("cm_customer", result.token, cookieBase(60 * 60 * 24 * 30));
+      const jar = await cookieJar();
+      jar?.set("cm_customer", result.token, cookieBase(60 * 60 * 24 * 30));
       return apiOk({ token: result.token, customer: result.customer });
     }
     if (key === "GET auth/me") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
       return apiOk({ customer });
+    }
+    if (key === "POST auth/logout") {
+      const token = await tokenFrom(request, "cm_customer");
+      revokeCustomerToken(token);
+      const jar = await cookieJar();
+      jar?.delete("cm_customer");
+      return apiOk({ loggedOut: true });
     }
     if (key === "POST devices/push-token" || key === "DELETE devices/push-token") {
       return pushTokenRoute(request, method === "DELETE");
@@ -183,7 +233,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const body = method === "GET" || method === "DELETE" ? {} : await readJson(request);
       const { cartId } = await cartContext(request, body);
       const requested = (url.searchParams.get("city") || String(body.city || "")).replace(/[^a-z0-9-]/gi, "").slice(0, 40);
-      const city = cityBySlug(requested || null);
+      const city = cityBySlug(requested || null, key === "GET cart");
       if (key === "POST cart/items") {
         const added = addCartItem(cartId, num(body.variantId), num(body.qty) || 1);
         if (!added.ok) return apiError("invalid", added.error, 400);
@@ -225,7 +275,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const body = await readJson(request);
       if (body.cartId || (!body.lines && customer)) {
         const { cartId } = await cartContext(request, body);
-        const placed = placeCartOrder({
+        const placed = await placeCartOrder({
           cartId,
           customerId: customer?.id,
           name: String(body.name || customer?.name || ""),
@@ -236,12 +286,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           pincode: String(body.pincode || ""),
           coupon: String(body.coupon || ""),
           note: String(body.note || ""),
+          payment: String(body.payment || body.paymentMethod || "cod"),
+          dropLat: coord(body.dropLat),
+          dropLon: coord(body.dropLon),
         });
         if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
         return apiOk(placed, 201);
       }
       const lines = Array.isArray(body.lines) ? body.lines : [];
-      const placed = createApiOrder({
+      const placed = await createApiOrder({
         customerId: customer?.id,
         name: String(body.name || ""),
         phone: String(body.phone || ""),
@@ -250,6 +303,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         landmark: String(body.landmark || ""),
         pincode: String(body.pincode || ""),
         note: String(body.note || ""),
+        payment: String(body.payment || body.paymentMethod || "cod"),
+        dropLat: coord(body.dropLat),
+        dropLon: coord(body.dropLon),
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown };
           return { variantId: num(row.variantId), qty: num(row.qty) };
@@ -300,6 +356,20 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
       return apiOk(placed, 201);
     }
+    if (key === "POST custom/request") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const body = await readJson(request);
+      const saved = createCustomRequest({
+        citySlug: String(body.city || url.searchParams.get("city") || ""),
+        text: String(body.text || body.note || ""),
+        name: String(body.name || customer?.name || ""),
+        phone: String(body.phone || customer?.phone || ""),
+        pincode: String(body.pincode || ""),
+        customerId: customer?.id,
+      });
+      if (!saved.ok) return apiError(saved.code, saved.error, saved.code === "city" ? 404 : 400);
+      return apiOk(saved, 201);
+    }
 
     if (key === "POST rider/auth") {
       if (!rateLimit(`rider-auth:${await clientIp()}`, 20, 15 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
@@ -310,9 +380,17 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       }
       const result = loginRider(String(body.phone || ""), String(body.pin || body.otp || ""));
       if (!result.ok) return apiError("unauthorized", result.error, 401);
-      const jar = await cookies();
-      jar.set("cm_rider", result.token, cookieBase(60 * 60 * 24 * 14));
+      const jar = await cookieJar();
+      jar?.set("cm_rider", result.token, cookieBase(60 * 60 * 24 * 14));
       return apiOk({ token: result.token, rider: result.rider });
+    }
+
+    if (key === "POST rider/logout") {
+      const token = await tokenFrom(request, "cm_rider");
+      logoutRider(token);
+      const jar = await cookieJar();
+      jar?.delete("cm_rider");
+      return apiOk({ loggedOut: true });
     }
 
     if (parts[0] === "rider") {
@@ -336,6 +414,17 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         return apiOk({ rider: loadRider(rider.id) });
       }
       if (key === "GET rider/orders") return apiOk({ orders: listRiderJobs(rider.id) });
+      if (method === "GET" && parts[1] === "orders" && parts[2] && !parts[3]) {
+        const job = riderJob(rider.id, num(parts[2]));
+        if (!job) return apiError("not_found", "That job is not assigned to you.", 404);
+        return apiOk({ order: job });
+      }
+      if (method === "POST" && parts[1] === "orders" && parts[3] === "reject") {
+        const body = await readJson(request);
+        const rejected = rejectRiderOffer(num(parts[2]), rider.id, String(body.reason || ""));
+        if (!rejected.ok) return apiError("invalid", rejected.error, 400);
+        return apiOk({ rejected: true, orders: listRiderJobs(rider.id) });
+      }
       if (key === "POST rider/location") {
         const body = await readJson(request);
         const source = body.source === "simulated" || body.source === "manual" ? body.source : "gps";
@@ -344,12 +433,25 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         return apiOk(saved);
       }
       if (method === "POST" && parts[1] === "orders" && parts[3] === "status") {
-        const body = await readJson(request);
+        const body = await readJson(request, 8_000_000);
         const status = String(body.status || "").toUpperCase();
         if (!isDeliveryStatus(status)) return apiError("invalid", "Unknown delivery status.", 400);
-        const moved = transitionDelivery(num(parts[2]), rider.id, status, { reason: String(body.reason || ""), actor: `rider:${rider.id}` });
+        let pickupPhotoUrl = "";
+        if (status === "PICKED_UP" && body.photoBase64) {
+          try {
+            const bytes = Buffer.from(String(body.photoBase64), "base64");
+            if (bytes.length) pickupPhotoUrl = await storePickupPhoto(bytes, String(body.contentType || "image/jpeg"));
+          } catch (error) {
+            return apiError("invalid", error instanceof Error ? error.message : "Could not store the photo.", 400);
+          }
+        }
+        const moved = transitionDelivery(num(parts[2]), rider.id, status, {
+          reason: String(body.reason || ""),
+          actor: `rider:${rider.id}`,
+          pickupPhotoUrl,
+        });
         if (!moved.ok) return apiError("invalid", moved.error, 400);
-        return apiOk({ status });
+        return apiOk({ status, pickupPhotoUrl });
       }
       if (method === "POST" && parts[1] === "orders" && parts[3] === "pod") {
         const pod = await readPod(request);
@@ -386,8 +488,8 @@ async function optionalToken(request: Request, cookieName: string): Promise<stri
   const match = header.match(/^Bearer\s+(\S+)/i);
   if (match) return match[1];
   try {
-    const jar = await cookies();
-    return jar.get(cookieName)?.value || "";
+    const jar = await cookieJar();
+    return jar?.get(cookieName)?.value || "";
   } catch {
     return "";
   }

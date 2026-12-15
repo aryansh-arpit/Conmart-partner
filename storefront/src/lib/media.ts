@@ -137,7 +137,7 @@ function writeLocal(key: string, bytes: Buffer): StoredMedia {
   return { url: `/uploads/${key}`, storage: "local", key };
 }
 
-export async function storeMedia(input: { bytes: Buffer; contentType: string; folder: "products" | "pod"; filename: string }): Promise<StoredMedia> {
+export async function storeMedia(input: { bytes: Buffer; contentType: string; folder: "products" | "pod" | "banners" | "pickup"; filename: string }): Promise<StoredMedia> {
   const contentType = (input.contentType || "").split(";")[0].trim().toLowerCase();
   if (!ALLOWED.has(contentType)) throw new Error("Upload a JPEG, PNG or WebP image.");
   if (!input.bytes.length) throw new Error("That image is empty.");
@@ -152,6 +152,25 @@ export async function storeMedia(input: { bytes: Buffer; contentType: string; fo
     throw new Error(`S3 upload failed (${response.status}). ${detail.slice(0, 180)}`);
   }
   return { url: publicS3Url(key), storage: "s3", key };
+}
+
+/** Pickup photos go to OPS_PHOTO_DIR when that env is set, otherwise the normal media store. */
+export async function storePickupPhoto(bytes: Buffer, contentType: string): Promise<string> {
+  const type = (contentType || "").split(";")[0].trim().toLowerCase();
+  if (!ALLOWED.has(type)) throw new Error("Upload a JPEG, PNG or WebP image.");
+  if (!bytes.length) throw new Error("That image is empty.");
+  if (bytes.length > 6 * 1024 * 1024) throw new Error("Images must be 6 MB or smaller.");
+  const opsExt = type === "image/png" ? "png" : type === "image/webp" ? "webp" : type === "image/jpeg" ? "jpg" : "";
+  const configured = process.env.OPS_PHOTO_DIR?.trim();
+  if (configured && opsExt) {
+    const name = `${randomId(16)}.${opsExt}`;
+    const dir = path.resolve(/*turbopackIgnore: true*/ configured);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(/*turbopackIgnore: true*/ dir, name), bytes);
+    return `/api/ops/photos/${name}`;
+  }
+  const stored = await storeMedia({ bytes, contentType: type, folder: "pickup", filename: "pickup.jpg" });
+  return stored.url;
 }
 
 export function resolveUpload(parts: string[]): { file: string; contentType: string } | null {

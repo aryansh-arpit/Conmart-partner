@@ -1,0 +1,91 @@
+import type Database from "better-sqlite3";
+import { seedPincodeCentres } from "./drop-point";
+
+const COLUMNS: [string, string, string][] = [
+  ["banners", "cta_label", "ALTER TABLE banners ADD COLUMN cta_label text NOT NULL DEFAULT ''"],
+  ["banners", "platform", "ALTER TABLE banners ADD COLUMN platform text NOT NULL DEFAULT 'both'"],
+  ["banners", "starts_at", "ALTER TABLE banners ADD COLUMN starts_at text"],
+  ["banners", "ends_at", "ALTER TABLE banners ADD COLUMN ends_at text"],
+  ["banners", "city_slugs", "ALTER TABLE banners ADD COLUMN city_slugs text NOT NULL DEFAULT ''"],
+  ["coupons", "show_on_home", "ALTER TABLE coupons ADD COLUMN show_on_home integer NOT NULL DEFAULT 0"],
+  ["coupons", "display_title", "ALTER TABLE coupons ADD COLUMN display_title text NOT NULL DEFAULT ''"],
+  ["coupons", "description", "ALTER TABLE coupons ADD COLUMN description text NOT NULL DEFAULT ''"],
+  ["coupons", "city_slugs", "ALTER TABLE coupons ADD COLUMN city_slugs text NOT NULL DEFAULT ''"],
+  ["cities", "eta_config", "ALTER TABLE cities ADD COLUMN eta_config text NOT NULL DEFAULT ''"],
+  ["pincodes", "lat", "ALTER TABLE pincodes ADD COLUMN lat real"],
+  ["pincodes", "lon", "ALTER TABLE pincodes ADD COLUMN lon real"],
+  ["orders", "drop_lat", "ALTER TABLE orders ADD COLUMN drop_lat real"],
+  ["orders", "drop_lon", "ALTER TABLE orders ADD COLUMN drop_lon real"],
+  ["orders", "drop_approximate", "ALTER TABLE orders ADD COLUMN drop_approximate integer NOT NULL DEFAULT 1"],
+  ["orders", "offer_expires_at", "ALTER TABLE orders ADD COLUMN offer_expires_at text"],
+  ["orders", "assignment_mode", "ALTER TABLE orders ADD COLUMN assignment_mode text NOT NULL DEFAULT ''"],
+  ["orders", "assignment_attempt", "ALTER TABLE orders ADD COLUMN assignment_attempt integer NOT NULL DEFAULT 0"],
+  ["orders", "assignment_distance_km", "ALTER TABLE orders ADD COLUMN assignment_distance_km real"],
+  ["orders", "offered_at", "ALTER TABLE orders ADD COLUMN offered_at text"],
+  ["orders", "accepted_at", "ALTER TABLE orders ADD COLUMN accepted_at text"],
+  ["orders", "pickup_photo_url", "ALTER TABLE orders ADD COLUMN pickup_photo_url text NOT NULL DEFAULT ''"],
+];
+
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS custom_requests (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    city_id integer NOT NULL,
+    customer_id integer,
+    name text NOT NULL DEFAULT '',
+    phone text NOT NULL DEFAULT '',
+    pincode text NOT NULL DEFAULT '',
+    body text NOT NULL,
+    status text NOT NULL DEFAULT 'open',
+    created_at text NOT NULL,
+    FOREIGN KEY (city_id) REFERENCES cities(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS custom_requests_city ON custom_requests (city_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS rider_offers (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    rider_id integer NOT NULL,
+    attempt integer NOT NULL,
+    distance_km real,
+    mode text NOT NULL,
+    offered_at text NOT NULL,
+    expires_at text,
+    outcome text NOT NULL DEFAULT 'pending',
+    reason text NOT NULL DEFAULT '',
+    resolved_at text,
+    FOREIGN KEY (order_id) REFERENCES orders(id),
+    FOREIGN KEY (rider_id) REFERENCES riders(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS rider_offers_order ON rider_offers (order_id, id)`,
+];
+
+function columnNames(sqlite: Database.Database, table: string): Set<string> {
+  const rows = sqlite.pragma(`table_info(${table})`) as { name: string }[];
+  return new Set(rows.map((row) => row.name));
+}
+
+function tableExists(sqlite: Database.Database, table: string): boolean {
+  const row = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { name: string } | undefined;
+  return Boolean(row);
+}
+
+/** Idempotent columns and tables added after phase 2. Safe on every boot. */
+export function ensureAdditive(sqlite: Database.Database): void {
+  sqlite.exec("BEGIN");
+  try {
+    for (const [table, name, statement] of COLUMNS) {
+      if (!tableExists(sqlite, table)) continue;
+      if (!columnNames(sqlite, table).has(name)) sqlite.exec(statement);
+    }
+    if (tableExists(sqlite, "riders") && tableExists(sqlite, "orders")) {
+      for (const statement of TABLES) sqlite.exec(statement);
+    } else if (tableExists(sqlite, "cities")) {
+      sqlite.exec(TABLES[0]);
+      sqlite.exec(TABLES[1]);
+    }
+    if (tableExists(sqlite, "pincodes") && columnNames(sqlite, "pincodes").has("lat")) seedPincodeCentres(sqlite);
+    sqlite.exec("COMMIT");
+  } catch (error) {
+    sqlite.exec("ROLLBACK");
+    throw error;
+  }
+}

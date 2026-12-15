@@ -1,4 +1,5 @@
 import { getSqlite, nowIso } from "./db";
+import { fillOrderDrop } from "./drop-point";
 
 export const VEHICLES = ["bike", "e_rickshaw", "loader", "tempo", "tractor"] as const;
 export type VehicleType = (typeof VEHICLES)[number];
@@ -183,6 +184,7 @@ export function saveOrderPlan(orderId: number): OrderPlan | null {
       `UPDATE orders SET load_grams = ?, vehicle_class = ?, warehouse_id = COALESCE(?, warehouse_id), updated_at = ? WHERE id = ?`,
     )
     .run(grams, vehicle, warehouse?.warehouseId ?? null, nowIso(), orderId);
+  fillOrderDrop(orderId);
   return {
     orderId,
     cityId: order.cityId,
@@ -229,6 +231,51 @@ export function pickRider(input: { cityId: number; loadKg: number; warehouseId: 
     return a.id - b.id;
   });
   return eligible[0] || null;
+}
+
+export function nearestFreeRider(input: {
+  cityId: number;
+  loadKg: number;
+  warehouseId: number | null;
+  orderId: number;
+  exclude?: Set<number>;
+}): (RiderCandidate & { distanceKm: number }) | null {
+  const sqlite = getSqlite();
+  const target = input.warehouseId
+    ? (sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(input.warehouseId) as { lat: number | null; lon: number | null } | undefined)
+    : undefined;
+  const rows = sqlite
+    .prepare(
+      `SELECT r.id, r.name, r.phone, r.city_id as cityId, r.warehouse_id as warehouseId, r.vehicle_type as vehicleType,
+              r.max_load_kg as maxLoadKg, r.online, r.active, r.last_lat as lastLat, r.last_lon as lastLon,
+              w.lat as baseLat, w.lon as baseLon
+       FROM riders r LEFT JOIN warehouses w ON w.id = r.warehouse_id
+       WHERE r.active = 1 AND r.online = 1 AND r.city_id = ?`,
+    )
+    .all(input.cityId) as (RiderCandidate & { lastLat: number | null; lastLon: number | null; baseLat: number | null; baseLon: number | null })[];
+  const busy = new Set(
+    (
+      sqlite
+        .prepare(
+          `SELECT delivery_rider_id as riderId FROM orders
+           WHERE delivery_rider_id IS NOT NULL AND id != ?
+             AND delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
+        )
+        .all(input.orderId) as { riderId: number }[]
+    ).map((row) => row.riderId),
+  );
+  const exclude = input.exclude || new Set<number>();
+  const ranked = rows
+    .filter((rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg) && !busy.has(rider.id) && !exclude.has(rider.id))
+    .map((rider) => {
+      const lat = rider.lastLat ?? rider.baseLat;
+      const lon = rider.lastLon ?? rider.baseLon;
+      const distanceKm =
+        lat != null && lon != null && target?.lat != null && target.lon != null ? haversineKm(lat, lon, target.lat, target.lon) : 9999;
+      return { ...rider, distanceKm };
+    });
+  ranked.sort((a, b) => a.distanceKm - b.distanceKm || a.id - b.id);
+  return ranked[0] || null;
 }
 
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

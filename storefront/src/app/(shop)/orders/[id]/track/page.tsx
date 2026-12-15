@@ -37,6 +37,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
       <p className="text-sm text-steel">{track.deliveryStatus ? track.deliveryStatus.replaceAll("_", " ") : track.status.replaceAll("_", " ")} · placed {formatWhen(track.placedAt)}</p>
       {track.riderName ? <p>Rider {track.riderName}{vehicle ? ` · ${vehicle}` : ""}</p> : <p className="text-sm text-steel">A rider has not been assigned yet.</p>}
       {track.etaMinutes ? <p className="text-lg font-extrabold text-navy">ETA about {track.etaMinutes} min</p> : null}
+      {track.deliveryOtp ? <p className="rounded-xl border border-line bg-white p-3 text-sm">Delivery OTP <span className="font-extrabold tracking-widest">{track.deliveryOtp}</span>. Share this with the rider at your site.</p> : null}
       {track.location ? (
         <div className="rounded-2xl border border-line bg-white p-3">
           <p className="text-sm">Last location {track.location.lat.toFixed(5)}, {track.location.lon.toFixed(5)}</p>

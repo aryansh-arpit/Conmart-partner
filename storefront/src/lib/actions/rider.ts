@@ -58,7 +58,7 @@ export async function riderAdvance(formData: FormData) {
   const rider = await sessionRider();
   if (!rider) redirect("/rider");
   const status = String(formData.get("status") || "");
-  if (status !== "ACCEPTED" && status !== "PICKED_UP" && status !== "OUT_FOR_DELIVERY" && status !== "FAILED") {
+  if (status !== "ACCEPTED" && status !== "AT_WAREHOUSE" && status !== "PICKED_UP" && status !== "OUT_FOR_DELIVERY" && status !== "FAILED") {
     redirect("/rider?error=status");
   }
   const moved = transitionDelivery(Number(formData.get("orderId") || 0), rider.id, status, {

@@ -111,6 +111,7 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   const loader = sqlite.prepare("SELECT id, name FROM riders WHERE phone = '919000000002'").get() as { id: number; name: string };
   assert.equal(assigned.riderId, loader.id);
   assert.equal(transitionDelivery(orderId, loader.id, "ACCEPTED", { actor: "test" }).ok, true);
+  assert.equal(transitionDelivery(orderId, loader.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
   assert.equal(transitionDelivery(orderId, loader.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(transitionDelivery(orderId, loader.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
   const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string }).otp;
@@ -139,7 +140,7 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   assert.equal(done.status, "DELIVERED");
   assert.equal(done.commerce, "delivered");
   const events = sqlite.prepare("SELECT status FROM delivery_events WHERE order_id = ? ORDER BY id").all(orderId) as { status: string }[];
-  assert.deepEqual(events.map((event) => event.status), ["ASSIGNED", "ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"]);
+  assert.deepEqual(events.map((event) => event.status), ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"]);
 
   const failedOrder = db.insert(schema.orders).values({
     number: "CM-P2-FAIL",
@@ -167,7 +168,7 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   setSetting("accept_orders", "false");
   assert.equal(ordersAccepted(), false);
   const orderCount = (sqlite.prepare("SELECT COUNT(*) as n FROM orders").get() as { n: number }).n;
-  const blocked = createApiOrder({ name: "Site", phone: "9876543210", address: "12 Residency Road", pincode: "226010", lines: [{ variantId: 1, qty: 1 }] });
+  const blocked = await createApiOrder({ name: "Site", phone: "9876543210", address: "12 Residency Road", pincode: "226010", lines: [{ variantId: 1, qty: 1 }] });
   assert.equal(blocked.ok, false);
   if (blocked.ok) return;
   assert.equal(blocked.code, "orders_closed");

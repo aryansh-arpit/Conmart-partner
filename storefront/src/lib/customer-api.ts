@@ -7,6 +7,11 @@ import { normalizePhone } from "./phone";
 
 export type ApiCustomer = { id: number; name: string; phone: string; email: string };
 
+export function revokeCustomerToken(token: string | null | undefined): void {
+  if (!token) return;
+  getSqlite().prepare("DELETE FROM customer_sessions WHERE id = ?").run(token);
+}
+
 export function customerFromToken(token: string | null | undefined): ApiCustomer | null {
   if (!token) return null;
   const row = getSqlite()

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBrowser } from "@/components/catalog-browser";
 import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
-import { countByCategory, isListedInCity, parseListingQuery } from "@/lib/listing";
+import { isListedInCity, parseListingQuery } from "@/lib/listing";
 import { cityProfile } from "@/lib/city-ui";
-import { categoryChildren, categoryNode, facetDefsFor, loadListing } from "@/lib/read";
+import { categoryAndDescendantIds, categoryChildren, categoryNode, facetDefsFor, loadListing } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -33,13 +33,17 @@ export default async function CategoryPage({
   const rootName = category.parentName || category.name;
   const siblings = categoryChildren(rootId);
   const listed = loadListing({ cityId: shop.cityId, categoryId: rootId, includeChildren: true }).filter(isListedInCity);
-  const counts = countByCategory(listed);
-  const items = child ? listed.filter((item) => item.categoryId === category.id) : listed;
+  const scopeOf = (id: number) => new Set(categoryAndDescendantIds(id));
+  const countIn = (id: number) => {
+    const scope = scopeOf(id);
+    return listed.filter((item) => scope.has(item.categoryId)).length;
+  };
+  const items = listed.filter((item) => scopeOf(category.id).has(item.categoryId));
   const chips = [
     ...(child && category.parentSlug
       ? [{ href: `/c/${category.parentSlug}`, label: `All ${category.parentName}`, count: listed.length, active: false }]
       : []),
-    ...siblings.map((item) => ({ href: `/c/${item.slug}`, label: item.name, count: counts.get(item.id) || 0, active: item.slug === slug })),
+    ...siblings.map((item) => ({ href: `/c/${item.slug}`, label: item.name, count: countIn(item.id), active: item.slug === slug })),
   ];
   const stored = facetDefsFor(rootId).filter((row) => row.enabled);
   const defs = stored.length

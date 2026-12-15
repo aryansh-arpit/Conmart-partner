@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { TestTag } from "@/components/test-tag";
 import { PrintButton } from "@/components/ops/print-button";
 import { PageMain, TapLink } from "@/components/ops/ui";
 import { getDispatch } from "@/lib/ops/fulfil";
@@ -39,7 +40,7 @@ export default async function DispatchDetailPage({ params, searchParams }: { par
         {d.orders.map((row) => (
           <article key={row.fulfilmentId} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-black bg-white px-4 py-3">
             <span>
-              <span className="block text-2xl font-extrabold">{row.orderNumber}</span>
+              <span className="block text-2xl font-extrabold">{row.orderNumber}<TestTag on={row.isTest} /></span>
               <span className="block text-lg font-semibold">
                 {row.name} · {row.area || row.pincode} · {row.packages} packet · {row.status.replaceAll("_", " ")}
               </span>

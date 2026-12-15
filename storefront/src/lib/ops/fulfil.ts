@@ -89,6 +89,7 @@ export type OrderQueueRow = {
   itemCount: number;
   qty: number;
   payable: boolean;
+  isTest: number;
 };
 
 export function listOrdersToPick(warehouseId: number): OrderQueueRow[] {
@@ -97,7 +98,7 @@ export function listOrdersToPick(warehouseId: number): OrderQueueRow[] {
   const rows = getSqlite()
     .prepare(
       `SELECT o.id, o.number, o.status, o.payment_method as paymentMethod, o.payment_status as paymentStatus,
-        o.guest_name as name, o.area, o.pincode, o.created_at as createdAt, o.total_paise as totalPaise,
+        o.guest_name as name, o.area, o.pincode, o.created_at as createdAt, o.total_paise as totalPaise, o.is_test as isTest,
         (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id AND i.variant_id IS NOT NULL) as itemCount,
         (SELECT COALESCE(SUM(i.qty), 0) FROM order_items i WHERE i.order_id = o.id AND i.variant_id IS NOT NULL) as qty
        FROM orders o
@@ -221,6 +222,7 @@ export type PickLineView = {
   status: string;
   shortReason: string;
   manual: boolean;
+  isTest: number;
 };
 
 export type PickListView = { id: number; number: string; warehouseId: number; status: string; createdAt: string; createdByName: string; lines: PickLineView[] };
@@ -240,7 +242,8 @@ export function getPickList(id: number): PickListView | null {
         `SELECT pl.id, pl.order_id as orderId, o.number as orderNumber, pl.fulfilment_id as fulfilmentId, pl.variant_id as variantId,
           p.name as productName, v.name as variantName, CASE WHEN v.sku <> '' THEN v.sku ELSE p.sku END as sku, p.unit as unit,
           pl.location_id as locationId, COALESCE(l.code, '') as locationCode, COALESCE(l.name, '') as locationName, l.sort_key as sortKey,
-          pl.qty_required as qtyRequired, pl.qty_picked as qtyPicked, pl.status, pl.short_reason as shortReason, pl.manual as manual
+          pl.qty_required as qtyRequired, pl.qty_picked as qtyPicked, pl.status, pl.short_reason as shortReason, pl.manual as manual,
+          o.is_test as isTest
          FROM ops_pick_lines pl
          JOIN orders o ON o.id = pl.order_id
          JOIN variants v ON v.id = pl.variant_id
@@ -395,13 +398,14 @@ export type FulfilmentRow = {
   picked: number;
   shorts: number;
   updatedAt: string;
+  isTest: number;
 };
 
 export function listFulfilments(warehouseId: number, status: "picking" | "picked" | "packed" | "dispatched"): FulfilmentRow[] {
   return getSqlite()
     .prepare(
       `SELECT f.id, f.order_id as orderId, o.number as orderNumber, f.status, o.guest_name as name, o.area, o.pincode,
-        o.payment_method as paymentMethod, o.total_paise as totalPaise,
+        o.payment_method as paymentMethod, o.total_paise as totalPaise, o.is_test as isTest,
         (SELECT COALESCE(SUM(qty_picked), 0) FROM ops_pick_lines pl WHERE pl.fulfilment_id = f.id AND pl.status <> 'cancelled') as picked,
         (SELECT COUNT(*) FROM ops_pick_lines pl WHERE pl.fulfilment_id = f.id AND pl.status = 'short') as shorts,
         f.updated_at as updatedAt
@@ -700,7 +704,7 @@ export type DispatchView = {
   vehicleNo: string;
   createdAt: string;
   createdByName: string;
-  orders: { fulfilmentId: number; orderNumber: string; name: string; area: string; pincode: string; packages: number; paymentMethod: string; totalPaise: number; status: string }[];
+  orders: { fulfilmentId: number; orderNumber: string; name: string; area: string; pincode: string; packages: number; paymentMethod: string; totalPaise: number; status: string; isTest: number }[];
 };
 
 export function getDispatch(id: number): DispatchView | null {
@@ -716,7 +720,7 @@ export function getDispatch(id: number): DispatchView | null {
   const orders = sqlite
     .prepare(
       `SELECT f.id as fulfilmentId, o.number as orderNumber, o.guest_name as name, o.area, o.pincode, f.packages,
-        o.payment_method as paymentMethod, o.total_paise as totalPaise, o.status
+        o.payment_method as paymentMethod, o.total_paise as totalPaise, o.status, o.is_test as isTest
        FROM ops_fulfilments f JOIN orders o ON o.id = f.order_id WHERE f.dispatch_id = ? ORDER BY f.id`,
     )
     .all(id) as DispatchView["orders"];

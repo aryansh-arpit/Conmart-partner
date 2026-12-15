@@ -363,6 +363,7 @@ export const orders = sqliteTable(
     taxPaise: integer("tax_paise").notNull().default(0),
     totalPaise: integer("total_paise").notNull(),
     note: text("note").notNull().default(""),
+    isTest: integer("is_test", { mode: "boolean" }).notNull().default(false),
     cancelReason: text("cancel_reason").notNull().default(""),
     refundPaise: integer("refund_paise").notNull().default(0),
     createdAt: text("created_at").notNull(),

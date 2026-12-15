@@ -33,7 +33,7 @@ function logOut(channel: string, destination: string, templateKey: string, body:
 
 export async function notifyOrder(orderId: number) {
   const order = getDb().select().from(orders).where(eq(orders.id, orderId)).get();
-  if (!order) return;
+  if (!order || order.isTest) return;
   const city = one<{ name: string }>(sql`SELECT name FROM cities WHERE id = ${order.cityId}`);
   const vars = {
     number: order.number,

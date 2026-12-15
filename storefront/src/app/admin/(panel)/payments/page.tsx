@@ -6,10 +6,10 @@ export default async function PaymentsPage() {
   await requireStaff("finance.read");
   const rows = getSqlite()
     .prepare(`SELECT c.name as city, o.payment_method as method, o.payment_status as status, COUNT(*) as n, COALESCE(SUM(o.total_paise),0) as total, COALESCE(SUM(o.refund_paise),0) as refunds
-      FROM orders o JOIN cities c ON c.id = o.city_id GROUP BY c.name, o.payment_method, o.payment_status ORDER BY c.name`)
+      FROM orders o JOIN cities c ON c.id = o.city_id WHERE COALESCE(o.is_test, 0) = 0 GROUP BY c.name, o.payment_method, o.payment_status ORDER BY c.name`)
     .all() as { city: string; method: string; status: string; n: number; total: number; refunds: number }[];
-  const codDue = getSqlite().prepare("SELECT COALESCE(SUM(total_paise),0) as n FROM orders WHERE payment_method = 'cod' AND status = 'delivered' AND payment_status = 'paid'").get() as { n: number };
-  const online = getSqlite().prepare("SELECT COALESCE(SUM(total_paise),0) as n FROM orders WHERE payment_method = 'razorpay' AND payment_status = 'paid'").get() as { n: number };
+  const codDue = getSqlite().prepare("SELECT COALESCE(SUM(total_paise),0) as n FROM orders WHERE payment_method = 'cod' AND status = 'delivered' AND payment_status = 'paid' AND COALESCE(is_test, 0) = 0").get() as { n: number };
+  const online = getSqlite().prepare("SELECT COALESCE(SUM(total_paise),0) as n FROM orders WHERE payment_method = 'razorpay' AND payment_status = 'paid' AND COALESCE(is_test, 0) = 0").get() as { n: number };
   return (
     <div className="space-y-3">
       <h1 className="display text-4xl">Payments</h1>

@@ -15,6 +15,7 @@ import {
   setPin,
 } from "../auth";
 import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
+import { canPlaceOrder, isTestPhone } from "../sandbox";
 import { prepareCheckout, takeStock } from "../checkout";
 import { saveOrderPlan } from "../fleet";
 import { customPrice, type CustomMeasure } from "../custom-pricing";
@@ -128,7 +129,6 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   if (!rateLimit(`checkout:${await clientIp()}`, 8, 10 * 60 * 1000)) {
     return { error: "Too many checkout attempts. Wait a few minutes." };
   }
-  if (!ordersAccepted()) return { error: ORDERS_CLOSED_MESSAGE };
   const checkoutCartId = await cartId();
   const parsed = checkoutSchema.safeParse({
     name: String(formData.get("name") || ""),
@@ -165,6 +165,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   const customer = await currentCustomer();
   if (!customer) return { error: "Order place karne se pehle mobile number se login karein." };
   const phone = normalizePhone(customer.phone);
+  if (!canPlaceOrder(phone)) return { error: ORDERS_CLOSED_MESSAGE };
   if (!phone) return { error: "Add a 10-digit mobile number." };
   if (method === "khata") {
     if (customer.khataLimitPaise <= 0) return { error: "No khata limit is set on this account." };
@@ -215,6 +216,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
           taxPaise: prepared.quote.taxPaise,
           totalPaise: prepared.quote.totalPaise,
           note,
+          isTest: isTestPhone(phone),
           createdAt: nowIso(),
           updatedAt: nowIso(),
         })
@@ -353,7 +355,9 @@ export async function placeCustomOrder(formData: FormData) {
   const productId = Number(formData.get("productId"));
   const product = getDb().select().from(products).where(eq(products.id, productId)).get();
   if (!product || product.listing !== "custom" || !product.customConfig) redirect("/");
-  if (!ordersAccepted()) redirect(`/p/${product.slug}?error=closed`);
+  const intent = String(formData.get("intent") || "quote") === "order" ? "order" : "quote";
+  const phoneRaw = String(formData.get("phone") || "");
+  if (!ordersAccepted() && !(intent === "order" && canPlaceOrder(phoneRaw))) redirect(`/p/${product.slug}?error=closed`);
   const config = JSON.parse(product.customConfig) as CustomConfig;
   const rate = config.rates.find((item) => item.code === String(formData.get("rate") || ""));
   const preset = String(formData.get("presetSize") || "");
@@ -372,7 +376,6 @@ export async function placeCustomOrder(formData: FormData) {
     lengthFt: length || width,
     addonsPaise: 0,
   });
-  const intent = String(formData.get("intent") || "quote") === "order" ? "order" : "quote";
   const pin = lookupPin(String(formData.get("pincode") || ""));
   const name = String(formData.get("name") || "").trim();
   const phone = normalizePhone(String(formData.get("phone") || ""));
@@ -423,6 +426,7 @@ export async function placeCustomOrder(formData: FormData) {
       taxPaise,
       totalPaise,
       note,
+      isTest: isTestPhone(phone),
       createdAt: nowIso(),
       updatedAt: nowIso(),
     })

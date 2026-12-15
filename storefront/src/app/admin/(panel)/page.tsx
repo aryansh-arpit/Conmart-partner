@@ -17,7 +17,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const since = startOfIstDay();
   const today = one<{ orders: number; sales: number }>(sql`
     SELECT COUNT(*) as orders, COALESCE(SUM(total_paise),0) as sales FROM orders
-    WHERE created_at >= ${since} AND status != 'cancelled'
+    WHERE created_at >= ${since} AND status != 'cancelled' AND COALESCE(is_test, 0) = 0
       AND (${cityId} = 0 OR city_id = ${cityId})
       AND (${storeId} = 0 OR store_id = ${storeId})
   `) || { orders: 0, sales: 0 };
@@ -28,7 +28,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   });
   const rows = many<{ createdAt: string; total: number }>(sql`
     SELECT created_at as createdAt, total_paise as total FROM orders
-    WHERE status != 'cancelled' AND created_at >= ${startOfIstDay(days[0])}
+    WHERE status != 'cancelled' AND COALESCE(is_test, 0) = 0 AND created_at >= ${startOfIstDay(days[0])}
       AND (${cityId} = 0 OR city_id = ${cityId})
       AND (${storeId} = 0 OR store_id = ${storeId})
   `);
@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const sales = matched.reduce((sum, row) => sum + row.total, 0);
     return { day: day.slice(5), orders: matched.length, sales, aov: matched.length ? Math.round(sales / matched.length) : 0 };
   });
-  const open = one<{ n: number }>(sql`SELECT COUNT(*) as n FROM orders WHERE status IN ('placed','confirmed','out_for_delivery')`) || { n: 0 };
+  const open = one<{ n: number }>(sql`SELECT COUNT(*) as n FROM orders WHERE status IN ('placed','confirmed','out_for_delivery') AND COALESCE(is_test, 0) = 0`) || { n: 0 };
   const accepting = ordersAccepted();
   const sync = recentSync(3);
   return (

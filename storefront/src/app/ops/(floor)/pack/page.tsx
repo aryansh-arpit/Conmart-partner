@@ -1,3 +1,4 @@
+import { TestTag } from "@/components/test-tag";
 import { ErrorBanner, PageMain, TapLink } from "@/components/ops/ui";
 import { listFulfilments } from "@/lib/ops/fulfil";
 import { opsErrorText } from "@/lib/ops/errors";
@@ -21,7 +22,7 @@ export default async function PackListPage({ searchParams }: { searchParams: Pro
         {ready.map((row) => (
           <TapLink key={row.id} href={`/ops/pack/${row.id}`} tone="primary" className="h-auto min-h-20 w-full justify-between px-4 py-3 text-left">
             <span>
-              <span className="block text-3xl">{row.orderNumber}</span>
+              <span className="block text-3xl">{row.orderNumber}<TestTag on={row.isTest} /></span>
               <span className="block text-lg font-semibold">
                 {row.name} · {row.area || row.pincode} · {row.picked} qty{row.shorts ? ` · ${row.shorts} short` : ""}
               </span>
@@ -37,7 +38,7 @@ export default async function PackListPage({ searchParams }: { searchParams: Pro
           <h2 className="text-2xl font-extrabold">Abhi pick ho rahe</h2>
           {picking.map((row) => (
             <p key={row.id} className="rounded-2xl border-2 border-dashed border-black bg-white px-4 py-3 text-lg font-semibold">
-              {row.orderNumber} · {row.name}
+              {row.orderNumber}{row.isTest ? " · TEST" : ""} · {row.name}
             </p>
           ))}
         </section>
@@ -47,7 +48,7 @@ export default async function PackListPage({ searchParams }: { searchParams: Pro
           <h2 className="text-2xl font-extrabold">Packed, dispatch baaki</h2>
           {packed.map((row) => (
             <TapLink key={row.id} href={`/ops/pack/${row.id}`} className="h-auto min-h-14 w-full justify-start px-4 text-left text-lg">
-              {row.orderNumber} · {row.name}
+              {row.orderNumber}{row.isTest ? " · TEST" : ""} · {row.name}
             </TapLink>
           ))}
         </section>

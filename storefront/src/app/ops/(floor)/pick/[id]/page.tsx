@@ -81,7 +81,7 @@ export default async function PickDetailPage({
           />
           <section className="space-y-2 rounded-2xl border-2 border-[#9d2c1a] bg-white p-3">
             <h2 className="text-xl font-extrabold">Kuch bhi nahi mila?</h2>
-            <p className="text-lg">Order {current.orderNumber}. Reason chuno, line short ho jayegi.</p>
+            <p className="text-lg">Order {current.orderNumber}{current.isTest ? " · TEST" : ""}. Reason chuno, line short ho jayegi.</p>
             <div className="grid grid-cols-2 gap-2">
               {SHORT_REASONS.map((reason) => (
                 <form key={reason.code} action={shortPickAction}>
@@ -107,7 +107,7 @@ export default async function PickDetailPage({
             <span className="min-w-0 flex-1">
               <span className="block text-xl font-extrabold leading-tight">{line.productName}</span>
               <span className="block text-base font-semibold">
-                {line.sku || line.variantName} · {line.orderNumber}
+                {line.sku || line.variantName} · {line.orderNumber}{line.isTest ? " · TEST" : ""}
                 {line.shortReason ? ` · ${line.shortReason}` : ""}
                 {line.manual ? " · haath se" : ""}
               </span>

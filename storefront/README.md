@@ -113,7 +113,7 @@ If Render shows a different `*.onrender.com` hostname for the storefront service
 | `ENV` | `development` or `production`. Production refuses to boot a new database without `ADMIN_PASSWORD`. |
 | `DATABASE_URL` | `file:./data/storefront.db` locally, `file:/data/storefront.db` on Render. |
 | `SECRET_KEY` | Signs OTP hashes. |
-| `APP_BASE_URL` | Public origin, no trailing slash. Used for canonical links and the sitemap. |
+| `APP_BASE_URL` | Public origin, no trailing slash. Used for canonical links, the sitemap, and absolute `/api/v1` image URLs when `NEXT_PUBLIC_SITE_URL` is unset. |
 | `ADMIN_EMAIL` | Owner login. Default `owner@conmart.in`. |
 | `ADMIN_PASSWORD` | Owner password. Created only when the staff table is empty. Required when `ENV` is `production` or `staging`. |
 | `OTP_DEV_MODE` | `true` returns the login code to the login sheet as a yellow test banner. Off in production unless set to `true`. Codes are not written to the server log. |
@@ -132,6 +132,23 @@ If Render shows a different `*.onrender.com` hostname for the storefront service
 | `PARTNER_WEBHOOK_SECRET` | Sent as `?secret=` on that URL. |
 | `HYPERZOD_TENANT` | Only used by the import script. Default `conmart.hyperzod.me`. |
 | `HYPERZOD_API_BASE` | Default `https://api.hyperzod.app`. |
+| `NEXT_PUBLIC_SITE_URL` | Optional public origin for absolute image URLs in `/api/v1`. Falls back to `APP_BASE_URL`, then `https://www.conmart.in`. |
+| `TEST_PHONE_NUMBERS` | Comma-separated mobiles for sandbox login. Unset means no test phones. OTP for these numbers is `TEST_OTP_CODE`, SMS is never sent, and it works while `CUSTOMER_OTP_DISPATCH=true`. |
+| `TEST_OTP_CODE` | Fixed 6-digit OTP for `TEST_PHONE_NUMBERS`. Required for those numbers to sign in. Not returned by the API and not written to the log. |
+| `SANDBOX_ORDERS` | `true` lets a test phone place an order while Accept orders is off. Default off. It does not turn Accept orders on for anyone else. |
+
+## Sandbox testing
+
+Leave this off on the live shop. Set it only on a staging service when the mobile apps need an end-to-end pass without real SMS or real customer orders.
+
+1. Set `TEST_PHONE_NUMBERS` to the handset numbers, comma-separated, and `TEST_OTP_CODE` to a 6-digit code the apps will type. Do not put that code in the repo or in a log.
+2. Those numbers can request OTP even when `CUSTOMER_OTP_DISPATCH=true` and MSG91 is configured. Conmart does not call MSG91 for them.
+3. Set `SANDBOX_ORDERS=true` only if those phones must check out while Accept orders is off. Any other phone still gets the closed-store response. With `SANDBOX_ORDERS` unset, test phones follow the same Accept orders switch as everyone else.
+4. Orders from those phones are stored with `is_test = 1` (migration `0009_sandbox`, journal `when` `1795024000000`). They stay out of the admin dashboard and the payments totals, they do not send customer SMS, WhatsApp, email, partner webhooks, or customer push, and they show a TEST tag on the order board, the store desk, dispatch, and the warehouse queue.
+5. On Admin → Riders, tick **Test rider** for the handset that should run the delivery. Smart assign offers a test order only to a test rider, and a live order only to a live rider. The test rider can accept, mark at warehouse, pick up, and deliver.
+6. Absolute product image URLs use `NEXT_PUBLIC_SITE_URL`, then `APP_BASE_URL`, then `https://www.conmart.in`. A product with no photo returns `imageUrl: null`.
+
+`GET /api/v1/health` returns `{ ok: true, data: { status, time, version, buildId, db: "ok" } }` when the database answers. `buildId` is `RENDER_GIT_COMMIT`, then `BUILD_ID`, then `SOURCE_VERSION`, then `local`.
 
 ## Catalog import
 

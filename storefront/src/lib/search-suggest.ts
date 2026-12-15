@@ -1,23 +1,10 @@
+import { sql, type SQL } from "drizzle-orm";
+import { searchSynonymGroups } from "../data/search-synonyms";
 import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
 
-const SYNONYMS: Record<string, string[]> = {
-  sariya: ["tmt", "rebar"],
-  siment: ["cement"],
-  cement: ["cement"],
-  chaukhat: ["chaukhat", "frame"],
-  darwaza: ["door"],
-  putty: ["putty"],
-  taar: ["wire", "cable"],
-  wire: ["wire", "cable"],
-  nal: ["pipe", "cpvc", "plumbing"],
-  pipe: ["pipe", "cpvc"],
-  rang: ["paint", "emulsion"],
-  paint: ["paint", "emulsion"],
-};
-
-/** Terms that must match as whole words so "tmt" does not hit "PTMT". */
-const BOUNDARY_TERMS = new Set(["tmt", "rebar"]);
+/** Terms that must match as whole words so "tmt" does not hit "PTMT" and "tap" does not hit "tape". */
+const BOUNDARY_TERMS = new Set(["tmt", "rebar", "tap", "int", "ply", "fan", "sand"]);
 
 export type SuggestCategory = { id: number; slug: string; name: string };
 export type SuggestProduct = {
@@ -37,19 +24,27 @@ export function expandSearchTerms(raw: string): string[] {
   return planSearchTerms(raw).map((term) => term.text);
 }
 
+function matchesAlias(query: string, alias: string): boolean {
+  if (alias === query) return true;
+  if (query.length < 3) return false;
+  if (alias.includes(" ")) {
+    return query.startsWith(alias) || (query.includes(" ") && alias.startsWith(query));
+  }
+  return alias.startsWith(query) || query.startsWith(alias);
+}
+
 export function planSearchTerms(raw: string): TermPlan[] {
   const query = raw.trim().toLowerCase().replace(/[%_]/g, "").slice(0, 40);
   if (!query) return [];
   const terms = new Set<string>([query]);
   if (query.length >= 2) {
-    for (const [key, values] of Object.entries(SYNONYMS)) {
-      if (key.startsWith(query) || query.startsWith(key)) {
-        terms.add(key);
-        for (const value of values) terms.add(value);
-      }
+    for (const group of searchSynonymGroups) {
+      if (!group.aliases.some((alias) => matchesAlias(query, alias))) continue;
+      for (const alias of group.aliases) terms.add(alias);
+      for (const target of group.targets) terms.add(target);
     }
   }
-  return [...terms].slice(0, 8).map((text) => ({ text, boundary: BOUNDARY_TERMS.has(text) }));
+  return [...terms].slice(0, 32).map((text) => ({ text, boundary: BOUNDARY_TERMS.has(text) }));
 }
 
 export function termHits(haystack: string, term: string, boundary: boolean): boolean {
@@ -90,9 +85,36 @@ function columnMatch(columns: string[], term: TermPlan): { sql: string; params: 
   return { sql: parts.join(" OR "), params };
 }
 
-export function suggestCatalog(raw: string, citySlug = "lucknow"): { categories: SuggestCategory[]; products: SuggestProduct[] } {
+const SEARCH_COLUMNS = ["p.name", "p.sku", "p.brand", "p.search_text"] as const;
+
+/** OR of name, sku, brand, and search text for the query and its synonyms. Null when the query is empty. */
+export function productSearchSql(raw: string): SQL | null {
   const terms = planSearchTerms(raw);
-  if (!terms.length) return { categories: [], products: [] };
+  if (!terms.length) return null;
+  const parts: SQL[] = [];
+  for (const term of terms) {
+    const patterns = term.boundary ? boundaryPatterns(term.text) : [`%${term.text}%`];
+    for (const pattern of patterns) {
+      parts.push(
+        sql`(${sql.join(
+          SEARCH_COLUMNS.map((column) => sql`${sql.raw(column)} LIKE ${pattern} COLLATE NOCASE`),
+          sql` OR `,
+        )})`,
+      );
+    }
+  }
+  return sql`(${sql.join(parts, sql` OR `)})`;
+}
+
+export type SuggestPage = { limit?: number; offset?: number };
+
+export function suggestCatalog(
+  raw: string,
+  citySlug = "lucknow",
+  options?: SuggestPage,
+): { categories: SuggestCategory[]; products: SuggestProduct[]; total: number } {
+  const terms = planSearchTerms(raw);
+  if (!terms.length) return { categories: [], products: [], total: 0 };
   bootstrap();
   const sqlite = getSqlite();
   const city = sqlite.prepare("SELECT id FROM cities WHERE slug = ?").get(citySlug) as { id: number } | undefined;
@@ -122,13 +144,14 @@ export function suggestCatalog(raw: string, citySlug = "lucknow"): { categories:
       )
       LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ?
       WHERE p.enabled = 1 AND (${productParts.map((part) => `(${part.sql})`).join(" OR ")})
-      ORDER BY CASE WHEN p.name LIKE ? COLLATE NOCASE THEN 0 ELSE 1 END, p.name
-      LIMIT 40`,
+      ORDER BY CASE WHEN p.name LIKE ? COLLATE NOCASE THEN 0 ELSE 1 END, p.name`,
     )
     .all(cityId, ...productParts.flatMap((part) => part.params), `${terms[0].text}%`) as (SuggestProduct & { sku: string; searchText: string })[];
-  const products = rows
-    .filter((row) => terms.some((term) => termHits(`${row.title} ${row.brand} ${row.sku} ${row.searchText} ${row.categoryName || ""}`, term.text, term.boundary)))
-    .slice(0, 8)
-    .map(({ sku: _sku, searchText: _search, ...product }) => product);
-  return { categories: keptCategories, products };
+  const matched = rows.filter((row) =>
+    terms.some((term) => termHits(`${row.title} ${row.brand} ${row.sku} ${row.searchText} ${row.categoryName || ""}`, term.text, term.boundary)),
+  );
+  const limit = Math.max(1, options?.limit ?? 8);
+  const offset = Math.max(0, options?.offset ?? 0);
+  const products = matched.slice(offset, offset + limit).map(({ sku: _sku, searchText: _search, ...product }) => product);
+  return { categories: keptCategories, products, total: matched.length };
 }

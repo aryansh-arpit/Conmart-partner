@@ -78,6 +78,13 @@
       "when": 1795024000000,
       "tag": "0009_sandbox",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795025000000,
+      "tag": "0010_single_stock",
+      "breakpoints": true
     }
   ]
 }

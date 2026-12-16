@@ -213,6 +213,11 @@ test("GRN approval posts stock through the ledger in one transaction", async () 
   assert.equal(again.lineId, line.lineId);
   assert.equal(fx.grn.submitGrn(receiver, created.id).ok, true);
 
+  const storeId = Number(
+    fx.db.insert(fx.schema.stores).values({ cityId: fx.cityId, name: "Lucknow Store", slug: `store-${fx.cityId}`, enabled: true }).run().lastInsertRowid,
+  );
+  fx.db.update(fx.schema.opsWarehouses).set({ storeId }).where(eq(fx.schema.opsWarehouses.id, fx.warehouseId)).run();
+
   const draftApprove = fx.grn.approveGrn(supervisor, { grnId: created.id, locationId: fx.locationId });
   assert.equal(draftApprove.ok, true);
   const view = fx.grn.getGrn(created.id);
@@ -220,6 +225,7 @@ test("GRN approval posts stock through the ledger in one transaction", async () 
   assert.equal(view?.lines[0]?.qtyReceived, 11);
   assert.equal(view?.lines[0]?.qtyDamaged, 2);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.locationId), 11);
+  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.qty, 11);
   const moves = fx.db.select().from(fx.schema.opsStockMovements).where(eq(fx.schema.opsStockMovements.referenceId, String(created.id))).all();
   assert.equal(moves.length, 1);
   assert.equal(moves[0]?.reason, "grn_receive");
@@ -246,6 +252,7 @@ test("GRN approval posts stock through the ledger in one transaction", async () 
   assert.equal(more[0]?.beforeQty, 11);
   assert.equal(more[0]?.afterQty, 16);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.locationId), 16);
+  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.qty, 16);
 
   assert.throws(() => {
     fx.dbMod.getSqlite().prepare("UPDATE ops_stock SET on_hand = 999 WHERE variant_id = ? AND location_id = ?").run(fx.variantId, fx.locationId);

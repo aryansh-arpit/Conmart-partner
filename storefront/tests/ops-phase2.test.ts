@@ -47,12 +47,13 @@ async function fixture() {
   const cityId = Number(db.insert(schema.cities).values({ slug: `lko-${tag}`, name: "Lucknow", enabled: true }).run().lastInsertRowid);
   const city2 = Number(db.insert(schema.cities).values({ slug: `knp-${tag}`, name: "Kanpur", enabled: true }).run().lastInsertRowid);
   const storeId = Number(db.insert(schema.stores).values({ cityId, name: "LKO Dark", slug: `lko-dark-${tag}`, enabled: true }).run().lastInsertRowid);
+  const knpStoreId = Number(db.insert(schema.stores).values({ cityId: city2, name: "KNP Dark", slug: `knp-dark-${tag}`, enabled: true }).run().lastInsertRowid);
   const productId = Number(db.insert(schema.products).values({ slug: `cem-${tag}`, name: "Test Cement", sku: `CEM-${tag}`, unit: "bag", enabled: true }).run().lastInsertRowid);
   const variantId = Number(db.insert(schema.variants).values({ productId, sku: `CEM-${tag}`, name: "50kg", pricePaise: 38000, enabled: true }).run().lastInsertRowid);
   const product2 = Number(db.insert(schema.products).values({ slug: `tmt-${tag}`, name: "Test TMT", sku: `TMT-${tag}`, unit: "pc", enabled: true }).run().lastInsertRowid);
   const variantB = Number(db.insert(schema.variants).values({ productId: product2, sku: `TMT-${tag}`, name: "12mm", pricePaise: 60000, enabled: true }).run().lastInsertRowid);
   const variantC = Number(db.insert(schema.variants).values({ productId: product2, sku: `TMT8-${tag}`, name: "8mm", pricePaise: 30000, enabled: true }).run().lastInsertRowid);
-  for (const v of [variantId, variantB, variantC]) db.insert(schema.inventory).values({ variantId: v, storeId, qty: 50, inStock: true }).run();
+  for (const v of [variantId, variantB, variantC]) db.insert(schema.inventory).values({ variantId: v, storeId, qty: 0, inStock: true }).run();
   const warehouseId = Number(db.insert(schema.opsWarehouses).values({ cityId, code: `L${seq}-${Date.now() % 100000}`, name: "Lucknow WH", active: true }).run().lastInsertRowid);
   const knpWarehouse = Number(db.insert(schema.opsWarehouses).values({ cityId: city2, code: `K${seq}-${Date.now() % 100000}`, name: "Kanpur WH", active: true }).run().lastInsertRowid);
   const loc = (wh: number, parentId: number | null, kind: string, code: string, sortKey: number) =>
@@ -131,13 +132,13 @@ async function fixture() {
     return db.select().from(schema.inventory).where(and(eq(schema.inventory.variantId, variant), eq(schema.inventory.storeId, storeId))).get()?.qty ?? -1;
   }
 
-  function link(stockSync: boolean) {
-    const result = ctx.admin.updateWarehouseFulfilment(mgr, { warehouseId, storeId, stockSync });
+  function link(wh = warehouseId, store = storeId) {
+    const result = ctx.admin.updateWarehouseFulfilment(mgr, { warehouseId: wh, storeId: store });
     assert.equal(result.ok, true);
   }
 
   return {
-    ...ctx, db, sqlite, tag, cityId, city2, storeId, productId, variantId, variantB, variantC, warehouseId, knpWarehouse,
+    ...ctx, db, sqlite, tag, cityId, city2, storeId, knpStoreId, productId, variantId, variantB, variantC, warehouseId, knpWarehouse,
     binA1, binA2, binB1, kbin, supplierId, mgr, sup, rcv, picker, packer, dispatcher, kRcv, staff, receive, placeOrder, inv, link,
   };
 }
@@ -204,80 +205,66 @@ test("role matrix covers the new floor screens and keeps old answers", async () 
   assert.equal(roles.opsCan("dispatcher", "lookup"), true);
 });
 
-test("storefront sync is off by default, tracked-only, idempotent, and manager-only", async () => {
+test("linking a store does not change inventory, and only a manager can link", async () => {
   const fx = await fixture();
-  fx.receive(fx.variantId, 10, fx.binA1);
-  assert.equal(fx.inv(fx.variantId), 50, "no link: storefront untouched");
-  fx.link(false);
-  fx.receive(fx.variantId, 2, fx.binA1);
-  assert.equal(fx.inv(fx.variantId), 50, "linked but sync off: storefront untouched");
-  const denied = fx.admin.updateWarehouseFulfilment(fx.sup, { warehouseId: fx.warehouseId, storeId: fx.storeId, stockSync: true });
+  fx.sqlite.prepare(`UPDATE inventory SET qty = 40 WHERE variant_id = ? AND store_id = ?`).run(fx.variantId, fx.storeId);
+  const denied = fx.admin.updateWarehouseFulfilment(fx.sup, { warehouseId: fx.warehouseId, storeId: fx.storeId });
   assert.equal(denied.ok, false);
-  fx.link(true);
-  assert.equal(fx.inv(fx.variantId), 12, "sync on: inventory = ops available");
-  assert.equal(fx.inv(fx.variantB), 50, "untracked variant keeps its manual qty");
-  const again = fx.res.syncWarehouseStock(fx.warehouseId);
-  assert.equal(again.updated, 0);
-  assert.equal(again.checked, 1);
+  fx.link();
+  assert.equal(fx.inv(fx.variantId), 40, "linking does not overwrite website stock");
+  assert.equal(fx.inv(fx.variantB), 0, "other variants stay as they were");
   fx.receive(fx.variantId, 3, fx.binA2);
-  assert.equal(fx.inv(fx.variantId), 15, "GRN approval feeds storefront through the ledger");
-  // Wrong-city store is refused
-  const knpStore = Number(fx.db.insert(fx.schema.stores).values({ cityId: fx.city2, name: "KNP", slug: `knp-${fx.tag}`, enabled: true }).run().lastInsertRowid);
-  const wrongCity = fx.admin.updateWarehouseFulfilment(fx.mgr, { warehouseId: fx.warehouseId, storeId: knpStore, stockSync: true });
+  assert.equal(fx.inv(fx.variantId), 43, "GRN adds to the linked store");
+  const wrongCity = fx.admin.updateWarehouseFulfilment(fx.mgr, { warehouseId: fx.warehouseId, storeId: fx.knpStoreId });
   assert.equal(wrongCity.ok, false);
   if (!wrongCity.ok) assert.equal(wrongCity.error, "city");
 });
 
-test("order reservation: available = on hand - reserved, no oversell when sync is on, release on cancel", async () => {
+test("order reservation follows website stock, and cancel returns it once", async () => {
   const fx = await fixture();
+  fx.link();
   fx.receive(fx.variantId, 10, fx.binA1);
-  fx.link(true);
   assert.equal(fx.inv(fx.variantId), 10);
   const first = fx.placeOrder([{ variantId: fx.variantId, qty: 6 }]);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 6);
   assert.equal(fx.res.availableInWarehouse(fx.warehouseId, fx.variantId), 4);
   assert.equal(fx.inv(fx.variantId), 4);
-  assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 10, "reservation does not move on hand");
+  assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 10, "reservation does not move the bin");
   assert.throws(() => fx.placeOrder([{ variantId: fx.variantId, qty: 5 }]), /Stock changed/);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 6, "failed order left no reservation");
-  // Even if storefront inventory drifted high, the ops check still blocks oversell
-  fx.sqlite.prepare(`UPDATE inventory SET qty = 99 WHERE variant_id = ? AND store_id = ?`).run(fx.variantId, fx.storeId);
-  assert.throws(() => fx.placeOrder([{ variantId: fx.variantId, qty: 5 }]), /Stock changed/);
-  fx.res.syncWarehouseStock(fx.warehouseId);
-  assert.equal(fx.inv(fx.variantId), 4);
-  // reservation is idempotent
   assert.equal(fx.res.reserveForOrder(first)?.created, 0);
-  // untracked variant is reserved but not enforced
+  fx.sqlite.prepare(`UPDATE inventory SET qty = 20 WHERE variant_id = ? AND store_id = ?`).run(fx.variantB, fx.storeId);
   fx.placeOrder([{ variantId: fx.variantB, qty: 2 }]);
-  assert.equal(fx.inv(fx.variantB), 48);
-  // cancel releases and resyncs
+  assert.equal(fx.inv(fx.variantB), 18, "website qty is sellable even when the bin is empty");
   fx.sqlite.prepare(`UPDATE orders SET status = 'cancelled' WHERE id = ?`).run(first);
+  fx.checkout.returnStock(fx.storeId, [{ variantId: fx.variantId, qty: 6 }]);
   fx.res.opsAfterOrderCancelled(first, "owner@test");
   fx.res.opsAfterOrderCancelled(first, "owner@test");
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 0);
-  assert.equal(fx.inv(fx.variantId), 10);
+  assert.equal(fx.inv(fx.variantId), 10, "hook does not return the qty a second time");
   const kinds = fx.db.select().from(fx.schema.opsReservations).where(eq(fx.schema.opsReservations.orderId, first)).all().map((row) => `${row.kind}:${row.qtyDelta}`);
   assert.deepEqual(kinds.sort(), ["release:-6", "reserve:6"]);
   assert.throws(() => fx.sqlite.prepare(`UPDATE ops_reservations SET qty_delta = 1`).run(), /append-only/);
   assert.throws(() => fx.sqlite.prepare(`DELETE FROM ops_reservations`).run(), /append-only/);
 });
 
-test("sync off: reservations are recorded but never block a storefront order", async () => {
+test("empty bins do not block an order when the website still has stock", async () => {
   const fx = await fixture();
-  fx.receive(fx.variantId, 2, fx.binA1);
-  fx.link(false);
+  fx.link();
+  fx.sqlite.prepare(`UPDATE inventory SET qty = 50 WHERE variant_id = ? AND store_id = ?`).run(fx.variantId, fx.storeId);
   const orderId = fx.placeOrder([{ variantId: fx.variantId, qty: 5 }]);
   assert.ok(orderId > 0);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 5);
-  assert.equal(fx.inv(fx.variantId), 45, "storefront keeps its own stock maths while sync is off");
+  assert.equal(fx.inv(fx.variantId), 45);
+  assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 0);
 });
 
 test("pick, pack and dispatch: bin order, scans, short pick, ledger effects, order status, no customer messages", async () => {
   const fx = await fixture();
+  fx.link();
   fx.receive(fx.variantId, 3, fx.binA2);
   fx.receive(fx.variantId, 5, fx.binA1);
   fx.receive(fx.variantB, 4, fx.binB1);
-  fx.link(true);
   const outboxBefore = fx.db.select().from(fx.schema.outbox).all().length;
   const orderId = fx.placeOrder([
     { variantId: fx.variantB, qty: 2 },
@@ -376,14 +363,15 @@ test("pick, pack and dispatch: bin order, scans, short pick, ledger effects, ord
 
 test("cancel during picking stops the work and releases stock; unpaid online orders wait", async () => {
   const fx = await fixture();
+  fx.link();
   fx.receive(fx.variantId, 10, fx.binA1);
-  fx.link(true);
   const orderId = fx.placeOrder([{ variantId: fx.variantId, qty: 4 }]);
   const created = fx.fulfil.createPickList(fx.sup, { orderIds: [orderId] });
   assert.equal(created.ok, true);
   if (!created.ok) return;
   assert.equal(fx.fulfil.opsCounts(fx.warehouseId).picking, 1);
   fx.sqlite.prepare(`UPDATE orders SET status = 'cancelled' WHERE id = ?`).run(orderId);
+  fx.checkout.returnStock(fx.storeId, [{ variantId: fx.variantId, qty: 4 }]);
   fx.res.opsAfterOrderCancelled(orderId, "owner@test");
   assert.equal(fx.fulfil.getPickList(created.id)?.status, "cancelled");
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 0);
@@ -397,8 +385,9 @@ test("cancel during picking stops the work and releases stock; unpaid online ord
 
 test("inter-city transfer: draft, dispatched through the ledger, received with variance", async () => {
   const fx = await fixture();
+  fx.link();
+  fx.link(fx.knpWarehouse, fx.knpStoreId);
   fx.receive(fx.variantId, 10, fx.binA1);
-  fx.link(true);
   fx.placeOrder([{ variantId: fx.variantId, qty: 5 }]);
   const dispatcher = fx.dispatcher;
   assert.equal(fx.transfers.createTransfer(fx.picker, { toWarehouseId: fx.knpWarehouse, note: "" }).ok, false, "picker cannot transfer");

@@ -13,7 +13,7 @@ import {
 import { opsAudit } from "./audit";
 import { OpsError } from "./errors";
 import { accessDecision, type OpsRole } from "./roles";
-import { syncWarehouseStock } from "./reservations";
+import { warehouseLink } from "./reservations";
 import { postMovementBatch, type MovementInput } from "./stock";
 
 export type Actor = {
@@ -177,6 +177,7 @@ export function approveGrn(actor: Actor, input: { grnId: number; locationId: num
       const grn = db.select().from(opsGrns).where(eq(opsGrns.id, input.grnId)).get();
       if (!grn || grn.warehouseId !== actor.warehouseId) throw new OpsError("missing");
       if (grn.status !== "submitted") throw new OpsError("status");
+      if (!warehouseLink(grn.warehouseId)) throw new OpsError("no_store");
       const location = db.select().from(opsLocations).where(eq(opsLocations.id, input.locationId)).get();
       if (!location || !location.active || location.warehouseId !== grn.warehouseId) throw new OpsError("location");
       const lines = db.select().from(opsGrnLines).where(eq(opsGrnLines.grnId, grn.id)).all();
@@ -197,7 +198,6 @@ export function approveGrn(actor: Actor, input: { grnId: number; locationId: num
           now: approvedAt,
         }));
       if (moves.length) postMovementBatch(moves);
-      if (moves.length) syncWarehouseStock(grn.warehouseId, moves.map((move) => move.variantId));
       for (const line of lines) {
         if (line.poLineId && line.qtyReceived > 0) {
           sqlite.prepare("UPDATE ops_purchase_order_lines SET qty_received = qty_received + ? WHERE id = ?").run(line.qtyReceived, line.poLineId);

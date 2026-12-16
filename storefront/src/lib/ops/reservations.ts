@@ -1,37 +1,39 @@
 import { getSqlite, nowIso } from "../db";
-import { OpsError } from "./errors";
+import { adjustStoreInventory } from "./stock";
 
 /**
- * Phase 2 stock availability, order reservations and storefront sync.
+ * One stock number: storefront inventory (variant_id, store_id).
  *
- * - on hand comes from ops_stock (changed only through the stock ledger in stock.ts).
- * - reserved comes from the append-only ops_reservations ledger (reserve +, release -, consume -).
- * - available = on hand (active locations) - reserved.
- * - A warehouse serves one storefront store (ops_warehouses.store_id). When stock_sync is on,
- *   storefront inventory.qty for that store is overwritten with "available" for every variant the
- *   warehouse tracks (has at least one stock movement). Untracked variants keep their manual qty.
+ * A warehouse serves one store (ops_warehouses.store_id, same city). That inventory row is what
+ * the website sells and what /ops/lookup shows as the total. Bin rows in ops_stock are only a
+ * location breakdown, updated through the ledger in stock.ts together with inventory.
+ *
+ * Order placement already deducts inventory (takeStock). Reservations record the promise for
+ * picking. They do not deduct inventory again. Dispatch reduces the bin and writes the ledger,
+ * and puts short (unpicked) units back. Cancel returns stock through returnStock, then this
+ * module only releases the reservation.
  */
 
-export type WarehouseLink = { id: number; code: string; storeId: number; stockSync: boolean };
+export type WarehouseLink = { id: number; code: string; storeId: number };
 
-type LinkRow = { id: number; code: string; storeId: number | null; stockSync: number };
+type LinkRow = { id: number; code: string; storeId: number | null };
 
 function asLink(row: LinkRow | undefined): WarehouseLink | null {
   if (!row || !row.storeId) return null;
-  return { id: row.id, code: row.code, storeId: row.storeId, stockSync: row.stockSync === 1 };
+  return { id: row.id, code: row.code, storeId: row.storeId };
 }
 
 export function warehouseForStore(storeId: number | null | undefined): WarehouseLink | null {
   if (!storeId) return null;
   const row = getSqlite()
-    .prepare(`SELECT id, code, store_id as storeId, stock_sync as stockSync FROM ops_warehouses WHERE store_id = ? AND active = 1`)
+    .prepare(`SELECT id, code, store_id as storeId FROM ops_warehouses WHERE store_id = ? AND active = 1`)
     .get(storeId) as LinkRow | undefined;
   return asLink(row);
 }
 
 export function warehouseLink(warehouseId: number): WarehouseLink | null {
   const row = getSqlite()
-    .prepare(`SELECT id, code, store_id as storeId, stock_sync as stockSync FROM ops_warehouses WHERE id = ?`)
+    .prepare(`SELECT id, code, store_id as storeId FROM ops_warehouses WHERE id = ?`)
     .get(warehouseId) as LinkRow | undefined;
   return asLink(row);
 }
@@ -54,15 +56,16 @@ export function reservedInWarehouse(warehouseId: number, variantId: number): num
   return row.qty;
 }
 
+/** Sellable quantity: the storefront inventory row for this warehouse's store. Already net of orders. */
 export function availableInWarehouse(warehouseId: number, variantId: number): number {
-  return onHandInWarehouse(warehouseId, variantId) - reservedInWarehouse(warehouseId, variantId);
+  return storefrontQty(warehouseId, variantId).qty;
 }
 
-export function isTracked(warehouseId: number, variantId: number): boolean {
-  const row = getSqlite()
-    .prepare(`SELECT 1 as hit FROM ops_stock_movements WHERE warehouse_id = ? AND variant_id = ? LIMIT 1`)
-    .get(warehouseId, variantId) as { hit: number } | undefined;
-  return Boolean(row);
+export function storefrontQty(warehouseId: number, variantId: number): { linked: boolean; qty: number } {
+  const link = warehouseLink(warehouseId);
+  if (!link) return { linked: false, qty: 0 };
+  const row = getSqlite().prepare(`SELECT qty FROM inventory WHERE variant_id = ? AND store_id = ?`).get(variantId, link.storeId) as { qty: number } | undefined;
+  return { linked: true, qty: row?.qty ?? 0 };
 }
 
 /**
@@ -107,9 +110,10 @@ function insertReservation(input: { warehouseId: number; orderId: number; varian
 
 /**
  * Reserve an order's lines in the warehouse that serves its store. Idempotent per order and variant.
- * With enforce=true and stock sync on, a tracked variant without enough available stock throws OpsError("available").
+ * Does not change inventory. The website order flow already deducted it via takeStock, which is the
+ * only oversell check. A second check here would block real website stock that has not been binned yet.
  */
-export function reserveForOrder(orderId: number, options: { staffId?: number | null; enforce?: boolean } = {}): { warehouseId: number; created: number; variantIds: number[] } | null {
+export function reserveForOrder(orderId: number, options: { staffId?: number | null } = {}): { warehouseId: number; created: number; variantIds: number[] } | null {
   return inTx(() => {
     const order = getSqlite().prepare(`SELECT id, store_id as storeId, status FROM orders WHERE id = ?`).get(orderId) as
       | { id: number; storeId: number | null; status: string }
@@ -118,7 +122,6 @@ export function reserveForOrder(orderId: number, options: { staffId?: number | n
     if (!["placed", "confirmed"].includes(order.status)) return null;
     const link = warehouseForStore(order.storeId);
     if (!link) return null;
-    const enforce = options.enforce !== false && link.stockSync;
     let created = 0;
     const lines = orderVariantQty(orderId);
     for (const line of lines) {
@@ -126,9 +129,6 @@ export function reserveForOrder(orderId: number, options: { staffId?: number | n
         .prepare(`SELECT 1 as hit FROM ops_reservations WHERE order_id = ? AND variant_id = ? AND kind = 'reserve'`)
         .get(orderId, line.variantId);
       if (exists) continue;
-      if (enforce && isTracked(link.id, line.variantId) && availableInWarehouse(link.id, line.variantId) < line.qty) {
-        throw new OpsError("available");
-      }
       insertReservation({ warehouseId: link.id, orderId, variantId: line.variantId, kind: "reserve", qtyDelta: line.qty, staffId: options.staffId ?? null, note: "order" });
       created += 1;
     }
@@ -166,7 +166,21 @@ export function releaseForOrder(orderId: number, staffId: number | null = null, 
   });
 }
 
-/** At dispatch: consume what was picked, release the short remainder. */
+/**
+ * Units reserved at order time but not picked go back to the same store takeStock deducted.
+ * Picked units stay deducted. Call this before consumeForOrder, while the reservation is still open.
+ */
+export function restoreUnpickedToStorefront(orderId: number, picked: Map<number, number>): void {
+  const order = getSqlite().prepare(`SELECT store_id as storeId FROM orders WHERE id = ?`).get(orderId) as { storeId: number | null } | undefined;
+  if (!order?.storeId) return;
+  for (const row of openReservations(orderId)) {
+    const take = Math.min(row.net, Math.max(0, picked.get(row.variantId) || 0));
+    const rest = row.net - take;
+    if (rest > 0) adjustStoreInventory(order.storeId, row.variantId, rest);
+  }
+}
+
+/** At dispatch: consume what was picked, release the short remainder. Does not change inventory. */
 export function consumeForOrder(orderId: number, picked: Map<number, number>, staffId: number | null, note: string): void {
   inTx(() => {
     for (const row of openReservations(orderId)) {
@@ -182,66 +196,26 @@ export function consumeForOrder(orderId: number, picked: Map<number, number>, st
   });
 }
 
-export function trackedVariantIds(warehouseId: number): number[] {
-  return (
-    getSqlite().prepare(`SELECT DISTINCT variant_id as variantId FROM ops_stock_movements WHERE warehouse_id = ? ORDER BY variant_id`).all(warehouseId) as {
-      variantId: number;
-    }[]
-  ).map((row) => row.variantId);
-}
-
 /**
- * Write available stock into storefront inventory for the warehouse's store. Absolute values, so it is
- * idempotent and safe to run any number of times. Does nothing unless the warehouse has a store and sync on.
- */
-export function syncWarehouseStock(warehouseId: number, onlyVariantIds?: number[]): { updated: number; checked: number; off: boolean } {
-  return inTx(() => {
-    const link = warehouseLink(warehouseId);
-    if (!link || !link.stockSync) return { updated: 0, checked: 0, off: true };
-    const tracked = trackedVariantIds(warehouseId);
-    const only = onlyVariantIds ? new Set(onlyVariantIds) : null;
-    const targets = only ? tracked.filter((id) => only.has(id)) : tracked;
-    const upsert = getSqlite().prepare(
-      `INSERT INTO inventory (variant_id, store_id, qty, in_stock) VALUES (?, ?, ?, 1)
-       ON CONFLICT(variant_id, store_id) DO UPDATE SET qty = excluded.qty WHERE inventory.qty <> excluded.qty`,
-    );
-    let updated = 0;
-    for (const variantId of targets) {
-      const available = Math.max(0, availableInWarehouse(warehouseId, variantId));
-      updated += upsert.run(variantId, link.storeId, available).changes;
-    }
-    return { updated, checked: targets.length, off: false };
-  });
-}
-
-const STOCK_CHANGED = "Stock changed while placing the order. Please try again.";
-
-/**
- * Storefront hook, called inside the placeOrder transaction after order_items are written.
- * No-op unless the order's store is linked to an ops warehouse.
+ * Storefront hook, called inside the placeOrder transaction after order_items are written
+ * and takeStock has already deducted inventory. Records the reservation only.
  */
 export function opsAfterOrderPlaced(orderId: number): void {
-  try {
-    const reserved = reserveForOrder(orderId, { enforce: true });
-    if (reserved) syncWarehouseStock(reserved.warehouseId, reserved.variantIds);
-  } catch (error) {
-    if (error instanceof OpsError && error.code === "available") throw new Error(STOCK_CHANGED);
-    throw error;
-  }
+  reserveForOrder(orderId);
 }
 
 /**
- * Storefront hook for a cancelled order: release reservations, stop open warehouse work, resync.
- * A dispatched fulfilment is left alone (goods already left; returns are a manual step).
+ * Storefront hook for a cancelled order: release reservations and stop open warehouse work.
+ * Inventory is returned by returnStock before this hook. A dispatched fulfilment is left alone
+ * (goods already left; returns are a manual step). Does not change inventory.
  */
 export function opsAfterOrderCancelled(orderId: number, actorLabel: string): void {
   inTx(() => {
-    const released = releaseForOrder(orderId, null, `cancel ${actorLabel}`.slice(0, 120));
+    releaseForOrder(orderId, null, `cancel ${actorLabel}`.slice(0, 120));
     const sqlite = getSqlite();
     const fulfilment = sqlite.prepare(`SELECT id, warehouse_id as warehouseId, status, pick_list_id as pickListId FROM ops_fulfilments WHERE order_id = ?`).get(orderId) as
       | { id: number; warehouseId: number; status: string; pickListId: number | null }
       | undefined;
-    const warehouses = new Set(released.warehouseIds);
     if (fulfilment && fulfilment.status !== "dispatched" && fulfilment.status !== "cancelled") {
       const stamp = nowIso();
       sqlite.prepare(`UPDATE ops_fulfilments SET status = 'cancelled', updated_at = ? WHERE id = ?`).run(stamp, fulfilment.id);
@@ -250,9 +224,7 @@ export function opsAfterOrderCancelled(orderId: number, actorLabel: string): voi
       sqlite
         .prepare(`INSERT INTO ops_audit_log (staff_id, warehouse_id, action, entity, entity_id, detail, created_at) VALUES (NULL, ?, 'fulfilment.cancel', 'order', ?, ?, ?)`)
         .run(fulfilment.warehouseId, String(orderId), actorLabel.slice(0, 200), stamp);
-      warehouses.add(fulfilment.warehouseId);
     }
-    for (const warehouseId of warehouses) syncWarehouseStock(warehouseId);
   });
 }
 

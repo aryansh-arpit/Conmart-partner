@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, getSqlite } from "../db";
 import { opsSuppliers } from "../db/schema";
-import { reservedInWarehouse } from "./reservations";
+import { reservedInWarehouse, storefrontQty } from "./reservations";
 import { incomingForVariant } from "./stock";
 
 export type SupplierRow = { id: number; name: string };
@@ -150,7 +150,11 @@ export type VariantStock = {
   name: string;
   size: string;
   grade: string;
+  /** Storefront inventory.qty for this warehouse's store. The website uses this same row. */
   onHand: number;
+  linked: boolean;
+  /** Sum of bin on-hand. A location breakdown, not a second stock total. */
+  binOnHand: number;
   reserved: number;
   incomingPo: number;
   incomingTransit: number;
@@ -208,6 +212,8 @@ export function productStockReport(productId: number, warehouseId: number): Prod
         size: row.size,
         grade: row.grade,
         onHand: 0,
+        linked: false,
+        binOnHand: 0,
         reserved: 0,
         incomingPo: incoming.po,
         incomingTransit: incoming.transit,
@@ -225,11 +231,15 @@ export function productStockReport(productId: number, warehouseId: number): Prod
         onHand: row.onHand,
         reserved: row.reserved,
       });
-      variant.onHand += row.onHand;
-      variant.reserved += row.reserved;
+      variant.binOnHand += row.onHand;
     }
   }
-  for (const variant of byVariant.values()) variant.reserved += reservedInWarehouse(warehouseId, variant.id);
+  for (const variant of byVariant.values()) {
+    const website = storefrontQty(warehouseId, variant.id);
+    variant.linked = website.linked;
+    variant.onHand = website.qty;
+    variant.reserved += reservedInWarehouse(warehouseId, variant.id);
+  }
   return { ...product, variants: [...byVariant.values()] };
 }
 

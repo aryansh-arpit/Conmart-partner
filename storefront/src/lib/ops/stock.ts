@@ -14,9 +14,45 @@ export type MovementInput = {
   qtyDelta: number;
   note?: string;
   now?: string;
+  /**
+   * When true (the default), the same delta is applied to storefront inventory for the
+   * warehouse's linked store, inside this ledger transaction. Dispatch passes false:
+   * the website already deducted that stock when the order was placed.
+   */
+  affectsStorefront?: boolean;
 };
 
 export type MovementResult = { movementId: number; beforeQty: number; afterQty: number };
+
+function storeIdForWarehouse(warehouseId: number): number {
+  const row = getSqlite().prepare(`SELECT store_id as storeId FROM ops_warehouses WHERE id = ?`).get(warehouseId) as { storeId: number | null } | undefined;
+  if (!row?.storeId) throw new OpsError("no_store");
+  return row.storeId;
+}
+
+/**
+ * Apply a delta to the storefront inventory row the website sells from.
+ * Inserts the row when the variant has never been stocked at that store.
+ */
+export function adjustStoreInventory(storeId: number, variantId: number, delta: number): { beforeQty: number; afterQty: number } {
+  if (!Number.isInteger(storeId) || storeId <= 0) throw new OpsError("no_store");
+  if (!Number.isInteger(delta) || delta === 0) throw new OpsError("qty");
+  const sqlite = getSqlite();
+  const row = sqlite.prepare(`SELECT qty FROM inventory WHERE variant_id = ? AND store_id = ?`).get(variantId, storeId) as { qty: number } | undefined;
+  const beforeQty = row?.qty ?? 0;
+  const afterQty = beforeQty + delta;
+  if (afterQty < 0) throw new OpsError("negative");
+  const inStock = afterQty > 0 ? 1 : 0;
+  if (!row) {
+    sqlite.prepare(`INSERT INTO inventory (variant_id, store_id, qty, in_stock) VALUES (?, ?, ?, ?)`).run(variantId, storeId, afterQty, inStock);
+  } else {
+    const updated = sqlite
+      .prepare(`UPDATE inventory SET qty = ?, in_stock = ? WHERE variant_id = ? AND store_id = ? AND qty = ?`)
+      .run(afterQty, inStock, variantId, storeId, beforeQty);
+    if (updated.changes !== 1) throw new OpsError("negative");
+  }
+  return { beforeQty, afterQty };
+}
 
 function writeMovementUnlocked(input: MovementInput): MovementResult {
   if (!Number.isInteger(input.qtyDelta) || input.qtyDelta === 0) throw new OpsError("qty");
@@ -34,6 +70,7 @@ function writeMovementUnlocked(input: MovementInput): MovementResult {
   const reserved = existing?.reserved ?? 0;
   const after = before + input.qtyDelta;
   if (after < 0 || reserved < 0) throw new OpsError("negative");
+  if (input.affectsStorefront !== false) adjustStoreInventory(storeIdForWarehouse(input.warehouseId), input.variantId, input.qtyDelta);
   db.insert(opsStock)
     .values({ variantId: input.variantId, locationId: input.locationId, onHand: after, reserved })
     .onConflictDoUpdate({

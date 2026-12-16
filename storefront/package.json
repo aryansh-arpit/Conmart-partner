@@ -15,7 +15,8 @@
     "import:hyperzod": "node --import tsx scripts/import-hyperzod.ts",
     "seed:ops": "node --import tsx scripts/seed-ops.ts",
     "seed:ops2": "node --import tsx scripts/seed-ops2.ts",
-    "ops:bootstrap": "node --import tsx scripts/ops-bootstrap.ts"
+    "ops:bootstrap": "node --import tsx scripts/ops-bootstrap.ts",
+    "ops:reconcile": "node --import tsx scripts/reconcile-single-stock.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

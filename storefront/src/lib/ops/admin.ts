@@ -3,7 +3,6 @@ import { hashPassword, verifyPassword } from "../passwords";
 import { getDb, nowIso } from "../db";
 import { cities, opsLocations, opsStaff, opsStaffWarehouses, opsWarehouses, stores } from "../db/schema";
 import { opsAudit } from "./audit";
-import { syncWarehouseStock } from "./reservations";
 import { isOpsRole, opsCan, type OpsRole } from "./roles";
 
 export type AdminActor = { staffId: number; role: OpsRole; warehouseId: number };
@@ -251,7 +250,6 @@ export type AdminWarehouse = {
   address: string;
   active: boolean;
   storeId: number | null;
-  stockSync: boolean;
 };
 
 export function listAdminWarehouses(): AdminWarehouse[] {
@@ -269,7 +267,6 @@ export function listAdminWarehouses(): AdminWarehouse[] {
       address: row.address,
       active: row.active,
       storeId: row.storeId ?? null,
-      stockSync: row.stockSync,
     }))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
@@ -319,6 +316,10 @@ export function updateWarehouse(
   if (!city) return { ok: false, error: "city" };
   const taken = db.select().from(opsWarehouses).where(eq(opsWarehouses.code, code)).get();
   if (taken && taken.id !== row.id) return { ok: false, error: "code_taken" };
+  if (row.storeId) {
+    const linked = db.select().from(stores).where(eq(stores.id, row.storeId)).get();
+    if (!linked || linked.cityId !== city.id) return { ok: false, error: "city" };
+  }
   db.update(opsWarehouses)
     .set({ cityId: city.id, code, name, active: input.active })
     .where(eq(opsWarehouses.id, row.id))
@@ -440,13 +441,14 @@ export function listStoresForCity(cityId: number): { id: number; name: string; e
 }
 
 /**
- * Link a warehouse to the storefront store it serves and switch storefront stock sync on/off.
- * The store must be in the warehouse's city. Turning sync on runs one full sync immediately.
+ * Link a warehouse to the storefront store whose inventory it owns.
+ * The store must be in the warehouse's city, and only one warehouse can own a store.
+ * Linking does not change any inventory quantities.
  */
 export function updateWarehouseFulfilment(
   actor: AdminActor,
-  input: { warehouseId: number; storeId: number | null; stockSync: boolean },
-): Ok<{ synced: number }> | Fail {
+  input: { warehouseId: number; storeId: number | null },
+): { ok: true } | Fail {
   const denied = managerOnly(actor);
   if (denied) return { ok: false, error: denied };
   const db = getDb();
@@ -460,17 +462,7 @@ export function updateWarehouseFulfilment(
     if (taken && taken.id !== row.id) return { ok: false, error: "store_taken" };
     storeId = store.id;
   }
-  const stockSync = Boolean(storeId) && input.stockSync;
-  db.update(opsWarehouses).set({ storeId, stockSync }).where(eq(opsWarehouses.id, row.id)).run();
-  const synced = stockSync ? syncWarehouseStock(row.id).updated : 0;
-  opsAudit(actor.staffId, row.id, "warehouse.fulfilment", "ops_warehouse", String(row.id), `store ${storeId ?? "-"} sync ${stockSync ? "on" : "off"} updated ${synced}`);
-  return { ok: true, synced };
-}
-
-export function runWarehouseSync(actor: AdminActor, warehouseId: number): Ok<{ updated: number; checked: number; off: boolean }> | Fail {
-  const denied = managerOnly(actor);
-  if (denied) return { ok: false, error: denied };
-  const result = syncWarehouseStock(warehouseId);
-  opsAudit(actor.staffId, warehouseId, "warehouse.sync", "ops_warehouse", String(warehouseId), `updated ${result.updated} of ${result.checked}`);
-  return { ok: true, ...result };
+  db.update(opsWarehouses).set({ storeId }).where(eq(opsWarehouses.id, row.id)).run();
+  opsAudit(actor.staffId, row.id, "warehouse.fulfilment", "ops_warehouse", String(row.id), `store ${storeId ?? "-"}`);
+  return { ok: true };
 }

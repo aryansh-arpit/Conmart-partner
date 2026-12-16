@@ -32,7 +32,7 @@ export default async function LookupDetailPage({ params }: { params: Promise<{ i
             </h2>
             <div className="grid grid-cols-3 gap-3">
               <div className="rounded-2xl border-2 border-black px-3 py-3">
-                <p className="text-lg font-bold">On hand</p>
+                <p className="text-lg font-bold">Website</p>
                 <p className="text-4xl font-extrabold">{variant.onHand}</p>
               </div>
               <div className="rounded-2xl border-2 border-black px-3 py-3">
@@ -48,7 +48,11 @@ export default async function LookupDetailPage({ params }: { params: Promise<{ i
               </div>
             </div>
             <h3 className="text-xl font-extrabold">Location</h3>
-            {!stocked.length ? <p className="text-lg">Is warehouse mein stock nahi hai.</p> : null}
+            {!variant.linked ? <p className="text-lg">Store link nahi hai, isliye website stock 0 dikh raha hai.</p> : null}
+            {variant.linked && variant.binOnHand !== variant.onHand ? (
+              <p className="text-lg">Bins mein {variant.binOnHand}. Website stock {variant.onHand}. Order ke baad website pehle kam hota hai; bins dispatch par.</p>
+            ) : null}
+            {!stocked.length ? <p className="text-lg">Is warehouse mein bin stock nahi hai.</p> : null}
             {stocked.map((location) => (
               <p key={location.code} className="flex min-h-14 items-center justify-between rounded-2xl border-2 border-black px-4 text-xl font-bold">
                 <span>

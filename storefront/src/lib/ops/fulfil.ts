@@ -3,7 +3,7 @@ import { opsAudit } from "./audit";
 import { lookupBarcode } from "./catalog";
 import { OpsError } from "./errors";
 import type { Actor } from "./grn";
-import { closePickListIfDone, committedAt, consumeForOrder, reserveForOrder, syncWarehouseStock, warehouseLink } from "./reservations";
+import { closePickListIfDone, committedAt, consumeForOrder, reserveForOrder, restoreUnpickedToStorefront, warehouseLink } from "./reservations";
 import { accessDecision, type OpsPerm } from "./roles";
 import { onHandAt, postMovementBatch, type MovementInput } from "./stock";
 
@@ -146,7 +146,7 @@ export function createPickList(actor: Actor, input: { orderIds: number[] }): Ok<
         if (order.status !== "placed" && order.status !== "confirmed") throw new OpsError("order_status");
         if (!paymentClear(order)) throw new OpsError("unpaid");
         if (sqlite.prepare(`SELECT 1 FROM ops_fulfilments WHERE order_id = ?`).get(order.id)) throw new OpsError("order_status");
-        reserveForOrder(order.id, { staffId: actor.staffId, enforce: false });
+        reserveForOrder(order.id, { staffId: actor.staffId });
         const fulfilment = sqlite
           .prepare(
             `INSERT INTO ops_fulfilments (order_id, warehouse_id, status, pick_list_id, photo_url, packages, created_at, updated_at)
@@ -642,7 +642,6 @@ export function dispatchOrders(
       const number = `DP-${dispatchId}`;
       sqlite.prepare(`UPDATE ops_dispatches SET number = ? WHERE id = ?`).run(number, dispatchId);
       const moves: MovementInput[] = [];
-      const touched = new Set<number>();
       for (const fid of ids) {
         const f = sqlite
           .prepare(`SELECT id, order_id as orderId, warehouse_id as warehouseId, status FROM ops_fulfilments WHERE id = ?`)
@@ -661,7 +660,6 @@ export function dispatchOrders(
         for (const line of lines) {
           if (!line.locationId) throw new OpsError("location");
           picked.set(line.variantId, (picked.get(line.variantId) || 0) + line.qty);
-          touched.add(line.variantId);
           moves.push({
             warehouseId: actor.warehouseId,
             locationId: line.locationId,
@@ -673,8 +671,10 @@ export function dispatchOrders(
             qtyDelta: -line.qty,
             note: `${number} ${order.number}`,
             now: stamp,
+            affectsStorefront: false,
           });
         }
+        restoreUnpickedToStorefront(order.id, picked);
         consumeForOrder(order.id, picked, actor.staffId, number);
         sqlite.prepare(`UPDATE ops_fulfilments SET status = 'dispatched', dispatch_id = ?, updated_at = ? WHERE id = ?`).run(dispatchId, stamp, f.id);
         confirmIfPlaced(order, `Warehouse ne order liya (${number})`, actorLabel, stamp);
@@ -684,7 +684,6 @@ export function dispatchOrders(
         }
       }
       if (moves.length) postMovementBatch(moves);
-      syncWarehouseStock(actor.warehouseId, [...touched]);
       opsAudit(actor.staffId, actor.warehouseId, "dispatch.create", "dispatch", String(dispatchId), `${number} fulfilments ${ids.join(",")} vehicle ${vehicleNo || "-"}`);
       return dispatchId;
     });
@@ -741,7 +740,6 @@ export function listDispatches(warehouseId: number): { id: number; number: strin
 
 export type OpsCounts = {
   linked: boolean;
-  stockSync: boolean;
   toPick: number;
   picking: number;
   openPickLists: number;
@@ -758,7 +756,6 @@ export function opsCounts(warehouseId: number): OpsCounts {
   const count = (query: string, ...args: (number | string)[]) => (sqlite.prepare(query).get(...args) as { n: number }).n;
   return {
     linked: Boolean(link),
-    stockSync: Boolean(link?.stockSync),
     toPick: link ? listOrdersToPick(warehouseId).length : 0,
     picking: count(`SELECT COUNT(*) as n FROM ops_fulfilments WHERE warehouse_id = ? AND status = 'picking'`, warehouseId),
     openPickLists: count(`SELECT COUNT(*) as n FROM ops_pick_lists WHERE warehouse_id = ? AND status = 'open'`, warehouseId),

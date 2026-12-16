@@ -2,7 +2,7 @@ import { getSqlite, nowIso } from "../db";
 import { opsAudit } from "./audit";
 import { OpsError } from "./errors";
 import type { Actor } from "./grn";
-import { availableInWarehouse, committedAt, isTracked, syncWarehouseStock, warehouseLink } from "./reservations";
+import { availableInWarehouse, committedAt, warehouseLink } from "./reservations";
 import { accessDecision, type OpsPerm } from "./roles";
 import { onHandAt, postMovementBatch, type MovementInput } from "./stock";
 
@@ -133,7 +133,7 @@ export function dispatchTransfer(actor: Actor, input: { transferId: number; vehi
         .prepare(`SELECT id, variant_id as variantId, qty, from_location_id as locationId FROM ops_transfer_lines WHERE transfer_id = ? ORDER BY id`)
         .all(t.id) as { id: number; variantId: number; qty: number; locationId: number | null }[];
       if (!lines.length) throw new OpsError("empty");
-      const link = warehouseLink(actor.warehouseId);
+      if (!warehouseLink(actor.warehouseId) || !warehouseLink(t.toWarehouseId)) throw new OpsError("no_store");
       const perVariant = new Map<number, number>();
       const perBin = new Map<string, number>();
       for (const line of lines) {
@@ -146,10 +146,8 @@ export function dispatchTransfer(actor: Actor, input: { transferId: number; vehi
         const [locationId, variantId] = key.split(":").map(Number);
         if (onHandAt(variantId, locationId) - committedAt(locationId, variantId) < qty) throw new OpsError("bin_stock");
       }
-      if (link?.stockSync) {
-        for (const [variantId, qty] of perVariant) {
-          if (isTracked(actor.warehouseId, variantId) && availableInWarehouse(actor.warehouseId, variantId) < qty) throw new OpsError("available");
-        }
+      for (const [variantId, qty] of perVariant) {
+        if (availableInWarehouse(actor.warehouseId, variantId) < qty) throw new OpsError("available");
       }
       const stamp = nowIso();
       const moves: MovementInput[] = lines.map((line) => ({
@@ -170,7 +168,6 @@ export function dispatchTransfer(actor: Actor, input: { transferId: number; vehi
           `UPDATE ops_transfers SET status = 'in_transit', dispatched_by = ?, dispatched_at = ?, vehicle_no = ?, driver_name = ? WHERE id = ? AND status = 'draft'`,
         )
         .run(actor.staffId, stamp, vehicleNo, driverName, t.id);
-      syncWarehouseStock(actor.warehouseId, [...perVariant.keys()]);
       opsAudit(actor.staffId, actor.warehouseId, "transfer.dispatch", "transfer", String(t.id), `${t.number} lines ${lines.map((l) => `${l.variantId}:${l.qty}`).join(",")}`);
     });
     return { ok: true };
@@ -196,6 +193,7 @@ export function receiveTransfer(
         | { id: number; warehouseId: number; active: number }
         | undefined;
       if (!location || location.warehouseId !== actor.warehouseId || location.active !== 1) throw new OpsError("location");
+      if (!warehouseLink(actor.warehouseId)) throw new OpsError("no_store");
       const lines = sqlite.prepare(`SELECT id, variant_id as variantId, qty FROM ops_transfer_lines WHERE transfer_id = ? ORDER BY id`).all(t.id) as {
         id: number;
         variantId: number;
@@ -234,7 +232,6 @@ export function receiveTransfer(
       }
       if (moves.length) postMovementBatch(moves);
       sqlite.prepare(`UPDATE ops_transfers SET status = 'received', received_by = ?, received_at = ? WHERE id = ? AND status = 'in_transit'`).run(actor.staffId, stamp, t.id);
-      syncWarehouseStock(actor.warehouseId, lines.map((line) => line.variantId));
       opsAudit(actor.staffId, actor.warehouseId, "transfer.receive", "transfer", String(t.id), `${t.number} location ${location.id}${missing ? ` variance ${notes.join("; ")}` : ""}`);
       return missing;
     });

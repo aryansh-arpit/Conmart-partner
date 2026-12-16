@@ -3,7 +3,6 @@ import { ErrorBanner, PageMain, TapLink, tapClass } from "@/components/ops/ui";
 import { listAdminLocations, listAdminWarehouses, listCities, listStoresForCity } from "@/lib/ops/admin";
 import {
   createLocationAction,
-  runWarehouseSyncAction,
   updateLocationAction,
   updateWarehouseAction,
   updateWarehouseFulfilmentAction,
@@ -49,17 +48,16 @@ export default async function WarehouseDetailPage({
         <TapLink href="/ops/admin/warehouses">List</TapLink>
       </div>
       <ErrorBanner message={opsErrorText(one(query.error))} />
-      {one(query.ok) === "sync" ? <p className="text-xl font-bold">Sync ho gaya. {one(query.synced) || 0} product ka website stock badla.</p> : null}
-      {one(query.ok) === "fulfilment" ? <p className="text-xl font-bold">Save ho gaya. {one(query.synced) || 0} product ka website stock badla.</p> : null}
-      {one(query.ok) && one(query.ok) !== "sync" && one(query.ok) !== "fulfilment" ? <p className="text-xl font-bold">Save ho gaya.</p> : null}
+      {one(query.ok) === "fulfilment" ? <p className="text-xl font-bold">Store link save ho gaya. Maujood website stock same hai.</p> : null}
+      {one(query.ok) && one(query.ok) !== "fulfilment" ? <p className="text-xl font-bold">Save ho gaya.</p> : null}
 
       <section className="space-y-3 rounded-2xl border-2 border-black bg-white p-4">
-        <h2 className="text-2xl font-extrabold">Website orders aur stock</h2>
+        <h2 className="text-2xl font-extrabold">Website store</h2>
         <p className="text-lg">
-          Store: <b>{linkedStore ? linkedStore.name : "link nahi"}</b> · Website stock sync: <b>{warehouse.stockSync ? "ON" : "OFF"}</b>
+          Store: <b>{linkedStore ? `${linkedStore.name} · ${warehouse.cityName}` : "link nahi"}</b>
         </p>
         <p className="text-base">
-          Store link karne par us store ke naye orders yahan pick ke liye aayenge aur stock reserve hoga. Sync ON karne par jin items ka is warehouse mein ledger hai (GRN/transfer), unka website stock = on hand − reserved ho jayega. Baaki items ka website stock waisa hi rahega.
+          Is warehouse ka stock usi store ka website inventory hai. GRN, transfer, aur adjustment usi number ko badalte hain. Link ke bina GRN approve nahi hota. Link save karne se maujood stock nahi badalta.
         </p>
         {canEdit ? (
           <form action={updateWarehouseFulfilmentAction} className="space-y-3">
@@ -76,17 +74,7 @@ export default async function WarehouseDetailPage({
                 ))}
               </select>
             </label>
-            <label className="flex min-h-14 items-center gap-3 text-xl font-bold">
-              <input type="checkbox" name="stockSync" value="1" defaultChecked={warehouse.stockSync} className="h-7 w-7" />
-              Website stock sync ON
-            </label>
-            <button className={tapClass("primary", "h-14 w-full")}>Save</button>
-          </form>
-        ) : null}
-        {canEdit && warehouse.stockSync ? (
-          <form action={runWarehouseSyncAction}>
-            <input type="hidden" name="warehouseId" value={warehouse.id} />
-            <button className={tapClass("ghost", "h-14 w-full")}>Abhi sync karo</button>
+            <button className={tapClass("primary", "h-14 w-full")}>Store link save</button>
           </form>
         ) : null}
       </section>

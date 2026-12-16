@@ -34,7 +34,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       <h1 className="text-4xl font-extrabold">Aaj ka kaam</h1>
       <p className="text-xl">
         {session.warehouseName}. {session.warehouseCode}.
-        {counts.linked ? (counts.stockSync ? " Website stock sync ON." : " Website stock sync OFF.") : " Store link nahi hai."}
+        {counts.linked ? " Website stock isi warehouse ke store se aata hai." : " Store link nahi hai. GRN approve nahi hoga."}
       </p>
       <ErrorBanner message={opsErrorText(query.error)} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

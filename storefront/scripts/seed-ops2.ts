@@ -4,7 +4,7 @@
  *   npm run seed:ops2
  *
  * Refuses ENV=production and ENV=staging. Never point DATABASE_URL at a live database.
- * It links LKO-WH1 to the Lucknow dark store, turns website stock sync ON (demo only), receives opening
+ * It links LKO-WH1 to the Lucknow dark store. GRN approval adds to that store's inventory. Receives opening
  * stock through GRNs, places four demo orders and walks them to different stages, and creates a second
  * warehouse in another city with a transfer in transit.
  *
@@ -59,7 +59,7 @@ function must<T extends { ok: boolean }>(label: string, result: T): Extract<T, {
 const store = db.select().from(stores).where(eq(stores.cityId, lko.cityId)).get();
 if (!store) throw new Error("No storefront store in the warehouse city.");
 const manager = actor("MGR01", lko.id);
-must("link", updateWarehouseFulfilment(manager, { warehouseId: lko.id, storeId: store.id, stockSync: true }));
+must("link", updateWarehouseFulfilment(manager, { warehouseId: lko.id, storeId: store.id }));
 
 const bins = db.select().from(opsLocations).where(eq(opsLocations.warehouseId, lko.id)).all().filter((row) => row.kind === "bin").sort((a, b) => a.sortKey - b.sortKey);
 const extra = [
@@ -172,6 +172,15 @@ if (other) {
   db.insert(opsLocations).values({ warehouseId: whId, parentId: rack, kind: "bin", code: "A-01", name: "Bin A-01", sortKey: 11, active: true }).run();
   const staffId = Number(db.insert(opsStaff).values({ code: "KRCV01", name: `${other.name} Receiver`, role: "receiver", pinHash: hashPassword("7777"), active: true, failedAttempts: 0, createdAt: nowIso() }).run().lastInsertRowid);
   db.insert(opsStaffWarehouses).values({ staffId, warehouseId: whId }).run();
+  let otherStore = db.select().from(stores).where(eq(stores.cityId, other.id)).get();
+  if (!otherStore) {
+    const otherStoreId = Number(
+      db.insert(stores).values({ cityId: other.id, name: `${other.name} Store`, slug: `${other.slug}-wh`, enabled: true }).run().lastInsertRowid,
+    );
+    otherStore = db.select().from(stores).where(eq(stores.id, otherStoreId)).get();
+  }
+  if (!otherStore) throw new Error(`No store for ${other.name}.`);
+  must("link other", updateWarehouseFulfilment(manager, { warehouseId: whId, storeId: otherStore.id }));
   const sender = actor("SUP01", lko.id);
   const moving = must("transfer", createTransfer(sender, { toWarehouseId: whId, note: `${other.name} launch stock` }));
   const binOf = (variantId: number) => sqlite.prepare("SELECT s.location_id as id FROM ops_stock s JOIN ops_locations l ON l.id = s.location_id WHERE l.warehouse_id = ? AND s.variant_id = ? AND s.on_hand > 0 ORDER BY l.sort_key LIMIT 1").get(lko.id, variantId) as { id: number };
@@ -185,4 +194,4 @@ if (other) {
 
 console.info("Ops phase 2 demo ready.");
 console.info(`Database file: ${databaseFile()}`);
-console.info("LKO-WH1 linked to the Lucknow dark store with website stock sync ON (demo only).");
+console.info("LKO-WH1 linked to the Lucknow dark store. GRNs add to that store's website inventory.");

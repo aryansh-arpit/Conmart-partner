@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { ChipScroller } from "@/components/chip-scroller";
-import { ProductCard } from "@/components/product-card";
+import { InfiniteProductGrid } from "@/components/infinite-product-grid";
 import type { FacetDef } from "@/lib/facet-config";
+import { listingFeedHref, orderedListing, pageWindow, toListingCard } from "@/lib/infinite-scroll";
 import {
   facetCounts,
   listingHref,
   PAGE_SIZE,
-  paginate,
-  sortListing,
   toggleFacetHref,
   visibleFacetDefs,
   type ListingItem,
@@ -31,6 +30,8 @@ export function CatalogBrowser({
   defs,
   query,
   cart = {},
+  citySlug,
+  feed,
 }: {
   path: string;
   title: string;
@@ -40,27 +41,27 @@ export function CatalogBrowser({
   defs: FacetDef[];
   query: ListingQuery;
   cart?: Record<number, { qty: number; itemId: number }>;
+  citySlug: string;
+  feed: { scope: "category"; slug: string } | { scope: "search"; q: string };
 }) {
-  const matched = items.filter((item) => {
-    if (query.inStock && item.qty <= 0 && item.listing !== "custom") return false;
-    if (query.minPaise != null && item.pricePaise < query.minPaise) return false;
-    if (query.maxPaise != null && item.pricePaise > query.maxPaise) return false;
-    return Object.entries(query.facets).every(([key, values]) => {
-      if (!values.length) return true;
-      const have = new Set(item.facets[key] || []);
-      return values.some((value) => have.has(value));
-    });
-  });
   const counts = facetCounts(items, query, defs.filter((def) => def.kind === "multi").map((def) => def.key));
   const visible = visibleFacetDefs(defs, counts);
-  const ordered = sortListing(matched, query.sort);
-  const page = paginate(ordered, query.page, PAGE_SIZE);
+  const ordered = orderedListing(items, query);
+  const first = pageWindow(ordered, 1, PAGE_SIZE);
+  const cards = first.slice.map((product) => toListingCard(product, cart));
+  const feedHref = listingFeedHref({
+    scope: feed.scope,
+    slug: feed.scope === "category" ? feed.slug : undefined,
+    q: feed.scope === "search" ? feed.q : undefined,
+    city: citySlug,
+    query,
+  });
   return (
     <div className="min-w-0 space-y-4">
       <div className="scroll-mt-32">
         <h1 className="display scroll-mt-32 text-3xl leading-snug text-navy md:text-4xl">{title}</h1>
         {description ? <p className="mt-1 max-w-3xl text-sm leading-5 text-steel">{description}</p> : null}
-        <p className="mt-1 text-xs text-steel">{matched.length} products</p>
+        <p className="mt-1 text-xs text-steel">{ordered.length} products</p>
       </div>
       {chips.length ? (
         <ChipScroller>
@@ -88,36 +89,11 @@ export function CatalogBrowser({
               </Link>
             ))}
           </div>
-          {page.slice.length ? (
-            <div className="cm-product-grid">
-              {page.slice.map((product, index) => (
-                <ProductCard
-                  key={product.id}
-                  slug={product.slug}
-                  name={product.name}
-                  pricePaise={product.pricePaise}
-                  comparePaise={product.comparePaise}
-                  image={product.image}
-                  variantId={product.variantId}
-                  listing={product.listing}
-                  priority={index < 2 && page.page === 1}
-                  cartQty={cart[product.variantId]?.qty || 0}
-                  itemId={cart[product.variantId]?.itemId}
-                />
-              ))}
-            </div>
+          {cards.length ? (
+            <InfiniteProductGrid key={feedHref} initialProducts={cards} total={first.total} feedHref={feedHref} />
           ) : (
             <p className="text-steel">Nothing matches these filters.</p>
           )}
-          {page.pages > 1 ? (
-            <nav className="flex flex-wrap gap-2" aria-label="Pagination">
-              {Array.from({ length: page.pages }, (_, index) => index + 1).slice(0, 12).map((number) => (
-                <Link key={number} href={listingHref(path, query, { page: number })} className={`grid h-11 w-11 place-items-center rounded-xl border text-sm font-semibold ${number === page.page ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>
-                  {number}
-                </Link>
-              ))}
-            </nav>
-          ) : null}
         </div>
       </div>
     </div>

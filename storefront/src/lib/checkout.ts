@@ -67,7 +67,10 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
   for (const line of lines) {
     if (line.listing === "custom") return { ok: false, error: `${line.name} is made to order. Open the product and use the size calculator or request a quote.` };
     if (line.qty > line.stock) return { ok: false, error: `${line.name} has only ${line.stock} in stock for this city.` };
-    if (line.qty > 999) return { ok: false, error: `${line.name} quantity cannot be more than 999.` };
+    const minQty = line.minOrderQty && line.minOrderQty > 0 ? line.minOrderQty : 1;
+    const maxQty = line.maxOrderQty && line.maxOrderQty > 0 ? Math.min(line.maxOrderQty, 999) : 999;
+    if (line.qty < minQty) return { ok: false, error: `${line.name} minimum order is ${minQty}.` };
+    if (line.qty > maxQty) return { ok: false, error: `${line.name} quantity cannot be more than ${maxQty}.` };
   }
   const store = fulfillingStore(pin.cityId, lines);
   if (!store) return { ok: false, error: "No single dark store can cover this cart. Reduce quantities or split the order." };

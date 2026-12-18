@@ -95,7 +95,7 @@ export function clearCart(cartId: string): void {
 
 function readCustom(slug: string): { product: { id: number; name: string; slug: string; sku: string; gstRateBps: number }; config: CustomConfig } | { error: string } {
   const product = getSqlite()
-    .prepare("SELECT id, name, slug, sku, gst_rate_bps as gstRateBps, listing, custom_config as customConfig FROM products WHERE slug = ? AND enabled = 1")
+    .prepare("SELECT id, name, slug, sku, gst_rate_bps as gstRateBps, listing, custom_config as customConfig FROM products WHERE slug = ? AND enabled = 1 AND deleted_at IS NULL")
     .get(slug) as { id: number; name: string; slug: string; sku: string; gstRateBps: number; listing: string; customConfig: string } | undefined;
   if (!product || product.listing !== "custom" || !product.customConfig) return { error: "That made-to-order product was not found." };
   const config = JSON.parse(product.customConfig) as CustomConfig;

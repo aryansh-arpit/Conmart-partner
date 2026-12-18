@@ -137,7 +137,7 @@ function writeLocal(key: string, bytes: Buffer): StoredMedia {
   return { url: `/uploads/${key}`, storage: "local", key };
 }
 
-export async function storeMedia(input: { bytes: Buffer; contentType: string; folder: "products" | "pod" | "banners" | "pickup"; filename: string }): Promise<StoredMedia> {
+export async function storeMedia(input: { bytes: Buffer; contentType: string; folder: "products" | "pod" | "banners" | "pickup" | "categories"; filename: string }): Promise<StoredMedia> {
   const contentType = (input.contentType || "").split(";")[0].trim().toLowerCase();
   if (!ALLOWED.has(contentType)) throw new Error("Upload a JPEG, PNG or WebP image.");
   if (!input.bytes.length) throw new Error("That image is empty.");

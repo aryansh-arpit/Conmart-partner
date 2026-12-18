@@ -31,6 +31,7 @@ const COLUMNS: [string, string, string][] = [
   ["customers", "notes", "ALTER TABLE customers ADD COLUMN notes text NOT NULL DEFAULT ''"],
   ["customers", "city_id", "ALTER TABLE customers ADD COLUMN city_id integer"],
   ["coupons", "per_customer_limit", "ALTER TABLE coupons ADD COLUMN per_customer_limit integer"],
+  ["cms_pages", "published", "ALTER TABLE cms_pages ADD COLUMN published integer NOT NULL DEFAULT 1"],
 ];
 
 const TABLES = [

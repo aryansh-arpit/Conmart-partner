@@ -7,6 +7,7 @@ import { cityEtaProfile, travelMinutes } from "./travel-eta";
 import { storeMedia } from "./media";
 import { scheduleOrderStatusPush, scheduleRiderAssignmentPush } from "./push";
 import { loadRider } from "./rider-auth";
+import { guardOrderPickup, recordDeliveredSideEffects } from "./phase23-hooks";
 
 export const DELIVERY_FLOW = ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"] as const;
 export type DeliveryStatus = (typeof DELIVERY_FLOW)[number];
@@ -57,7 +58,10 @@ function mirrorCommerce(orderId: number, deliveryStatus: DeliveryStatus) {
          updated_at = ? WHERE id = ? AND status != 'cancelled'`,
       )
       .run(now, orderId);
-    if (updated.changes > 0) scheduleOrderStatusPush(orderId, "delivered");
+    if (updated.changes > 0) {
+      scheduleOrderStatusPush(orderId, "delivered");
+      recordDeliveredSideEffects(orderId);
+    }
   }
 }
 
@@ -263,6 +267,8 @@ export function transitionDelivery(
   if (!allowed.includes(next)) return { ok: false, error: "That status change is not available." };
   const reason = (input.reason || "").trim().slice(0, 300);
   if (next === "FAILED" && reason.length < 3) return { ok: false, error: "Add a failure reason." };
+  const pickupGuard = guardOrderPickup(orderId, next, input.pickupPhotoUrl);
+  if (!pickupGuard.ok) return pickupGuard;
   const sqlite = getSqlite();
   const now = nowIso();
   if (next === "OUT_FOR_DELIVERY") {

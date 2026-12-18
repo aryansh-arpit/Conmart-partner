@@ -30,7 +30,10 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
   const sync = recentSync(8);
   return (
     <div className="space-y-4">
-      <h1 className="display text-4xl">Dispatch</h1>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h1 className="display text-4xl">Dispatch</h1>
+        <a className="text-sm font-semibold underline" href="/admin/auto-dispatch">Auto-dispatch</a>
+      </div>
       {query.ok ? <p className="text-sm">{query.ok}</p> : null}
       {query.error ? <p className="text-sm text-bad">{query.error}</p> : null}
       <form action={pushSyncPing}><button className="h-11 rounded-lg border border-line px-3 text-sm">Ping partner sync</button></form>

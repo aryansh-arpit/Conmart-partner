@@ -4,14 +4,22 @@ import { CustomerLogin } from "@/components/customer-login";
 import { MoneyRow } from "@/components/shop";
 import { razorpayEnabled } from "@/lib/auth";
 import { prepareCheckout } from "@/lib/checkout";
+import { getSqlite } from "@/lib/db";
+import { paymentFlags } from "@/lib/phase23-read";
 import { t } from "@/lib/i18n";
 import { formatInr } from "@/lib/money";
 import { shopContext } from "@/lib/shop-context";
 
-export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ coupon?: string }> }) {
-  const { coupon = "" } = await searchParams;
+export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ coupon?: string; slot?: string }> }) {
+  const { coupon = "", slot = "" } = await searchParams;
   const shop = await shopContext();
-  const preview = prepareCheckout({ cartId: shop.cartId, pinRaw: shop.pin?.status === "ok" ? shop.pin.code : "", couponCode: coupon });
+  const slotId = Number(slot) || null;
+  const preview = prepareCheckout({ cartId: shop.cartId, pinRaw: shop.pin?.status === "ok" ? shop.pin.code : "", couponCode: coupon, customerId: shop.customer?.id, slotId });
+  const cityId = shop.pin?.status === "ok" ? shop.pin.cityId : 0;
+  const flags = cityId ? paymentFlags(cityId) : { cod: true, online: true };
+  const slots = cityId
+    ? (getSqlite().prepare("SELECT id, name, start_time as start, end_time as end, fee_paise as fee FROM delivery_slots WHERE city_id = ? AND enabled = 1 ORDER BY sort_order, id").all(cityId) as { id: number; name: string; start: string; end: string; fee: number }[])
+    : [];
   const khata = Boolean(shop.customer && shop.customer.khataLimitPaise > 0 && preview.ok && shop.customer.khataBalancePaise + preview.quote.totalPaise <= shop.customer.khataLimitPaise);
   const next = `/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`;
   if (!shop.customer) {
@@ -27,6 +35,18 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     <div className="flex flex-col gap-6 md:grid md:grid-cols-[1.2fr_0.8fr]">
       <div className="order-2 md:order-1">
         <h1 className="display mb-3 text-4xl">{t(shop.lang, "checkout_title")}</h1>
+        {slots.length ? (
+          <form className="mb-3 flex flex-wrap items-end gap-2" method="get">
+            {coupon ? <input type="hidden" name="coupon" value={coupon} /> : null}
+            <label className="text-sm font-semibold">Delivery slot
+              <select name="slot" defaultValue={slot} className="mt-1 h-11 rounded-lg border border-line px-2 font-normal">
+                <option value="">Standard</option>
+                {slots.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.start}–{item.end}{item.fee ? ` · +${formatInr(item.fee)}` : ""}</option>)}
+              </select>
+            </label>
+            <button className="h-11 rounded-lg border border-line px-3 text-sm font-semibold">Update fee</button>
+          </form>
+        ) : null}
         <CheckoutForm
           labels={{
             name: t(shop.lang, "name"),
@@ -51,9 +71,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
             email: shop.customer?.email || "",
             gstin: shop.customer?.gstin || "",
           }}
-          razorpay={razorpayEnabled()}
+          razorpay={razorpayEnabled() && flags.online}
           khata={khata}
+          cod={flags.cod}
           coupon={coupon}
+          slotId={slot}
           pincode={shop.pin?.status === "ok" ? shop.pin.code : ""}
           ordersOpen={ordersAccepted()}
           closedMessage={ORDERS_CLOSED_MESSAGE}

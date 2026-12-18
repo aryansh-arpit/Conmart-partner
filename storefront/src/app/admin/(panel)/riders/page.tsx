@@ -22,7 +22,10 @@ export default async function RidersPage({ searchParams }: { searchParams: Promi
   const staffRiders = sqlite.prepare("SELECT * FROM staff WHERE role = 'rider' ORDER BY name").all() as Record<string, string | number | null>[];
   return (
     <div className="space-y-4">
-      <h1 className="display text-4xl">Riders</h1>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h1 className="display text-4xl">Riders</h1>
+        <a className="text-sm font-semibold underline" href="/admin/riders/settlements">COD and payouts</a>
+      </div>
       {query.ok ? <p className="text-sm">{query.ok}</p> : null}
       {query.error ? <p className="text-sm text-bad">{query.error}</p> : null}
       <p className="text-sm text-steel">Delivery partners log in on /rider with a phone and PIN. Demo rows stay offline until you switch them on.</p>

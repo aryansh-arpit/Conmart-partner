@@ -1,4 +1,5 @@
 import { getSqlite, nowIso } from "../db";
+import { runAutoDispatch } from "../phase23-data";
 import { opsAudit } from "./audit";
 import { lookupBarcode } from "./catalog";
 import { OpsError } from "./errors";
@@ -71,6 +72,11 @@ function confirmIfPlaced(order: OrderHead, note: string, actor: string, stamp: s
   getSqlite().prepare(`UPDATE orders SET status = 'confirmed', updated_at = ? WHERE id = ? AND status = 'placed'`).run(stamp, order.id);
   orderEvent(order.id, "confirmed", note, actor, stamp);
   order.status = "confirmed";
+  try {
+    runAutoDispatch(order.id, actor);
+  } catch (error) {
+    console.error("auto-dispatch", error instanceof Error ? error.message : "error");
+  }
 }
 
 // ---------- Order queue and pick lists ----------
@@ -600,6 +606,12 @@ export function packOrder(
         .run(actor.staffId, stamp, weight, input.photoUrl, packages, stamp, f.id);
       opsAudit(actor.staffId, actor.warehouseId, "fulfilment.pack", "order", String(f.orderId), `packages ${packages}${weight ? ` weight ${weight}g` : ""}${sums.shorts ? ` shorts ${sums.shorts}` : ""}`);
     });
+    try {
+      const packed = getSqlite().prepare("SELECT order_id as orderId FROM ops_fulfilments WHERE id = ?").get(input.fulfilmentId) as { orderId: number } | undefined;
+      if (packed) runAutoDispatch(packed.orderId, "ops");
+    } catch (error) {
+      console.error("auto-dispatch", error instanceof Error ? error.message : "error");
+    }
     return { ok: true };
   } catch (error) {
     return failFrom(error);

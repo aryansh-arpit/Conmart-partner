@@ -36,8 +36,42 @@ export function isRole(value: string): value is Role {
   return (ROLES as readonly string[]).includes(value);
 }
 
-export function can(role: Role, perm: string): boolean {
-  const list = MATRIX[role];
+export const STAFF_AREAS = [
+  "dashboard",
+  "orders",
+  "dispatch",
+  "auto_dispatch",
+  "catalog",
+  "categories",
+  "customers",
+  "riders",
+  "marketing",
+  "kaarigar",
+  "reports",
+  "settings",
+  "staff",
+] as const;
+
+export const AREA_PERMS: Record<string, string[]> = {
+  dashboard: ["dashboard", "ops"],
+  orders: ["orders.read", "orders.update", "orders.cancel", "orders.refund", "orders.accept"],
+  dispatch: ["orders.assign"],
+  auto_dispatch: ["auto_dispatch", "orders.assign"],
+  catalog: ["products.read", "products.stock"],
+  categories: ["categories.read"],
+  customers: ["customers.read", "customers.write"],
+  riders: ["riders.manage"],
+  marketing: ["coupons.read", "content.manage"],
+  kaarigar: ["kaarigar.manage"],
+  reports: ["finance.read"],
+  settings: ["settings.manage", "cities.manage", "stores.read"],
+  staff: ["staff.manage", "audit.read", "otp.read"],
+};
+
+export function can(role: Role, perm: string, grants?: readonly string[] | null): boolean {
+  if (role === "owner") return true;
+  if (grants) return grants.some((area) => (AREA_PERMS[area] || []).includes(perm) || area === perm);
+  const list = MATRIX[role] || [];
   return list.includes("*") || list.includes(perm);
 }
 
@@ -54,17 +88,24 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/facets", label: "Facets", perm: "settings.manage", group: "Catalog" },
   { href: "/admin/custom", label: "Custom Rates", perm: "settings.manage", group: "Catalog" },
   { href: "/admin/customers", label: "Customers", perm: "customers.read", group: "Customers" },
+  { href: "/admin/customers/abandoned-carts", label: "Abandoned Carts", perm: "customers.read", group: "Customers" },
   { href: "/admin/cities", label: "Cities & Pincodes", perm: "cities.manage", group: "Delivery" },
   { href: "/admin/stores", label: "Stores", perm: "stores.read", group: "Delivery" },
   { href: "/admin/warehouses", label: "Warehouses", perm: "cities.manage", group: "Delivery" },
   { href: "/admin/riders", label: "Riders", perm: "riders.manage", group: "Delivery" },
+  { href: "/admin/auto-dispatch", label: "Auto-Dispatch", perm: "orders.assign", group: "Delivery" },
+  { href: "/admin/riders/settlements", label: "Settlements", perm: "riders.manage", group: "Delivery" },
   { href: "/admin/banners", label: "Banners & Offers", perm: "content.manage", group: "Marketing" },
   { href: "/admin/coupons", label: "Coupons", perm: "coupons.read", group: "Marketing" },
   { href: "/admin/notifications", label: "Notifications", perm: "content.manage", group: "Marketing" },
+  { href: "/admin/marketing/push", label: "Push Campaigns", perm: "content.manage", group: "Marketing" },
+  { href: "/admin/kaarigar", label: "Kaarigar", perm: "kaarigar.manage", group: "Marketing" },
+  { href: "/admin/reports", label: "Sales & GST", perm: "finance.read", group: "Reports" },
   { href: "/admin/payments", label: "Payments", perm: "finance.read", group: "Finance & System" },
   { href: "/admin/staff", label: "Staff", perm: "staff.manage", group: "Finance & System" },
   { href: "/admin/audit", label: "Audit Log", perm: "audit.read", group: "Finance & System" },
   { href: "/admin/otp", label: "OTP Log", perm: "otp.read", group: "Finance & System" },
+  { href: "/admin/cms", label: "CMS", perm: "settings.manage", group: "Finance & System" },
   { href: "/admin/settings", label: "Settings", perm: "settings.manage", group: "Finance & System" },
 ];
 

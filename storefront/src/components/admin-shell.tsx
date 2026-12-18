@@ -12,9 +12,11 @@ type LinkItem = { href: string; label: string; group: string };
 type City = { id: number; name: string };
 type Store = { id: number; name: string; cityId: number };
 
-function active(href: string, pathname: string) {
+function active(href: string, pathname: string, hrefs: string[]) {
   if (href === "/admin") return pathname === "/admin";
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const match = pathname === href || pathname.startsWith(`${href}/`);
+  if (!match) return false;
+  return !hrefs.some((other) => other !== href && other.length > href.length && other.startsWith(`${href}/`) && (pathname === other || pathname.startsWith(`${other}/`)));
 }
 
 export function AdminFrame({
@@ -51,6 +53,7 @@ export function AdminFrame({
     setStoreId(store);
   }, [city, store]);
   const visibleStores = stores.filter((item) => cityId === "0" || String(item.cityId) === cityId);
+  const hrefs = links.map((link) => link.href);
   const groups = useMemo(() => {
     const order: string[] = [];
     const map = new Map<string, LinkItem[]>();
@@ -74,7 +77,7 @@ export function AdminFrame({
             <div key={section.group} className="mb-3">
               <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-steel">{section.group}</p>
               {section.links.map((link) => (
-                <Link key={link.href} href={link.href} className={`mb-1 flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold ${active(link.href, pathname) ? "bg-navy text-white" : "text-ink"}`}>
+                <Link key={link.href} href={link.href} className={`mb-1 flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold ${active(link.href, pathname, hrefs) ? "bg-navy text-white" : "text-ink"}`}>
                   {link.label}
                 </Link>
               ))}

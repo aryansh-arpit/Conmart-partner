@@ -26,6 +26,11 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "pickup_photo_url", "ALTER TABLE orders ADD COLUMN pickup_photo_url text NOT NULL DEFAULT ''"],
   ["orders", "is_test", "ALTER TABLE orders ADD COLUMN is_test integer NOT NULL DEFAULT 0"],
   ["riders", "is_test", "ALTER TABLE riders ADD COLUMN is_test integer NOT NULL DEFAULT 0"],
+  ["riders", "base_rate_paise", "ALTER TABLE riders ADD COLUMN base_rate_paise integer NOT NULL DEFAULT 0"],
+  ["customers", "blocked", "ALTER TABLE customers ADD COLUMN blocked integer NOT NULL DEFAULT 0"],
+  ["customers", "notes", "ALTER TABLE customers ADD COLUMN notes text NOT NULL DEFAULT ''"],
+  ["customers", "city_id", "ALTER TABLE customers ADD COLUMN city_id integer"],
+  ["coupons", "per_customer_limit", "ALTER TABLE coupons ADD COLUMN per_customer_limit integer"],
 ];
 
 const TABLES = [

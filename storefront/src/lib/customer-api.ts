@@ -107,6 +107,7 @@ export function verifyCustomerOtp(phoneRaw: string, codeRaw: string): { ok: true
     customer = db.select().from(customers).where(eq(customers.id, Number(inserted.lastInsertRowid))).get();
   }
   if (!customer) return { ok: false, code: "invalid", error: "Could not open the account." };
+  if (customer.blocked) return { ok: false, code: "blocked", error: "This account is blocked and cannot place orders." };
   const token = issueCustomerToken(customer.id);
   return { ok: true, token, customer: { id: customer.id, name: customer.name, phone: customer.phone || "", email: customer.email } };
 }

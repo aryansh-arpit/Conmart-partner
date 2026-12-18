@@ -22,6 +22,8 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   logo_url: "/brand/logo.webp",
   accept_outside_hours: "true",
   accept_orders: "false",
+  maintenance_mode: "false",
+  maintenance_message: "",
   order_seq: "10000",
 };
 

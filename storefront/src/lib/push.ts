@@ -325,6 +325,13 @@ export async function deliverRiderAssignmentPush(orderId: number, riderId: numbe
   return messages;
 }
 
+export async function sendCampaignMessages(messages: PushMessage[]): Promise<"sent" | "disabled" | "empty"> {
+  if (!messages.length) return "empty";
+  if (!pushEnabled()) return "disabled";
+  await sendExpo(messages);
+  return "sent";
+}
+
 export function scheduleOrderStatusPush(orderId: number, status: string): void {
   try {
     enqueue(() => deliverOrderStatusPush(orderId, status).then(() => undefined));

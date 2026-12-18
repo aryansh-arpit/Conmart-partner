@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { loadCms } from "@/lib/phase23-read";
+import { resolveCms } from "@/lib/phase23";
 
 const PAGES: Record<string, { title: string; body: string[] }> = {
   privacy: {
@@ -46,6 +48,20 @@ const PAGES: Record<string, { title: string; body: string[] }> = {
       "Kanpur, Gurgaon, Ayodhya and Gorakhpur stay closed until the city desk enables them. Arpit should confirm the ETA bands and the free-delivery threshold before launch.",
     ],
   },
+  about: {
+    title: "About Conmart",
+    body: [
+      "Conmart delivers construction materials to the site. Lucknow is the live city. Other cities stay listed until the desk opens them.",
+      "Prices include GST. The checkout total is calculated again on the server.",
+    ],
+  },
+  contact: {
+    title: "Contact",
+    body: [
+      "Call or WhatsApp the store number in the footer for delivery, billing, and account questions.",
+      "For a GST invoice correction, share the order number and the GSTIN that should be on the bill.",
+    ],
+  },
 };
 
 export function policyPaths(): string[] {
@@ -53,18 +69,22 @@ export function policyPaths(): string[] {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const page = PAGES[(await params).slug];
-  return { title: page?.title || "Policy", description: "Draft policy for Arpit Agarwal to review." };
+  const slug = (await params).slug;
+  const fallback = PAGES[slug];
+  const resolved = resolveCms(loadCms(slug), fallback || { title: "Policy", body: [] });
+  return { title: resolved.seoTitle, description: resolved.description || "Draft policy for Arpit Agarwal to review." };
 }
 
 export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {
-  const page = PAGES[(await params).slug];
-  if (!page) notFound();
+  const slug = (await params).slug;
+  const fallback = PAGES[slug];
+  if (!fallback) notFound();
+  const page = resolveCms(loadCms(slug), fallback);
   return (
     <article className="mx-auto max-w-2xl space-y-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-bad">Draft — Arpit to review</p>
+      {page.fromDb ? null : <p className="text-xs font-semibold uppercase tracking-wide text-bad">Draft — Arpit to review</p>}
       <h1 className="display text-4xl text-navy">{page.title}</h1>
-      {page.body.map((paragraph) => <p key={paragraph.slice(0, 40)} className="text-sm leading-6">{paragraph}</p>)}
+      {page.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)} className="text-sm leading-6">{paragraph}</p>)}
     </article>
   );
 }

@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { saveCity } from "@/lib/actions/admin";
+import { importPincodes, removeSlab, removeSlot, saveLegal, savePincodeRow, saveSlab, saveSlot, togglePincodeRow } from "@/lib/actions/phase23";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
+import { formatInr } from "@/lib/money";
 import { parseEtaConfig } from "@/lib/travel-eta";
 import { VEHICLES, VEHICLE_LABELS } from "@/lib/fleet";
 
@@ -11,10 +13,14 @@ export default async function CityPage({ params, searchParams }: { params: Promi
   const { ok } = await searchParams;
   const city = getSqlite().prepare("SELECT * FROM cities WHERE id = ?").get(Number(id)) as Record<string, number | string | null> | undefined;
   if (!city) notFound();
-  const pins = getSqlite().prepare("SELECT code, distance_km as km, eta_minutes as eta FROM pincodes WHERE city_id = ? ORDER BY code").all(city.id) as { code: string; km: number; eta: number | null }[];
+  const pins = getSqlite().prepare("SELECT code, distance_km as km, eta_minutes as eta, enabled FROM pincodes WHERE city_id = ? ORDER BY code").all(city.id) as { code: string; km: number; eta: number | null; enabled: number }[];
+  const slabs = getSqlite().prepare("SELECT id, basis, min_value as minValue, max_value as maxValue, fee_paise as fee, enabled FROM delivery_fee_slabs WHERE city_id = ? ORDER BY id").all(city.id) as { id: number; basis: string; minValue: number; maxValue: number | null; fee: number; enabled: number }[];
+  const slots = getSqlite().prepare("SELECT id, name, start_time as start, end_time as end, fee_paise as fee, enabled FROM delivery_slots WHERE city_id = ? ORDER BY id").all(city.id) as { id: number; name: string; start: string; end: string; fee: number; enabled: number }[];
+  const field = "h-11 rounded-lg border border-line px-2";
   const rupee = (value: number | string | null) => (Number(value || 0) / 100).toString();
   const eta = parseEtaConfig(String(city.eta_config || ""));
   return (
+    <div className="space-y-6">
     <form action={saveCity} className="max-w-xl space-y-3">
       <h1 className="display text-4xl">{city.name}</h1>
       {ok ? <p className="text-sm">{ok}</p> : null}
@@ -48,5 +54,121 @@ export default async function CityPage({ params, searchParams }: { params: Promi
       </fieldset>
       <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save city</button>
     </form>
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-extrabold">Pincodes</h2>
+        <div className="flex gap-3 text-sm">
+          <a className="underline" href={`/admin/cities/${city.id}/pincodes/export?format=csv`}>CSV</a>
+          <a className="underline" href={`/admin/cities/${city.id}/pincodes/export?format=xlsx`}>Excel</a>
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <table className="w-full min-w-[36rem] text-left text-sm">
+          <thead><tr className="border-b border-line"><th className="p-2">Code</th><th>Km</th><th>ETA</th><th>On</th><th></th></tr></thead>
+          <tbody>
+            {pins.map((pin) => (
+              <tr key={pin.code} className="border-b border-line">
+                <td className="p-2" colSpan={5}>
+                  <form action={savePincodeRow} className="grid grid-cols-2 gap-2 md:grid-cols-6">
+                    <input type="hidden" name="cityId" value={String(city.id)} />
+                    <input name="code" defaultValue={pin.code} className={field} />
+                    <input name="distance" defaultValue={pin.km} className={field} />
+                    <input name="eta" defaultValue={pin.eta ?? ""} placeholder="ETA min" className={field} />
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={Boolean(pin.enabled)} /> On</label>
+                    <button className="h-11 rounded-lg bg-navy text-sm text-white">Save</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pins.map((pin) => (
+        <form key={`toggle-${pin.code}`} action={togglePincodeRow}>
+          <input type="hidden" name="cityId" value={String(city.id)} />
+          <input type="hidden" name="code" value={pin.code} />
+          <input type="hidden" name="enabled" value={pin.enabled ? "0" : "1"} />
+          <button className="text-sm underline">{pin.enabled ? `Turn off ${pin.code}` : `Turn on ${pin.code}`}</button>
+        </form>
+      ))}
+      <form action={savePincodeRow} className="grid gap-2 md:grid-cols-5">
+        <input type="hidden" name="cityId" value={String(city.id)} />
+        <input name="code" required placeholder="Pincode" className={field} />
+        <input name="distance" placeholder="Km" defaultValue="6" className={field} />
+        <input name="eta" placeholder="ETA min" className={field} />
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked /> On</label>
+        <button className="h-11 rounded-lg bg-amber font-semibold text-navy">Add pincode</button>
+      </form>
+      <form action={importPincodes} className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="cityId" value={String(city.id)} />
+        <input name="file" type="file" accept=".csv,text/csv" className="text-sm" />
+        <button className="h-11 rounded-lg border border-line px-3 text-sm">Import CSV</button>
+        <p className="text-xs text-steel">Columns: code, distance_km, eta_minutes, enabled. Existing codes in this city are updated.</p>
+      </form>
+    </section>
+    <section className="space-y-2">
+      <h2 className="text-xl font-extrabold">Delivery fee slabs</h2>
+      <p className="text-sm text-steel">Used at checkout when at least one slab matches. Otherwise the city base, per km, and per kg defaults stay in charge. Order value is in paise, weight in grams, distance in km.</p>
+      {slabs.map((slab) => (
+        <form key={slab.id} action={saveSlab} className="grid gap-2 rounded-2xl border border-line bg-white p-3 md:grid-cols-6">
+          <input type="hidden" name="cityId" value={String(city.id)} />
+          <input type="hidden" name="id" value={slab.id} />
+          <select name="basis" defaultValue={slab.basis} className={field}><option value="order_value">Order value (paise)</option><option value="weight">Weight (grams)</option><option value="distance">Distance (km)</option></select>
+          <input name="min" defaultValue={slab.minValue} className={field} />
+          <input name="max" defaultValue={slab.maxValue ?? ""} placeholder="Max, blank = open" className={field} />
+          <input name="fee" defaultValue={slab.fee / 100} className={field} />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={Boolean(slab.enabled)} /> On</label>
+          <button className="h-11 rounded-lg bg-navy text-sm text-white">Save {formatInr(slab.fee)}</button>
+        </form>
+      ))}
+      <form action={saveSlab} className="grid gap-2 md:grid-cols-6">
+        <input type="hidden" name="cityId" value={String(city.id)} />
+        <select name="basis" className={field}><option value="order_value">Order value (paise)</option><option value="weight">Weight (grams)</option><option value="distance">Distance (km)</option></select>
+        <input name="min" placeholder="Min" className={field} />
+        <input name="max" placeholder="Max" className={field} />
+        <input name="fee" placeholder="Fee ₹" required className={field} />
+        <input type="hidden" name="enabled" value="on" />
+        <button className="h-11 rounded-lg bg-amber font-semibold text-navy">Add slab</button>
+      </form>
+      {slabs.map((slab) => (
+        <form key={`del-${slab.id}`} action={removeSlab}><input type="hidden" name="cityId" value={String(city.id)} /><input type="hidden" name="id" value={slab.id} /><button className="text-sm underline">Remove {slab.basis} slab</button></form>
+      ))}
+    </section>
+    <section className="space-y-2">
+      <h2 className="text-xl font-extrabold">Delivery slots</h2>
+      {slots.map((slot) => (
+        <form key={slot.id} action={saveSlot} className="grid gap-2 rounded-2xl border border-line bg-white p-3 md:grid-cols-6">
+          <input type="hidden" name="cityId" value={String(city.id)} />
+          <input type="hidden" name="id" value={slot.id} />
+          <input name="name" defaultValue={slot.name} className={field} />
+          <input name="start" defaultValue={slot.start} className={field} />
+          <input name="end" defaultValue={slot.end} className={field} />
+          <input name="fee" defaultValue={slot.fee / 100} className={field} />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={Boolean(slot.enabled)} /> On</label>
+          <button className="h-11 rounded-lg bg-navy text-sm text-white">Save</button>
+        </form>
+      ))}
+      <form action={saveSlot} className="grid gap-2 md:grid-cols-6">
+        <input type="hidden" name="cityId" value={String(city.id)} />
+        <input name="name" placeholder="Express / Morning" required className={field} />
+        <input name="start" placeholder="09:00" defaultValue="09:00" className={field} />
+        <input name="end" placeholder="12:00" defaultValue="12:00" className={field} />
+        <input name="fee" placeholder="Extra ₹" defaultValue="0" className={field} />
+        <input type="hidden" name="enabled" value="on" />
+        <button className="h-11 rounded-lg bg-amber font-semibold text-navy">Add slot</button>
+      </form>
+      {slots.map((slot) => <form key={`slot-${slot.id}`} action={removeSlot}><input type="hidden" name="cityId" value={String(city.id)} /><input type="hidden" name="id" value={slot.id} /><button className="text-sm underline">Remove {slot.name}</button></form>)}
+    </section>
+    <form action={saveLegal} className="max-w-xl space-y-2">
+      <h2 className="text-xl font-extrabold">GST legal details</h2>
+      <p className="text-sm text-steel">Optional. Invoices and the GST report use these, then the store, then the global settings.</p>
+      <input type="hidden" name="cityId" value={String(city.id)} />
+      <input name="legalName" defaultValue={String(city.legal_name || "")} placeholder="Legal name" className={`w-full ${field}`} />
+      <input name="gstin" defaultValue={String(city.gstin || "")} placeholder="GSTIN" className={`w-full ${field}`} />
+      <input name="stateCode" defaultValue={String(city.state_code || "")} placeholder="State code" className={`w-full ${field}`} />
+      <textarea name="legalAddress" defaultValue={String(city.legal_address || "")} placeholder="Legal address" className="min-h-20 w-full rounded-lg border border-line p-2" />
+      <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Save legal details</button>
+    </form>
+    </div>
   );
 }

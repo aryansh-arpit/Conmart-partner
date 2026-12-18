@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getDb, nowIso } from "./db";
 import { customerSessions, customers, otpChallenges, staff, staffSessions } from "./db/schema";
-import { can, isRole, type Role } from "./permissions";
+import { staffCan } from "./phase23-read";
+import { isRole, type Role } from "./permissions";
 import { randomId } from "./passwords";
 import { readSigned, signValue } from "./security";
 
@@ -115,10 +116,10 @@ export async function requireStaff(perm?: string): Promise<StaffSession> {
   await assertSameOrigin();
   const user = await currentStaff();
   if (!user) redirect("/admin/login");
-  if (perm && !can(user.role, perm)) {
+  if (perm && !staffCan(user, perm)) {
     if (user.role === "rider") redirect("/rider");
-    if (can(user.role, "ops") && !can(user.role, "dashboard")) redirect("/desk");
-    if (can(user.role, "dashboard")) redirect("/admin?error=not-allowed");
+    if (staffCan(user, "ops") && !staffCan(user, "dashboard")) redirect("/desk");
+    if (staffCan(user, "dashboard")) redirect("/admin?error=not-allowed");
     redirect("/admin/login");
   }
   return user;

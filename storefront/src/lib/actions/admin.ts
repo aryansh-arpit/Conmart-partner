@@ -504,6 +504,10 @@ export async function saveStore(formData: FormData) {
     radiusKm: Number(formData.get("radius") || 20) || 20,
     enabled: formData.get("enabled") === "on",
     isDarkStore: formData.get("dark") === "on",
+    legalName: String(formData.get("legalName") || ""),
+    gstin: String(formData.get("gstin") || "").trim().toUpperCase(),
+    legalAddress: String(formData.get("legalAddress") || ""),
+    stateCode: String(formData.get("stateCode") || "").replace(/\D/g, "").slice(-2),
   };
   if (id) getDb().update(stores).set(values).where(eq(stores.id, id)).run();
   else {
@@ -551,6 +555,9 @@ export async function saveCoupon(formData: FormData) {
     cityId: Number(formData.get("cityId") || 0) || null,
     active: formData.get("active") === "on",
     usageLimit: String(formData.get("usage_limit") || "").trim() ? Number(formData.get("usage_limit")) : null,
+    perCustomerLimit: String(formData.get("per_customer_limit") || "").trim() ? Number(formData.get("per_customer_limit")) : null,
+    startsAt: optionalIso(String(formData.get("starts_at") || "")),
+    endsAt: optionalIso(String(formData.get("ends_at") || "")),
   };
   if (!values.code) redirect("/admin/coupons?error=code");
   if (id) getDb().update(coupons).set(values).where(eq(coupons.id, id)).run();
@@ -822,6 +829,8 @@ export async function saveSettings(formData: FormData) {
   const { acceptOrdersLockedOff } = await import("../accept-orders");
   const wantOrders = formData.get("accept_orders") === "on" && !acceptOrdersLockedOff();
   setSetting("accept_orders", wantOrders ? "true" : "false");
+  setSetting("maintenance_mode", formData.get("maintenance_mode") === "on" ? "true" : "false");
+  setSetting("maintenance_message", String(formData.get("maintenance_message") || "").slice(0, 400));
   audit(user.id, "settings.save", "settings", "store", getSettingSafe());
   go("/admin/settings", "Settings saved");
 }
@@ -844,7 +853,9 @@ export async function acceptOrder(formData: FormData) {
   getDb().insert(orderEvents).values({ orderId: id, status: "confirmed", note: "Accepted at store", actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.accept", "order", String(id), order.number);
   scheduleOrderStatusPush(id, "confirmed");
-  offerToNearestRider(id, user.email);
+  const { ruleFor, runAutoDispatch } = await import("../phase23-data");
+  if (ruleFor(order.cityId, order.storeId || 0)?.enabled) runAutoDispatch(id, user.email);
+  else offerToNearestRider(id, user.email);
   await notifyOrder(id);
   go("/desk", "Order accepted");
 }

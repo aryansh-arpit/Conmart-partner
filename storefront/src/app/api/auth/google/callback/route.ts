@@ -55,6 +55,7 @@ export async function GET(request: Request) {
     }
   }
   if (!customer) return NextResponse.redirect(new URL("/account/login?error=google", url.origin));
+  if (customer.blocked) return NextResponse.redirect(new URL("/account/login?error=blocked", url.origin));
   await loginCustomer(customer.id);
   return NextResponse.redirect(new URL("/account/orders", url.origin));
 }

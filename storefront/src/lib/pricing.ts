@@ -65,6 +65,7 @@ export function quote(input: {
   city: CityCharge;
   distanceKm: number;
   deliveryGstBps: number;
+  deliveryPaise?: number;
 }): QuoteResult {
   if (!input.lines.length) return { ok: false, error: "Your cart is empty." };
   for (const line of input.lines) {
@@ -90,12 +91,15 @@ export function quote(input: {
     discountPaise = Math.max(0, Math.min(discountPaise, subtotalPaise));
   }
   const weightGrams = input.lines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
-  const deliveryPaise = deliveryFee({
-    subtotalPaise,
-    weightGrams,
-    distanceKm: input.distanceKm,
-    city: input.city,
-  });
+  const deliveryPaise =
+    input.deliveryPaise != null
+      ? Math.max(0, input.deliveryPaise)
+      : deliveryFee({
+          subtotalPaise,
+          weightGrams,
+          distanceKm: input.distanceKm,
+          city: input.city,
+        });
   const netGoods = subtotalPaise - discountPaise;
   let goodsTax = 0;
   if (subtotalPaise > 0 && netGoods > 0) {

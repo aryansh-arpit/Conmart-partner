@@ -232,7 +232,7 @@ export async function placeCartOrder(input: {
   dropLon?: number;
 }) {
   if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
-  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "" });
+  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId });
   if (!prepared.ok) return { ok: false as const, code: "invalid", error: prepared.error };
   const placed = await createApiOrder({
     customerId: input.customerId,

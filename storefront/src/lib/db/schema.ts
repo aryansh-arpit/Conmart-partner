@@ -16,6 +16,9 @@ export const cities = sqliteTable("cities", {
   serviceRadiusKm: integer("service_radius_km").notNull().default(20),
   etaConfig: text("eta_config").notNull().default(""),
   stateCode: text("state_code"),
+  legalName: text("legal_name").notNull().default(""),
+  gstin: text("gstin").notNull().default(""),
+  legalAddress: text("legal_address").notNull().default(""),
 });
 
 export const pincodes = sqliteTable(
@@ -49,6 +52,10 @@ export const stores = sqliteTable("stores", {
   radiusKm: integer("radius_km").notNull().default(20),
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   isDarkStore: integer("is_dark_store", { mode: "boolean" }).notNull().default(true),
+  legalName: text("legal_name").notNull().default(""),
+  gstin: text("gstin").notNull().default(""),
+  legalAddress: text("legal_address").notNull().default(""),
+  stateCode: text("state_code").notNull().default(""),
 });
 
 export const categories = sqliteTable("categories", {
@@ -207,6 +214,9 @@ export const customers = sqliteTable("customers", {
   gstin: text("gstin").notNull().default(""),
   khataLimitPaise: integer("khata_limit_paise").notNull().default(0),
   khataBalancePaise: integer("khata_balance_paise").notNull().default(0),
+  blocked: integer("blocked", { mode: "boolean" }).notNull().default(false),
+  notes: text("notes").notNull().default(""),
+  cityId: integer("city_id"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -290,6 +300,7 @@ export const coupons = sqliteTable("coupons", {
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   usageLimit: integer("usage_limit"),
   usedCount: integer("used_count").notNull().default(0),
+  perCustomerLimit: integer("per_customer_limit"),
   startsAt: text("starts_at"),
   endsAt: text("ends_at"),
   showOnHome: integer("show_on_home", { mode: "boolean" }).notNull().default(false),
@@ -372,6 +383,7 @@ export const orders = sqliteTable(
     refundPaise: integer("refund_paise").notNull().default(0),
     invoiceNumber: text("invoice_number"),
     invoiceIssuedAt: text("invoice_issued_at"),
+    deliverySlotId: integer("delivery_slot_id"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

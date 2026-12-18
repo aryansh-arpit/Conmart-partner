@@ -1,12 +1,18 @@
 import { beginTotp, confirmTotp, disableTotp, saveSettings } from "@/lib/actions/admin";
+import { savePayments } from "@/lib/actions/phase23";
 import { acceptOrdersLockedOff } from "@/lib/accept-orders";
-import { requireStaff } from "@/lib/auth";
+import { razorpayEnabled, requireStaff } from "@/lib/auth";
+import { getSqlite } from "@/lib/db";
+import { listPaymentToggles } from "@/lib/phase23-data";
 import { allSettings } from "@/lib/settings";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; totp?: string }> }) {
   await requireStaff("settings.manage");
   const { ok, error, totp } = await searchParams;
   const settings = allSettings();
+  const cities = getSqlite().prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
+  const toggles = listPaymentToggles();
+  const toggleFor = (cityId: number) => toggles.find((row) => row.cityId === cityId);
   const fields = ["store_name", "legal_name", "tagline", "phone", "email", "whatsapp", "address", "gstin", "state_name", "state_code", "delivery_timing", "theme_navy", "theme_amber", "logo_url", "default_gst_bps", "delivery_gst_bps"];
   return (
     <div>
@@ -23,8 +29,30 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <label className="flex gap-2 text-sm"><input type="checkbox" name="accept_orders" defaultChecked={settings.accept_orders === "true"} disabled={acceptOrdersLockedOff()} /> Accept customer orders</label>
       <p className="text-sm text-steel">This stays off until you turn it on. Checkout and the apps will not place orders while it is off. Nothing is texted or emailed from this switch.</p>
       {acceptOrdersLockedOff() ? <p className="text-sm text-bad">ACCEPT_ORDERS=false on the server keeps checkout closed.</p> : null}
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="maintenance_mode" defaultChecked={settings.maintenance_mode === "true"} /> Maintenance mode</label>
+      <label className="block text-sm font-semibold">Maintenance message
+        <textarea name="maintenance_message" defaultValue={settings.maintenance_message || ""} className="mt-1 min-h-20 w-full rounded-lg border border-line p-2 font-normal" />
+      </label>
+      <p className="text-sm text-steel">Maintenance stays off until you turn it on. Admin, warehouse, store desk, and the health check stay open.</p>
       <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save settings</button>
     </form>
+    <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
+      <h2 className="font-semibold">Payments</h2>
+      <p className="text-sm">Online (Razorpay): <span className={`rounded-full px-2 py-1 text-xs font-semibold ${razorpayEnabled() ? "bg-navy text-white" : "bg-paper"}`}>{razorpayEnabled() ? "Configured" : "Not configured"}</span></p>
+      <p className="text-xs text-steel">Keys stay in server environment variables. This page never shows them. A city row overrides the site-wide row.</p>
+      {[{ id: 0, name: "Whole site" }, ...cities].map((city) => {
+        const row = toggleFor(city.id);
+        return (
+          <form key={city.id} action={savePayments} className="grid gap-2 border-t border-line pt-3 md:grid-cols-4">
+            <input type="hidden" name="cityId" value={city.id} />
+            <p className="text-sm font-semibold">{city.name}</p>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="cod" defaultChecked={row ? Boolean(row.cod) : true} /> COD</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="online" defaultChecked={row ? Boolean(row.online) : true} /> Online</label>
+            <button className="h-11 rounded-lg bg-navy text-sm text-white">Save</button>
+          </form>
+        );
+      })}
+    </section>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
       <h2 className="font-semibold">Owner two-factor authentication</h2>
       <p className="text-sm text-steel">Optional. After it is on, this login also needs a 6-digit code from an authenticator app. Add the key manually. The issuer is Conmart.</p>

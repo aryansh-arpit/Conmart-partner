@@ -4,6 +4,8 @@ import { coupons, inventory } from "./db/schema";
 import { quote, type CouponSpec } from "./pricing";
 import { cartLines, lookupPin, type CartLine, type PinJudge } from "./read";
 import { intSetting } from "./settings";
+import { BLOCKED_MESSAGE, couponDecision, deliveryCharge } from "./phase23";
+import { customerBlocked, customerCouponUses, loadSlabs, maintenanceState, slotFeePaise } from "./phase23-read";
 
 export type ReadyCheckout = {
   ok: true;
@@ -14,16 +16,26 @@ export type ReadyCheckout = {
   quote: Extract<ReturnType<typeof quote>, { ok: true }>;
 };
 
-export function loadCoupon(code: string, cityId: number): { coupon: { id: number; code: string; spec: CouponSpec } | null; error?: string } {
+export function loadCoupon(code: string, cityId: number, customerId?: number | null): { coupon: { id: number; code: string; spec: CouponSpec } | null; error?: string } {
   const normalized = code.trim().toUpperCase();
   if (!normalized) return { coupon: null };
   const row = getDb().select().from(coupons).where(eq(coupons.code, normalized)).get();
-  if (!row || !row.active) return { coupon: null, error: "That coupon is not active." };
-  if (row.cityId && row.cityId !== cityId) return { coupon: null, error: "That coupon is for another city." };
-  if (row.usageLimit != null && row.usedCount >= row.usageLimit) return { coupon: null, error: "That coupon is used up." };
+  if (!row) return { coupon: null, error: "That coupon is not active." };
   const now = new Date().toISOString();
-  if (row.startsAt && row.startsAt > now) return { coupon: null, error: "That coupon has not started." };
-  if (row.endsAt && row.endsAt < now) return { coupon: null, error: "That coupon has expired." };
+  const decision = couponDecision({
+    active: row.active,
+    cityId: row.cityId,
+    orderCityId: cityId,
+    usageLimit: row.usageLimit,
+    usedCount: row.usedCount,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    now,
+    perCustomerLimit: row.perCustomerLimit,
+    customerUses: customerId ? customerCouponUses(customerId, row.code) : 0,
+    hasCustomer: Boolean(customerId),
+  });
+  if (!decision.ok) return { coupon: null, error: decision.error };
   return {
     coupon: {
       id: row.id,
@@ -56,11 +68,13 @@ export function fulfillingStore(cityId: number, lines: { variantId: number; qty:
   return null;
 }
 
-export function prepareCheckout(input: { cartId: string | null; pinRaw: string; couponCode: string }): ReadyCheckout | { ok: false; error: string } {
+export function prepareCheckout(input: { cartId: string | null; pinRaw: string; couponCode: string; customerId?: number | null; slotId?: number | null }): ReadyCheckout | { ok: false; error: string } {
   const pin = lookupPin(input.pinRaw);
   if (pin.status === "invalid") return { ok: false, error: "Enter a 6-digit pincode we can check." };
   if (pin.status === "unknown") return { ok: false, error: "That pincode is outside our delivery map." };
   if (pin.status === "soon") return { ok: false, error: `${pin.cityName} is listed, but delivery is not open there yet.` };
+  if (maintenanceState().on) return { ok: false, error: "The store is in maintenance. Please try again later." };
+  if (customerBlocked(input.customerId)) return { ok: false, error: BLOCKED_MESSAGE };
   if (!input.cartId) return { ok: false, error: "Your cart is empty." };
   const lines = cartLines(input.cartId, pin.cityId);
   if (!lines.length) return { ok: false, error: "Your cart is empty." };
@@ -74,19 +88,31 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
   }
   const store = fulfillingStore(pin.cityId, lines);
   if (!store) return { ok: false, error: "No single dark store can cover this cart. Reduce quantities or split the order." };
-  const loaded = loadCoupon(input.couponCode, pin.cityId);
+  const loaded = loadCoupon(input.couponCode, pin.cityId, input.customerId);
   if (loaded.error) return { ok: false, error: loaded.error };
+  const quoteLines = lines.map((line) => ({
+    unitPaise: line.unitPaise,
+    qty: line.qty,
+    gstRateBps: line.gstRateBps,
+    weightGrams: line.weightGrams,
+  }));
+  const subtotalPaise = quoteLines.reduce((sum, line) => sum + line.unitPaise * line.qty, 0);
+  const weightGrams = quoteLines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
+  const customDelivery = deliveryCharge({
+    subtotalPaise,
+    weightGrams,
+    distanceKm: pin.distanceKm,
+    city: pin.charge,
+    slabs: loadSlabs(pin.cityId),
+    slotFeePaise: slotFeePaise(input.slotId),
+  });
   const priced = quote({
-    lines: lines.map((line) => ({
-      unitPaise: line.unitPaise,
-      qty: line.qty,
-      gstRateBps: line.gstRateBps,
-      weightGrams: line.weightGrams,
-    })),
+    lines: quoteLines,
     coupon: loaded.coupon?.spec ?? null,
     city: pin.charge,
     distanceKm: pin.distanceKm,
     deliveryGstBps: intSetting("delivery_gst_bps", 1800),
+    deliveryPaise: customDelivery ?? undefined,
   });
   if (!priced.ok) return priced;
   return { ok: true, pin, lines, store, coupon: loaded.coupon, quote: priced };

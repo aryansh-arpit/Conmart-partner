@@ -46,6 +46,10 @@ export async function createApiOrder(
   const method = paymentOf(input.payment);
   if (!method) return { ok: false, code: "invalid", error: "Payment must be cod, razorpay, upi, or khata." };
   if (!canPlaceOrder(input.phone)) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
+  const { customerBlocked, maintenanceState, paymentFlags } = await import("./phase23-read");
+  const { BLOCKED_MESSAGE } = await import("./phase23");
+  if (maintenanceState().on) return { ok: false, code: "maintenance", error: "The store is in maintenance." };
+  if (customerBlocked(input.customerId)) return { ok: false, code: "blocked", error: BLOCKED_MESSAGE };
   const name = input.name.trim();
   const phone = normalizePhone(input.phone);
   const address = input.address.trim();
@@ -99,6 +103,14 @@ export async function createApiOrder(
     pricedLines.map((line) => ({ variantId: line.variantId, qty: line.qty })),
   );
   if (!store) return { ok: false, code: "stock", error: "No single dark store can cover this order." };
+  const flags = paymentFlags(pin.cityId);
+  if ((method === "cod" || method === "upi") && !flags.cod) return { ok: false, code: "payment", error: "Cash on delivery is turned off for this city." };
+  if (method === "razorpay" && !flags.online) return { ok: false, code: "payment", error: "Online payment is turned off for this city." };
+  const { deliveryCharge } = await import("./phase23");
+  const { loadSlabs } = await import("./phase23-read");
+  const subtotalPaise = pricedLines.reduce((sum, line) => sum + line.unitPaise * line.qty, 0);
+  const weightGrams = pricedLines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
+  const customDelivery = deliveryCharge({ subtotalPaise, weightGrams, distanceKm: pin.distanceKm, city: pin.charge, slabs: loadSlabs(pin.cityId) });
   const priced = quote({
     lines: pricedLines.map((line) => ({
       unitPaise: line.unitPaise,
@@ -110,6 +122,7 @@ export async function createApiOrder(
     city: pin.charge,
     distanceKm: pin.distanceKm,
     deliveryGstBps: intSetting("delivery_gst_bps", 1800),
+    deliveryPaise: customDelivery ?? undefined,
   });
   if (!priced.ok) return { ok: false, code: "invalid", error: priced.error };
   const db = getDb();

@@ -26,8 +26,10 @@ export function CheckoutForm({
   defaults,
   razorpay,
   khata,
+  cod = true,
   coupon,
   pincode,
+  slotId = "",
   ordersOpen = true,
   closedMessage = "",
 }: {
@@ -35,8 +37,10 @@ export function CheckoutForm({
   defaults: { name: string; phone: string; email: string; gstin: string };
   razorpay: boolean;
   khata: boolean;
+  cod?: boolean;
   coupon: string;
   pincode: string;
+  slotId?: string;
   ordersOpen?: boolean;
   closedMessage?: string;
 }) {
@@ -54,6 +58,7 @@ export function CheckoutForm({
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="pincode" value={pincode} />
+      {slotId ? <input type="hidden" name="slot" value={slotId} /> : null}
       <Field label={labels.name} name="name" required defaultValue={defaults.name} autoComplete="name" />
       <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="numeric" autoComplete="tel" readOnly />
       <Field label={labels.email} name="email" defaultValue={defaults.email} autoComplete="email" />
@@ -65,8 +70,8 @@ export function CheckoutForm({
       <Field label={labels.coupon} name="coupon" defaultValue={coupon} />
       <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
         <legend className="px-1 text-sm font-semibold">{labels.payment}</legend>
-        <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {labels.cod}</label>
-        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" /> {labels.razorpay}</label> : null}
+        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {labels.cod}</label> : null}
+        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> {labels.razorpay}</label> : null}
         {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {labels.khata}</label> : null}
       </fieldset>
       {state.error ? <p className="text-sm text-bad">{state.error}</p> : null}

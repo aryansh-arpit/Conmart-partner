@@ -1,12 +1,15 @@
 import { saveStaff } from "@/lib/actions/admin";
+import { saveAccess } from "@/lib/actions/phase23";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
-import { ROLES } from "@/lib/permissions";
+import { ROLES, STAFF_AREAS } from "@/lib/permissions";
 
 export default async function StaffPage({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
   await requireStaff("staff.manage");
   const { ok } = await searchParams;
   const people = getSqlite().prepare("SELECT id, name, email, role, active, store_id as storeId FROM staff ORDER BY name").all() as { id: number; name: string; email: string; role: string; active: number; storeId: number | null }[];
+  const grantsFor = (staffId: number) => new Set((getSqlite().prepare("SELECT perm FROM staff_permissions WHERE staff_id = ?").all(staffId) as { perm: string }[]).map((row) => row.perm));
+  const roleGrants = (role: string) => new Set((getSqlite().prepare("SELECT perm FROM role_permissions WHERE role = ?").all(role) as { perm: string }[]).map((row) => row.perm));
   const stores = getSqlite().prepare("SELECT id, name FROM stores").all() as { id: number; name: string }[];
   return (
     <div className="space-y-3">
@@ -32,6 +35,36 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
         <input name="password" type="password" required placeholder="Password" className="h-11 rounded-lg border border-line px-2" />
         <button className="h-11 rounded-lg bg-amber font-semibold text-navy">Add staff</button>
       </form>
+      <section className="space-y-3">
+        <h2 className="text-xl font-extrabold">Permissions</h2>
+        <p className="text-sm text-steel">Owner always has every permission. Leave a person's boxes empty and save to fall back to the role. Existing roles keep working until you save a custom set.</p>
+        {ROLES.filter((role) => role !== "owner").map((role) => {
+          const selected = roleGrants(role);
+          return (
+            <form key={role} action={saveAccess} className="rounded-2xl border border-line bg-white p-3">
+              <input type="hidden" name="role" value={role} />
+              <p className="mb-2 font-semibold capitalize">{role.replaceAll("_", " ")} default</p>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {STAFF_AREAS.map((area) => <label key={area} className="flex items-center gap-2 text-sm"><input type="checkbox" name="area" value={area} defaultChecked={selected.has(area)} /> {area.replaceAll("_", " ")}</label>)}
+              </div>
+              <button className="mt-2 h-11 rounded-lg bg-navy px-3 text-sm text-white">Save role</button>
+            </form>
+          );
+        })}
+        {people.filter((person) => person.role !== "owner").map((person) => {
+          const selected = grantsFor(person.id);
+          return (
+            <form key={`perm-${person.id}`} action={saveAccess} className="rounded-2xl border border-line bg-white p-3">
+              <input type="hidden" name="staffId" value={person.id} />
+              <p className="mb-2 font-semibold">{person.name} · {person.role.replaceAll("_", " ")}</p>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {STAFF_AREAS.map((area) => <label key={area} className="flex items-center gap-2 text-sm"><input type="checkbox" name="area" value={area} defaultChecked={selected.has(area)} /> {area.replaceAll("_", " ")}</label>)}
+              </div>
+              <button className="mt-2 h-11 rounded-lg border border-line px-3 text-sm">Save person</button>
+            </form>
+          );
+        })}
+      </section>
     </div>
   );
 }

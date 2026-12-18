@@ -2,10 +2,21 @@ import Link from "next/link";
 import { ShopChrome, type PinSummary } from "@/components/shop-chrome";
 import { cityProfile } from "@/lib/city-ui";
 import { shopContext } from "@/lib/shop-context";
+import { maintenanceState } from "@/lib/phase23-read";
 
 export const dynamic = "force-dynamic";
 
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
+  const maintenance = maintenanceState();
+  if (maintenance.on) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-4 py-10">
+        <p className="display text-4xl text-navy">Conmart</p>
+        <h1 className="mt-2 text-2xl font-extrabold">We'll be back soon</h1>
+        <p className="mt-3 text-sm leading-6">{maintenance.message}</p>
+      </main>
+    );
+  }
   const shop = await shopContext();
   const slug = shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow";
   const city = cityProfile(slug);
@@ -31,6 +42,8 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
               <Link href="/policies/terms">Terms</Link>
               <Link href="/policies/refunds">Refunds</Link>
               <Link href="/policies/shipping">Delivery</Link>
+              <Link href="/policies/about">About</Link>
+              <Link href="/policies/contact">Contact</Link>
               <Link href="/image-credits">Image credits</Link>
               <a href={`tel:${shop.settings.phone}`}>Contact</a>
             </div>

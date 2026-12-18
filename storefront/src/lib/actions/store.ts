@@ -112,6 +112,9 @@ export async function verifyOtp(formData: FormData): Promise<{ error?: string; o
     code: String(formData.get("code") || ""),
   });
   if (!result.ok) return { error: result.error };
+  const { customerBlocked } = await import("../phase23-read");
+  const { BLOCKED_MESSAGE } = await import("../phase23");
+  if (customerBlocked(result.customerId)) return { error: BLOCKED_MESSAGE };
   await loginCustomer(result.customerId);
   const id = await cartId();
   if (id) getDb().update(carts).set({ customerId: result.customerId }).where(eq(carts.id, id)).run();
@@ -144,10 +147,14 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
     payment: String(formData.get("payment") || "cod"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Check the form and try again." };
+  const customerEarly = await currentCustomer();
+  const slotId = Number(formData.get("slot") || 0) || null;
   const prepared = prepareCheckout({
     cartId: checkoutCartId,
     pinRaw: parsed.data.pincode,
     couponCode: parsed.data.coupon || "",
+    customerId: customerEarly?.id,
+    slotId,
   });
   if (!prepared.ok) return { error: prepared.error };
   const name = parsed.data.name;
@@ -162,8 +169,12 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   if (address.length < 8) return { error: "Add the site or house address." };
   if (!validGstin(gstin)) return { error: "That GSTIN does not look valid." };
   if (method === "razorpay" && !razorpayEnabled()) return { error: "Online payment is not switched on." };
-  const customer = await currentCustomer();
+  const customer = customerEarly;
   if (!customer) return { error: "Order place karne se pehle mobile number se login karein." };
+  const { paymentFlags } = await import("../phase23-read");
+  const flags = paymentFlags(prepared.pin.cityId);
+  if (method === "cod" && !flags.cod) return { error: "Cash on delivery is turned off for this city." };
+  if (method === "razorpay" && !flags.online) return { error: "Online payment is turned off for this city." };
   const phone = normalizePhone(customer.phone);
   if (!canPlaceOrder(phone)) return { error: ORDERS_CLOSED_MESSAGE };
   if (!phone) return { error: "Add a 10-digit mobile number." };
@@ -186,6 +197,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
           name: name || customer.name,
           email: email || customer.email,
           gstin: gstin || customer.gstin,
+          cityId: prepared.pin.cityId,
         })
         .where(eq(customers.id, customerId))
         .run();
@@ -217,6 +229,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
           totalPaise: prepared.quote.totalPaise,
           note,
           isTest: isTestPhone(phone),
+          deliverySlotId: slotId,
           createdAt: nowIso(),
           updatedAt: nowIso(),
         })
@@ -270,6 +283,8 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   }
   try {
     saveOrderPlan(orderId);
+    const { runAutoDispatch } = await import("../phase23-data");
+    runAutoDispatch(orderId, "checkout");
   } catch (error) {
     console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
   }

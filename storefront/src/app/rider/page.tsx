@@ -2,8 +2,10 @@ import { cookies } from "next/headers";
 import { riderAdvance, riderPinLogin, riderPinLogout, riderPod, riderShift } from "@/lib/actions/rider";
 import { riderStatus } from "@/lib/actions/admin";
 import { otpDevMode } from "@/lib/auth";
+import { showDemoCredentials } from "@/lib/demo-credentials";
 import { currentStaff } from "@/lib/auth";
-import { RiderDevOtp, RiderLocate } from "@/components/rider-tools";
+import { RiderDemoCredentials } from "@/components/rider-demo";
+import { RiderLocate } from "@/components/rider-tools";
 import { bootstrap } from "@/lib/bootstrap";
 import { getSqlite } from "@/lib/db";
 import { listRiderJobs } from "@/lib/delivery";
@@ -28,13 +30,13 @@ export default async function RiderPage({ searchParams }: { searchParams: Promis
       <h1 className="display text-4xl">Rider</h1>
       {query.ok ? <p className="mt-2 text-sm">{query.ok}</p> : null}
       {query.error ? <p className="mt-2 text-sm text-bad">{query.error === "1" ? "Phone or PIN did not match." : query.error === "rate" ? "Too many attempts. Wait a few minutes." : query.error}</p> : null}
-      {rider ? <Home riderId={rider.id} dev={dev} /> : <Login dev={dev} />}
+      {rider ? <Home riderId={rider.id} dev={dev} /> : <Login />}
       {staff?.role === "rider" ? <Legacy staffId={staff.id} name={staff.name} /> : null}
     </main>
   );
 }
 
-function Login({ dev }: { dev: boolean }) {
+function Login() {
   return (
     <div className="mt-4 space-y-4">
       <form action={riderPinLogin} className="space-y-3 rounded-2xl border border-line bg-white p-4">
@@ -46,12 +48,7 @@ function Login({ dev }: { dev: boolean }) {
         </label>
         <button className="h-12 w-full rounded-xl bg-coral text-base font-semibold text-white">Log in</button>
       </form>
-      {dev ? (
-        <>
-          <p className="text-sm text-steel">Dev riders 9000000001 bike, 9000000002 loader, 9000000004 e-rickshaw, 9000000003 tempo. PIN 2468. They start offline.</p>
-          <RiderDevOtp />
-        </>
-      ) : null}
+      {showDemoCredentials() ? <RiderDemoCredentials /> : null}
     </div>
   );
 }

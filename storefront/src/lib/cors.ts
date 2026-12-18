@@ -3,13 +3,14 @@ const ALLOWED_ORIGINS = new Set([
   "https://conmart-rider-app.onrender.com",
   "https://deis8f1g07zz0.cloudfront.net",
   "https://d1hb39ccivk32e.cloudfront.net",
+  "https://d2w8sgex5qm66v.cloudfront.net",
 ]);
 
 function apply(headers: Headers, origin: string) {
   headers.set("Access-Control-Allow-Origin", origin);
   headers.set("Vary", "Origin");
   headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
-  headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
   headers.set("Access-Control-Max-Age", "600");
 }
 

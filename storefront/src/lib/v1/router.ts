@@ -39,6 +39,7 @@ import { clientIp, rateLimit } from "../security";
 import { suggestCatalog, type SuggestProduct } from "../search-suggest";
 import { absoluteImageUrl } from "../site-url";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
+import { handleAdminApi } from "./admin";
 
 function apiOk(data: unknown, status = 200) {
   return NextResponse.json({ ok: true, data }, { status });
@@ -180,6 +181,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
   try {
     const url = new URL(request.url);
     const key = `${method} ${parts.join("/")}`;
+
+    if (parts[0] === "admin") return handleAdminApi(request, parts.slice(1));
 
     if (key === "GET config") return apiOk(storeConfig());
     if (key === "GET cities") return apiOk({ cities: listCities().map((city) => ({ ...city, enabled: city.enabled === 1 })) });

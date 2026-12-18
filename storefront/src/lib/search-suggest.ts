@@ -143,7 +143,7 @@ export function suggestCatalog(
         SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
       )
       LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ?
-      WHERE p.enabled = 1 AND (${productParts.map((part) => `(${part.sql})`).join(" OR ")})
+      WHERE p.enabled = 1 AND p.deleted_at IS NULL AND (${productParts.map((part) => `(${part.sql})`).join(" OR ")})
       ORDER BY CASE WHEN p.name LIKE ? COLLATE NOCASE THEN 0 ELSE 1 END, p.name`,
     )
     .all(cityId, ...productParts.flatMap((part) => part.params), `${terms[0].text}%`) as (SuggestProduct & { sku: string; searchText: string })[];

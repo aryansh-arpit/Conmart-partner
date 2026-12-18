@@ -1,7 +1,8 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
-import { and, eq } from "drizzle-orm";
-import { getDb } from "./db";
-import { categories, faqs, inventory, productCategories, productImages, products, variants } from "./db/schema";
+import { eq } from "drizzle-orm";
+import { setStoreInventory } from "./admin-stock";
+import { getDb, getSqlite } from "./db";
+import { categories, faqs, productCategories, productImages, products, variants } from "./db/schema";
 import { parseRupees } from "./money";
 import { uniqueSlug } from "./slug";
 
@@ -67,8 +68,8 @@ export function parseCsv(text: string): Record<string, string>[] {
   });
 }
 
-export function toCsv(rows: Record<string, string>[]): string {
-  const header = [...CATALOG_COLUMNS];
+export function toCsv(rows: Record<string, string>[], columns: readonly string[] = CATALOG_COLUMNS): string {
+  const header = [...columns];
   const lines = [header.join(",")];
   for (const row of rows) {
     lines.push(header.map((key) => csvCell(row[key] || "")).join(","));
@@ -137,8 +138,8 @@ export function parseWorkbook(data: Buffer): Record<string, string>[] {
   });
 }
 
-export function workbookBuffer(rows: Record<string, string>[]): Buffer {
-  const header = [...CATALOG_COLUMNS];
+export function workbookBuffer(rows: Record<string, string>[], columns: readonly string[] = CATALOG_COLUMNS): Buffer {
+  const header = [...columns];
   const all = [header, ...rows.map((row) => header.map((key) => row[key] || ""))];
   const sheetRows = all
     .map((line, rowIndex) => {
@@ -204,6 +205,9 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
       const existing = sku ? tx.select().from(products).all().find((product) => product.sku === sku) : undefined;
       const summary = row.summary || "";
       const details = row.details || row.description || summary;
+      const minOrderQty = row.min_order_qty ? Math.max(1, Math.round(Number(row.min_order_qty) || 1)) : undefined;
+      const maxOrderQty = row.max_order_qty ? Math.max(1, Math.round(Number(row.max_order_qty) || 1)) : undefined;
+      const hsn = row.hsn?.trim();
       let productId: number;
       if (existing) {
         productId = existing.id;
@@ -218,6 +222,9 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
             weightGrams: Number(row.weight_grams || 0) || 0,
             enabled: truthy(row.enabled, true),
             searchText: `${name} ${sku} ${row.brand || ""} ${categoryName}`.toLowerCase(),
+            ...(hsn ? { hsn } : {}),
+            ...(minOrderQty ? { minOrderQty } : {}),
+            ...(maxOrderQty ? { maxOrderQty } : {}),
           })
           .where(eq(products.id, productId))
           .run();
@@ -239,6 +246,9 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
             gstRateBps: Number.isFinite(gstRate) ? gstRate : 1800,
             weightGrams: Number(row.weight_grams || 0) || 0,
             searchText: `${name} ${sku} ${row.brand || ""} ${categoryName}`.toLowerCase(),
+            ...(hsn ? { hsn } : {}),
+            ...(minOrderQty ? { minOrderQty } : {}),
+            ...(maxOrderQty ? { maxOrderQty } : {}),
           })
           .run();
         productId = Number(inserted.lastInsertRowid);
@@ -253,15 +263,18 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
           tx.insert(productImages).values({ productId, url, sortOrder: imageIndex, isCover: imageIndex === 0 }).run();
         });
       }
-      const variant = tx.select().from(variants).where(eq(variants.productId, productId)).get();
+      const variantSku = (row.variant_sku || sku).trim();
+      const variant =
+        (variantSku ? tx.select().from(variants).all().find((item) => item.productId === productId && item.sku === variantSku) : undefined) ||
+        tx.select().from(variants).where(eq(variants.productId, productId)).get();
       const compare = row.compare_price ? parseRupees(row.compare_price) : null;
       let variantId: number;
       if (variant) {
         variantId = variant.id;
         tx.update(variants)
           .set({
-            sku,
-            name: row.size || "Standard",
+            sku: variantSku || sku,
+            name: row.variant_name || row.size || variant.name || "Standard",
             brand: row.brand || "",
             size: row.size || "",
             grade: row.grade || "",
@@ -275,8 +288,8 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
           .insert(variants)
           .values({
             productId,
-            sku,
-            name: row.size || "Standard",
+            sku: variantSku || sku,
+            name: row.variant_name || row.size || "Standard",
             brand: row.brand || "",
             size: row.size || "",
             grade: row.grade || "",
@@ -287,17 +300,21 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
           .run();
         variantId = Number(inserted.lastInsertRowid);
       }
-      const qty = row.qty ? Number(row.qty) : truthy(row.in_stock, true) ? 100 : 0;
-      const current = tx.select().from(inventory).all().find((item) => item.variantId === variantId && item.storeId === storeId);
-      if (current) {
-        tx.update(inventory)
-          .set({ qty: Number.isFinite(qty) ? qty : current.qty, inStock: qty > 0 })
-          .where(and(eq(inventory.variantId, variantId), eq(inventory.storeId, storeId)))
-          .run();
-      } else {
-        tx.insert(inventory)
-          .values({ variantId, storeId, qty: Number.isFinite(qty) ? qty : 0, inStock: qty > 0 })
-          .run();
+      const qtyRaw = (row.qty ?? "").trim();
+      const hasQty = qtyRaw !== "" && Number.isFinite(Number(qtyRaw));
+      const current = getSqlite().prepare(`SELECT qty FROM inventory WHERE variant_id = ? AND store_id = ?`).get(variantId, storeId);
+      if (hasQty || !current) {
+        const qty = hasQty ? Math.max(0, Math.round(Number(qtyRaw))) : 0;
+        setStoreInventory({
+          storeId,
+          variantId,
+          qty,
+          inStock: qty > 0 && truthy(row.in_stock, true),
+          reason: "admin_import",
+          referenceType: "import",
+          referenceId: sku || String(productId),
+          note: "catalog import",
+        });
       }
       if (row.faqs) {
         tx.delete(faqs).where(eq(faqs.productId, productId)).run();

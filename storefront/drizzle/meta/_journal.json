@@ -85,6 +85,13 @@
       "when": 1795025000000,
       "tag": "0010_single_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795026000000,
+      "tag": "0011_admin_phase1",
+      "breakpoints": true
     }
   ]
 }

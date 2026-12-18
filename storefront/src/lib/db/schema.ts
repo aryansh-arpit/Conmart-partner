@@ -15,6 +15,7 @@ export const cities = sqliteTable("cities", {
   deliveryTimeText: text("delivery_time_text").notNull().default("60 minutes"),
   serviceRadiusKm: integer("service_radius_km").notNull().default(20),
   etaConfig: text("eta_config").notNull().default(""),
+  stateCode: text("state_code"),
 });
 
 export const pincodes = sqliteTable(
@@ -84,6 +85,9 @@ export const products = sqliteTable(
     listing: text("listing").notNull().default("priced"),
     customConfig: text("custom_config").notNull().default(""),
     locationFlag: text("location_flag").notNull().default(""),
+    deletedAt: text("deleted_at"),
+    minOrderQty: integer("min_order_qty"),
+    maxOrderQty: integer("max_order_qty"),
   },
   (table) => [index("products_name").on(table.name)],
 );
@@ -366,6 +370,8 @@ export const orders = sqliteTable(
     isTest: integer("is_test", { mode: "boolean" }).notNull().default(false),
     cancelReason: text("cancel_reason").notNull().default(""),
     refundPaise: integer("refund_paise").notNull().default(0),
+    invoiceNumber: text("invoice_number"),
+    invoiceIssuedAt: text("invoice_issued_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -431,6 +437,21 @@ export const auditLog = sqliteTable("audit_log", {
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
+});
+
+export const adminImportRuns = sqliteTable("admin_import_runs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  staffId: integer("staff_id"),
+  storeId: integer("store_id"),
+  cityId: integer("city_id"),
+  filename: text("filename").notNull().default(""),
+  status: text("status").notNull().default("preview"),
+  createdCount: integer("created_count").notNull().default(0),
+  updatedCount: integer("updated_count").notNull().default(0),
+  errorCount: integer("error_count").notNull().default(0),
+  summary: text("summary").notNull().default(""),
+  payload: text("payload").notNull().default(""),
+  createdAt: text("created_at").notNull(),
 });
 
 export const notificationTemplates = sqliteTable("notification_templates", {

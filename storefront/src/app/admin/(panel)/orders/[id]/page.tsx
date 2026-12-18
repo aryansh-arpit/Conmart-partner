@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TestTag } from "@/components/test-tag";
 import { eq } from "drizzle-orm";
-import { assignRider, refundOrder, setOrderStatus } from "@/lib/actions/admin";
+import { refundOrder, setOrderStatus } from "@/lib/actions/admin";
+import { assignOrderRider, saveOrderAddress, saveOrderNote } from "@/lib/actions/admin-phase1";
+import { listDeliveryRiders, orderTimeline } from "@/lib/admin-phase1";
 import { requireStaff } from "@/lib/auth";
 import { getDb, getSqlite } from "@/lib/db";
-import { orderEvents, orderItems, orders, staff } from "@/lib/db/schema";
+import { orderItems, orders } from "@/lib/db/schema";
 import { formatInr, formatWhen } from "@/lib/money";
 import { allowedTargets, can, type OrderStatus } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
@@ -18,22 +20,26 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   if (!order) notFound();
   if (user.storeId && order.storeId && user.storeId !== order.storeId && user.role === "store_manager") notFound();
   const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, order.id)).all();
-  const events = getDb().select().from(orderEvents).where(eq(orderEvents.orderId, order.id)).all();
-  const riders = getDb().select().from(staff).all().filter((person) => person.role === "rider" && person.active);
+  const events = orderTimeline(order.id);
+  const riders = listDeliveryRiders(order.cityId);
   const city = getSqlite().prepare("SELECT name FROM cities WHERE id = ?").get(order.cityId) as { name: string };
-  const targets = allowedTargets(order.status as OrderStatus, user.role);
+  const delivery = getSqlite().prepare(`SELECT r.name as name, o.delivery_status as deliveryStatus FROM orders o LEFT JOIN riders r ON r.id = o.delivery_rider_id WHERE o.id = ?`).get(order.id) as { name: string | null; deliveryStatus: string };
+  const targets = allowedTargets(order.status as OrderStatus, user.role).filter((status) => status !== "cancelled");
   const whatsapp = getSetting("whatsapp");
-  const text = encodeURIComponent(`Conmart order ${order.number} is ${order.status.replaceAll("_", " ")}. ${order.guestName}, ${order.addressLine} ${order.pincode}. Total due on screen.`);
+  const text = encodeURIComponent(`Conmart order ${order.number} is ${order.status.replaceAll("_", " ")}. ${order.guestName}, ${order.addressLine} ${order.pincode}.`);
   return (
     <div className="space-y-4">
       {query.ok ? <p className="rounded-xl bg-white px-3 py-2 text-sm">{query.ok}</p> : null}
-      {query.error ? <p className="text-sm text-bad">That update was not allowed.</p> : null}
+      {query.error ? <p className="text-sm text-bad">{query.error}</p> : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="display text-4xl">{order.number}<TestTag on={order.isTest} /></h1>
-          <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {city.name} · {order.status.replaceAll("_", " ")}</p>
+          <h1 className="display text-3xl sm:text-4xl">{order.number}<TestTag on={order.isTest} /></h1>
+          <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {city.name} · {order.status.replaceAll("_", " ")}{delivery.deliveryStatus ? ` · ${delivery.deliveryStatus}` : ""}</p>
         </div>
-        <Link href={`/admin/orders/${order.id}/invoice`} className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold leading-[2.75rem] text-white">GST bill</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/admin/orders/${order.id}/invoice`} className="inline-flex h-11 items-center rounded-lg bg-navy px-3 text-sm font-semibold text-white">GST invoice</Link>
+          <Link href={`/admin/orders/${order.id}/invoice?slip=1`} className="inline-flex h-11 items-center rounded-lg border border-line px-3 text-sm font-semibold">Packing slip</Link>
+        </div>
       </div>
       <section className="rounded-2xl border border-line bg-white p-4 text-sm">
         <p className="font-semibold">{order.guestName} · {order.guestPhone}</p>
@@ -42,37 +48,71 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         {order.gstin ? <p>GSTIN {order.gstin}</p> : null}
         <p className="mt-2">Payment {order.paymentMethod} · {order.paymentStatus}{order.couponCode ? ` · ${order.couponCode}` : ""}</p>
         <p>Subtotal {formatInr(order.subtotalPaise)} · Discount {formatInr(order.discountPaise)} · Delivery {formatInr(order.deliveryPaise)}</p>
-        <p className="font-semibold">Total {formatInr(order.totalPaise)} · GST included {formatInr(order.taxPaise)}</p>
+        <p className="font-semibold">Total {formatInr(order.totalPaise)} · GST included {formatInr(order.taxPaise)}{order.refundPaise ? ` · Refunded ${formatInr(order.refundPaise)}` : ""}</p>
+        {delivery.name ? <p>Delivery partner {delivery.name}</p> : null}
+        {order.cancelReason ? <p>Cancel reason: {order.cancelReason}</p> : null}
+        {order.note ? <p>Note: {order.note}</p> : null}
         <a className="mt-2 inline-block font-semibold text-navy" href={`https://wa.me/${whatsapp}?text=${text}`}>WhatsApp the store</a>
       </section>
       <ul className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm">
-        {items.map((item) => <li key={item.id} className="flex justify-between"><span>{item.qty} × {item.name}</span><span>{formatInr(item.unitPaise * item.qty)}</span></li>)}
+        {items.map((item) => <li key={item.id} className="flex justify-between gap-3"><span>{item.qty} × {item.name}</span><span>{formatInr(item.unitPaise * item.qty)}</span></li>)}
       </ul>
       {targets.length && can(user.role, "orders.update") ? (
         <form action={setOrderStatus} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">
           <input type="hidden" name="id" value={order.id} />
-          <select name="status" className="h-11 rounded-lg border border-line px-2">{targets.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
-          <input name="note" placeholder="Note" className="h-11 flex-1 rounded-lg border border-line px-3" />
+          <select name="status" className="h-11 rounded-lg border border-line px-2 text-base">{targets.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
+          <input name="note" placeholder="Note" className="h-11 min-w-40 flex-1 rounded-lg border border-line px-3 text-base" />
           <button className="h-11 rounded-lg bg-amber px-3 font-semibold text-navy">Update status</button>
         </form>
       ) : null}
       {can(user.role, "orders.assign") ? (
-        <form action={assignRider} className="flex flex-wrap gap-2">
+        <form action={assignOrderRider} className="flex flex-wrap gap-2">
           <input type="hidden" name="id" value={order.id} />
-          <select name="riderId" className="h-11 rounded-lg border border-line bg-white px-2">{riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}</option>)}</select>
-          <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Assign rider</button>
+          <select name="riderId" className="h-11 min-w-48 rounded-lg border border-line bg-white px-2 text-base" aria-label="Delivery partner">
+            {riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}{rider.isTest ? " · TEST" : ""} · {rider.vehicleType}{rider.online ? " · online" : ""}</option>)}
+          </select>
+          <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Assign delivery partner</button>
+        </form>
+      ) : null}
+      {!riders.length && can(user.role, "orders.assign") ? <p className="text-sm text-steel">No active delivery partners in {city.name}. Add one under Riders.</p> : null}
+      {can(user.role, "orders.update") ? (
+        <form action={saveOrderAddress} className="grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-2">
+          <input type="hidden" name="id" value={order.id} />
+          <input name="address" defaultValue={order.addressLine} required className="h-11 rounded-lg border border-line px-3 text-base sm:col-span-2" aria-label="Address" />
+          <input name="area" defaultValue={order.area} placeholder="Area" className="h-11 rounded-lg border border-line px-3 text-base" />
+          <input name="landmark" defaultValue={order.landmark} placeholder="Landmark" className="h-11 rounded-lg border border-line px-3 text-base" />
+          <input name="pincode" defaultValue={order.pincode} required className="h-11 rounded-lg border border-line px-3 text-base" aria-label="Pincode" />
+          <button className="h-11 rounded-lg bg-navy text-sm font-semibold text-white">Save address</button>
+        </form>
+      ) : null}
+      {can(user.role, "orders.update") ? (
+        <form action={saveOrderNote} className="flex flex-wrap gap-2">
+          <input type="hidden" name="id" value={order.id} />
+          <input name="note" defaultValue={order.note} placeholder="Internal note" className="h-11 min-w-48 flex-1 rounded-lg border border-line px-3 text-base" />
+          <button className="h-11 rounded-lg border border-line px-3 text-sm font-semibold">Save note</button>
+        </form>
+      ) : null}
+      {can(user.role, "orders.cancel") && order.status !== "cancelled" && order.status !== "delivered" ? (
+        <form action={setOrderStatus} className="flex flex-wrap gap-2 rounded-2xl border border-bad/40 bg-white p-3">
+          <input type="hidden" name="id" value={order.id} />
+          <input type="hidden" name="status" value="cancelled" />
+          <input name="note" required placeholder="Cancel reason" className="h-11 min-w-48 flex-1 rounded-lg border border-line px-3 text-base" />
+          <button className="h-11 rounded-lg border border-bad px-3 text-sm text-bad">Cancel order</button>
         </form>
       ) : null}
       {can(user.role, "orders.refund") && order.status !== "cancelled" ? (
         <form action={refundOrder} className="flex flex-wrap gap-2">
           <input type="hidden" name="id" value={order.id} />
-          <input name="amount" placeholder="Refund ₹" className="h-11 rounded-lg border border-line px-3" />
+          <input name="amount" placeholder="Refund ₹" className="h-11 rounded-lg border border-line px-3 text-base" />
           <button className="h-11 rounded-lg border border-bad px-3 text-sm text-bad">Record refund</button>
         </form>
       ) : null}
-      <ol className="space-y-1 text-sm text-steel">
-        {events.map((event) => <li key={event.id}>{formatWhen(event.createdAt)} · {event.status} · {event.actor} {event.note}</li>)}
-      </ol>
+      <section className="rounded-2xl border border-line bg-white p-4">
+        <h2 className="font-semibold">Timeline</h2>
+        <ol className="mt-2 space-y-1 text-sm text-steel">
+          {events.map((event, index) => <li key={`${event.at}-${event.status}-${index}`}>{formatWhen(event.at)} · {event.status} · {event.actor} {event.note}</li>)}
+        </ol>
+      </section>
     </div>
   );
 }

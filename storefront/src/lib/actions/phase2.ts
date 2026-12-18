@@ -29,7 +29,9 @@ export async function setAcceptOrders(formData: FormData) {
   const next = formData.get("accept") === "true";
   setSetting("accept_orders", next ? "true" : "false");
   audit(user.id, "settings.accept_orders", "settings", "accept_orders", next ? "on" : "off");
-  redirect(`/admin?notice=${encodeURIComponent(next ? "Orders are on." : "Orders are off.")}`);
+  const nextPath = String(formData.get("next") || "");
+  const dest = nextPath.startsWith("/admin") && !nextPath.startsWith("//") ? nextPath.split("?")[0] : "/admin";
+  redirect(`${dest}?notice=${encodeURIComponent(next ? "Orders are on." : "Orders are off.")}`);
 }
 
 export async function uploadProductImage(formData: FormData) {

@@ -60,7 +60,7 @@ export function listCategories(): CategoryCard[] {
   return many<CategoryCard>(sql`
     SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps,
       (SELECT COUNT(*) FROM product_categories pc
-        JOIN products p ON p.id = pc.product_id AND p.enabled = 1
+        JOIN products p ON p.id = pc.product_id AND p.enabled = 1 AND p.deleted_at IS NULL
         WHERE pc.category_id = c.id) as count
     FROM categories c WHERE c.enabled = 1 ORDER BY c.sort_order, c.name
   `);
@@ -112,7 +112,7 @@ export function listRootCategories(): CategoryCard[] {
   const links = many<{ productId: number; categoryId: number }>(sql`
     SELECT DISTINCT pc.product_id as productId, pc.category_id as categoryId
     FROM product_categories pc
-    JOIN products p ON p.id = pc.product_id AND p.enabled = 1
+    JOIN products p ON p.id = pc.product_id AND p.enabled = 1 AND p.deleted_at IS NULL
     JOIN categories c ON c.id = pc.category_id AND c.enabled = 1
   `);
   return roots.map((root) => {
@@ -154,7 +154,7 @@ function catalogFilter(input: { cityId: number; categorySlug?: string; query?: s
       LIMIT 1
     )
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${city}
-    WHERE p.enabled = 1
+    WHERE p.enabled = 1 AND p.deleted_at IS NULL
       AND (${featured} = 0 OR p.featured = 1)
       AND (${search ?? sql`1`})
       AND (${slug ? sql`EXISTS (SELECT 1 FROM product_categories pc WHERE pc.product_id = p.id AND pc.category_id IN (${idIn(categoryIds)}))` : sql`1`})
@@ -255,7 +255,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
     SELECT p.id, p.slug, p.name, p.summary, p.details_html as detailsHtml, p.brand, p.sku,
       p.gst_rate_bps as gstRateBps, p.hsn, p.weight_grams as weightGrams, COALESCE(p.listing, 'priced') as listing,
       COALESCE(p.custom_config, '') as customConfig
-    FROM products p WHERE p.slug = ${slug} AND p.enabled = 1
+    FROM products p WHERE p.slug = ${slug} AND p.enabled = 1 AND p.deleted_at IS NULL
   `);
   if (!product) return null;
   const images = many<{ url: string; thumb: string | null }>(sql`
@@ -306,6 +306,8 @@ export type CartLine = {
   image: string | null;
   stock: number;
   listing: string;
+  minOrderQty: number | null;
+  maxOrderQty: number | null;
 };
 
 export function cartLines(cartId: string, cityId: number): CartLine[] {
@@ -313,6 +315,7 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
     SELECT ci.id as itemId, ci.variant_id as variantId, ci.qty, p.id as productId, p.name, p.slug,
       v.name as variantName, p.gst_rate_bps as gstRateBps, p.weight_grams as weightGrams,
       COALESCE(p.listing, 'priced') as listing,
+      p.min_order_qty as minOrderQty, p.max_order_qty as maxOrderQty,
       COALESCE(cp.price_paise, v.price_paise) as unitPaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC LIMIT 1) as image,
       (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv JOIN stores s ON s.id = inv.store_id
@@ -322,7 +325,7 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
     JOIN variants v ON v.id = ci.variant_id
     JOIN products p ON p.id = v.product_id
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
-    WHERE ci.cart_id = ${cartId} AND p.enabled = 1 AND v.enabled = 1
+    WHERE ci.cart_id = ${cartId} AND p.enabled = 1 AND p.deleted_at IS NULL AND v.enabled = 1
   `);
 }
 
@@ -376,7 +379,7 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
       SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
     )
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${city}
-    WHERE p.enabled = 1
+    WHERE p.enabled = 1 AND p.deleted_at IS NULL
       AND (${search ?? sql`1`})
       AND (${categoryId} = 0 OR EXISTS (
         SELECT 1 FROM product_categories pc

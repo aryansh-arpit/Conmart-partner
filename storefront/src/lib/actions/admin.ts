@@ -4,13 +4,11 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { clearPreauth, loginStaff, logoutStaff, readPreauth, requireStaff, setPreauth } from "../auth";
-import { returnStock } from "../checkout";
 import { getDb, getSqlite, many, nowIso, sql } from "../db";
 import { buildCtaLink } from "../home-feed";
 import { storeMedia } from "../media";
 import { seedPincodeCentres } from "../drop-point";
 import { defaultEtaProfile } from "../travel-eta";
-import { opsAfterOrderCancelled } from "../ops/reservations";
 import {
   banners,
   categories,
@@ -50,6 +48,8 @@ import { normalizePhone, validGstin, normalizeGstin } from "../phone";
 import { setSetting } from "../settings";
 import { uniqueSlug } from "../slug";
 import { importCatalogRows, parseCsv, parseWorkbook } from "../tabular";
+import { cancelOrderRecord, safeAdminPath, saveCategoryRecord } from "../admin-phase1";
+import { setStoreInventory } from "../admin-stock";
 
 function offerToNearestRider(orderId: number, actor: string) {
   try {
@@ -57,6 +57,10 @@ function offerToNearestRider(orderId: number, actor: string) {
   } catch (error) {
     console.error("auto-assign failed", error instanceof Error ? error.message : "error");
   }
+}
+
+function safeReturn(value: FormDataEntryValue | null, fallback: string) {
+  return safeAdminPath(value) || fallback;
 }
 
 function go(path: string, message: string) {
@@ -155,19 +159,13 @@ export async function setOrderStatus(formData: FormData) {
   if (user.role === "store_manager" && user.storeId && order.storeId !== user.storeId) redirect("/admin/orders?error=not-allowed");
   if (!allowedTargets(order.status as OrderStatus, user.role).includes(status)) redirect(`/admin/orders/${id}?error=status`);
   if (status === "cancelled") {
-    const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, id)).all();
-    if (order.storeId) returnStock(order.storeId, items);
-    try {
-      opsAfterOrderCancelled(id, user.email);
-    } catch (error) {
-      console.error("ops cancel hook failed", error);
-    }
-    if (order.couponCode) {
-      const coupon = getDb().select().from(coupons).where(eq(coupons.code, order.couponCode)).get();
-      if (coupon && coupon.usedCount > 0) {
-        getDb().update(coupons).set({ usedCount: coupon.usedCount - 1 }).where(eq(coupons.id, coupon.id)).run();
-      }
-    }
+    if (!note.trim()) redirect(`/admin/orders/${id}?error=${encodeURIComponent("Add a cancel reason.")}`);
+    const cancelled = cancelOrderRecord(id, user.email, note);
+    if (!cancelled.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(cancelled.error)}`);
+    audit(user.id, "order.status", "order", String(id), `${order.status} -> cancelled`);
+    scheduleOrderStatusPush(id, "cancelled");
+    await notifyOrder(id);
+    go(`/admin/orders/${id}`, "Order cancelled");
   }
   getDb()
     .update(orders)
@@ -244,6 +242,11 @@ export async function saveProduct(formData: FormData) {
   if (!name) redirect("/admin/products?error=name");
   const db = getDb();
   const slugs = new Set(db.select().from(products).all().map((product) => product.slug));
+  const minRaw = String(formData.get("min_order_qty") ?? "").trim();
+  const maxRaw = String(formData.get("max_order_qty") ?? "").trim();
+  const minOrderQty = minRaw === "" ? 1 : Math.max(1, Math.round(Number(minRaw) || 1));
+  const maxOrderQty = maxRaw === "" ? null : Math.max(1, Math.round(Number(maxRaw) || 1));
+  if (maxOrderQty != null && maxOrderQty < minOrderQty) redirect(`/admin/products/${id || "new"}?error=qty`);
   const values = {
     name,
     sku,
@@ -257,6 +260,8 @@ export async function saveProduct(formData: FormData) {
     enabled: formData.get("enabled") === "on",
     featured: formData.get("featured") === "on",
     searchText: `${name} ${sku} ${String(formData.get("brand") || "")}`.toLowerCase(),
+    minOrderQty,
+    maxOrderQty,
   };
   let productId = id;
   if (id) {
@@ -278,11 +283,19 @@ export async function saveProduct(formData: FormData) {
         enabled: true,
       })
       .run();
-    const store = db.select().from(stores).where(eq(stores.slug, "lucknow-dark-store")).get();
-    if (store) {
-      db.insert(inventory)
-        .values({ variantId: Number(variant.lastInsertRowid), storeId: store.id, qty: 100, inStock: true })
-        .run();
+    const stockStoreId = Number(formData.get("stock_store_id") || 0);
+    const stockRaw = String(formData.get("stock_qty") ?? "").trim();
+    const stockQty = stockRaw === "" ? 0 : Math.max(0, Math.round(Number(stockRaw) || 0));
+    if (stockStoreId) {
+      setStoreInventory({
+        storeId: stockStoreId,
+        variantId: Number(variant.lastInsertRowid),
+        qty: stockQty,
+        reason: "admin_adjust",
+        referenceType: "product",
+        referenceId: String(productId),
+        note: "new product",
+      });
     }
   }
   const categoryId = Number(formData.get("categoryId") || 0);
@@ -322,19 +335,20 @@ export async function saveStock(formData: FormData) {
   const variantId = Number(formData.get("variantId"));
   const storeId = Number(formData.get("storeId"));
   if (user.role === "store_manager" && user.storeId && user.storeId !== storeId) redirect(`/admin/products/${productId}?error=not-allowed`);
-  const qty = Number(formData.get("qty") || 0);
-  const db = getDb();
-  const current = db.select().from(inventory).all().find((row) => row.variantId === variantId && row.storeId === storeId);
-  if (current) {
-    db.update(inventory)
-      .set({ qty, inStock: formData.get("inStock") === "on" && qty > 0 })
-      .where(and(eq(inventory.variantId, variantId), eq(inventory.storeId, storeId)))
-      .run();
-  } else {
-    db.insert(inventory).values({ variantId, storeId, qty, inStock: qty > 0 }).run();
-  }
+  const qty = Math.max(0, Math.round(Number(formData.get("qty") || 0)));
+  const back = safeReturn(formData.get("return"), `/admin/products/${productId}`);
+  setStoreInventory({
+    storeId,
+    variantId,
+    qty,
+    inStock: formData.has("inStock") ? formData.get("inStock") === "on" && qty > 0 : qty > 0,
+    reason: "admin_adjust",
+    referenceType: "variant",
+    referenceId: String(variantId),
+    note: `admin ${user.email}`,
+  });
   audit(user.id, "stock.update", "variant", String(variantId), `${storeId}:${qty}`);
-  go(`/admin/products/${productId}`, "Stock saved");
+  go(back, "Stock saved");
 }
 
 export async function saveCityPrice(formData: FormData) {
@@ -390,7 +404,8 @@ export async function importCatalog(formData: FormData) {
   if (!(file instanceof File)) redirect("/admin/products?error=file");
   const buffer = Buffer.from(await file.arrayBuffer());
   const rows = file.name.toLowerCase().endsWith(".csv") ? parseCsv(buffer.toString("utf8")) : parseWorkbook(buffer);
-  const store = getDb().select().from(stores).where(eq(stores.slug, "lucknow-dark-store")).get();
+  const storeId = Number(formData.get("storeId") || 0);
+  const store = storeId ? getDb().select().from(stores).where(eq(stores.id, storeId)).get() : undefined;
   if (!store) redirect("/admin/products?error=store");
   const result = importCatalogRows(rows, store.id);
   audit(user.id, "catalog.import", "product", file.name, `${result.created} created, ${result.updated} updated`);
@@ -402,23 +417,33 @@ export async function saveCategory(formData: FormData) {
   const id = Number(formData.get("id") || 0);
   const name = String(formData.get("name") || "").trim();
   if (!name) redirect("/admin/categories?error=name");
-  const values = {
+  let imageUrl: string | null = null;
+  const postedUrl = String(formData.get("image_url") || "").trim();
+  if (postedUrl.startsWith("https://") || postedUrl.startsWith("/")) imageUrl = postedUrl;
+  const file = formData.get("file");
+  if (file instanceof File && file.size > 0) {
+    try {
+      const stored = await storeMedia({ bytes: Buffer.from(await file.arrayBuffer()), contentType: file.type || "image/jpeg", folder: "categories", filename: file.name || "category.jpg" });
+      imageUrl = stored.url;
+    } catch (error) {
+      redirect(`/admin/categories?error=${encodeURIComponent(error instanceof Error ? error.message : "Upload failed")}`);
+    }
+  }
+  const parentRaw = String(formData.get("parent_id") || "").trim();
+  const saved = saveCategoryRecord({
+    id,
     name,
+    slug: String(formData.get("slug") || ""),
     description: String(formData.get("description") || ""),
+    parentId: parentRaw ? Number(parentRaw) : null,
     sortOrder: Number(formData.get("sort") || 0) || 0,
     gstRateBps: Math.round(Number(formData.get("gst_rate") || 18) * 100),
-    enabled: formData.get("enabled") === "on",
-  };
-  if (id) getDb().update(categories).set(values).where(eq(categories.id, id)).run();
-  else {
-    const slugs = new Set(getDb().select().from(categories).all().map((category) => category.slug));
-    getDb().insert(categories).values({ ...values, slug: uniqueSlug(name, slugs) }).run();
-  }
-  audit(user.id, "category.save", "category", String(id || name), name);
-  if (formData.get("apply_gst") === "on" && id) {
-    const ids = many<{ id: number }>(sql`SELECT product_id as id FROM product_categories WHERE category_id = ${id}`);
-    for (const row of ids) getDb().update(products).set({ gstRateBps: values.gstRateBps }).where(eq(products.id, row.id)).run();
-  }
+    enabled: formData.get("enabled") === "on" || formData.get("enabled") === "1",
+    imageUrl,
+    applyGst: formData.get("apply_gst") === "on",
+  });
+  if (!saved.ok) redirect(`/admin/categories?error=${encodeURIComponent(saved.error)}`);
+  audit(user.id, "category.save", "category", String(saved.id), name);
   go("/admin/categories", "Category saved");
 }
 
@@ -495,15 +520,17 @@ export async function copyStock(formData: FormData) {
   const source = getDb().select().from(stores).where(eq(stores.slug, "lucknow-dark-store")).get();
   if (!source) redirect("/admin/stores?error=source");
   const rows = getDb().select().from(inventory).all().filter((row) => row.storeId === source.id);
-  const db = getDb();
   for (const row of rows) {
-    const existing = db.select().from(inventory).all().find((item) => item.variantId === row.variantId && item.storeId === storeId);
-    if (existing) {
-      db.update(inventory)
-        .set({ qty: row.qty, inStock: row.inStock })
-        .where(and(eq(inventory.variantId, row.variantId), eq(inventory.storeId, storeId)))
-        .run();
-    } else db.insert(inventory).values({ variantId: row.variantId, storeId, qty: row.qty, inStock: row.inStock }).run();
+    setStoreInventory({
+      storeId,
+      variantId: row.variantId,
+      qty: row.qty,
+      inStock: row.inStock,
+      reason: "admin_adjust",
+      referenceType: "copy",
+      referenceId: String(source.id),
+      note: "copy stock",
+    });
   }
   audit(user.id, "stock.copy", "store", String(storeId), `${rows.length} rows`);
   go("/admin/stores", "Stock copied from Lucknow");

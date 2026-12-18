@@ -76,7 +76,7 @@ export async function createApiOrder(
                 v.name as variantName, COALESCE(cp.price_paise, v.price_paise) as unitPaise
          FROM variants v JOIN products p ON p.id = v.product_id
          LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ?
-         WHERE v.id = ? AND v.enabled = 1 AND p.enabled = 1`,
+         WHERE v.id = ? AND v.enabled = 1 AND p.enabled = 1 AND p.deleted_at IS NULL`,
       )
       .get(pin.cityId, line.variantId) as
       | {

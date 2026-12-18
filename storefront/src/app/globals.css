@@ -123,6 +123,65 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   .cm-rain { display: none; }
 }
 
+.cm-cat-scroll { overflow-x: auto; border: 1px solid #e5e6e3; border-radius: 16px; background: #fff; }
+.cm-cats { width: 100%; min-width: 680px; border-collapse: collapse; }
+.cm-cats th {
+  text-align: left;
+  font-size: 11px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #6e726f;
+  font-weight: 700;
+  padding: 10px 8px;
+  background: #f7f8f7;
+  border-bottom: 1px solid #e5e6e3;
+}
+.cm-cats td { padding: 8px; border-top: 1px solid #e5e6e3; vertical-align: middle; }
+.cm-cats tbody tr:hover td { background: #f7f8f7; }
+.cm-cats img, .cm-ph {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: #f5f6f4;
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.cm-cats img { object-fit: cover; }
+.cm-ph {
+  display: inline-grid;
+  place-items: center;
+  color: #0f6b68;
+  font-weight: 800;
+  font-size: 14px;
+}
+.cm-cats td:nth-child(2) { font-weight: 700; }
+.cm-cats td:nth-child(1) { width: 36px; padding-right: 0; }
+.cm-cats button {
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #e5e6e3;
+  background: #fff;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cm-cats td:first-child button { width: 28px; padding: 0; border: 0; background: transparent; color: #6e726f; }
+.cm-cats button:hover { border-color: #0f6b68; color: #0f6b68; }
+.cm-cats button:focus-visible { outline: 2px solid #0f6b68; outline-offset: 2px; }
+.cm-cats td:last-child { white-space: nowrap; text-align: right; }
+.cm-cats td:last-child button + button { margin-left: 6px; }
+.cm-sub { color: #6e726f; font-weight: 500; font-size: 12px; }
+.cm-cat-on, .cm-cat-off {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 18px;
+}
+.cm-cat-on { background: #e5f3f2; color: #0f6b68; }
+.cm-cat-off { background: #f8ebe7; color: #b8422b; }
+
 @media print {
   .no-print { display: none !important; }
   body { background: white; }

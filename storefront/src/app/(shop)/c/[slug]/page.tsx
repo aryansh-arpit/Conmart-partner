@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBrowser } from "@/components/catalog-browser";
+import { loadCategoryShelf } from "@/lib/catalog-shelf";
 import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
-import { isListedInCity, parseListingQuery } from "@/lib/listing";
+import { parseListingQuery } from "@/lib/listing";
 import { cityProfile } from "@/lib/city-ui";
-import { categoryAndDescendantIds, categoryChildren, categoryNode, facetDefsFor, loadListing } from "@/lib/read";
+import { categoryAndDescendantIds, categoryChildren, categoryNode, facetDefsFor } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -25,20 +26,18 @@ export default async function CategoryPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug } = await params;
-  const category = categoryNode(slug);
-  if (!category) notFound();
   const shop = await shopContext();
+  const shelf = loadCategoryShelf(shop.cityId, slug);
+  if (!shelf) notFound();
+  const { category, listed, items, rootId } = shelf;
   const child = Boolean(category.parentId);
-  const rootId = category.parentId || category.id;
   const rootName = category.parentName || category.name;
   const siblings = categoryChildren(rootId);
-  const listed = loadListing({ cityId: shop.cityId, categoryId: rootId, includeChildren: true }).filter(isListedInCity);
   const scopeOf = (id: number) => new Set(categoryAndDescendantIds(id));
   const countIn = (id: number) => {
     const scope = scopeOf(id);
     return listed.filter((item) => scope.has(item.categoryId)).length;
   };
-  const items = listed.filter((item) => scopeOf(category.id).has(item.categoryId));
   const chips = [
     ...(child && category.parentSlug
       ? [{ href: `/c/${category.parentSlug}`, label: `All ${category.parentName}`, count: listed.length, active: false }]
@@ -61,6 +60,8 @@ export default async function CategoryPage({
       defs={defs}
       query={parseListingQuery(await searchParams)}
       cart={cart}
+      citySlug={city.slug}
+      feed={{ scope: "category", slug }}
     />
   );
 }

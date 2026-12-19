@@ -43,6 +43,10 @@ function tableExists(sqlite: Database.Database, table: string): boolean {
   return Boolean(row);
 }
 
+export function dbOpened(): boolean {
+  return Boolean(globalForDb.conmartSqlite);
+}
+
 export function getSqlite(): Database.Database {
   getDb();
   if (!globalForDb.conmartSqlite) throw new Error("Database failed to open");

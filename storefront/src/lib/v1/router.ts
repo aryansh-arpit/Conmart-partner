@@ -252,6 +252,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         total: found.total,
         page,
         limit,
+        cleanedQuery: found.cleanedQuery,
+        expandedTerms: found.expandedTerms,
       });
     }
 

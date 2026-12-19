@@ -267,10 +267,27 @@ function HelpPanel({ city, rain, onClose, onPincode }: { city: CityProfile; rain
     { from: "bot", text: `Conmart ${city.name}. Ask about delivery, pincodes, orders or payment.` },
   ]);
   const [text, setText] = useState("");
-  function reply(question: string) {
-    const hit = REPLIES.find((row) => row.test.test(question));
-    const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "I'll connect you to our team. Call the store number in the footer.";
-    setMessages((rows) => [...rows, { from: "me", text: question }, { from: "bot", text: answer }]);
+  const [pending, setPending] = useState(false);
+  async function reply(question: string) {
+    setMessages((rows) => [...rows, { from: "me", text: question }]);
+    setPending(true);
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ q: question, city: city.slug, cityName: city.name, rain }),
+      });
+      const payload = (await response.json()) as { reply?: string; products?: { slug: string; title: string }[] };
+      const links = (payload.products || []).slice(0, 4).map((product) => product.title).join(" · ");
+      const answer = payload.reply || "I'll connect you to our team. Call the store number in the footer.";
+      setMessages((rows) => [...rows, { from: "bot", text: links ? `${answer}` : answer }]);
+    } catch {
+      const hit = REPLIES.find((row) => row.test.test(question));
+      const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "I'll connect you to our team. Call the store number in the footer.";
+      setMessages((rows) => [...rows, { from: "bot", text: answer }]);
+    } finally {
+      setPending(false);
+    }
   }
   const chips = ["Delivery time", "Check my pincode", "Track my order", "Returns & refunds", "Payment options", "Cancel an order", "Bulk / contractor order"];
   return (
@@ -290,9 +307,9 @@ function HelpPanel({ city, rain, onClose, onPincode }: { city: CityProfile; rain
           ))}
         </div>
       </div>
-      <form className="flex gap-2 border-t border-line p-2" onSubmit={(event) => { event.preventDefault(); if (!text.trim()) return; reply(text.trim()); setText(""); }}>
+      <form className="flex gap-2 border-t border-line p-2" onSubmit={(event) => { event.preventDefault(); if (!text.trim() || pending) return; void reply(text.trim()); setText(""); }}>
         <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Type your question..." className="h-11 flex-1 rounded-full border border-line bg-white px-3" />
-        <button className="grid h-11 w-11 place-items-center rounded-full bg-coral font-bold text-white">↑</button>
+        <button disabled={pending} className="grid h-11 w-11 place-items-center rounded-full bg-coral font-bold text-white">↑</button>
       </form>
     </section>
   );

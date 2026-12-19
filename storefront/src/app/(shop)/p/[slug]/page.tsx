@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import sanitizeHtml from "sanitize-html";
 import { CustomBuilder } from "@/components/custom-builder";
 import { PdpDetails } from "@/components/pdp-details";
+import { PdpFaqs } from "@/components/pdp-faqs";
 import { PdpInteractive } from "@/components/pdp-interactive";
 import { ProductCard } from "@/components/product-card";
 import type { CustomConfig } from "@/lib/catalog-import";
@@ -103,15 +104,7 @@ export default async function ProductPage({
           </div>
         ) : null}
         <PdpDetails detailsHtml={details} fallbackLabel={t(shop.lang, "product_details")} />
-        <details className="mt-3 rounded-[14px] border border-line bg-white p-3">
-          <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_faqs")}</summary>
-          {product.faqs.length ? product.faqs.map((faq) => (
-            <div key={faq.question} className="mt-2">
-              <p className="font-semibold">{faq.question}</p>
-              <p className="text-sm text-steel">{faq.answer}</p>
-            </div>
-          )) : <p className="mt-2 text-sm text-steel">{t(shop.lang, "no_faqs")}</p>}
-        </details>
+        <PdpFaqs faqs={product.faqs} title={t(shop.lang, "product_faqs")} />
       </PdpInteractive>
       {related.length ? (
         <section className="mt-8">

@@ -7,6 +7,7 @@ import { LoginProvider, useLogin } from "@/components/customer-login";
 import { CartClearProvider, ClearCartButton, useCartClear } from "@/components/clear-cart";
 import { PageContainer } from "@/components/page-container";
 import { LiveSearch } from "@/components/live-search";
+import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-sheet";
 import { checkPincode } from "@/lib/actions/store";
 import type { CityProfile } from "@/lib/city-ui";
 import { noticeText } from "@/lib/city-ui";
@@ -159,6 +160,7 @@ function ShopChromeInner({
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const rain = weather === "rain";
   const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
   return (
@@ -197,6 +199,7 @@ function ShopChromeInner({
               </Link>
             </div>
             <div className="hidden min-w-0 flex-1 md:block"><LiveSearch citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
+            <div className="hidden md:block"><VoiceOrderTrigger onClick={() => setVoiceOpen(true)} /></div>
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
             <HeaderAccount />
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
@@ -207,7 +210,10 @@ function ShopChromeInner({
               </Link>
             </div>
           </div>
-          <div className="cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
+          <div className="cm-page flex items-center gap-2 pb-2 md:hidden">
+            <div className="min-w-0 flex-1"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
+            <VoiceOrderTrigger compact onClick={() => setVoiceOpen(true)} />
+          </div>
           {menu ? (
             <nav className="cm-page hidden max-h-64 overflow-auto border-t border-line bg-white py-3 md:block">
               <div className="flex flex-wrap gap-2">
@@ -248,6 +254,7 @@ function ShopChromeInner({
           {help ? "×" : "Help"}
         </button>
         {help ? <HelpPanel city={city} rain={rain} onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
+        <VoiceOrderSheet citySlug={city.slug} open={voiceOpen} onClose={() => setVoiceOpen(false)} />
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
       </div>
   );

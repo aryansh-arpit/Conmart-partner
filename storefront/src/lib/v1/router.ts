@@ -37,6 +37,7 @@ import {
 } from "../push";
 import { clientIp, rateLimit } from "../security";
 import { suggestCatalog, type SuggestProduct } from "../search-suggest";
+import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
 import { absoluteImageUrl } from "../site-url";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
@@ -255,6 +256,16 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         cleanedQuery: found.cleanedQuery,
         expandedTerms: found.expandedTerms,
       });
+    }
+
+    if (key === "POST voice-order/parse") {
+      const body = await readJson(request, 16_000);
+      const checked = validateVoiceOrderText(body.text);
+      if (!checked.ok) return apiError("invalid", checked.error, 400);
+      const requested = String(body.city || url.searchParams.get("city") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null);
+      if ("error" in city) return apiError("city", city.error, 404);
+      return apiOk(parseAndMatchVoiceOrder(checked.text, city.slug));
     }
 
     if (key === "POST auth/otp") {

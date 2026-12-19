@@ -21,7 +21,8 @@ import { saveOrderPlan } from "../fleet";
 import { customPrice, type CustomMeasure } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { gstFromInclusive } from "../pricing";
-import { lookupPin } from "../read";
+import { lookupPin, lucknowId } from "../read";
+import { addCartVariant, decrementCartByVariant as decrementCartVariant, setCartQtyByItem, setCartQtyByVariant as writeCartQtyByVariant } from "../cart-write";
 import { getDb, nowIso, one, sql } from "../db";
 import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
@@ -62,36 +63,50 @@ export async function addToCartForm(formData: FormData) {
   if (variantId) await addToCart(variantId, qty);
 }
 
+async function shopCityId(): Promise<number> {
+  const pinRaw = await readPin();
+  const pin = pinRaw ? lookupPin(pinRaw) : null;
+  return pin?.status === "ok" ? pin.cityId : lucknowId();
+}
+
 export async function addToCart(variantId: number, qty = 1) {
   const id = await ensureCartId();
-  const db = getDb();
-  const existingCart = db.select().from(carts).where(eq(carts.id, id)).get();
-  if (!existingCart) {
-    const customer = await currentCustomer();
-    db.insert(carts).values({ id, customerId: customer?.id ?? null, updatedAt: nowIso() }).run();
-  }
-  const amount = Math.min(999, Math.max(1, Math.floor(qty) || 1));
-  const existing = db.select().from(cartItems).where(eq(cartItems.cartId, id)).all().find((row) => row.variantId === variantId);
-  if (existing) {
-    db.update(cartItems).set({ qty: Math.min(999, existing.qty + amount) }).where(eq(cartItems.id, existing.id)).run();
-  } else {
-    db.insert(cartItems).values({ cartId: id, variantId, qty: amount }).run();
-  }
-  db.update(carts).set({ updatedAt: nowIso() }).where(eq(carts.id, id)).run();
-  revalidatePath("/", "layout");
+  const customer = await currentCustomer();
+  const result = addCartVariant({
+    cartId: id,
+    variantId,
+    qty,
+    cityId: await shopCityId(),
+    customerId: customer?.id ?? null,
+  });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }
 
 export async function updateCartItem(formData: FormData) {
   const id = await cartId();
-  if (!id) return;
+  if (!id) return { ok: false as const, error: "Cart not found." };
   const itemId = Number(formData.get("itemId"));
   const qty = Number(formData.get("qty"));
-  const db = getDb();
-  const item = db.select().from(cartItems).where(eq(cartItems.id, itemId)).get();
-  if (!item || item.cartId !== id) return;
-  if (!Number.isFinite(qty) || qty <= 0) db.delete(cartItems).where(eq(cartItems.id, itemId)).run();
-  else db.update(cartItems).set({ qty: Math.min(999, Math.floor(qty)) }).where(eq(cartItems.id, itemId)).run();
-  revalidatePath("/", "layout");
+  const result = setCartQtyByItem({ cartId: id, itemId, qty, cityId: await shopCityId() });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+export async function setCartQtyByVariant(variantId: number, qty: number) {
+  const id = await cartId();
+  if (!id) return { ok: false as const, error: "Cart not found." };
+  const result = writeCartQtyByVariant({ cartId: id, variantId, qty, cityId: await shopCityId() });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+export async function decrementCartByVariant(variantId: number) {
+  const id = await cartId();
+  if (!id) return { ok: false as const, error: "Cart not found." };
+  const result = decrementCartVariant({ cartId: id, variantId, cityId: await shopCityId() });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }
 
 export async function requestOtp(formData: FormData): Promise<{ error?: string; sent?: boolean; dev?: boolean; devCode?: string }> {

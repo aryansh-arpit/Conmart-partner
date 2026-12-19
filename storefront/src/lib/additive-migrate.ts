@@ -64,6 +64,21 @@ const TABLES = [
     FOREIGN KEY (rider_id) REFERENCES riders(id)
   )`,
   `CREATE INDEX IF NOT EXISTS rider_offers_order ON rider_offers (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS product_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    brand TEXT NOT NULL DEFAULT '',
+    axes TEXT NOT NULL DEFAULT '[]'
+  )`,
+  `CREATE TABLE IF NOT EXISTS product_group_members (
+    group_id INTEGER NOT NULL REFERENCES product_groups(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL UNIQUE REFERENCES products(id) ON DELETE CASCADE,
+    options TEXT NOT NULL DEFAULT '{}',
+    swatch_hex TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (group_id, product_id)
+  )`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -89,6 +104,10 @@ export function ensureAdditive(sqlite: Database.Database): void {
     } else if (tableExists(sqlite, "cities")) {
       sqlite.exec(TABLES[0]);
       sqlite.exec(TABLES[1]);
+    }
+    if (tableExists(sqlite, "products")) {
+      sqlite.exec(TABLES[TABLES.length - 2]);
+      sqlite.exec(TABLES[TABLES.length - 1]);
     }
     if (tableExists(sqlite, "pincodes") && columnNames(sqlite, "pincodes").has("lat")) seedPincodeCentres(sqlite);
     sqlite.exec("COMMIT");

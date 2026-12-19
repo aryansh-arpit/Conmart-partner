@@ -6,6 +6,7 @@ import { productSearchSql } from "./search-suggest";
 import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
 import { listedFacetValues, type ListingItem } from "./listing";
+import { attachListingGroups, productGroupFor, type ProductGroupView } from "./product-groups";
 
 export type PinJudge =
   | { status: "invalid"; code: string }
@@ -226,6 +227,7 @@ export type VariantView = {
   pricePaise: number;
   comparePaise: number | null;
   qty: number;
+  imageUrl: string | null;
 };
 
 export type ProductView = {
@@ -247,7 +249,31 @@ export type ProductView = {
   variants: VariantView[];
   categoryName: string | null;
   categorySlug: string | null;
+  group: ProductGroupView | null;
 };
+
+function matchVariantImage(
+  variant: { sku: string; name: string; grade: string; size: string },
+  images: { url: string; thumb: string | null }[],
+): string | null {
+  const sku = variant.sku.trim().toLowerCase();
+  if (sku.length >= 3) {
+    const bySku = images.find((image) => image.url.toLowerCase().includes(sku) || (image.thumb || "").toLowerCase().includes(sku));
+    if (bySku) return bySku.url;
+  }
+  const tokens = [variant.grade, variant.name, variant.size]
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value.length >= 3 && value !== "standard");
+  for (const token of tokens) {
+    const slug = token.replace(/[^a-z0-9]+/g, "-");
+    const hit = images.find((image) => {
+      const path = `${image.url} ${image.thumb || ""}`.toLowerCase();
+      return path.includes(token) || (slug.length >= 3 && path.includes(slug));
+    });
+    if (hit) return hit.url;
+  }
+  return null;
+}
 
 export function productBySlug(slug: string, cityId: number): ProductView | null {
   bootstrap();
@@ -264,7 +290,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
   const faqs = many<{ question: string; answer: string }>(sql`
     SELECT question, answer FROM faqs WHERE product_id = ${product.id} ORDER BY sort_order
   `);
-  const variants = many<VariantView>(sql`
+  const variants = many<Omit<VariantView, "imageUrl">>(sql`
     SELECT v.id, v.name, v.sku, v.brand, v.size, v.grade,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
@@ -275,7 +301,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
     WHERE v.product_id = ${product.id} AND v.enabled = 1
     ORDER BY pricePaise
-  `);
+  `).map((variant) => ({ ...variant, imageUrl: matchVariantImage(variant, images) }));
   const category = one<{ categoryName: string; categorySlug: string }>(sql`
     SELECT c.name as categoryName, c.slug as categorySlug FROM categories c
     JOIN product_categories pc ON pc.category_id = c.id
@@ -289,6 +315,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
     variants,
     categoryName: category?.categoryName || null,
     categorySlug: category?.categorySlug || null,
+    group: productGroupFor(product.id, cityId),
   };
 }
 
@@ -373,7 +400,8 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
         WHERE pc.product_id = p.id AND c.enabled = 1
           AND (${categoryId} = 0 OR ${inScope()})
         ORDER BY CASE WHEN c.parent_id IS NULL THEN 1 ELSE 0 END, c.id
-        LIMIT 1) as categoryId
+        LIMIT 1) as categoryId,
+      (SELECT m.group_id FROM product_group_members m WHERE m.product_id = p.id) as groupId
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
@@ -386,7 +414,11 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
         JOIN categories c ON c.id = pc.category_id
         WHERE pc.product_id = p.id AND ${inScope()}
       ))
-    ORDER BY p.name
+    ORDER BY CASE WHEN (
+      SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
+      JOIN stores s ON s.id = inv.store_id
+      WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1
+    ) > 0 THEN 0 ELSE 1 END, p.name
   `);
 }
 
@@ -418,15 +450,16 @@ export function facetDefsFor(categoryId: number) {
 export function loadListing(input: { cityId: number; categoryId?: number; includeChildren?: boolean; query?: string }): ListingItem[] {
   const rows = listingItems(input);
   const facets = facetsFor(rows.map((row) => row.id));
-  return rows.map((row) => {
+  return attachListingGroups(rows.map((row) => {
     const { variantSize, ...item } = row;
     return {
       ...item,
       featured: Boolean(row.featured),
       categoryId: Number(row.categoryId) || 0,
+      groupId: Number(row.groupId) || null,
       facets: listedFacetValues(facets.get(row.id) || {}, { size: variantSize, name: row.name }),
     };
-  });
+  }));
 }
 
 const RELATED: { test: RegExp; picks: { q: string; reason: string }[] }[] = [
@@ -444,32 +477,124 @@ const RELATED: { test: RegExp; picks: { q: string; reason: string }[] }[] = [
     { q: "primer", reason: "To seal the surface before the finish" },
     { q: "putty", reason: "To smooth the wall before painting" },
   ] },
-  { test: /wire|switch|mcb|electrical|light/i, picks: [
-    { q: "tape", reason: "To insulate a joint" },
+  { test: /hinge|drawer|channel|slide|runner|handle|lock|closer|kitchen accessor|cabinet hardware|furniture/i, picks: [
+    { q: "hinge", reason: "A matching hinge for the same cabinet or door" },
+    { q: "handle", reason: "A handle or knob that finishes the shutter" },
+    { q: "screw", reason: "Screws that fix the fitting to the board" },
+    { q: "channel", reason: "A drawer channel that pairs with this fitting" },
+  ] },
+  { test: /wire|switch|mcb|electrical|light|led|cob/i, picks: [
     { q: "switch", reason: "To finish the point" },
+    { q: "holder", reason: "A holder or accessory for the same lighting point" },
   ] },
   { test: /plywood|board|mdf/i, picks: [
     { q: "fevicol", reason: "To bond the boards" },
     { q: "screw", reason: "To fix the board to the frame" },
   ] },
-  { test: /plumb|pipe|cpvc|tap|basin/i, picks: [
-    { q: "tape", reason: "To seal a threaded joint" },
+  { test: /plumb|pipe|cpvc|tap|basin|sanitary|faucet|valve/i, picks: [
     { q: "cpvc", reason: "To complete the pipe run" },
+    { q: "valve", reason: "A valve or fitting for the same line" },
   ] },
 ];
 
-export function relatedProducts(input: { cityId: number; productId: number; categoryName: string; name: string }) {
-  const rule = RELATED.find((row) => row.test.test(`${input.categoryName} ${input.name}`));
-  const picks = rule?.picks || [{ q: "tape", reason: "A small extra that usually goes with the job" }];
+const RELATED_LIMIT = 5;
+
+function relatedCardSelect(cityId: number) {
+  return sql`
+    SELECT p.id, p.slug, p.name, p.brand, p.summary,
+      v.id as variantId,
+      COALESCE(cp.price_paise, v.price_paise) as pricePaise,
+      v.compare_paise as comparePaise,
+      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
+        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
+      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
+        JOIN stores s ON s.id = inv.store_id
+        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+    FROM products p
+    JOIN variants v ON v.id = (
+      SELECT v2.id FROM variants v2
+      LEFT JOIN city_prices cp2 ON cp2.variant_id = v2.id AND cp2.city_id = ${cityId}
+      WHERE v2.product_id = p.id AND v2.enabled = 1
+      ORDER BY COALESCE(cp2.price_paise, v2.price_paise)
+      LIMIT 1
+    )
+    LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
+    WHERE p.enabled = 1 AND p.deleted_at IS NULL
+  `;
+}
+
+function relatedCategoryIds(productId: number): { categoryIds: number[]; parentIds: number[] } {
+  const rows = many<{ id: number; parentId: number | null }>(sql`
+    SELECT c.id, c.parent_id as parentId
+    FROM product_categories pc
+    JOIN categories c ON c.id = pc.category_id AND c.enabled = 1
+    WHERE pc.product_id = ${productId}
+  `);
+  const categoryIds = [...new Set(rows.map((row) => row.id))];
+  const parentIds = [...new Set(rows.map((row) => row.parentId).filter((id): id is number => Boolean(id)))];
+  return { categoryIds, parentIds };
+}
+
+function relatedFromIds(input: { cityId: number; productId: number; seen: Set<number>; categoryIds?: number[]; brand?: string; limit: number }): ProductCard[] {
+  if (input.limit <= 0) return [];
+  const categoryClause = input.categoryIds?.length
+    ? sql`AND EXISTS (SELECT 1 FROM product_categories pc WHERE pc.product_id = p.id AND pc.category_id IN (${idIn(input.categoryIds)}))`
+    : sql``;
+  const brand = (input.brand || "").trim();
+  const brandClause = brand ? sql`AND lower(p.brand) = lower(${brand})` : sql``;
+  const excluded = [...input.seen];
+  return many<ProductCard>(sql`
+    ${relatedCardSelect(input.cityId)}
+      AND p.id NOT IN (${idIn(excluded.length ? excluded : [-1])})
+      ${categoryClause}
+      ${brandClause}
+    ORDER BY CASE WHEN (
+      SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
+      JOIN stores s ON s.id = inv.store_id
+      WHERE inv.variant_id = v.id AND s.city_id = ${input.cityId} AND s.enabled = 1 AND inv.in_stock = 1
+    ) > 0 THEN 0 ELSE 1 END,
+    CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id) THEN 0 ELSE 1 END,
+    p.name
+    LIMIT ${input.limit}
+  `);
+}
+
+export function relatedProducts(input: { cityId: number; productId: number; categoryName: string; name: string; brand?: string }) {
+  bootstrap();
+  const haystack = `${input.categoryName} ${input.name}`;
+  const rule = RELATED.find((row) => row.test.test(haystack));
   const seen = new Set<number>([input.productId]);
   const cards: (ProductCard & { reason: string })[] = [];
-  for (const pick of picks) {
-    const matches = productCards({ cityId: input.cityId, query: pick.q, limit: 4 }).filter((card) => card.qty > 0 && !seen.has(card.id));
-    const match = matches[0];
-    if (!match) continue;
-    seen.add(match.id);
-    cards.push({ ...match, reason: pick.reason });
-    if (cards.length >= 5) break;
+  const push = (card: ProductCard, reason: string) => {
+    if (seen.has(card.id) || cards.length >= RELATED_LIMIT) return;
+    seen.add(card.id);
+    cards.push({ ...card, reason });
+  };
+  if (rule) {
+    for (const pick of rule.picks) {
+      const matches = productCards({ cityId: input.cityId, query: pick.q, limit: 8 }).filter((card) => card.qty > 0 && !seen.has(card.id));
+      const match = matches.find((card) => card.id !== input.productId);
+      if (!match) continue;
+      push(match, pick.reason);
+      if (cards.length >= RELATED_LIMIT) return cards;
+    }
+  }
+  const { categoryIds, parentIds } = relatedCategoryIds(input.productId);
+  const fill = (rows: ProductCard[], reason: string) => {
+    for (const row of rows) {
+      push(row, reason);
+      if (cards.length >= RELATED_LIMIT) return;
+    }
+  };
+  if (cards.length < RELATED_LIMIT && categoryIds.length) {
+    fill(relatedFromIds({ cityId: input.cityId, productId: input.productId, seen, categoryIds, limit: RELATED_LIMIT }), "More from this category");
+  }
+  if (cards.length < RELATED_LIMIT && parentIds.length) {
+    const siblingIds = descendantCategoryIds(parentIds);
+    fill(relatedFromIds({ cityId: input.cityId, productId: input.productId, seen, categoryIds: siblingIds, limit: RELATED_LIMIT }), "More from this range");
+  }
+  if (cards.length < RELATED_LIMIT && (input.brand || "").trim()) {
+    fill(relatedFromIds({ cityId: input.cityId, productId: input.productId, seen, brand: input.brand, limit: RELATED_LIMIT }), "More from this brand");
   }
   return cards;
 }

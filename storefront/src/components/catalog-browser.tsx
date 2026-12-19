@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChipScroller } from "@/components/chip-scroller";
 import { InfiniteProductGrid } from "@/components/infinite-product-grid";
+import { MobileFilterChips } from "@/components/mobile-filter-chips";
 import type { FacetDef } from "@/lib/facet-config";
 import { listingFeedHref, orderedListing, pageWindow, toListingCard } from "@/lib/infinite-scroll";
 import {
@@ -76,7 +77,8 @@ export function CatalogBrowser({
       <div className="cm-catalog">
         <FilterPanel path={path} query={query} defs={visible} counts={counts} className="hidden md:block" />
         <div className="cm-catalog-main space-y-3">
-          <details className="rounded-2xl border border-line bg-white md:hidden">
+          <MobileFilterChips path={path} query={query} counts={counts} />
+          <details id="catalog-filters" className="rounded-2xl border border-line bg-white md:hidden">
             <summary className="cursor-pointer px-3 py-3 text-sm font-semibold">Filters and sort</summary>
             <div className="border-t border-line p-3">
               <FilterPanel path={path} query={query} defs={visible} counts={counts} />

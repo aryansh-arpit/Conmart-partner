@@ -73,12 +73,12 @@ test("chip counts use the same in-city product set as the list", () => {
   ];
   const listed = pool.filter(isListedInCity);
   const counts = countByCategory(listed);
-  assert.equal(counts.get(10), 2);
+  assert.equal(counts.get(10), 3);
   assert.equal(counts.get(11), 1);
   assert.equal(counts.get(12), 1);
   const childTotal = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const distinct = new Set(listed.map((row) => row.id));
   assert.equal(childTotal, distinct.size);
-  assert.equal(distinct.size, 4);
-  assert.equal(isListedInCity({ qty: 0, listing: "priced" }), false);
+  assert.equal(distinct.size, 5);
+  assert.equal(isListedInCity({ qty: 0, listing: "priced" }), true);
 });

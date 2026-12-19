@@ -5,6 +5,7 @@ import { TrustAndCalculators } from "@/components/calculators";
 import { DeliveryPill } from "@/components/shop-chrome";
 import { ProductCard } from "@/components/product-card";
 import { cityProfile } from "@/lib/city-ui";
+import { collapseGroupedListings } from "@/lib/product-groups";
 import { loadListing, productCards } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
 
@@ -24,7 +25,7 @@ export default async function HomePage() {
   const recommended = productCards({ cityId: shop.cityId, limit: 12 });
   const sections = shop.categories.map((category) => ({
     category,
-    products: loadListing({ cityId: shop.cityId, categoryId: category.id, includeChildren: true }).slice(0, 12),
+    products: collapseGroupedListings(loadListing({ cityId: shop.cityId, categoryId: category.id, includeChildren: true })).slice(0, 12),
   }));
   return (
     <div className="pb-8">

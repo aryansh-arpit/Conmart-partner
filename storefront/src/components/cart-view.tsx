@@ -21,6 +21,8 @@ export type CartViewLine = {
   shadeCode?: string;
   shadeName?: string;
   shadeHex?: string;
+  shadePicker?: string;
+  shadeRequired?: boolean;
 };
 
 export type CartPreview =
@@ -222,6 +224,10 @@ export function CartView({
                   <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel" data-shade-line>
                     <span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />
                     Shade: {line.shadeCode} {line.shadeName}
+                  </p>
+                ) : line.shadePicker ? (
+                  <p className="mt-0.5 text-[12.5px] text-steel" data-shade-default>
+                    Default: White{line.shadeRequired ? "" : " (optional)"}
                   </p>
                 ) : null}
                 <p className="text-sm">{formatInr(line.unitPaise)}</p>

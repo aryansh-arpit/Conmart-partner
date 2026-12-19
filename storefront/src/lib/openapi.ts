@@ -39,7 +39,7 @@ export function openApiDocument() {
       "/home": { get: op("Active app banners and home offers for a city. Cache-Control public, max-age=60. Banners: id, title, subtitle, imageUrl (absolute), ctaLabel, ctaLink, startsAt, endsAt. Offers: code, title, description, discountType (percent|flat), value (percent hundredths of a percent, flat paise), minOrder (paise), endsAt.") },
       "/categories": { get: op("Category tree roots") },
       "/categories/{slug}": { get: op("One category, its children, and products from that category plus every descendant subcategory. Query limit (default 48, max 100) and offset. data.total is the unpaged count. imageUrl is absolute or null.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
-      "/products/{slug}": { get: op("Product detail. Includes shadePicker, shadeRequired, and shades ({ id, shadeCode, shadeName, hex, family, popular, pricePaise, comparePaise, available }).", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
+      "/products/{slug}": { get: op("Product detail. Includes shadePicker, shadeRequired, and shades ({ id, shadeCode, shadeName, hex, family, popular, pricePaise, comparePaise, available }). When shadePicker is set, shades are returned even if shadeRequired is false.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/search": { get: op("Catalog search. Query q, page (default 1) and limit (default 20, max 50). data.total is the unpaged product count. Hindi and Hinglish synonyms (sariya/saria/sariye, cement/siment, balu/baalu, gitti, eent/int, and the rest of the search synonym list) expand the query. tmt, tap, int, ply, fan and sand match as whole words. Typeahead stays on GET /api/search/suggest and returns 8 products. Product imageUrl is absolute or null.") },
       "/auth/otp": { post: op("Request a customer OTP. No SMS unless CUSTOMER_OTP_DISPATCH=true. Phones in TEST_PHONE_NUMBERS use TEST_OTP_CODE, never send SMS, and work while dispatch is on. Off unless those env vars are set.", { requestBody: { content: json } }) },
       "/auth/verify": { post: op("Verify OTP and issue a bearer token plus cookie", { requestBody: { content: json } }) },
@@ -51,7 +51,7 @@ export function openApiDocument() {
       },
       "/cart": { get: op("Read the cart", { security: bearer }) },
       "/cart/items": {
-        post: op("Add a variant to the cart. Optional shadeId, shadeCode, shadeName, shadeHex. Same paint in two shades is stored as two lines.", { security: bearer, requestBody: { content: json } }),
+        post: op("Add a variant to the cart. Optional shadeId, shadeCode, shadeName, shadeHex. shadeRequired=0 paints can be added with or without a shade. Same paint in two shades, or White plus a tint, is stored as two lines.", { security: bearer, requestBody: { content: json } }),
         patch: op("Set a line quantity. 0 removes it.", { security: bearer, requestBody: { content: json } }),
       },
       "/cart/items/{id}": { delete: op("Remove a cart line", { security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }] }) },

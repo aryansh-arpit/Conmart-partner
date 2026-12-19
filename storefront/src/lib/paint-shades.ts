@@ -5,8 +5,12 @@ import {
   STARTER_SHADES,
   TINT_NAME_HINTS,
   TINT_SKUS,
+  inferPaintShadeConfig,
+  type InferPaintShadeInput,
   type ShadeCatalog,
 } from "./paint-shade-data";
+
+export { inferPaintShadeConfig, type InferPaintShadeInput, type InferredPaintShadeConfig } from "./paint-shade-data";
 
 export type ShadeChoice = {
   shadeId: number | null;
@@ -83,8 +87,60 @@ export function ensurePaintCatalog(): void {
     enableBySku(ENAMEL_SKUS, "enamel_ready");
     enableByName(TINT_NAME_HINTS, "asian_paints_tint");
     enableByName(ENAMEL_NAME_HINTS, "enamel_ready");
+    inferEmptyShadePickers();
   });
   tx();
+}
+
+function productCategoryNames(productId: number): string[] {
+  return (
+    getSqlite()
+      .prepare(
+        `SELECT c.name as name FROM categories c
+         JOIN product_categories pc ON pc.category_id = c.id
+         WHERE pc.product_id = ?`,
+      )
+      .all(productId) as { name: string }[]
+  ).map((row) => row.name);
+}
+
+function inferEmptyShadePickers(): void {
+  const sqlite = getSqlite();
+  const rows = sqlite
+    .prepare(`SELECT id, name, brand, shade_picker as shadePicker FROM products WHERE deleted_at IS NULL AND (shade_picker IS NULL OR shade_picker = '')`)
+    .all() as { id: number; name: string; brand: string; shadePicker: string }[];
+  const update = sqlite.prepare(`UPDATE products SET shade_picker = ?, shade_required = ? WHERE id = ? AND (shade_picker IS NULL OR shade_picker = '')`);
+  for (const row of rows) {
+    const inferred = inferPaintShadeConfig({
+      name: row.name,
+      brand: row.brand,
+      categoryNames: productCategoryNames(row.id),
+    });
+    if (inferred.shadePicker) update.run(inferred.shadePicker, inferred.shadeRequired, row.id);
+  }
+}
+
+/** Apply explicit shade columns or infer them when shade_picker is omitted. */
+export function syncProductPaintShade(
+  productId: number,
+  explicit: { shadePicker?: string | null; shadeRequired?: InferPaintShadeInput["shadeRequired"]; preserveExisting?: boolean } = {},
+): void {
+  if (!columnReady("products", "shade_picker")) return;
+  const sqlite = getSqlite();
+  const row = sqlite
+    .prepare(`SELECT name, brand, shade_picker as shadePicker, shade_required as shadeRequired FROM products WHERE id = ?`)
+    .get(productId) as { name: string; brand: string; shadePicker: string; shadeRequired: number } | undefined;
+  if (!row) return;
+  const explicitPicker = String(explicit.shadePicker || "").trim();
+  if (!explicitPicker && explicit.preserveExisting !== false && row.shadePicker) return;
+  const inferred = inferPaintShadeConfig({
+    name: row.name,
+    brand: row.brand,
+    categoryNames: productCategoryNames(productId),
+    shadePicker: explicitPicker || undefined,
+    shadeRequired: explicitPicker ? (explicit.shadeRequired ?? row.shadeRequired) : explicit.shadeRequired,
+  });
+  sqlite.prepare(`UPDATE products SET shade_picker = ?, shade_required = ? WHERE id = ?`).run(inferred.shadePicker || "", inferred.shadeRequired, productId);
 }
 
 function enableBySku(skus: readonly string[], picker: ShadeCatalog) {

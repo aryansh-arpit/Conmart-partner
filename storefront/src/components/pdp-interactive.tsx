@@ -147,7 +147,7 @@ export function PdpInteractive({
           <p className="mt-3 text-sm leading-6">{summary}</p>
           {group ? <ProductGroupSelector group={group} currentProductId={productId} /> : null}
           {!group && !custom && variants.length > 1 ? <VariantSelector axes={axes} variants={variants} selected={selected} onSelect={onSelectOption} /> : null}
-          {shadePicker ? <ShadePicker catalog={shadePicker} shades={shades} selected={shade} required={shadeRequired} onSelect={setShade} /> : null}
+          {shadePicker ? <ShadePicker catalog={shadePicker} shades={shades} selected={shade} required={shadeRequired} onSelect={setShade} onClear={() => setShade(null)} /> : null}
           <PdpTrustStrip cityName={cityName} radiusKm={radiusKm} deliveryMinutes={deliveryMinutes} />
           {children}
         </div>
@@ -160,7 +160,7 @@ export function PdpInteractive({
           qty={line?.qty || 0}
           pricePaise={shadePrice}
           cartTotalPaise={cartTotalPaise}
-          summary={shade ? `${shade.shadeCode} ${shade.shadeName}` : optionSummary}
+          summary={shade ? `${shade.shadeCode} ${shade.shadeName}` : shadePicker && !shadeRequired ? "Default: White (optional)" : optionSummary}
           outOfStock={variant.qty <= 0}
           shade={shade}
           needsShade={needsShade}

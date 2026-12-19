@@ -103,6 +103,11 @@ test("migration 0015 seeds shades, enables paint pickers, keeps two shade cart l
     .get() as { picker: string; required: number };
   assert.equal(enamelProduct.picker, "enamel_ready");
   assert.equal(enamelProduct.required, 1);
+  const baseWhite = sqlite
+    .prepare(`SELECT shade_picker as picker, shade_required as required FROM products WHERE sku = 'PRD-0091' LIMIT 1`)
+    .get() as { picker: string; required: number };
+  assert.equal(baseWhite.picker, "asian_paints_tint");
+  assert.equal(baseWhite.required, 0);
 
   const cityId = lucknowId();
   const missing = addCartVariant({ cartId: "shade-cart", variantId: colour.variantId, qty: 1, cityId });

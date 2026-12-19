@@ -26,6 +26,8 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
           shadeCode: line.shadeCode,
           shadeName: line.shadeName,
           shadeHex: line.shadeHex,
+          shadePicker: line.shadePicker,
+          shadeRequired: line.shadeRequired,
         }))}
         preview={
           preview.ok

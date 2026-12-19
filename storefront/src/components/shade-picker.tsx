@@ -41,12 +41,14 @@ export function ShadePicker({
   selected,
   required,
   onSelect,
+  onClear,
 }: {
   catalog: string;
   shades: ShadeCard[];
   selected: SelectedShade | null;
   required: boolean;
   onSelect: (shade: SelectedShade) => void;
+  onClear?: () => void;
 }) {
   const enamel = catalog === "enamel_ready";
   const [open, setOpen] = useState(false);
@@ -73,11 +75,42 @@ export function ShadePicker({
     setOpen(false);
   };
 
+  const optionalHint = required ? "No shade selected" : "No shade selected · Default: White (optional)";
+
   if (enamel) {
     return (
-      <div className="mt-4" data-shade-picker="enamel_ready">
-        <p className="text-sm font-extrabold">Shade</p>
+      <div className="mt-4" data-shade-picker="enamel_ready" data-shade-required={required ? "1" : "0"}>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-extrabold">Shade</p>
+          {!required && selected && onClear ? (
+            <button type="button" data-clear-shade onClick={onClear} className="text-sm font-semibold text-navy">
+              Clear · Default White
+            </button>
+          ) : null}
+        </div>
+        {!selected ? (
+          <p className="mt-1 text-sm text-steel" data-shade-optional>
+            {required ? "Select a shade" : "Default: White (optional)"}
+          </p>
+        ) : (
+          <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold" data-shade-selected>
+            <ShadeDot hex={selected.shadeHex} size={16} />
+            {selected.shadeCode} {selected.shadeName}
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap gap-2">
+          {!required ? (
+            <button
+              type="button"
+              data-shade-chip="default-white"
+              data-select-shade
+              onClick={() => onClear?.()}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[12px] font-semibold ${!selected ? "border-navy bg-navy text-white" : "border-line bg-white"}`}
+            >
+              <ShadeDot hex="#F8F8F6" size={14} />
+              White (default)
+            </button>
+          ) : null}
           {shades.map((shade) => {
             const active = selected?.shadeCode === shade.shadeCode;
             return (
@@ -110,31 +143,41 @@ export function ShadePicker({
   }
 
   return (
-    <div className="mt-4" data-shade-picker="asian_paints_tint">
+    <div className="mt-4" data-shade-picker="asian_paints_tint" data-shade-required={required ? "1" : "0"}>
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-sm font-extrabold">Shade</span>
           {selected ? (
             <>
               <ShadeDot hex={selected.shadeHex} size={18} />
-              <span className="truncate text-sm font-semibold">
+              <span className="truncate text-sm font-semibold" data-shade-selected>
                 {selected.shadeCode} {selected.shadeName}
               </span>
             </>
           ) : (
-            <span className="text-sm text-steel">No shade selected</span>
+            <span className="text-sm text-steel" data-shade-optional>
+              {optionalHint}
+            </span>
           )}
         </div>
-        <button
-          type="button"
-          data-select-shade
-          onClick={() => setOpen(true)}
-          className="h-10 shrink-0 rounded-xl border border-navy px-3 text-sm font-extrabold text-navy"
-        >
-          {selected ? "Change" : "Select Shade"}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {!required && selected && onClear ? (
+            <button type="button" data-clear-shade onClick={onClear} className="h-10 rounded-xl px-2 text-sm font-semibold text-navy">
+              Back to White
+            </button>
+          ) : null}
+          <button
+            type="button"
+            data-select-shade
+            onClick={() => setOpen(true)}
+            className="h-10 shrink-0 rounded-xl border border-navy px-3 text-sm font-extrabold text-navy"
+          >
+            {selected ? "Change" : "Select Shade"}
+          </button>
+        </div>
       </div>
       {required && !selected ? <p className="mt-2 text-sm font-semibold text-coral-dk">Pehle shade chunein · Select a shade first</p> : null}
+      {!required && !selected ? <p className="mt-2 text-sm text-steel">Add White as-is, or pick a shade if you want a tint.</p> : null}
 
       {open ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center" data-shade-sheet>

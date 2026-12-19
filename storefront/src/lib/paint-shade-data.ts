@@ -1,5 +1,67 @@
 export type ShadeCatalog = "asian_paints_tint" | "enamel_ready";
 
+export type InferPaintShadeInput = {
+  name?: string | null;
+  categoryNames?: string[] | string | null;
+  brand?: string | null;
+  shadePicker?: string | null;
+  shadeRequired?: number | boolean | string | null;
+};
+
+export type InferredPaintShadeConfig = {
+  shadePicker: string | null;
+  shadeRequired: 0 | 1;
+};
+
+const EXCLUDE_SHADE_PICKER =
+  /\bprimer|\bwall\s*putty\b|\bputty\b|waterproof|damp\s*proof|crack\s*fill|crackseal|hydroloc|dampblock|wood\s*polish|woodtech|melamyne|\bpu\b|\bsealer\b|thinner|turpentine|turpentile|\btools?\b|brush|roller|mixer|grinder|accessor|sandpaper|sanding|\btape\b|painting accessories/i;
+
+const ENAMEL_PAINT = /\benamel\b|synthetic enamels|apcolite.+(gloss|satin)|((glossy|satin|gloss).{0,24}enamel)|(enamel.{0,24}(glossy|satin|gloss))/i;
+
+const TINT_PAINT =
+  /emulsion|distemper|tintable|wall paint|interior emulsions|exterior emulsions|\btractor\b|\broyale\b|\bapex\b|\bace\b|duracast|crosstex|calista|\btechno\b/i;
+
+function categoryList(value: InferPaintShadeInput["categoryNames"]): string[] {
+  if (!value) return [];
+  return (Array.isArray(value) ? value : [value]).map((item) => String(item || "").trim()).filter(Boolean);
+}
+
+function explicitShadePicker(value: string | null | undefined): string {
+  return String(value || "").trim();
+}
+
+function shadeRequiredFlag(value: InferPaintShadeInput["shadeRequired"], fallback: 0 | 1): 0 | 1 {
+  if (value == null || value === "") return fallback;
+  if (value === true || value === 1) return 1;
+  const text = String(value).trim().toLowerCase();
+  if (text === "1" || text === "true" || text === "yes" || text === "required") return 1;
+  return 0;
+}
+
+function optionalWhiteName(name: string): boolean {
+  return /base\s*white/i.test(name) || /\bwhite\b/i.test(name);
+}
+
+/** Infer shade_picker / shade_required for catalog uploads and new paint SKUs. */
+export function inferPaintShadeConfig(input: InferPaintShadeInput): InferredPaintShadeConfig {
+  const explicit = explicitShadePicker(input.shadePicker);
+  if (explicit) {
+    return { shadePicker: explicit, shadeRequired: shadeRequiredFlag(input.shadeRequired, 1) };
+  }
+  const name = String(input.name || "");
+  const haystack = [name, input.brand || "", ...categoryList(input.categoryNames)].join(" ");
+  if (!haystack.trim() || EXCLUDE_SHADE_PICKER.test(haystack)) {
+    return { shadePicker: null, shadeRequired: 0 };
+  }
+  const enamel = ENAMEL_PAINT.test(haystack);
+  const tint = !enamel && TINT_PAINT.test(haystack);
+  if (!enamel && !tint) return { shadePicker: null, shadeRequired: 0 };
+  return {
+    shadePicker: enamel ? "enamel_ready" : "asian_paints_tint",
+    shadeRequired: optionalWhiteName(name) ? 0 : 1,
+  };
+}
+
 export type StarterShade = {
   catalog: ShadeCatalog;
   shadeCode: string;

@@ -197,7 +197,7 @@ export function productCards(input: {
 }): ProductCard[] {
   bootstrap();
   const { city, where } = catalogFilter(input);
-  return many<ProductCard>(sql`
+  return many<ProductCard & { shadeRequired: number | boolean }>(sql`
     SELECT p.id, p.slug, p.name, p.brand, p.summary,
       v.id as variantId,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
@@ -212,7 +212,7 @@ export function productCards(input: {
     ${where}
     ${catalogOrder(input.sort)}
     LIMIT ${input.limit} OFFSET ${input.offset || 0}
-  `);
+  `).map((card) => ({ ...card, shadePicker: card.shadePicker || "", shadeRequired: Boolean(card.shadeRequired) }));
 }
 
 export function categoryBySlug(slug: string) {
@@ -352,10 +352,12 @@ export type CartLine = {
   shadeCode: string;
   shadeName: string;
   shadeHex: string;
+  shadePicker: string;
+  shadeRequired: boolean;
 };
 
 export function cartLines(cartId: string, cityId: number): CartLine[] {
-  return many<CartLine>(sql`
+  return many<CartLine & { shadeRequired: number | boolean }>(sql`
     SELECT ci.id as itemId, ci.variant_id as variantId, ci.qty, p.id as productId, p.name, p.slug,
       v.name as variantName, p.gst_rate_bps as gstRateBps, p.weight_grams as weightGrams,
       COALESCE(p.listing, 'priced') as listing,
@@ -368,14 +370,15 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC LIMIT 1) as image,
       (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv JOIN stores s ON s.id = inv.store_id
         WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as stock,
-      ci.shade_id as shadeId, COALESCE(ci.shade_code, '') as shadeCode, COALESCE(ci.shade_name, '') as shadeName, COALESCE(ci.shade_hex, '') as shadeHex
+      ci.shade_id as shadeId, COALESCE(ci.shade_code, '') as shadeCode, COALESCE(ci.shade_name, '') as shadeName, COALESCE(ci.shade_hex, '') as shadeHex,
+      COALESCE(p.shade_picker, '') as shadePicker, COALESCE(p.shade_required, 0) as shadeRequired
     FROM cart_items ci
     JOIN carts c ON c.id = ci.cart_id
     JOIN variants v ON v.id = ci.variant_id
     JOIN products p ON p.id = v.product_id
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
     WHERE ci.cart_id = ${cartId} AND p.enabled = 1 AND p.deleted_at IS NULL AND v.enabled = 1
-  `);
+  `).map((line) => ({ ...line, shadePicker: line.shadePicker || "", shadeRequired: Boolean(line.shadeRequired) }));
 }
 
 export type ChildCategory = { id: number; slug: string; name: string };

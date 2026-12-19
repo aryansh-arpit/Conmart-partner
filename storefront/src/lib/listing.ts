@@ -178,7 +178,8 @@ export function sortListing(items: ListingItem[], sort: SortKey): ListingItem[] 
     if (sort === "price_desc") return b.pricePaise - a.pricePaise || a.name.localeCompare(b.name);
     if (sort === "newest") return b.id - a.id;
     if (sort === "discount") return discountRatio(b) - discountRatio(a) || a.pricePaise - b.pricePaise;
-    return Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name);
+    const stock = Number(b.qty > 0 || b.listing === "custom") - Number(a.qty > 0 || a.listing === "custom");
+    return stock || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name);
   });
   return copy;
 }

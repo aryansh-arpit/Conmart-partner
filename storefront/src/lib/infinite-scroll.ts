@@ -21,6 +21,7 @@ export type ListingCard = {
   image: string | null;
   variantId: number;
   listing: string;
+  qty: number;
   cartQty: number;
   itemId?: number;
 };
@@ -122,6 +123,7 @@ export function toListingCard(
     image: item.image,
     variantId: item.variantId,
     listing: item.listing,
+    qty: item.qty,
     cartQty: line?.qty || 0,
     ...(line ? { itemId: line.itemId } : {}),
   };
@@ -187,6 +189,7 @@ function isListingCard(value: unknown): value is ListingCard {
     && (card.image === null || typeof card.image === "string")
     && typeof card.variantId === "number"
     && typeof card.listing === "string"
+    && (card.qty === undefined || typeof card.qty === "number")
     && typeof card.cartQty === "number"
     && (card.itemId === undefined || card.itemId === null || typeof card.itemId === "number");
 }
@@ -221,6 +224,7 @@ export function parseListingPayload(value: unknown): {
         image: card.image,
         variantId: card.variantId,
         listing: card.listing,
+        qty: typeof card.qty === "number" ? card.qty : 1,
         cartQty: card.cartQty,
         ...(typeof card.itemId === "number" ? { itemId: card.itemId } : {}),
       };

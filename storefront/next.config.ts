@@ -14,7 +14,7 @@ function securityHeaders() {
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com"
       : "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://cdn-upload.hyperzod.app https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com",
+    "img-src 'self' data: blob: https://cdn-upload.hyperzod.app https://www.conmart.in https://conmart.in https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com",
     "font-src 'self'",
     "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
     "frame-src https://api.razorpay.com https://checkout.razorpay.com",
@@ -48,8 +48,13 @@ const nextConfig: NextConfig = {
     return [{ source: "/uploads/:path*", destination: "/media-files/:path*" }];
   },
   images: {
-    remotePatterns: [{ protocol: "https", hostname: "cdn-upload.hyperzod.app", pathname: "/**" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "cdn-upload.hyperzod.app", pathname: "/**" },
+      { protocol: "https", hostname: "www.conmart.in", pathname: "/uploads/**" },
+      { protocol: "https", hostname: "conmart.in", pathname: "/uploads/**" },
+    ],
     formats: ["image/webp"],
+    qualities: [75, 95],
     minimumCacheTTL: 60 * 60 * 24,
   },
 };

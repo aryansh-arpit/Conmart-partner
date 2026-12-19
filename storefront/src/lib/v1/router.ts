@@ -132,6 +132,10 @@ function publicProduct(slug: string, cityId: number) {
       thumb: absoluteImageUrl(image.thumb),
       imageUrl: absoluteImageUrl(image.url),
     })),
+    variants: product.variants.map((variant) => ({
+      ...variant,
+      imageUrl: absoluteImageUrl(variant.imageUrl),
+    })),
   };
 }
 

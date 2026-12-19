@@ -1,14 +1,11 @@
 import type { Metadata } from "next";
-import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import sanitizeHtml from "sanitize-html";
 import { CustomBuilder } from "@/components/custom-builder";
-import { PdpBuyBar } from "@/components/pdp-bar";
+import { PdpInteractive } from "@/components/pdp-interactive";
 import { ProductCard } from "@/components/product-card";
 import type { CustomConfig } from "@/lib/catalog-import";
 import { t } from "@/lib/i18n";
-import { formatInr } from "@/lib/money";
 import { productBySlug, relatedProducts } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
 import { absoluteSiteUrl } from "@/lib/site-url";
@@ -67,50 +64,45 @@ export default async function ProductPage({
           availability: (product.variants[0]?.qty || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
         },
   };
-  const related = relatedProducts({ cityId: shop.cityId, productId: product.id, categoryName: product.categoryName || "", name: product.name });
-  const variant = product.variants[0];
-  const line = variant ? shop.lines.find((item) => item.variantId === variant.id) : undefined;
+  const related = relatedProducts({ cityId: shop.cityId, productId: product.id, categoryName: product.categoryName || "", name: product.name, brand: product.brand });
+  const variantIds = new Set(product.variants.map((variant) => variant.id));
+  const cartLines = shop.lines
+    .filter((item) => variantIds.has(item.variantId))
+    .map((item) => ({ variantId: item.variantId, itemId: item.itemId, qty: item.qty, unitPaise: item.unitPaise }));
   return (
     <article className="pb-40 md:pb-28">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="cm-card overflow-hidden p-3">
-          {product.image ? (
-            <Image src={product.image} alt={product.name} width={960} height={960} priority sizes="(max-width: 768px) 100vw, 50vw" className="mx-auto aspect-square w-full object-contain" />
-          ) : (
-            <div className="grid aspect-square place-items-center text-6xl font-extrabold text-navy/20">C</div>
-          )}
-        </div>
-        <div>
-          <Link href={product.categorySlug ? `/c/${product.categorySlug}` : "/"} className="text-sm font-semibold text-navy">← {product.categoryName || "Shop"}</Link>
-          <h1 className="mt-2 text-[22px] font-extrabold leading-tight md:text-4xl">{product.name}</h1>
-          {variant && !custom ? (
-            <p className="mt-2 text-xl font-extrabold">
-              {variant.comparePaise && variant.comparePaise > variant.pricePaise ? <span className="mr-2 text-sm font-medium text-[#9A9E9B] line-through">{formatInr(variant.comparePaise)}</span> : null}
-              {formatInr(variant.pricePaise)}
-            </p>
-          ) : null}
-          <p className="mt-3 text-sm leading-6">{product.summary}</p>
-          {custom?.rates?.length ? (
-            <div className="mt-4">
-              <CustomBuilder productId={product.id} slug={product.slug} config={custom} error={first(query.error)} preset={{ rate: first(query.rate), width: first(query.width), height: first(query.height), length: first(query.length), sides: first(query.sides) }} />
+      <PdpInteractive
+        name={product.name}
+        categoryName={product.categoryName}
+        categorySlug={product.categorySlug}
+        summary={product.summary}
+        listing={product.listing}
+        images={product.images}
+        cover={product.image}
+        variants={product.variants}
+        cartLines={cartLines}
+        cartTotalPaise={shop.lines.reduce((sum, item) => sum + item.unitPaise * item.qty, 0)}
+      >
+        {custom?.rates?.length ? (
+          <div className="mt-4">
+            <CustomBuilder productId={product.id} slug={product.slug} config={custom} error={first(query.error)} preset={{ rate: first(query.rate), width: first(query.width), height: first(query.height), length: first(query.length), sides: first(query.sides) }} />
+          </div>
+        ) : null}
+        <details className="mt-4 rounded-[14px] border border-line bg-white p-3">
+          <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_details")}</summary>
+          <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: details }} />
+        </details>
+        <details className="mt-3 rounded-[14px] border border-line bg-white p-3">
+          <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_faqs")}</summary>
+          {product.faqs.length ? product.faqs.map((faq) => (
+            <div key={faq.question} className="mt-2">
+              <p className="font-semibold">{faq.question}</p>
+              <p className="text-sm text-steel">{faq.answer}</p>
             </div>
-          ) : null}
-          <details className="mt-4 rounded-[14px] border border-line bg-white p-3">
-            <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_details")}</summary>
-            <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: details }} />
-          </details>
-          <details className="mt-3 rounded-[14px] border border-line bg-white p-3">
-            <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_faqs")}</summary>
-            {product.faqs.length ? product.faqs.map((faq) => (
-              <div key={faq.question} className="mt-2">
-                <p className="font-semibold">{faq.question}</p>
-                <p className="text-sm text-steel">{faq.answer}</p>
-              </div>
-            )) : <p className="mt-2 text-sm text-steel">{t(shop.lang, "no_faqs")}</p>}
-          </details>
-        </div>
-      </div>
+          )) : <p className="mt-2 text-sm text-steel">{t(shop.lang, "no_faqs")}</p>}
+        </details>
+      </PdpInteractive>
       {related.length ? (
         <section className="mt-8">
           <h2 className="text-base font-extrabold">Frequently used with this</h2>
@@ -124,15 +116,6 @@ export default async function ProductPage({
             ))}
           </div>
         </section>
-      ) : null}
-      {variant && !custom && variant.qty > 0 ? (
-        <PdpBuyBar
-          variantId={variant.id}
-          itemId={line?.itemId}
-          qty={line?.qty || 0}
-          pricePaise={variant.pricePaise}
-          cartTotalPaise={shop.lines.reduce((sum, item) => sum + item.unitPaise * item.qty, 0)}
-        />
       ) : null}
     </article>
   );

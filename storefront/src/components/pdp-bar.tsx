@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { AddStepper } from "@/components/add-stepper";
 import { addToCart } from "@/lib/actions/store";
 import { formatInr } from "@/lib/money";
@@ -21,6 +21,7 @@ export function PdpBuyBar({
 }) {
   const [pending, start] = useTransition();
   const [localQty, setLocalQty] = useState(qty);
+  useEffect(() => setLocalQty(qty), [qty, variantId, itemId]);
   const inCart = localQty >= 1;
   const total = cartTotalPaise + (qty < 1 && localQty >= 1 ? pricePaise : 0);
   return (

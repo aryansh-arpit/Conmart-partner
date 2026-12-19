@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { LoginProvider, useLogin } from "@/components/customer-login";
+import { CartClearProvider, ClearCartButton, useCartClear } from "@/components/clear-cart";
 import { PageContainer } from "@/components/page-container";
 import { LiveSearch } from "@/components/live-search";
 import { checkPincode } from "@/lib/actions/store";
@@ -97,21 +98,7 @@ export function ShopChrome({
   children: ReactNode;
   footer: ReactNode;
 }) {
-  const [count, setCount] = useState(serverCount);
-  useEffect(() => setCount(serverCount), [serverCount]);
-  useEffect(() => {
-    const onCount = (event: Event) => {
-      const next = Number((event as CustomEvent).detail);
-      if (Number.isFinite(next) && next >= 0) setCount(next);
-    };
-    window.addEventListener("conmart:cart-count", onCount);
-    return () => window.removeEventListener("conmart:cart-count", onCount);
-  }, []);
   const [weather, setWeather] = useState<WeatherKind>("loading");
-  const [notice, setNotice] = useState(true);
-  const [menu, setMenu] = useState(false);
-  const [help, setHelp] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const forced = params.get("cmwx");
@@ -140,11 +127,42 @@ export function ShopChrome({
       })
       .catch(() => setWeather("clear"));
   }, [city.slug]);
+  return (
+    <LoginProvider loggedIn={loggedIn}>
+      <WeatherContext.Provider value={weather}>
+        <CartClearProvider initialCount={serverCount}>
+          <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather}>
+            {children}
+          </ShopChromeInner>
+        </CartClearProvider>
+      </WeatherContext.Provider>
+    </LoginProvider>
+  );
+}
+
+function ShopChromeInner({
+  city,
+  pin,
+  categories,
+  children,
+  footer,
+  weather,
+}: {
+  city: CityProfile;
+  pin: PinSummary;
+  categories: { slug: string; name: string }[];
+  children: ReactNode;
+  footer: ReactNode;
+  weather: WeatherKind;
+}) {
+  const { count } = useCartClear();
+  const [notice, setNotice] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const rain = weather === "rain";
   const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
   return (
-    <LoginProvider loggedIn={loggedIn}>
-    <WeatherContext.Provider value={weather}>
       <div className="cm-shop safe-bottom md:pb-8">
         {notice ? (
           <div className={`no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
@@ -155,7 +173,7 @@ export function ShopChrome({
           </div>
         ) : null}
         <header className={`no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen ? "z-50" : "z-30"}`}>
-          <div className="cm-page flex items-center gap-3 py-2 md:py-2.5">
+          <div className="cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
             <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
             <Link href="/" className="shrink-0">
               <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
@@ -172,17 +190,23 @@ export function ShopChrome({
               {pin?.status === "ok" ? <p className="truncate text-xs text-steel">📍 {pin.code}</p> : null}
             </div>
             <HeaderAccount compact />
-            <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white md:hidden">
-              Cart
-              {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
-            </Link>
+            <div className="flex shrink-0 items-center gap-0.5 md:hidden">
+              <ClearCartButton />
+              <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white">
+                Cart
+                {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
+              </Link>
+            </div>
             <div className="hidden min-w-0 flex-1 md:block"><LiveSearch citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
             <HeaderAccount />
-            <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
-              Cart
-              {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
-            </Link>
+            <div className="hidden shrink-0 items-center gap-0.5 md:flex">
+              <ClearCartButton />
+              <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
+                Cart
+                {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
+              </Link>
+            </div>
           </div>
           <div className="cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
           {menu ? (
@@ -227,8 +251,6 @@ export function ShopChrome({
         {help ? <HelpPanel city={city} rain={rain} onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
       </div>
-    </WeatherContext.Provider>
-    </LoginProvider>
   );
 }
 

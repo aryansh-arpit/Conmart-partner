@@ -7,6 +7,7 @@ import { ProceedCheckout } from "@/components/customer-login";
 import { MoneyRow } from "@/components/shop";
 import { updateCartItem } from "@/lib/actions/store";
 import { cartTotals, clampQty, maxQtyFor, minOrderState, setLineQty } from "@/lib/cart-math";
+import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_COUNT_EVENT, CART_RESTORED_EVENT } from "@/lib/cart-clear";
 import { formatInr } from "@/lib/money";
 
 export type CartViewLine = {
@@ -36,7 +37,7 @@ export type CartViewLabels = {
 };
 
 const DEBOUNCE_MS = 350;
-export const CART_COUNT_EVENT = "conmart:cart-count";
+export { CART_COUNT_EVENT };
 
 export function CartView({
   lines: serverLines,
@@ -67,9 +68,17 @@ export function CartView({
   const serverRef = useRef(serverLines);
   serverRef.current = serverLines;
 
+  const holdLocal = useRef(false);
+
   // Re-sync from the server when nothing is pending.
   useEffect(() => {
     if (inflight.current > 0 || timers.current.size > 0) return;
+    if (holdLocal.current) {
+      const localEmpty = latest.current.length === 0;
+      const serverEmpty = serverLines.length === 0;
+      if (localEmpty !== serverEmpty) return;
+      holdLocal.current = false;
+    }
     setLines(serverLines);
     confirmed.current = new Map(serverLines.map((line) => [line.itemId, line.qty]));
   }, [serverLines]);
@@ -120,6 +129,46 @@ export function CartView({
 
   const latest = useRef(serverLines);
   latest.current = lines;
+  const clearedSnapshot = useRef<CartViewLine[] | null>(null);
+
+  useEffect(() => {
+    const cancelPending = () => {
+      for (const timer of timers.current.values()) window.clearTimeout(timer);
+      timers.current.clear();
+      wanted.current.clear();
+    };
+    const onCleared = () => {
+      cancelPending();
+      clearedSnapshot.current = latest.current;
+      latest.current = [];
+      holdLocal.current = true;
+      setLines([]);
+      setError("");
+    };
+    const onFailed = () => {
+      if (!clearedSnapshot.current) return;
+      latest.current = clearedSnapshot.current;
+      holdLocal.current = false;
+      setLines(clearedSnapshot.current);
+      clearedSnapshot.current = null;
+    };
+    const onRestored = () => {
+      if (!clearedSnapshot.current) return;
+      latest.current = clearedSnapshot.current;
+      holdLocal.current = true;
+      setLines(clearedSnapshot.current);
+      confirmed.current = new Map(clearedSnapshot.current.map((line) => [line.itemId, line.qty]));
+      clearedSnapshot.current = null;
+    };
+    window.addEventListener(CART_CLEARED_EVENT, onCleared);
+    window.addEventListener(CART_CLEAR_FAILED_EVENT, onFailed);
+    window.addEventListener(CART_RESTORED_EVENT, onRestored);
+    return () => {
+      window.removeEventListener(CART_CLEARED_EVENT, onCleared);
+      window.removeEventListener(CART_CLEAR_FAILED_EVENT, onFailed);
+      window.removeEventListener(CART_RESTORED_EVENT, onRestored);
+    };
+  }, []);
   /** delta is relative to the latest optimistic quantity; "remove" drops the line. */
   const change = useCallback((line: CartViewLine, delta: number | "remove") => {
     setError("");

@@ -99,6 +99,6 @@ test("clearing the cart removes every line and undo restores the exact items and
     .all(cartId) as { variantId: number; qty: number }[];
   assert.deepEqual(
     after,
-    [...before].sort((a, b) => a.variantId - b.variantId),
+    [...before].sort((a, b) => a.variantId - b.variantId).map((line) => ({ variantId: line.variantId, qty: line.qty })),
   );
 });

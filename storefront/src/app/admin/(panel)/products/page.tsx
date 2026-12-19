@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ImportDrop } from "@/components/admin-import";
-import { archiveProductAction, bulkEditAction, duplicateProductAction, quickSetPrice, quickSetStock, restoreProductAction, toggleProduct } from "@/lib/actions/admin-phase1";
+import { archiveProductAction, autoGroupAction, bulkEditAction, duplicateProductAction, quickSetPrice, quickSetStock, restoreProductAction, toggleProduct } from "@/lib/actions/admin-phase1";
 import { adminHref, listAdminProducts, listImportRuns } from "@/lib/admin-phase1";
 import { resolveAdminScope } from "@/lib/admin-scope";
 import { requireStaff } from "@/lib/auth";
@@ -92,6 +92,17 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <button className="h-11 rounded-lg bg-navy text-sm font-semibold text-white">Filter</button>
       </form>
       {owner ? <ImportDrop stores={stores} cityId={cityId} /> : null}
+      {owner ? (
+        <div className="flex flex-wrap gap-2" data-auto-group>
+          <form action={autoGroupAction}>
+            <input type="hidden" name="dryRun" value="1" />
+            <button className="h-11 rounded-lg border border-line bg-white px-3 text-sm font-semibold">Preview Auto-Group</button>
+          </form>
+          <form action={autoGroupAction}>
+            <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Auto-Group Products</button>
+          </form>
+        </div>
+      ) : null}
       <p className="text-sm text-steel">{listed.total} products · page {listed.page} of {pages}</p>
       <form id="bulk" action={bulkEditAction} />
       <input form="bulk" type="hidden" name="return" value={here} />

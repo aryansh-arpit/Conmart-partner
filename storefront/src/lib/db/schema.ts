@@ -95,6 +95,8 @@ export const products = sqliteTable(
     deletedAt: text("deleted_at"),
     minOrderQty: integer("min_order_qty"),
     maxOrderQty: integer("max_order_qty"),
+    shadePicker: text("shade_picker").notNull().default(""),
+    shadeRequired: integer("shade_required", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [index("products_name").on(table.name)],
 );
@@ -147,6 +149,38 @@ export const productImages = sqliteTable("product_images", {
   sortOrder: integer("sort_order").notNull().default(0),
   isCover: integer("is_cover", { mode: "boolean" }).notNull().default(false),
 });
+
+export const paintShades = sqliteTable(
+  "paint_shades",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    brand: text("brand").notNull().default("Asian Paints"),
+    catalog: text("catalog").notNull().default("asian_paints_tint"),
+    shadeCode: text("shade_code").notNull(),
+    shadeName: text("shade_name").notNull(),
+    hex: text("hex").notNull().default(""),
+    family: text("family").notNull().default(""),
+    popular: integer("popular", { mode: "boolean" }).notNull().default(false),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [uniqueIndex("paint_shades_brand_catalog_code").on(table.brand, table.catalog, table.shadeCode)],
+);
+
+export const paintShadePrices = sqliteTable(
+  "paint_shade_prices",
+  {
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+    shadeId: integer("shade_id")
+      .notNull()
+      .references(() => paintShades.id),
+    pricePaise: integer("price_paise").notNull(),
+    comparePaise: integer("compare_paise"),
+    available: integer("available", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [primaryKey({ columns: [table.productId, table.shadeId] })],
+);
 
 export const variants = sqliteTable("variants", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -367,8 +401,12 @@ export const cartItems = sqliteTable(
       .notNull()
       .references(() => variants.id),
     qty: integer("qty").notNull(),
+    shadeId: integer("shade_id"),
+    shadeCode: text("shade_code").notNull().default(""),
+    shadeName: text("shade_name").notNull().default(""),
+    shadeHex: text("shade_hex").notNull().default(""),
   },
-  (table) => [uniqueIndex("cart_variant").on(table.cartId, table.variantId)],
+  (table) => [uniqueIndex("cart_variant_shade").on(table.cartId, table.variantId, table.shadeCode)],
 );
 
 export const orders = sqliteTable(
@@ -427,6 +465,9 @@ export const orderItems = sqliteTable("order_items", {
   unitPaise: integer("unit_paise").notNull(),
   gstRateBps: integer("gst_rate_bps").notNull().default(1800),
   weightGrams: integer("weight_grams").notNull().default(0),
+  shadeCode: text("shade_code").notNull().default(""),
+  shadeName: text("shade_name").notNull().default(""),
+  shadeHex: text("shade_hex").notNull().default(""),
 });
 
 export const orderEvents = sqliteTable("order_events", {
@@ -856,6 +897,9 @@ export const opsPickLines = sqliteTable(
     manual: integer("manual", { mode: "boolean" }).notNull().default(false),
     pickedBy: integer("picked_by").references(() => opsStaff.id),
     pickedAt: text("picked_at"),
+    shadeCode: text("shade_code").notNull().default(""),
+    shadeName: text("shade_name").notNull().default(""),
+    shadeHex: text("shade_hex").notNull().default(""),
   },
   (table) => [index("ops_pick_lines_list").on(table.pickListId), index("ops_pick_lines_fulfilment").on(table.fulfilmentId)],
 );

@@ -7,11 +7,12 @@ import type { CustomConfig } from "./catalog-import";
 import { customPrice, type CustomMeasure } from "./custom-pricing";
 import { getDb, getSqlite, nowIso } from "./db";
 import { cartItems, carts, customers, orderEvents, orderItems, orders } from "./db/schema";
+import { addCartVariant } from "./cart-write";
+import { lookupPin, lucknowId } from "./read";
 import { saveOrderPlan } from "./fleet";
 import { gstFromInclusive } from "./pricing";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
-import { lookupPin } from "./read";
 import { getSetting } from "./settings";
 
 export function storeConfig() {
@@ -64,17 +65,29 @@ export function ensureApiCart(input: { cartId?: string | null; customerId?: numb
   return id;
 }
 
-export function addCartItem(cartId: string, variantId: number, qty: number): { ok: true } | { ok: false; error: string } {
+export function addCartItem(
+  cartId: string,
+  variantId: number,
+  qty: number,
+  shade?: { shadeId?: number | null; shadeCode?: string | null; shadeName?: string | null; shadeHex?: string | null },
+  cityId?: number,
+): { ok: true } | { ok: false; error: string } {
   const amount = Math.floor(Number(qty));
   if (!Number.isInteger(variantId) || variantId <= 0) return { ok: false, error: "Choose a product." };
   if (!Number.isInteger(amount) || amount < 1 || amount > 999) return { ok: false, error: "Quantity must be between 1 and 999." };
   const variant = getSqlite().prepare("SELECT id FROM variants WHERE id = ? AND enabled = 1").get(variantId);
   if (!variant) return { ok: false, error: "That product is not available." };
-  const db = getDb();
-  const existing = db.select().from(cartItems).where(eq(cartItems.cartId, cartId)).all().find((row) => row.variantId === variantId);
-  if (existing) db.update(cartItems).set({ qty: Math.min(999, existing.qty + amount) }).where(eq(cartItems.id, existing.id)).run();
-  else db.insert(cartItems).values({ cartId, variantId, qty: amount }).run();
-  db.update(carts).set({ updatedAt: nowIso() }).where(eq(carts.id, cartId)).run();
+  const added = addCartVariant({
+    cartId,
+    variantId,
+    qty: amount,
+    cityId: cityId || lucknowId(),
+    shadeId: shade?.shadeId,
+    shadeCode: shade?.shadeCode,
+    shadeName: shade?.shadeName,
+    shadeHex: shade?.shadeHex,
+  });
+  if (!added.ok) return added;
   return { ok: true };
 }
 
@@ -246,7 +259,14 @@ export async function placeCartOrder(input: {
     payment: input.payment,
     dropLat: input.dropLat,
     dropLon: input.dropLon,
-    lines: prepared.lines.map((line) => ({ variantId: line.variantId, qty: line.qty })),
+    lines: prepared.lines.map((line) => ({
+      variantId: line.variantId,
+      qty: line.qty,
+      shadeId: line.shadeId,
+      shadeCode: line.shadeCode,
+      shadeName: line.shadeName,
+      shadeHex: line.shadeHex,
+    })),
   });
   if (!placed.ok) return placed;
   clearCart(input.cartId);

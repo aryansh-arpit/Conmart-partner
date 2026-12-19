@@ -292,7 +292,12 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const requested = (url.searchParams.get("city") || String(body.city || "")).replace(/[^a-z0-9-]/gi, "").slice(0, 40);
       const city = cityBySlug(requested || null, key === "GET cart");
       if (key === "POST cart/items") {
-        const added = addCartItem(cartId, num(body.variantId), num(body.qty) || 1);
+        const added = addCartItem(cartId, num(body.variantId), num(body.qty) || 1, {
+          shadeId: num(body.shadeId) || null,
+          shadeCode: String(body.shadeCode || ""),
+          shadeName: String(body.shadeName || ""),
+          shadeHex: String(body.shadeHex || ""),
+        }, "error" in city ? undefined : city.id);
         if (!added.ok) return apiError("invalid", added.error, 400);
       } else if (key === "PATCH cart/items") {
         const updated = setCartQty(cartId, num(body.itemId), num(body.qty));
@@ -364,8 +369,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         dropLat: coord(body.dropLat),
         dropLon: coord(body.dropLon),
         lines: lines.map((line) => {
-          const row = line as { variantId?: unknown; qty?: unknown };
-          return { variantId: num(row.variantId), qty: num(row.qty) };
+          const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
+          return {
+            variantId: num(row.variantId),
+            qty: num(row.qty),
+            shadeId: num(row.shadeId) || null,
+            shadeCode: String(row.shadeCode || ""),
+            shadeName: String(row.shadeName || ""),
+            shadeHex: String(row.shadeHex || ""),
+          };
         }),
       });
       if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);

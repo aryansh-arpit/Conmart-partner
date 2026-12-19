@@ -282,7 +282,7 @@ export function commitImportRun(id: number) {
     return { ok: false as const, error: "Every row has an error. Nothing was imported.", preview: loaded.preview };
   }
   const result = importCatalogRows(valid, loaded.store.id);
-  const summary = `Created ${result.created}, updated ${result.updated}, skipped ${loaded.preview.errors}.`;
+  const summary = `Created ${result.created}, updated ${result.updated}, skipped ${loaded.preview.errors}, grouped ${result.grouped}.`;
   getSqlite()
     .prepare(`UPDATE admin_import_runs SET status = 'committed', created_count = ?, updated_count = ?, error_count = ?, summary = ? WHERE id = ?`)
     .run(result.created, result.updated, result.errors.length + loaded.preview.errors, summary, id);
@@ -1176,17 +1176,21 @@ export function loadInvoice(orderId: number) {
   if (!order) return null;
   const items = sqlite
     .prepare(
-      `SELECT oi.name, oi.sku, oi.qty, oi.unit_paise as unitPaise, oi.gst_rate_bps as gstRateBps, COALESCE(p.hsn, '') as hsn
+      `SELECT oi.name, oi.sku, oi.qty, oi.unit_paise as unitPaise, oi.gst_rate_bps as gstRateBps, COALESCE(p.hsn, '') as hsn,
+              COALESCE(oi.shade_code, '') as shadeCode, COALESCE(oi.shade_name, '') as shadeName, COALESCE(oi.shade_hex, '') as shadeHex
        FROM order_items oi
        LEFT JOIN variants v ON v.id = oi.variant_id
        LEFT JOIN products p ON p.id = v.product_id
        WHERE oi.order_id = ? ORDER BY oi.id`,
     )
-    .all(orderId) as { name: string; sku: string; qty: number; unitPaise: number; gstRateBps: number; hsn: string }[];
+    .all(orderId) as { name: string; sku: string; qty: number; unitPaise: number; gstRateBps: number; hsn: string; shadeCode: string; shadeName: string; shadeHex: string }[];
   const settings = allSettings();
   const intraState = isIntraState(settings.state_code, order.stateCode);
   const invoice = buildInvoice({
-    items,
+    items: items.map((item) => ({
+      ...item,
+      name: item.shadeCode ? `${item.name} · Shade: ${item.shadeCode} ${item.shadeName}` : item.name,
+    })),
     discountPaise: order.discountPaise,
     deliveryPaise: order.deliveryPaise,
     deliveryGstBps: Number(settings.delivery_gst_bps || 1800) || 0,

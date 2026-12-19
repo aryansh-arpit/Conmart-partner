@@ -26,6 +26,7 @@ import { storeMedia } from "../media";
 import { audit } from "../notify";
 import { parseRupees } from "../money";
 import { parseCsv, parseWorkbook } from "../tabular";
+import { autoGroupProducts, autoGroupSummary } from "../catalog/auto-group";
 
 function go(path: string, message: string): never {
   const safe = safeAdminPath(path) || "/admin";
@@ -174,13 +175,21 @@ export async function previewImportAction(formData: FormData) {
   redirect(`/admin/products/import?run=${saved.id}`);
 }
 
+export async function autoGroupAction(formData: FormData) {
+  const user = await requireStaff("cities.manage");
+  const dryRun = String(formData.get("dryRun") || "") === "1";
+  const result = autoGroupProducts({ dryRun });
+  audit(user.id, dryRun ? "catalog.autogroup.preview" : "catalog.autogroup", "product", "", autoGroupSummary(result));
+  go("/admin/products", autoGroupSummary(result));
+}
+
 export async function commitImportAction(formData: FormData) {
   const user = await requireStaff("cities.manage");
   const id = Number(formData.get("run") || 0);
   const result = commitImportRun(id);
   if (!result.ok) fail(`/admin/products/import?run=${id}`, result.error);
   audit(user.id, "catalog.import", "import", String(id), `${result.created} created, ${result.updated} updated, store ${result.store.id}`);
-  go("/admin/products", `Imported ${result.created} new and ${result.updated} updated into ${result.store.name}`);
+  go("/admin/products", `Imported ${result.created} new and ${result.updated} updated into ${result.store.name}. Auto-grouped ${result.grouped} products.`);
 }
 
 export async function uploadProductImages(formData: FormData) {

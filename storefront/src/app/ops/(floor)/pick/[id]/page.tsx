@@ -106,6 +106,12 @@ export default async function PickDetailPage({
             <span className="min-w-20 rounded-xl bg-[#141414] px-3 py-2 text-center text-xl font-extrabold text-white">{line.locationCode || "?"}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-xl font-extrabold leading-tight">{line.productName}</span>
+              {line.shadeCode ? (
+                <span className="mt-0.5 flex items-center gap-1.5 text-base font-semibold">
+                  <span className="inline-block h-3.5 w-3.5 rounded-full border border-black/20" style={{ background: line.shadeHex || "#E8E6E1" }} />
+                  Shade: {line.shadeCode} {line.shadeName}
+                </span>
+              ) : null}
               <span className="block text-base font-semibold">
                 {line.sku || line.variantName} · {line.orderNumber}{line.isTest ? " · TEST" : ""}
                 {line.shortReason ? ` · ${line.shortReason}` : ""}

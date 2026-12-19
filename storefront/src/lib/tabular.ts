@@ -5,6 +5,7 @@ import { getDb, getSqlite } from "./db";
 import { categories, faqs, productCategories, productImages, products, variants } from "./db/schema";
 import { parseRupees } from "./money";
 import { uniqueSlug } from "./slug";
+import { autoGroupProducts } from "./catalog/auto-group";
 
 export const CATALOG_COLUMNS = [
   "sku",
@@ -176,7 +177,7 @@ function truthy(value: string | undefined, fallback: boolean): boolean {
   return !["0", "false", "no", "out"].includes(value.toLowerCase());
 }
 
-export function importCatalogRows(rows: Record<string, string>[], storeId: number): { created: number; updated: number; errors: string[] } {
+export function importCatalogRows(rows: Record<string, string>[], storeId: number): { created: number; updated: number; errors: string[]; grouped: number; groupsCreated: number; groupsUpdated: number } {
   const db = getDb();
   const errors: string[] = [];
   let created = 0;
@@ -327,5 +328,6 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
       }
     });
   });
-  return { created, updated, errors };
+  const grouped = autoGroupProducts();
+  return { created, updated, errors, grouped: grouped.productsGrouped, groupsCreated: grouped.groupsCreated, groupsUpdated: grouped.groupsUpdated };
 }

@@ -8,6 +8,7 @@ import { addToCart } from "@/lib/actions/store";
 import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
 import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
+import type { SelectedShade } from "@/components/shade-picker";
 
 export function PdpBuyBar({
   variantId,
@@ -20,6 +21,8 @@ export function PdpBuyBar({
   whatsapp,
   productName,
   productUrl,
+  shade,
+  needsShade,
 }: {
   variantId: number;
   itemId?: number;
@@ -31,6 +34,8 @@ export function PdpBuyBar({
   whatsapp?: string;
   productName?: string;
   productUrl?: string;
+  shade?: SelectedShade | null;
+  needsShade?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [localQty, setLocalQty] = useState(qty);
@@ -81,6 +86,10 @@ export function PdpBuyBar({
         ) : null}
         {outOfStock ? (
           <p className="rounded-xl bg-[#f3f4f2] px-3 py-3 text-center text-xs font-extrabold text-steel">Currently out of stock</p>
+        ) : needsShade ? (
+          <button type="button" disabled className="h-12 min-h-11 rounded-xl bg-coral px-4 text-sm font-extrabold text-white opacity-60" data-add-disabled-shade>
+            Pehle shade chunein
+          </button>
         ) : inCart ? (
           <>
             <AddStepper variantId={variantId} itemId={itemId} initialQty={localQty} />
@@ -95,7 +104,7 @@ export function PdpBuyBar({
             onClick={() => {
               setLocalQty(1);
               start(async () => {
-                const result = await addToCart(variantId, 1);
+                const result = await addToCart(variantId, 1, shade || undefined);
                 if (!result.ok) setLocalQty(0);
               });
             }}

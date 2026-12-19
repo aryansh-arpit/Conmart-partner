@@ -55,7 +55,15 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         <a className="mt-2 inline-block font-semibold text-navy" href={`https://wa.me/${whatsapp}?text=${text}`}>WhatsApp the store</a>
       </section>
       <ul className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm">
-        {items.map((item) => <li key={item.id} className="flex justify-between gap-3"><span>{item.qty} × {item.name}</span><span>{formatInr(item.unitPaise * item.qty)}</span></li>)}
+        {items.map((item) => (
+          <li key={item.id} className="flex justify-between gap-3">
+            <span>
+              {item.qty} × {item.name}
+              {item.shadeCode ? <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: item.shadeHex || "#E8E6E1" }} />Shade: {item.shadeCode} {item.shadeName}</span> : null}
+            </span>
+            <span>{formatInr(item.unitPaise * item.qty)}</span>
+          </li>
+        ))}
       </ul>
       {targets.length && can(user.role, "orders.update") ? (
         <form action={setOrderStatus} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">

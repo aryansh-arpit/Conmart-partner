@@ -13,6 +13,7 @@ export function ProductCard({
   listing,
   qty,
   optionCount,
+  shadeRequired,
   cartQty,
   itemId,
   priority,
@@ -26,6 +27,7 @@ export function ProductCard({
   listing?: string;
   qty?: number;
   optionCount?: number;
+  shadeRequired?: boolean;
   cartQty: number;
   itemId?: number;
   priority?: boolean;
@@ -62,6 +64,8 @@ export function ProductCard({
           <Link href={`/p/${slug}`} className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border-[1.5px] border-coral text-[13px] font-extrabold uppercase tracking-wide text-coral-dk">View</Link>
         ) : outOfStock ? (
           <button type="button" disabled className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border border-line px-2 text-[11px] font-extrabold uppercase tracking-wide text-steel">Out of Stock</button>
+        ) : shadeRequired ? (
+          <Link href={`/p/${slug}`} className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border-[1.5px] border-coral text-[13px] font-extrabold uppercase tracking-wide text-coral-dk">View</Link>
         ) : (
           <AddStepper variantId={variantId} itemId={itemId} initialQty={cartQty} />
         )}

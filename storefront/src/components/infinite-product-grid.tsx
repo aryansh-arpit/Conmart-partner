@@ -137,6 +137,7 @@ export function InfiniteProductGrid({
             listing={product.listing}
             qty={product.qty}
             optionCount={product.optionCount}
+            shadeRequired={product.shadeRequired}
             priority={index < 2}
             cartQty={product.cartQty}
             itemId={product.itemId}

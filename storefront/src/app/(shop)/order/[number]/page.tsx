@@ -28,7 +28,15 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       <p>{order.addressLine}, {order.area} {order.pincode}</p>
       <a className="inline-flex h-12 items-center font-semibold text-navy" href={`/orders/${order.id}/track?t=${order.publicToken}`}>Track this delivery</a>
       <ul className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm">
-        {items.map((item) => <li key={item.id} className="flex justify-between gap-3"><span>{item.qty} × {item.name}</span><span>{formatInr(item.unitPaise * item.qty)}</span></li>)}
+        {items.map((item) => (
+          <li key={item.id} className="flex justify-between gap-3">
+            <span>
+              {item.qty} × {item.name}
+              {item.shadeCode ? <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: item.shadeHex || "#E8E6E1" }} />Shade: {item.shadeCode} {item.shadeName}</span> : null}
+            </span>
+            <span>{formatInr(item.unitPaise * item.qty)}</span>
+          </li>
+        ))}
         <li className="flex justify-between border-t border-line pt-2 font-semibold"><span>{t(shop.lang, "total")}</span><span>{formatInr(order.totalPaise)}</span></li>
       </ul>
     </div>

@@ -8,6 +8,8 @@ import { getDb, nowIso } from "./db";
 import { banners, cities, coupons, notificationTemplates, pincodes, products, settings, staff, stores } from "./db/schema";
 import { seedPhase2 } from "./phase2-seed";
 import { SETTING_DEFAULTS } from "./settings";
+import { ensurePaintCatalog } from "./paint-shades";
+import { autoGroupProducts } from "./catalog/auto-group";
 
 type CitySeed = {
   slug: string;
@@ -189,6 +191,12 @@ export function bootstrap(): void {
         console.info(`Seeded legacy catalog.json: ${result.products} products, ${result.categories} categories`);
       }
     }
+  }
+  ensurePaintCatalog();
+  try {
+    autoGroupProducts();
+  } catch (error) {
+    console.error("auto-group skipped", error instanceof Error ? error.message : "error");
   }
   // Demo warehouses, demo riders and demo godown stock are for local development only.
   // Never seed them on a staging or production database (live is ENV=staging).

@@ -24,6 +24,8 @@ function assertIncludesAll(haystack: string[], needles: string[]) {
 
 test("Hinglish and phrase queries expand to catalog terms", () => {
   assertIncludesAll(expandSearchTerms("commode"), ["wc", "ewc", "water closet", "toilet bowl", "closet"]);
+  assert.equal(expandSearchTerms("commode").includes("pot"), false);
+  assert.equal(expandSearchTerms("commode hai kya?").includes("pot"), false);
   assertIncludesAll(expandSearchTerms("commode hai kya?"), ["commode", "wc", "ewc", "water closet"]);
   assert.equal(stripFillerWords("commode hai kya?"), "commode");
   assertIncludesAll(expandSearchTerms("english seat"), ["wc", "water closet", "western toilet"]);
@@ -89,6 +91,7 @@ test("website, mobile API, and support chat find catalog products for Lucknow tr
   const closetId = addProduct("SYN-WC-2", "Kohler One Piece Closet", "Kohler", "kohler one piece closet toilet bowl");
   const exactCommodeId = addProduct("SYN-WC-3", "Commode Cleaning Brush", "Local", "commode cleaning brush");
   const decoyId = addProduct("SYN-WC-4", "Newcomer Paint Brush", "Local", "newcomer paint brush");
+  const potLifeId = addProduct("SYN-WC-5", "Araldite Standard Epoxy Adhesive", "Araldite", "araldite epoxy adhesive pot life 90 minutes");
   const tapId = addProduct("SYN-TAP-1", "Jaquar Bib Cock", "Jaquar", "jaquar bib cock faucet");
   const hingeId = addProduct("SYN-HNG-1", "Ebco Soft Close Hinge", "Ebco", "ebco soft close hinge");
   const panId = addProduct("SYN-PAN-1", "CERA Orissa Pan 20 inch", "CERA", "cera orissa pan squatting pan");
@@ -99,6 +102,7 @@ test("website, mobile API, and support chat find catalog products for Lucknow tr
   assert.ok(webCommode.includes(wcId), "website search for commode should find the WC");
   assert.ok(webCommode.includes(closetId), "website search for commode should find the closet");
   assert.equal(webCommode.includes(decoyId), false);
+  assert.equal(webCommode.includes(potLifeId), false, "commode must not match listings that only mention pot life");
   assert.ok(webCommode.indexOf(exactCommodeId) < webCommode.indexOf(wcId), "exact commode match should rank above synonym WC");
 
   const shelf = loadSearchShelf(cityId, "commode hai kya?").map((row) => row.id);

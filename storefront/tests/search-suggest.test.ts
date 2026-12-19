@@ -30,6 +30,7 @@ test("search suggestions expand Hinglish construction words", () => {
   assert.ok(expandSearchTerms("ply").includes("plywood"));
   assert.ok(expandSearchTerms("commode").includes("wc"));
   assert.ok(expandSearchTerms("commode").includes("water closet"));
+  assert.equal(expandSearchTerms("commode").includes("pot"), false);
   assert.ok(expandSearchTerms("jangla").includes("grill"));
   assert.ok(expandSearchTerms("rang").includes("paint"));
   assert.deepEqual(expandSearchTerms("  "), []);

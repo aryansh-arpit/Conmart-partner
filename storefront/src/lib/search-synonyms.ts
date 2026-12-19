@@ -57,7 +57,6 @@ export const SEARCH_FILLER_WORDS = new Set([
 ]);
 
 const WEAK_SYNONYMS = new Set([
-  "pot",
   "rod",
   "tank",
   "board",
@@ -93,7 +92,6 @@ const BOUNDARY_TERMS = new Set([
   "sand",
   "wc",
   "ewc",
-  "pot",
   "rod",
   "nal",
   "tar",
@@ -121,7 +119,6 @@ export const BUILTIN_SYNONYM_GROUPS: SearchSynonymGroup[] = [
       "english seat",
       "western toilet",
       "western seat",
-      "pot",
       "toilet seat",
       "toilet",
       "wc",

@@ -409,7 +409,7 @@ export async function importCatalog(formData: FormData) {
   if (!store) redirect("/admin/products?error=store");
   const result = importCatalogRows(rows, store.id);
   audit(user.id, "catalog.import", "product", file.name, `${result.created} created, ${result.updated} updated`);
-  go("/admin/products", `Imported ${result.created} new, ${result.updated} updated`);
+  go("/admin/products", `Imported ${result.created} new, ${result.updated} updated, grouped ${result.grouped}`);
 }
 
 export async function saveCategory(formData: FormData) {

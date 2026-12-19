@@ -20,8 +20,10 @@ import {
 import type { ProductGroupView } from "@/lib/product-group-view";
 import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
+import { ShadePicker, type SelectedShade } from "@/components/shade-picker";
+import type { ShadeCard } from "@/lib/paint-shades";
 
-export type PdpCartLine = { variantId: number; itemId: number; qty: number; unitPaise: number };
+export type PdpCartLine = { variantId: number; itemId: number; qty: number; unitPaise: number; shadeCode?: string };
 
 export function PdpInteractive({
   productId,
@@ -36,6 +38,9 @@ export function PdpInteractive({
   cartLines,
   cartTotalPaise,
   group,
+  shadePicker = "",
+  shadeRequired = false,
+  shades = [],
   cityName,
   radiusKm,
   deliveryMinutes,
@@ -55,6 +60,9 @@ export function PdpInteractive({
   cartLines: PdpCartLine[];
   cartTotalPaise: number;
   group: ProductGroupView | null;
+  shadePicker?: string;
+  shadeRequired?: boolean;
+  shades?: ShadeCard[];
   cityName: string;
   radiusKm: number;
   deliveryMinutes: string;
@@ -73,7 +81,12 @@ export function PdpInteractive({
   const variant = variants.find((item) => item.id === variantId) || initial;
   const [selected, setSelected] = useState(() => (variant ? selectedOptionsFor(variant, axes) : {}));
   const [imageIndex, setImageIndex] = useState(() => variantGalleryIndex(gallery, variantImageFor(variant, gallery)));
-  const line = variant ? cartLineForVariant(cartLines, variant.id) : undefined;
+  const [shade, setShade] = useState<SelectedShade | null>(null);
+  const line = variant
+    ? cartLines.find((item) => item.variantId === variant.id && (item.shadeCode || "") === (shade?.shadeCode || "")) || (!shadePicker ? cartLineForVariant(cartLines, variant.id) : undefined)
+    : undefined;
+  const shadePrice = shade?.pricePaise || variant?.pricePaise || 0;
+  const needsShade = Boolean(shadePicker && shadeRequired && !shade);
   const savings = variant ? savingsPercent(variant.pricePaise, variant.comparePaise) : 0;
   const wa = whatsappHref(whatsapp, `${name} ${productUrl}`);
   const optionSummary = group
@@ -122,7 +135,7 @@ export function PdpInteractive({
                 {variant.comparePaise && variant.comparePaise > variant.pricePaise ? (
                   <span className="text-sm font-medium text-[#9A9E9B] line-through">{formatInr(variant.comparePaise)}</span>
                 ) : null}
-                <span>{formatInr(variant.pricePaise)}</span>
+                <span>{formatInr(shadePrice)}</span>
                 {savings > 0 ? <span className="rounded-md bg-navy px-1.5 py-0.5 text-[11px] font-extrabold text-white">{savings}% OFF</span> : null}
                 <span className="text-[12px] font-semibold text-steel">Incl. of all GST</span>
               </p>
@@ -134,6 +147,7 @@ export function PdpInteractive({
           <p className="mt-3 text-sm leading-6">{summary}</p>
           {group ? <ProductGroupSelector group={group} currentProductId={productId} /> : null}
           {!group && !custom && variants.length > 1 ? <VariantSelector axes={axes} variants={variants} selected={selected} onSelect={onSelectOption} /> : null}
+          {shadePicker ? <ShadePicker catalog={shadePicker} shades={shades} selected={shade} required={shadeRequired} onSelect={setShade} /> : null}
           <PdpTrustStrip cityName={cityName} radiusKm={radiusKm} deliveryMinutes={deliveryMinutes} />
           {children}
         </div>
@@ -144,10 +158,12 @@ export function PdpInteractive({
           variantId={variant.id}
           itemId={line?.itemId}
           qty={line?.qty || 0}
-          pricePaise={variant.pricePaise}
+          pricePaise={shadePrice}
           cartTotalPaise={cartTotalPaise}
-          summary={optionSummary}
+          summary={shade ? `${shade.shadeCode} ${shade.shadeName}` : optionSummary}
           outOfStock={variant.qty <= 0}
+          shade={shade}
+          needsShade={needsShade}
           whatsapp={whatsapp}
           productName={name}
           productUrl={productUrl}

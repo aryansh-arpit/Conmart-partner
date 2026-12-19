@@ -23,6 +23,7 @@ export type ListingCard = {
   listing: string;
   qty: number;
   optionCount?: number;
+  shadeRequired?: boolean;
   cartQty: number;
   itemId?: number;
 };
@@ -126,6 +127,7 @@ export function toListingCard(
     listing: item.listing,
     qty: item.qty,
     optionCount: item.optionCount,
+    shadeRequired: item.shadeRequired,
     cartQty: line?.qty || 0,
     ...(line ? { itemId: line.itemId } : {}),
   };

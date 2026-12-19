@@ -7,6 +7,7 @@ import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
 import { listedFacetValues, type ListingItem } from "./listing";
 import { attachListingGroups, productGroupFor, type ProductGroupView } from "./product-groups";
+import { productShadeView, type ProductShadeView, type ShadeCard } from "./paint-shades";
 
 export type PinJudge =
   | { status: "invalid"; code: string }
@@ -134,6 +135,8 @@ export type ProductCard = {
   image: string | null;
   qty: number;
   variantId: number;
+  shadeRequired?: boolean;
+  shadePicker?: string;
 };
 
 export type CatalogSort = "price_asc" | "price_desc" | "name" | "newest";
@@ -203,7 +206,9 @@ export function productCards(input: {
         WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
       (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
         JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty,
+      COALESCE(p.shade_picker, '') as shadePicker,
+      COALESCE(p.shade_required, 0) as shadeRequired
     ${where}
     ${catalogOrder(input.sort)}
     LIMIT ${input.limit} OFFSET ${input.offset || 0}
@@ -250,7 +255,12 @@ export type ProductView = {
   categoryName: string | null;
   categorySlug: string | null;
   group: ProductGroupView | null;
+  shadePicker: string;
+  shadeRequired: boolean;
+  shades: ShadeCard[];
 };
+
+export type { ProductShadeView, ShadeCard };
 
 function matchVariantImage(
   variant: { sku: string; name: string; grade: string; size: string },
@@ -277,10 +287,12 @@ function matchVariantImage(
 
 export function productBySlug(slug: string, cityId: number): ProductView | null {
   bootstrap();
-  const product = one<Omit<ProductView, "images" | "faqs" | "variants" | "image" | "categoryName" | "categorySlug">>(sql`
+  const product = one<Omit<ProductView, "images" | "faqs" | "variants" | "image" | "categoryName" | "categorySlug" | "group" | "shades" | "shadePicker" | "shadeRequired"> & { shadePicker: string; shadeRequired: number }>(sql`
     SELECT p.id, p.slug, p.name, p.summary, p.details_html as detailsHtml, p.brand, p.sku,
       p.gst_rate_bps as gstRateBps, p.hsn, p.weight_grams as weightGrams, COALESCE(p.listing, 'priced') as listing,
-      COALESCE(p.custom_config, '') as customConfig
+      COALESCE(p.custom_config, '') as customConfig,
+      COALESCE(p.shade_picker, '') as shadePicker,
+      COALESCE(p.shade_required, 0) as shadeRequired
     FROM products p WHERE p.slug = ${slug} AND p.enabled = 1 AND p.deleted_at IS NULL
   `);
   if (!product) return null;
@@ -316,6 +328,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
     categoryName: category?.categoryName || null,
     categorySlug: category?.categorySlug || null,
     group: productGroupFor(product.id, cityId),
+    ...productShadeView(product.id, variants[0]?.pricePaise || 0),
   };
 }
 
@@ -335,6 +348,10 @@ export type CartLine = {
   listing: string;
   minOrderQty: number | null;
   maxOrderQty: number | null;
+  shadeId: number | null;
+  shadeCode: string;
+  shadeName: string;
+  shadeHex: string;
 };
 
 export function cartLines(cartId: string, cityId: number): CartLine[] {
@@ -343,10 +360,15 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
       v.name as variantName, p.gst_rate_bps as gstRateBps, p.weight_grams as weightGrams,
       COALESCE(p.listing, 'priced') as listing,
       p.min_order_qty as minOrderQty, p.max_order_qty as maxOrderQty,
-      COALESCE(cp.price_paise, v.price_paise) as unitPaise,
+      COALESCE(
+        (SELECT psp.price_paise FROM paint_shade_prices psp WHERE psp.product_id = p.id AND psp.shade_id = ci.shade_id AND psp.available = 1),
+        cp.price_paise,
+        v.price_paise
+      ) as unitPaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC LIMIT 1) as image,
       (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as stock
+        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as stock,
+      ci.shade_id as shadeId, COALESCE(ci.shade_code, '') as shadeCode, COALESCE(ci.shade_name, '') as shadeName, COALESCE(ci.shade_hex, '') as shadeHex
     FROM cart_items ci
     JOIN carts c ON c.id = ci.cart_id
     JOIN variants v ON v.id = ci.variant_id
@@ -401,7 +423,9 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
           AND (${categoryId} = 0 OR ${inScope()})
         ORDER BY CASE WHEN c.parent_id IS NULL THEN 1 ELSE 0 END, c.id
         LIMIT 1) as categoryId,
-      (SELECT m.group_id FROM product_group_members m WHERE m.product_id = p.id) as groupId
+      (SELECT m.group_id FROM product_group_members m WHERE m.product_id = p.id) as groupId,
+      COALESCE(p.shade_picker, '') as shadePicker,
+      COALESCE(p.shade_required, 0) as shadeRequired
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
@@ -457,6 +481,8 @@ export function loadListing(input: { cityId: number; categoryId?: number; includ
       featured: Boolean(row.featured),
       categoryId: Number(row.categoryId) || 0,
       groupId: Number(row.groupId) || null,
+      shadePicker: row.shadePicker || "",
+      shadeRequired: Boolean(row.shadeRequired),
       facets: listedFacetValues(facets.get(row.id) || {}, { size: variantSize, name: row.name }),
     };
   }));

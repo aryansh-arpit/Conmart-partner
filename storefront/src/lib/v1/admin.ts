@@ -36,6 +36,7 @@ import {
 import { loadSlabs, maintenanceState, staffCan } from "../phase23-read";
 import { hashPin, saveRiderRecord } from "../rider-auth";
 import { allSettings, setSetting } from "../settings";
+import { autoGroupProducts, autoGroupSummary } from "../catalog/auto-group";
 import { uniqueSlug } from "../slug";
 
 const CMS_PAGES: [string, string][] = [
@@ -199,6 +200,7 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts.length === 2 && method === "GET") return orderDetail(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "status" && method === "PATCH") return orderStatus(user, positiveId(parts[1]), await readJson(request));
   if (head === "orders" && parts[2] === "assign" && method === "POST") return orderAssign(user, positiveId(parts[1]), await readJson(request));
+  if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
   if (head === "categories" && parts.length === 2 && method === "PATCH") return patchCategory(user, positiveId(parts[1]), await readJson(request));
   if (head === "riders" && parts.length === 1 && method === "GET") return riderList(user, url);
@@ -392,7 +394,8 @@ function orderDetail(user: AdminPrincipal, id: number) {
   if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
   const items = sqlite
     .prepare(
-      `SELECT id, variant_id as variantId, name, sku, qty, unit_paise as unitPaise, gst_rate_bps as gstRateBps, weight_grams as weightGrams
+      `SELECT id, variant_id as variantId, name, sku, qty, unit_paise as unitPaise, gst_rate_bps as gstRateBps, weight_grams as weightGrams,
+              shade_code as shadeCode, shade_name as shadeName, shade_hex as shadeHex
        FROM order_items WHERE order_id = ? ORDER BY id`,
     )
     .all(id);
@@ -505,6 +508,15 @@ function unassignRider(user: AdminPrincipal, id: number) {
   sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'unassigned', 'Rider unassigned', ?, ?)`).run(id, user.email, now);
   logChange(user, "order.unassign", "order", String(id), "delivery_rider_id cleared");
   return ok({ id, riderId: null, deliveryStatus: "" });
+}
+
+function autoGroupAdmin(user: AdminPrincipal, dryRun: boolean, body: Record<string, unknown>) {
+  const gate = guard(user, "cities.manage");
+  if (isResponse(gate)) return gate;
+  const preview = dryRun || body.dryRun === true || body.dryRun === 1 || body.dryRun === "1";
+  const result = autoGroupProducts({ dryRun: preview });
+  logChange(gate, preview ? "catalog.autogroup.preview" : "catalog.autogroup", "product", "", autoGroupSummary(result));
+  return ok({ ...result, summary: autoGroupSummary(result) });
 }
 
 function patchProduct(user: AdminPrincipal, id: number, url: URL, body: Record<string, unknown>) {

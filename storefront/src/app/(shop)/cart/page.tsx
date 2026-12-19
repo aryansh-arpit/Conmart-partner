@@ -23,6 +23,9 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
           unitPaise: line.unitPaise,
           stock: line.stock,
           imageSrc: line.image ? (line.image.includes("cdn-upload.hyperzod.app") ? `/api/media?src=${encodeURIComponent(line.image)}&w=160` : line.image) : null,
+          shadeCode: line.shadeCode,
+          shadeName: line.shadeName,
+          shadeHex: line.shadeHex,
         }))}
         preview={
           preview.ok

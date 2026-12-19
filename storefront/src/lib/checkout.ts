@@ -1,5 +1,5 @@
 import { and, eq, gte, sql } from "drizzle-orm";
-import { getDb, many } from "./db";
+import { getDb, many, one } from "./db";
 import { coupons, inventory } from "./db/schema";
 import { quote, type CouponSpec } from "./pricing";
 import { cartLines, lookupPin, type CartLine, type PinJudge } from "./read";
@@ -81,6 +81,8 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
   for (const line of lines) {
     if (line.listing === "custom") return { ok: false, error: `${line.name} is made to order. Open the product and use the size calculator or request a quote.` };
     if (line.qty > line.stock) return { ok: false, error: `${line.name} has only ${line.stock} in stock for this city.` };
+    const shadeRequired = one<{ shadeRequired: number }>(sql`SELECT shade_required as shadeRequired FROM products WHERE id = ${line.productId}`);
+    if (shadeRequired?.shadeRequired && !line.shadeCode) return { ok: false, error: `${line.name}: select a shade first.` };
     const minQty = line.minOrderQty && line.minOrderQty > 0 ? line.minOrderQty : 1;
     const maxQty = line.maxOrderQty && line.maxOrderQty > 0 ? Math.min(line.maxOrderQty, 999) : 999;
     if (line.qty < minQty) return { ok: false, error: `${line.name} minimum order is ${minQty}.` };

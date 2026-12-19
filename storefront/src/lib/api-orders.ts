@@ -13,6 +13,7 @@ import { opsAfterOrderPlaced } from "./ops/reservations";
 import { quote } from "./pricing";
 import { lookupPin } from "./read";
 import { intSetting } from "./settings";
+import { resolveShadeChoice } from "./paint-shades";
 
 export type ApiPayment = "cod" | "razorpay" | "upi" | "khata";
 
@@ -28,7 +29,7 @@ export type ApiOrderInput = {
   payment?: string;
   dropLat?: number;
   dropLon?: number;
-  lines: { variantId: number; qty: number }[];
+  lines: { variantId: number; qty: number; shadeId?: number | null; shadeCode?: string; shadeName?: string; shadeHex?: string }[];
 };
 
 function paymentOf(value: string | undefined): ApiPayment | null {
@@ -40,7 +41,7 @@ function paymentOf(value: string | undefined): ApiPayment | null {
 export async function createApiOrder(
   input: ApiOrderInput,
 ): Promise<
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[] }
   | { ok: false; code: string; error: string }
 > {
   const method = paymentOf(input.payment);
@@ -70,6 +71,10 @@ export async function createApiOrder(
     variantName: string;
     unitPaise: number;
     qty: number;
+    shadeId: number | null;
+    shadeCode: string;
+    shadeName: string;
+    shadeHex: string;
   }[] = [];
   for (const line of input.lines) {
     const qty = Math.floor(Number(line.qty));
@@ -96,7 +101,23 @@ export async function createApiOrder(
       | undefined;
     if (!variant) return { ok: false, code: "invalid", error: "A product in this order is not available." };
     if (variant.listing === "custom") return { ok: false, code: "invalid", error: `${variant.name} is made to order.` };
-    pricedLines.push({ ...variant, qty });
+    const shade = resolveShadeChoice({
+      productId: variant.productId,
+      shadeId: line.shadeId,
+      shadeCode: line.shadeCode,
+      shadeName: line.shadeName,
+      shadeHex: line.shadeHex,
+    });
+    if (!shade.ok) return { ok: false, code: "invalid", error: shade.error };
+    pricedLines.push({
+      ...variant,
+      qty,
+      unitPaise: shade.unitPaise ?? variant.unitPaise,
+      shadeId: shade.shade.shadeId,
+      shadeCode: shade.shade.shadeCode,
+      shadeName: shade.shade.shadeName,
+      shadeHex: shade.shade.shadeHex,
+    });
   }
   const store = fulfillingStore(
     pin.cityId,
@@ -196,6 +217,9 @@ export async function createApiOrder(
             unitPaise: line.unitPaise,
             gstRateBps: line.gstRateBps,
             weightGrams: line.weightGrams,
+            shadeCode: line.shadeCode,
+            shadeName: line.shadeName,
+            shadeHex: line.shadeHex,
           })
           .run();
       }
@@ -231,11 +255,18 @@ export async function createApiOrder(
       razorpay = razorpayCheckout(gateway.orderId, priced.totalPaise);
     }
   }
-  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay };
+  const items = getSqlite()
+    .prepare(
+      `SELECT variant_id as variantId, name, qty, unit_paise as unitPaise, shade_code as shadeCode, shade_name as shadeName, shade_hex as shadeHex
+       FROM order_items WHERE order_id = ? ORDER BY id`,
+    )
+    .all(orderId);
+  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items };
 }
 
 export function listCustomerOrders(customerId: number) {
-  return getSqlite()
+  const sqlite = getSqlite();
+  const orders = sqlite
     .prepare(
       `SELECT id, number, status, delivery_status as deliveryStatus, total_paise as totalPaise, created_at as createdAt, public_token as token
        FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50`,
@@ -249,4 +280,10 @@ export function listCustomerOrders(customerId: number) {
     createdAt: string;
     token: string;
   }[];
+  const itemsFor = sqlite.prepare(
+    `SELECT variant_id as variantId, name, qty, unit_paise as unitPaise,
+            shade_code as shadeCode, shade_name as shadeName, shade_hex as shadeHex
+     FROM order_items WHERE order_id = ? ORDER BY id`,
+  );
+  return orders.map((order) => ({ ...order, items: itemsFor.all(order.id) }));
 }

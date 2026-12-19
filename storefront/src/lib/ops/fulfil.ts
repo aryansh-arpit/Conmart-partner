@@ -142,10 +142,6 @@ export function createPickList(actor: Actor, input: { orderIds: number[] }): Ok<
          WHERE l.warehouse_id = ? AND l.active = 1 AND s.variant_id = ? AND s.on_hand > 0
          ORDER BY l.sort_key, l.code`,
       );
-      const insertLine = sqlite.prepare(
-        `INSERT INTO ops_pick_lines (pick_list_id, fulfilment_id, order_id, variant_id, location_id, qty_required, qty_picked, status)
-         VALUES (?, ?, ?, ?, ?, ?, 0, 'open')`,
-      );
       for (const orderId of orderIds) {
         const order = orderHead(orderId);
         if (!order || order.storeId !== link.storeId) throw new OpsError("warehouse");
@@ -163,11 +159,19 @@ export function createPickList(actor: Actor, input: { orderIds: number[] }): Ok<
         confirmIfPlaced(order, `Warehouse ${link.code} ne order liya (${number})`, actorLabel, stamp);
         const items = sqlite
           .prepare(
-            `SELECT variant_id as variantId, SUM(qty) as qty FROM order_items
-             WHERE order_id = ? AND variant_id IS NOT NULL GROUP BY variant_id ORDER BY variant_id`,
+            `SELECT variant_id as variantId, SUM(qty) as qty,
+                    COALESCE(shade_code, '') as shadeCode, COALESCE(shade_name, '') as shadeName, COALESCE(shade_hex, '') as shadeHex
+             FROM order_items
+             WHERE order_id = ? AND variant_id IS NOT NULL
+             GROUP BY variant_id, shade_code, shade_name, shade_hex
+             ORDER BY variant_id, shade_code`,
           )
-          .all(order.id) as { variantId: number; qty: number }[];
+          .all(order.id) as { variantId: number; qty: number; shadeCode: string; shadeName: string; shadeHex: string }[];
         if (!items.length) throw new OpsError("empty");
+        const insertShaded = sqlite.prepare(
+          `INSERT INTO ops_pick_lines (pick_list_id, fulfilment_id, order_id, variant_id, location_id, qty_required, qty_picked, status, shade_code, shade_name, shade_hex)
+           VALUES (?, ?, ?, ?, ?, ?, 0, 'open', ?, ?, ?)`,
+        );
         for (const item of items) {
           let remaining = item.qty;
           for (const bin of binsFor.all(actor.warehouseId, item.variantId) as { locationId: number; onHand: number }[]) {
@@ -175,10 +179,10 @@ export function createPickList(actor: Actor, input: { orderIds: number[] }): Ok<
             const free = bin.onHand - committedAt(bin.locationId, item.variantId);
             const take = Math.min(remaining, free);
             if (take <= 0) continue;
-            insertLine.run(pickListId, fulfilmentId, order.id, item.variantId, bin.locationId, take);
+            insertShaded.run(pickListId, fulfilmentId, order.id, item.variantId, bin.locationId, take, item.shadeCode, item.shadeName, item.shadeHex);
             remaining -= take;
           }
-          if (remaining > 0) insertLine.run(pickListId, fulfilmentId, order.id, item.variantId, null, remaining);
+          if (remaining > 0) insertShaded.run(pickListId, fulfilmentId, order.id, item.variantId, null, remaining, item.shadeCode, item.shadeName, item.shadeHex);
         }
       }
       opsAudit(actor.staffId, actor.warehouseId, "picklist.create", "pick_list", String(pickListId), `${number} orders ${orderIds.join(",")}`);
@@ -218,6 +222,9 @@ export type PickLineView = {
   productName: string;
   variantName: string;
   sku: string;
+  shadeCode: string;
+  shadeName: string;
+  shadeHex: string;
   unit: string;
   locationId: number | null;
   locationCode: string;
@@ -247,6 +254,7 @@ export function getPickList(id: number): PickListView | null {
       .prepare(
         `SELECT pl.id, pl.order_id as orderId, o.number as orderNumber, pl.fulfilment_id as fulfilmentId, pl.variant_id as variantId,
           p.name as productName, v.name as variantName, CASE WHEN v.sku <> '' THEN v.sku ELSE p.sku END as sku, p.unit as unit,
+          COALESCE(pl.shade_code, '') as shadeCode, COALESCE(pl.shade_name, '') as shadeName, COALESCE(pl.shade_hex, '') as shadeHex,
           pl.location_id as locationId, COALESCE(l.code, '') as locationCode, COALESCE(l.name, '') as locationName, l.sort_key as sortKey,
           pl.qty_required as qtyRequired, pl.qty_picked as qtyPicked, pl.status, pl.short_reason as shortReason, pl.manual as manual,
           o.is_test as isTest

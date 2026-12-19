@@ -71,7 +71,7 @@ export default async function ProductPage({
   const variantIds = new Set(product.variants.map((variant) => variant.id));
   const cartLines = shop.lines
     .filter((item) => variantIds.has(item.variantId))
-    .map((item) => ({ variantId: item.variantId, itemId: item.itemId, qty: item.qty, unitPaise: item.unitPaise }));
+    .map((item) => ({ variantId: item.variantId, itemId: item.itemId, qty: item.qty, unitPaise: item.unitPaise, shadeCode: item.shadeCode }));
   return (
     <article className="pb-40 md:pb-28">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
@@ -88,6 +88,9 @@ export default async function ProductPage({
         cartLines={cartLines}
         cartTotalPaise={shop.lines.reduce((sum, item) => sum + item.unitPaise * item.qty, 0)}
         group={product.group}
+        shadePicker={product.shadePicker}
+        shadeRequired={product.shadeRequired}
+        shades={product.shades}
         cityName={city.name}
         radiusKm={city.radiusKm}
         deliveryMinutes={city.deliveryMinutes}

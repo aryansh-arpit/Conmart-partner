@@ -80,9 +80,14 @@ export function attachListingGroups<T extends ListingItem>(items: T[]): T[] {
   const groupByProduct = new Map(rows.map((row) => [row.productId, row.groupId]));
   const counts = new Map<number, number>();
   for (const row of rows) counts.set(row.groupId, (counts.get(row.groupId) || 0) + 1);
+  const groupIds = [...new Set(rows.map((row) => row.groupId))];
+  const names = groupIds.length
+    ? many<{ id: number; name: string }>(sql`SELECT id, name FROM product_groups WHERE id IN (${sql.join(groupIds.map((id) => sql`${id}`), sql`, `)})`)
+    : [];
+  const nameByGroup = new Map(names.map((row) => [row.id, row.name]));
   return items.map((item) => {
     const groupId = groupByProduct.get(item.id) ?? null;
-    return { ...item, groupId, optionCount: groupId ? counts.get(groupId) || 1 : 1 };
+    return { ...item, groupId, optionCount: groupId ? counts.get(groupId) || 1 : 1, groupName: groupId ? nameByGroup.get(groupId) || null : null };
   });
 }
 
@@ -112,6 +117,7 @@ export function collapseGroupedListings<T extends ListingItem>(items: T[]): T[] 
     const pick = priced[0];
     collapsed.push({
       ...pick,
+      name: pick.groupName || pick.name,
       pricePaise: Math.min(...members.map((member) => member.pricePaise)),
       qty: members.some((member) => member.qty > 0) ? Math.max(...members.map((member) => member.qty)) : 0,
       optionCount: members.length,

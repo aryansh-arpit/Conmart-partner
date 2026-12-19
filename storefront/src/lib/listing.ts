@@ -21,6 +21,9 @@ export type ListingItem = {
   facets: Record<string, string[]>;
   groupId?: number | null;
   optionCount?: number;
+  groupName?: string | null;
+  shadePicker?: string;
+  shadeRequired?: boolean;
 };
 
 export type ListingQuery = {

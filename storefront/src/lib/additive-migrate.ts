@@ -32,6 +32,18 @@ const COLUMNS: [string, string, string][] = [
   ["customers", "city_id", "ALTER TABLE customers ADD COLUMN city_id integer"],
   ["coupons", "per_customer_limit", "ALTER TABLE coupons ADD COLUMN per_customer_limit integer"],
   ["cms_pages", "published", "ALTER TABLE cms_pages ADD COLUMN published integer NOT NULL DEFAULT 1"],
+  ["products", "shade_picker", "ALTER TABLE products ADD COLUMN shade_picker TEXT NOT NULL DEFAULT ''"],
+  ["products", "shade_required", "ALTER TABLE products ADD COLUMN shade_required INTEGER NOT NULL DEFAULT 0"],
+  ["cart_items", "shade_id", "ALTER TABLE cart_items ADD COLUMN shade_id INTEGER"],
+  ["cart_items", "shade_code", "ALTER TABLE cart_items ADD COLUMN shade_code TEXT NOT NULL DEFAULT ''"],
+  ["cart_items", "shade_name", "ALTER TABLE cart_items ADD COLUMN shade_name TEXT NOT NULL DEFAULT ''"],
+  ["cart_items", "shade_hex", "ALTER TABLE cart_items ADD COLUMN shade_hex TEXT NOT NULL DEFAULT ''"],
+  ["order_items", "shade_code", "ALTER TABLE order_items ADD COLUMN shade_code TEXT NOT NULL DEFAULT ''"],
+  ["order_items", "shade_name", "ALTER TABLE order_items ADD COLUMN shade_name TEXT NOT NULL DEFAULT ''"],
+  ["order_items", "shade_hex", "ALTER TABLE order_items ADD COLUMN shade_hex TEXT NOT NULL DEFAULT ''"],
+  ["ops_pick_lines", "shade_code", "ALTER TABLE ops_pick_lines ADD COLUMN shade_code TEXT NOT NULL DEFAULT ''"],
+  ["ops_pick_lines", "shade_name", "ALTER TABLE ops_pick_lines ADD COLUMN shade_name TEXT NOT NULL DEFAULT ''"],
+  ["ops_pick_lines", "shade_hex", "ALTER TABLE ops_pick_lines ADD COLUMN shade_hex TEXT NOT NULL DEFAULT ''"],
 ];
 
 const TABLES = [
@@ -79,6 +91,26 @@ const TABLES = [
     sort_order INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (group_id, product_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS paint_shades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    brand TEXT NOT NULL DEFAULT 'Asian Paints',
+    catalog TEXT NOT NULL DEFAULT 'asian_paints_tint',
+    shade_code TEXT NOT NULL,
+    shade_name TEXT NOT NULL,
+    hex TEXT NOT NULL DEFAULT '',
+    family TEXT NOT NULL DEFAULT '',
+    popular INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (brand, catalog, shade_code)
+  )`,
+  `CREATE TABLE IF NOT EXISTS paint_shade_prices (
+    product_id INTEGER NOT NULL,
+    shade_id INTEGER NOT NULL,
+    price_paise INTEGER NOT NULL,
+    compare_paise INTEGER,
+    available INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (product_id, shade_id)
+  )`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -106,8 +138,14 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec(TABLES[1]);
     }
     if (tableExists(sqlite, "products")) {
-      sqlite.exec(TABLES[TABLES.length - 2]);
-      sqlite.exec(TABLES[TABLES.length - 1]);
+      sqlite.exec(TABLES[4]);
+      sqlite.exec(TABLES[5]);
+      sqlite.exec(TABLES[6]);
+      sqlite.exec(TABLES[7]);
+    }
+    if (tableExists(sqlite, "cart_items") && columnNames(sqlite, "cart_items").has("shade_code")) {
+      sqlite.exec("DROP INDEX IF EXISTS cart_variant");
+      sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS cart_variant_shade ON cart_items (cart_id, variant_id, shade_code)");
     }
     if (tableExists(sqlite, "pincodes") && columnNames(sqlite, "pincodes").has("lat")) seedPincodeCentres(sqlite);
     sqlite.exec("COMMIT");

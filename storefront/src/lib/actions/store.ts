@@ -69,7 +69,11 @@ async function shopCityId(): Promise<number> {
   return pin?.status === "ok" ? pin.cityId : lucknowId();
 }
 
-export async function addToCart(variantId: number, qty = 1) {
+export async function addToCart(
+  variantId: number,
+  qty = 1,
+  shade?: { shadeId?: number | null; shadeCode?: string | null; shadeName?: string | null; shadeHex?: string | null },
+) {
   const id = await ensureCartId();
   const customer = await currentCustomer();
   const result = addCartVariant({
@@ -78,6 +82,10 @@ export async function addToCart(variantId: number, qty = 1) {
     qty,
     cityId: await shopCityId(),
     customerId: customer?.id ?? null,
+    shadeId: shade?.shadeId,
+    shadeCode: shade?.shadeCode,
+    shadeName: shade?.shadeName,
+    shadeHex: shade?.shadeHex,
   });
   if (result.ok) revalidatePath("/", "layout");
   return result;
@@ -283,6 +291,9 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
             unitPaise: line.unitPaise,
             gstRateBps: line.gstRateBps,
             weightGrams: line.weightGrams,
+            shadeCode: line.shadeCode || "",
+            shadeName: line.shadeName || "",
+            shadeHex: line.shadeHex || "",
           })
           .run();
       }

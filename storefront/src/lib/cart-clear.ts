@@ -4,7 +4,14 @@ export const CART_RESTORED_EVENT = "conmart:cart-restored";
 export const CART_CLEAR_FAILED_EVENT = "conmart:cart-clear-failed";
 export const CART_CLEAR_TOAST_MS = 5000;
 
-export type CartSnapshotLine = { variantId: number; qty: number };
+export type CartSnapshotLine = {
+  variantId: number;
+  qty: number;
+  shadeId?: number | null;
+  shadeCode?: string;
+  shadeName?: string;
+  shadeHex?: string;
+};
 
 export function shouldShowClearCart(count: number): boolean {
   return Number.isFinite(count) && count >= 1;
@@ -15,8 +22,9 @@ export function cartCountFromSnapshot(lines: CartSnapshotLine[]): number {
 }
 
 export function snapshotsMatch(a: CartSnapshotLine[], b: CartSnapshotLine[]): boolean {
-  const left = [...a].map((line) => ({ variantId: line.variantId, qty: line.qty })).sort((x, y) => x.variantId - y.variantId);
-  const right = [...b].map((line) => ({ variantId: line.variantId, qty: line.qty })).sort((x, y) => x.variantId - y.variantId);
+  const key = (line: CartSnapshotLine) => `${line.variantId}:${line.shadeCode || ""}`;
+  const left = [...a].map((line) => ({ key: key(line), qty: line.qty })).sort((x, y) => x.key.localeCompare(y.key));
+  const right = [...b].map((line) => ({ key: key(line), qty: line.qty })).sort((x, y) => x.key.localeCompare(y.key));
   if (left.length !== right.length) return false;
-  return left.every((line, index) => line.variantId === right[index]?.variantId && line.qty === right[index]?.qty);
+  return left.every((line, index) => line.key === right[index]?.key && line.qty === right[index]?.qty);
 }

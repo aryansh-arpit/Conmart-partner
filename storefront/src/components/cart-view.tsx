@@ -18,6 +18,9 @@ export type CartViewLine = {
   unitPaise: number;
   stock: number;
   imageSrc: string | null;
+  shadeCode?: string;
+  shadeName?: string;
+  shadeHex?: string;
 };
 
 export type CartPreview =
@@ -215,6 +218,12 @@ export function CartView({
               {line.imageSrc ? <img src={line.imageSrc} alt="" className="h-20 w-20 rounded-xl object-cover" /> : null}
               <div className="min-w-0 flex-1">
                 <Link href={`/p/${line.slug}`} className="font-semibold">{line.name}</Link>
+                {line.shadeCode ? (
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel" data-shade-line>
+                    <span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />
+                    Shade: {line.shadeCode} {line.shadeName}
+                  </p>
+                ) : null}
                 <p className="text-sm">{formatInr(line.unitPaise)}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-3">
                   <div className="inline-flex items-center rounded-xl border border-line bg-white" role="group" aria-label={labels.qty}>

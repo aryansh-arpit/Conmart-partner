@@ -286,7 +286,7 @@ export function commitImportRun(id: number) {
   getSqlite()
     .prepare(`UPDATE admin_import_runs SET status = 'committed', created_count = ?, updated_count = ?, error_count = ?, summary = ? WHERE id = ?`)
     .run(result.created, result.updated, result.errors.length + loaded.preview.errors, summary, id);
-  return { ok: true as const, ...result, skipped: loaded.preview.errors, store: loaded.store };
+  return { ok: true as const, ...result, skipped: loaded.preview.errors, store: loaded.store, productIds: result.productIds };
 }
 
 export type ProductListQuery = {

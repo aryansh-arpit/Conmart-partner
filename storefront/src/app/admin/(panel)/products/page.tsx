@@ -101,8 +101,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <form action={autoGroupAction}>
             <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Auto-Group Products</button>
           </form>
+          <Link href="/admin/product-analyzer" className="inline-flex h-11 items-center rounded-lg border border-line bg-white px-3 text-sm font-semibold">Product Analyzer</Link>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/product-analyzer" className="inline-flex h-11 items-center rounded-lg border border-line bg-white px-3 text-sm font-semibold">Product Analyzer</Link>
+        </div>
+      )}
       <p className="text-sm text-steel">{listed.total} products · page {listed.page} of {pages}</p>
       <form id="bulk" action={bulkEditAction} />
       <input form="bulk" type="hidden" name="return" value={here} />

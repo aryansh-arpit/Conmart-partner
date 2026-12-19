@@ -178,11 +178,12 @@ function truthy(value: string | undefined, fallback: boolean): boolean {
   return !["0", "false", "no", "out"].includes(value.toLowerCase());
 }
 
-export function importCatalogRows(rows: Record<string, string>[], storeId: number): { created: number; updated: number; errors: string[]; grouped: number; groupsCreated: number; groupsUpdated: number } {
+export function importCatalogRows(rows: Record<string, string>[], storeId: number): { created: number; updated: number; errors: string[]; grouped: number; groupsCreated: number; groupsUpdated: number; productIds: number[] } {
   const db = getDb();
   const errors: string[] = [];
   let created = 0;
   let updated = 0;
+  const productIds: number[] = [];
   const slugs = new Set(db.select().from(products).all().map((product) => product.slug));
   db.transaction((tx) => {
     rows.forEach((row, index) => {
@@ -231,6 +232,7 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
           .where(eq(products.id, productId))
           .run();
         updated += 1;
+        productIds.push(productId);
       } else {
         const slug = uniqueSlug(sku ? `${name}-${sku}` : name, slugs);
         const inserted = tx
@@ -255,6 +257,7 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
           .run();
         productId = Number(inserted.lastInsertRowid);
         created += 1;
+        productIds.push(productId);
       }
       tx.delete(productCategories).where(eq(productCategories.productId, productId)).run();
       tx.insert(productCategories).values({ productId, categoryId: category.id }).run();
@@ -337,5 +340,5 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
     });
   });
   const grouped = autoGroupProducts();
-  return { created, updated, errors, grouped: grouped.productsGrouped, groupsCreated: grouped.groupsCreated, groupsUpdated: grouped.groupsUpdated };
+  return { created, updated, errors, grouped: grouped.productsGrouped, groupsCreated: grouped.groupsCreated, groupsUpdated: grouped.groupsUpdated, productIds };
 }

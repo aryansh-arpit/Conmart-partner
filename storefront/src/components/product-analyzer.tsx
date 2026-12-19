@@ -43,6 +43,8 @@ export function ProductAnalyzerDesk({ importedIds }: { importedIds: number[] }) 
   const [draftBrand, setDraftBrand] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
   const [pickerQ, setPickerQ] = useState("");
+  const [pickerRows, setPickerRows] = useState<{ id: number; sku: string; name: string; brand: string }[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const query = useMemo(() => {
     const params = new URLSearchParams();
@@ -56,14 +58,29 @@ export function ProductAnalyzerDesk({ importedIds }: { importedIds: number[] }) 
   }, [tab, categoryId, q, importedIds]);
 
   async function reload() {
+    setLoading(true);
     const response = await fetch(`/api/admin/product-analyzer?${query}`, { cache: "no-store" });
     setScan(await readJson<CatalogScanResult>(response));
+    setLoading(false);
   }
 
   useEffect(() => {
-    reload().catch((err: Error) => setError(err.message));
+    reload().catch((err: Error) => {
+      setError(err.message);
+      setLoading(false);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      fetch(`/api/admin/product-analyzer?picker=1&q=${encodeURIComponent(pickerQ)}&limit=30`, { cache: "no-store" })
+        .then((response) => readJson<{ products: { id: number; sku: string; name: string; brand: string }[] }>(response))
+        .then((payload) => setPickerRows(payload.products))
+        .catch((err: Error) => setError(err.message));
+    }, 150);
+    return () => window.clearTimeout(handle);
+  }, [pickerQ]);
 
   async function research(body: Record<string, unknown>) {
     setBusy(true);
@@ -129,8 +146,6 @@ export function ProductAnalyzerDesk({ importedIds }: { importedIds: number[] }) 
   }
 
   const summary = scan?.summary;
-  const pickerRows = (scan?.rows || []).filter((row) => !pickerQ || `${row.name} ${row.sku}`.toLowerCase().includes(pickerQ.toLowerCase()));
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -144,6 +159,7 @@ export function ProductAnalyzerDesk({ importedIds }: { importedIds: number[] }) 
         </div>
       </div>
 
+      {loading && !summary ? <p className="text-sm text-steel">Scanning the catalog…</p> : null}
       {summary ? (
         <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
           <Kpi label="Total" value={summary.total} />
@@ -168,8 +184,8 @@ export function ProductAnalyzerDesk({ importedIds }: { importedIds: number[] }) 
             <label className="text-sm font-semibold">Existing product
               <select value={productId} onChange={(event) => setProductId(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal">
                 <option value="">Choose a SKU</option>
-                {pickerRows.slice(0, 80).map((row) => (
-                  <option key={row.productId || row.sku} value={row.productId || ""}>{row.sku} · {row.name}</option>
+                {pickerRows.map((row) => (
+                  <option key={row.id} value={row.id}>{row.sku} · {row.name}</option>
                 ))}
               </select>
             </label>
@@ -239,10 +255,10 @@ export function ProductAnalyzerDesk({ importedIds }: { importedIds: number[] }) 
               <thead className="border-b border-line text-steel">
                 <tr>
                   <th className="p-2">Product</th>
-                  <th>Verdict</th>
-                  <th>Confidence</th>
-                  <th>Category</th>
-                  <th />
+                  <th className="p-2">Verdict</th>
+                  <th className="p-2">Confidence</th>
+                  <th className="p-2">Category</th>
+                  <th className="p-2" />
                 </tr>
               </thead>
               <tbody>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bootstrap } from "@/lib/bootstrap";
-import { analysisToCsv, scanCatalog } from "@/lib/catalog/product-analyzer";
+import { analysisToCsv, scanCatalog, searchAnalyzerProducts } from "@/lib/catalog/product-analyzer";
 import { isStaff, rejectCrossSite, requireAnalyzerStaff } from "@/lib/catalog/product-analyzer-auth";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +21,9 @@ export async function GET(request: Request) {
   if (!isStaff(user)) return user;
   bootstrap();
   const url = new URL(request.url);
+  if (url.searchParams.get("picker") === "1") {
+    return NextResponse.json({ products: searchAnalyzerProducts(url.searchParams.get("q") || "", Number(url.searchParams.get("limit") || 20) || 20) });
+  }
   const query = {
     verdict: url.searchParams.get("verdict") || "",
     categoryId: Number(url.searchParams.get("categoryId") || 0) || 0,

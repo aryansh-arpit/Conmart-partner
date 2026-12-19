@@ -337,13 +337,14 @@ export function extractAttributes(product: AnalyzerInput): ExtractedAttributes {
 
 export function familyKey(product: AnalyzerInput, attributes = extractAttributes(product)): string {
   const brand = (product.brand || attributes.brand || "").trim().toLowerCase();
-  const raw = `${product.name} ${attributes.productType || ""} ${attributes.series || ""}`;
+  const raw = `${product.name} ${attributes.series || ""}`;
   const family = raw
     .toLowerCase()
     .replace(/\[[^\]]*]/g, " ")
     .replace(/\bwith indicator\b/g, " ")
     .replace(AXIS_STRIP, " ")
     .replace(/[^a-z0-9+]+/g, " ")
+    .replace(/\b(?:x|ft|mm|inch|in)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return `${brand}::${family}`;
@@ -394,14 +395,47 @@ function groupTitle(product: AnalyzerProduct, attributes: ExtractedAttributes): 
   return product.brand ? `${product.brand} ${titled}`.trim() : titled;
 }
 
+let categoryCache: { at: number; rows: CategoryRow[] } | null = null;
+
 function loadCategories(): CategoryRow[] {
-  return getSqlite()
+  if (categoryCache && Date.now() - categoryCache.at < 5000) return categoryCache.rows;
+  const rows = getSqlite()
     .prepare(
       `SELECT c.id, c.name, c.parent_id as parentId, p.name as parentName
        FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
        ORDER BY c.name`,
     )
     .all() as CategoryRow[];
+  categoryCache = { at: Date.now(), rows };
+  return rows;
+}
+
+type IndexedProduct = AnalyzerProduct & {
+  attributes: ExtractedAttributes;
+  family: string;
+  options: Record<string, string>;
+};
+
+const catalogIndex = new WeakMap<AnalyzerProduct[], IndexedProduct[]>();
+
+function indexCatalog(catalog: AnalyzerProduct[]): IndexedProduct[] {
+  const cached = catalogIndex.get(catalog);
+  if (cached) return cached;
+  const indexed = catalog.map((product) => {
+    const attributes = extractAttributes(product);
+    return { ...product, attributes, family: familyKey(product, attributes), options: optionAxes(attributes) };
+  });
+  catalogIndex.set(catalog, indexed);
+  return indexed;
+}
+
+function indexedProduct(catalog: AnalyzerProduct[], product: AnalyzerProduct): IndexedProduct {
+  return indexCatalog(catalog).find((row) => row.id === product.id && row.id) || {
+    ...product,
+    attributes: extractAttributes(product),
+    family: familyKey(product),
+    options: optionAxes(extractAttributes(product)),
+  };
 }
 
 function mapCategory(categories: CategoryRow[], categoryName: string, subCategoryName: string): { category: CategoryRef | null; subCategory: CategoryRef | null } {
@@ -444,11 +478,11 @@ function suggestCategory(product: AnalyzerInput, attributes: ExtractedAttributes
 
 function existingVariantKeys(products: AnalyzerProduct[], family: string, brand: string): Set<string> {
   const keys = new Set<string>();
-  for (const product of products) {
-    const attrs = extractAttributes(product);
+  for (const product of indexCatalog(products)) {
+    const attrs = product.attributes;
     if (!sameBrand(product.brand, brand) && brand) continue;
-    if (familySimilarity(familyKey(product, attrs), family) < 0.45) continue;
-    keys.add(JSON.stringify(optionAxes(attrs)));
+    if (familySimilarity(product.family, family) < 0.45) continue;
+    keys.add(JSON.stringify(product.options));
     if (attrs.shelfCount) keys.add(`shelf:${attrs.shelfCount}`);
     if (attrs.module) keys.add(`module:${attrs.module}`);
     if (attrs.wireSqMm) keys.add(`wire:${attrs.wireSqMm}`);
@@ -646,20 +680,19 @@ function membersCompatible(a: ExtractedAttributes, b: ExtractedAttributes): bool
 
 function findFamilyMembers(product: AnalyzerProduct, catalog: AnalyzerProduct[], attributes: ExtractedAttributes): AnalyzerProduct[] {
   const family = familyKey(product, attributes);
-  return catalog.filter((candidate) => {
+  return indexCatalog(catalog).filter((candidate) => {
     if (candidate.id === product.id) return true;
     if (!sameBrand(candidate.brand, product.brand)) return false;
-    const other = extractAttributes(candidate);
-    const score = familySimilarity(family, familyKey(candidate, other));
+    const score = familySimilarity(family, candidate.family);
     if (score < 0.5) return false;
-    return membersCompatible(attributes, other);
+    return membersCompatible(attributes, candidate.attributes);
   });
 }
 
 function findExistingGroup(product: AnalyzerProduct, catalog: AnalyzerProduct[], attributes: ExtractedAttributes): { groupId: number; members: AnalyzerProduct[] } | null {
   const family = familyKey(product, attributes);
-  const grouped = catalog.filter((row) => row.groupId);
-  const byGroup = new Map<number, AnalyzerProduct[]>();
+  const grouped = indexCatalog(catalog).filter((row) => row.groupId);
+  const byGroup = new Map<number, IndexedProduct[]>();
   for (const row of grouped) {
     const list = byGroup.get(row.groupId!) || [];
     list.push(row);
@@ -670,18 +703,18 @@ function findExistingGroup(product: AnalyzerProduct, catalog: AnalyzerProduct[],
     const sample = members[0];
     if (!sameBrand(sample.brand || sample.groupBrand, product.brand)) continue;
     const score = Math.max(
-      familySimilarity(family, familyKey(sample, extractAttributes(sample))),
+      familySimilarity(family, sample.family),
       familySimilarity(family, `${(sample.groupBrand || sample.brand).toLowerCase()}::${(sample.groupName || "").toLowerCase()}`),
     );
     if (score < 0.45) continue;
-    if (!membersCompatible(attributes, extractAttributes(sample))) continue;
+    if (!membersCompatible(attributes, sample.attributes)) continue;
     if (!best || score > best.score) best = { groupId, members, score };
   }
   return best ? { groupId: best.groupId, members: best.members } : null;
 }
 
-function proposalFrom(product: AnalyzerProduct, members: AnalyzerProduct[], groupId: number | null, attributes: ExtractedAttributes): GroupProposal {
-  const parsed = members.map((member) => ({ member, options: optionAxes(extractAttributes(member)) }));
+function proposalFrom(product: AnalyzerProduct, members: AnalyzerProduct[], groupId: number | null, attributes: ExtractedAttributes, catalog: AnalyzerProduct[]): GroupProposal {
+  const parsed = members.map((member) => ({ member, options: indexedProduct(catalog, member).options }));
   const axes = differingAxes(parsed.map((row) => ({ options: row.options })));
   const usableAxes = axes.length ? axes : Object.keys(optionAxes(attributes)).slice(0, 3);
   return {
@@ -723,21 +756,21 @@ export function analyzeProductRules(input: AnalyzerInput, catalog = loadAnalyzer
     verdict = "ALREADY_GROUPED";
     confidence = "high";
     reason = `Already in group “${product.groupName || product.groupId}”.`;
-    matching = proposalFrom(product, existingGroup?.members || [product], product.groupId, attributes);
+    matching = proposalFrom(product, existingGroup?.members || [product], product.groupId, attributes, catalog);
   } else if (groupedAlready && missing.length) {
     verdict = "EXPANDABLE_MISSING_VARIANTS";
     confidence = "medium";
     reason = `Already grouped, and ${missing.length} market variants are still missing from the catalog.`;
-    matching = proposalFrom(product, existingGroup?.members || [product], product.groupId, attributes);
+    matching = proposalFrom(product, existingGroup?.members || [product], product.groupId, attributes, catalog);
   } else if (existingGroup && !groupedAlready) {
     const members = [...existingGroup.members, product];
-    matching = proposalFrom(product, members, existingGroup.groupId, attributes);
+    matching = proposalFrom(product, members, existingGroup.groupId, attributes, catalog);
     verdict = "CAN_GROUP_EXISTING";
-    confidence = familySimilarity(familyKey(product, attributes), familyKey(existingGroup.members[0], extractAttributes(existingGroup.members[0]))) >= 0.7 ? "high" : "medium";
+    confidence = familySimilarity(familyKey(product, attributes), indexedProduct(catalog, existingGroup.members[0]).family) >= 0.7 ? "high" : "medium";
     reason = `Can extend existing group “${existingGroup.members[0]?.groupName || existingGroup.groupId}” with this SKU.`;
   } else if (ungroupedSiblings.length) {
     const members = [product, ...ungroupedSiblings];
-    matching = proposalFrom(product, members, null, attributes);
+    matching = proposalFrom(product, members, null, attributes, catalog);
     const axes = matching.axes;
     verdict = "CAN_GROUP_EXISTING";
     confidence = axes.length && members.length >= 2 ? "high" : "medium";
@@ -788,8 +821,18 @@ function matchesQuery(row: ProductAnalysis, query: CatalogScanQuery): boolean {
   return true;
 }
 
+export function searchAnalyzerProducts(q: string, limit = 20): { id: number; sku: string; name: string; brand: string }[] {
+  const term = q.trim().toLowerCase();
+  const catalog = loadAnalyzerCatalog().filter((product) => product.enabled || product.sku.startsWith("CM-DRAFT-"));
+  const rows = term
+    ? catalog.filter((product) => `${product.name} ${product.sku} ${product.brand}`.toLowerCase().includes(term))
+    : catalog;
+  return rows.slice(0, Math.max(1, Math.min(limit, 50))).map((product) => ({ id: product.id, sku: product.sku, name: product.name, brand: product.brand }));
+}
+
 export function scanCatalog(query: CatalogScanQuery = {}): CatalogScanResult {
   const catalog = loadAnalyzerCatalog();
+  indexCatalog(catalog);
   const analyses = catalog.filter((product) => product.enabled || product.sku.startsWith("CM-DRAFT-")).map((product) => analyzeProductRules(product, catalog));
   const scoped = query.productIds?.length ? analyses.filter((row) => row.productId && query.productIds!.includes(row.productId)) : analyses;
   const summary = {

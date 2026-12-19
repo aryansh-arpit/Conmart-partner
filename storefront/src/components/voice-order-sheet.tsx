@@ -73,11 +73,27 @@ function MicGlyph({ className = "" }: { className?: string }) {
 
 export function VoiceOrderTrigger({
   compact,
+  fab,
   onClick,
 }: {
   compact?: boolean;
+  fab?: boolean;
   onClick: () => void;
 }) {
+  if (fab) {
+    return (
+      <button
+        type="button"
+        data-testid="voice-order-trigger"
+        aria-label="Tap to Order"
+        title="Tap to Order"
+        onClick={onClick}
+        className="cm-voice-fab grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#0f6b68] to-[#0a5250] text-white shadow-[0_10px_22px_rgba(15,107,104,.42)] touch-manipulation"
+      >
+        <MicGlyph className="h-8 w-8 stroke-[2.1]" />
+      </button>
+    );
+  }
   if (compact) {
     return (
       <button

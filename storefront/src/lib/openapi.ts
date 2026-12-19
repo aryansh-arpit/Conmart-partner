@@ -41,6 +41,28 @@ export function openApiDocument() {
       "/categories/{slug}": { get: op("One category, its children, and products from that category plus every descendant subcategory. Query limit (default 48, max 100) and offset. data.total is the unpaged count. imageUrl is absolute or null.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/products/{slug}": { get: op("Product detail. Includes shadePicker, shadeRequired, and shades ({ id, shadeCode, shadeName, hex, family, popular, pricePaise, comparePaise, available }). When shadePicker is set, shades are returned even if shadeRequired is false.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/search": { get: op("Catalog search. Query q, page (default 1) and limit (default 20, max 50). data.total is the unpaged product count. Hindi, Hinglish, and Lucknow trade synonyms expand the query (commode/kamod -> WC/EWC/water closet, toti/nal -> bib cock/faucet, kabja -> hinge, sariya -> TMT, desi seat -> Orissa pan, and the rest of the search synonym list). Question filler such as hai/kya is stripped. data.cleanedQuery and data.expandedTerms describe that expansion. Short tokens such as wc, tmt, tap, int, ply, fan and sand match as whole words. Exact catalog matches rank above synonym matches. Typeahead stays on GET /api/search/suggest and returns 8 products. Product imageUrl is absolute or null.") },
+      "/voice-order/parse": {
+        post: op(
+          "Parse a spoken or typed Tap-to-Order note into catalog matches. Deterministic: no paid speech or LLM API. Body { text, city? }. text is required, trimmed, max 2000 characters. city is a city slug and defaults to the first open city. Devanagari and Hinglish construction terms, brands, units, and number words are normalized before matching. Items split on commas, aur/and/plus/phir. Quantity clamps to 1..999. data.items[]: rawPhrase, cleanedQuery, quantity, unitHint, status (matched|needs_shade|out_of_stock|not_found), bestMatch, alternatives (up to 3). bestMatch: productId, variantId, slug, name, sku, pricePaise, mrpPaise, imageUrl, stock, shadePicker, shadeRequired. In-stock products rank first. shadeRequired paints return needs_shade; optional Base White (shadePicker true, shadeRequired false) stays matched. data.summary: totalItems, matchedCount, needsShadeCount, outOfStockCount, notFoundCount. Same { ok, data } envelope as the other v1 routes. No auth.",
+          {
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["text"],
+                    properties: {
+                      text: { type: "string", minLength: 1, maxLength: 2000, example: "50 bori UltraTech PPC cement, 2 bucket Asian Paints Tractor Emulsion white, aur 2 commode" },
+                      city: { type: "string", example: "lucknow" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ),
+      },
       "/auth/otp": { post: op("Request a customer OTP. No SMS unless CUSTOMER_OTP_DISPATCH=true. Phones in TEST_PHONE_NUMBERS use TEST_OTP_CODE, never send SMS, and work while dispatch is on. Off unless those env vars are set.", { requestBody: { content: json } }) },
       "/auth/verify": { post: op("Verify OTP and issue a bearer token plus cookie", { requestBody: { content: json } }) },
       "/auth/me": { get: op("Current customer", { security: bearer }) },

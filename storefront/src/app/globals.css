@@ -23,6 +23,19 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 
 .display { font-weight: 800; letter-spacing: -0.02em; }
 .cm-shop { scroll-padding-top: 7.5rem; }
+.cm-voice-fab { transform: translateZ(0); color: #fff; }
+.cm-voice-fab svg { stroke: #fff; }
+.cm-voice-pulse {
+  position: absolute;
+  inset: -8px;
+  border-radius: 999px;
+  border: 3px solid rgba(228, 91, 60, 0.45);
+  animation: cm-voice-pulse 1.2s ease-out infinite;
+}
+@keyframes cm-voice-pulse {
+  0% { transform: scale(0.92); opacity: 0.9; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
 
 /* Unlayered on purpose. Tailwind utilities live in @layer and use calc(var(--spacing)).
    Safari before 15.4 drops @layer entirely, so these gutters are plain px. */
@@ -150,7 +163,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 .cm-catalog-main {
   min-width: 0;
 }
-.safe-bottom { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+.safe-bottom { padding-bottom: calc(7.25rem + env(safe-area-inset-bottom)); }
 .cm-card { border: 1px solid #e5e6e3; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(20, 32, 28, .04), 0 4px 14px rgba(20, 32, 28, .05); }
 .cm-soft { border: 1px solid #f1d3ca; border-radius: 14px; background: linear-gradient(100deg, #fdf0ec 0%, #fff 55%); }
 

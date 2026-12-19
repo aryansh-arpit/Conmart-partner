@@ -48,13 +48,66 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   }
 }
 .cm-pin {
-  margin-top: 16px;
-  margin-bottom: 16px;
+  margin-top: 8px;
+  margin-bottom: 8px;
 }
 .cm-foot {
   margin-top: 32px;
   padding-top: 32px;
   padding-bottom: 32px;
+}
+.cm-home-cats {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.cm-home-cats::-webkit-scrollbar { display: none; }
+.cm-home-cat {
+  display: flex;
+  width: 76px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+}
+@media (min-width: 768px) {
+  .cm-home-cats {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    overflow: visible;
+    gap: 12px;
+  }
+  .cm-home-cat { width: auto; }
+}
+.cm-home-shelf {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+.cm-home-shelf > * {
+  width: 148px;
+  flex: 0 0 auto;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+@media (min-width: 768px) {
+  .cm-home-shelf {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    overflow: visible;
+    gap: 12px;
+  }
+  .cm-home-shelf > * { width: auto; }
+}
+@media (min-width: 1280px) {
+  .cm-home-shelf {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 .cm-product-grid {
   display: grid;

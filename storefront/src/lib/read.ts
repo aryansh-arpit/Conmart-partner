@@ -55,12 +55,12 @@ export function lucknowId(): number {
   return city.id;
 }
 
-export type CategoryCard = { id: number; slug: string; name: string; count: number; gstRateBps: number };
+export type CategoryCard = { id: number; slug: string; name: string; count: number; gstRateBps: number; imageUrl: string | null };
 
 export function listCategories(): CategoryCard[] {
   bootstrap();
   return many<CategoryCard>(sql`
-    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps,
+    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps, c.image_url as imageUrl,
       (SELECT COUNT(*) FROM product_categories pc
         JOIN products p ON p.id = pc.product_id AND p.enabled = 1 AND p.deleted_at IS NULL
         WHERE pc.category_id = c.id) as count
@@ -108,7 +108,7 @@ function categoryIdsForSlug(slug: string): number[] {
 export function listRootCategories(): CategoryCard[] {
   bootstrap();
   const roots = many<Omit<CategoryCard, "count">>(sql`
-    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps
+    SELECT c.id, c.slug, c.name, c.gst_rate_bps as gstRateBps, c.image_url as imageUrl
     FROM categories c WHERE c.enabled = 1 AND c.parent_id IS NULL ORDER BY c.sort_order, c.name
   `);
   const links = many<{ productId: number; categoryId: number }>(sql`

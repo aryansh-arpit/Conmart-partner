@@ -20,7 +20,7 @@ export function useWeather() {
 }
 
 function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
-  const [open, setOpen] = useState(!pin || pin.status !== "ok");
+  const [open, setOpen] = useState(Boolean(pin && pin.status !== "ok"));
   const message =
     !pin ? "" :
     pin.status === "invalid" ? "Please enter a valid 6-digit pincode." :
@@ -28,20 +28,19 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
     pin.status === "soon" ? `${pin.cityName} is listed, but delivery is not open there yet.` :
     `We deliver to ${pin.code} · ${pin.cityName}. Aim: ${pin.timing}.`;
   return (
-    <section className="cm-soft cm-pin">
-      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3 py-3 text-left md:px-4">
-        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-extrabold">{pin?.status === "ok" ? `Delivering to ${pin.code}` : "Check availability via pincode"}</span>
-          <span className="block text-[12.5px] text-navy">{pin?.status === "ok" ? message : `Delivery across ${city.name} within ${city.radiusKm} km`}</span>
+    <section className="cm-pin">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-left">
+        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
+          {pin?.status === "ok" ? `Delivering to ${pin.code} · ${city.badge}` : "Check delivery pincode"}
         </span>
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-[#FDE7E1] text-coral-dk">{open ? "▴" : "▾"}</span>
+        <span className="shrink-0 text-[12px] font-semibold text-navy">{open ? "Hide" : pin?.status === "ok" ? "Change" : "Check"}</span>
       </button>
       {open ? (
-        <form action={checkPincode} className="flex flex-wrap items-center gap-2 px-3 pb-3 md:px-4">
-          <input name="pincode" inputMode="numeric" maxLength={6} defaultValue={pin?.code || ""} placeholder="Enter 6-digit pincode" className="h-11 min-w-[180px] flex-1 rounded-[10px] border border-line bg-white px-3 text-base" />
-          <button className="h-11 rounded-[10px] bg-coral px-5 text-sm font-extrabold text-white">Check</button>
-          {pin && pin.status !== "ok" ? <p className="w-full text-sm text-coral-dk">{message}</p> : null}
+        <form action={checkPincode} className="mt-2 flex flex-wrap items-center gap-2 rounded-[12px] border border-line bg-white px-3 py-2">
+          <input name="pincode" inputMode="numeric" maxLength={6} defaultValue={pin?.code || ""} placeholder="Enter 6-digit pincode" className="h-10 min-w-[160px] flex-1 rounded-[10px] border border-line bg-white px-3 text-base" />
+          <button className="h-10 rounded-[10px] bg-coral px-4 text-sm font-extrabold text-white">Check</button>
+          {pin && pin.status !== "ok" ? <p className="w-full text-sm text-coral-dk">{message}</p> : pin?.status === "ok" ? <p className="w-full text-[12.5px] text-navy">{message}</p> : <p className="w-full text-[12.5px] text-steel">Delivery across {city.name} within {city.radiusKm} km</p>}
         </form>
       ) : null}
     </section>
@@ -229,7 +228,7 @@ function ShopChromeInner({
             <span aria-hidden className="pointer-events-none absolute inset-0 border border-white/60 bg-white/80 backdrop-blur" />
             {[
               ["/", "Home"],
-              ["/#shop-categories", "Categories"],
+              ["/categories", "Categories"],
               ["/cart", "Cart"],
             ].map(([href, label]) => (
               <li key={label} className="relative z-10 flex min-w-0 flex-1">

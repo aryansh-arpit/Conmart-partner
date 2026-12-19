@@ -6,6 +6,7 @@ import { categories, faqs, productCategories, productImages, products, variants 
 import { parseRupees } from "./money";
 import { uniqueSlug } from "./slug";
 import { autoGroupProducts } from "./catalog/auto-group";
+import { syncProductPaintShade } from "./paint-shades";
 
 export const CATALOG_COLUMNS = [
   "sku",
@@ -257,6 +258,13 @@ export function importCatalogRows(rows: Record<string, string>[], storeId: numbe
       }
       tx.delete(productCategories).where(eq(productCategories.productId, productId)).run();
       tx.insert(productCategories).values({ productId, categoryId: category.id }).run();
+      const shadePickerRaw = (row.shade_picker || row.shadePicker || "").trim();
+      const shadeRequiredRaw = row.shade_required ?? row.shadeRequired;
+      syncProductPaintShade(productId, {
+        shadePicker: shadePickerRaw || undefined,
+        shadeRequired: shadeRequiredRaw,
+        preserveExisting: Boolean(existing) && !shadePickerRaw,
+      });
       const images = (row.image_urls || row.images || "").split("|").map((url) => url.trim()).filter(Boolean);
       if (images.length) {
         tx.delete(productImages).where(eq(productImages.productId, productId)).run();

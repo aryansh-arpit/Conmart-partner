@@ -47,6 +47,7 @@ import { allowedTargets, isRole, type OrderStatus } from "../permissions";
 import { normalizePhone, validGstin, normalizeGstin } from "../phone";
 import { setSetting } from "../settings";
 import { uniqueSlug } from "../slug";
+import { syncProductPaintShade } from "../paint-shades";
 import { importCatalogRows, parseCsv, parseWorkbook } from "../tabular";
 import { cancelOrderRecord, safeAdminPath, saveCategoryRecord } from "../admin-phase1";
 import { setStoreInventory } from "../admin-stock";
@@ -303,6 +304,12 @@ export async function saveProduct(formData: FormData) {
     db.delete(productCategories).where(eq(productCategories.productId, productId)).run();
     db.insert(productCategories).values({ productId, categoryId }).run();
   }
+  const shadePickerRaw = String(formData.get("shade_picker") || formData.get("shadePicker") || "").trim();
+  syncProductPaintShade(productId, {
+    shadePicker: shadePickerRaw || undefined,
+    shadeRequired: String(formData.get("shade_required") ?? formData.get("shadeRequired") ?? ""),
+    preserveExisting: Boolean(id) && !shadePickerRaw,
+  });
   audit(user.id, id ? "product.update" : "product.create", "product", String(productId), name);
   go(`/admin/products/${productId}`, "Product saved");
 }

@@ -530,8 +530,8 @@ export function duplicateProduct(productId: number): { id: number; sku: string }
     const slug = uniqueSlug(`${String(product.name)} ${sku}`, slugs);
     const inserted = sqlite
       .prepare(
-        `INSERT INTO products (slug, sku, name, summary, details_html, brand, unit, enabled, featured, gst_rate_bps, weight_grams, search_text, hsn, listing, custom_config, location_flag, min_order_qty, max_order_qty)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO products (slug, sku, name, summary, details_html, brand, unit, enabled, featured, gst_rate_bps, weight_grams, search_text, hsn, listing, custom_config, location_flag, min_order_qty, max_order_qty, shade_picker, shade_required)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         slug,
@@ -552,6 +552,8 @@ export function duplicateProduct(productId: number): { id: number; sku: string }
         product.location_flag,
         product.min_order_qty,
         product.max_order_qty,
+        product.shade_picker || "",
+        product.shade_required ? 1 : 0,
       );
     const id = Number(inserted.lastInsertRowid);
     for (const row of sqlite.prepare(`SELECT category_id as categoryId FROM product_categories WHERE product_id = ?`).all(productId) as { categoryId: number }[]) {

@@ -85,7 +85,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         {shop.lines.map((line) => (
           <div key={line.itemId} className="text-sm">
             <p className="flex justify-between gap-3"><span>{line.qty} × {line.name}</span><span>{formatInr(line.unitPaise * line.qty)}</span></p>
-            {line.shadeCode ? <p className="flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />Shade: {line.shadeCode} {line.shadeName}</p> : null}
+            {line.shadeCode ? <p className="flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />Shade: {line.shadeCode} {line.shadeName}</p> : line.shadePicker ? <p className="text-[12.5px] text-steel">Default: White{line.shadeRequired ? "" : " (optional)"}</p> : null}
           </div>
         ))}
         {preview.ok ? (

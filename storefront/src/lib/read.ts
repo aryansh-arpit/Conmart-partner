@@ -6,6 +6,7 @@ import { productSearchSql } from "./search-suggest";
 import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
 import { listedFacetValues, type ListingItem } from "./listing";
+import { attachListingGroups, productGroupFor, type ProductGroupView } from "./product-groups";
 
 export type PinJudge =
   | { status: "invalid"; code: string }
@@ -248,6 +249,7 @@ export type ProductView = {
   variants: VariantView[];
   categoryName: string | null;
   categorySlug: string | null;
+  group: ProductGroupView | null;
 };
 
 function matchVariantImage(
@@ -313,6 +315,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
     variants,
     categoryName: category?.categoryName || null,
     categorySlug: category?.categorySlug || null,
+    group: productGroupFor(product.id, cityId),
   };
 }
 
@@ -397,7 +400,8 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
         WHERE pc.product_id = p.id AND c.enabled = 1
           AND (${categoryId} = 0 OR ${inScope()})
         ORDER BY CASE WHEN c.parent_id IS NULL THEN 1 ELSE 0 END, c.id
-        LIMIT 1) as categoryId
+        LIMIT 1) as categoryId,
+      (SELECT m.group_id FROM product_group_members m WHERE m.product_id = p.id) as groupId
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
@@ -446,15 +450,16 @@ export function facetDefsFor(categoryId: number) {
 export function loadListing(input: { cityId: number; categoryId?: number; includeChildren?: boolean; query?: string }): ListingItem[] {
   const rows = listingItems(input);
   const facets = facetsFor(rows.map((row) => row.id));
-  return rows.map((row) => {
+  return attachListingGroups(rows.map((row) => {
     const { variantSize, ...item } = row;
     return {
       ...item,
       featured: Boolean(row.featured),
       categoryId: Number(row.categoryId) || 0,
+      groupId: Number(row.groupId) || null,
       facets: listedFacetValues(facets.get(row.id) || {}, { size: variantSize, name: row.name }),
     };
-  });
+  }));
 }
 
 const RELATED: { test: RegExp; picks: { q: string; reason: string }[] }[] = [

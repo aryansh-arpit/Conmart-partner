@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { PdpBuyBar } from "@/components/pdp-bar";
-import { ProductGallery } from "@/components/product-gallery";
+import { PdpGallery } from "@/components/pdp-gallery";
 import { VariantSelector } from "@/components/pdp-variants";
+import { ProductGroupSelector } from "@/components/variant-selector";
+import { PdpTrustStrip } from "@/components/pdp-trust";
 import { galleryImages, variantGalleryIndex } from "@/lib/pdp-gallery";
 import {
   cartLineForVariant,
@@ -15,11 +17,14 @@ import {
   variantImageFor,
   type PdpVariant,
 } from "@/lib/pdp-variants";
+import type { ProductGroupView } from "@/lib/product-group-view";
 import { formatInr } from "@/lib/money";
+import { whatsappHref } from "@/lib/whatsapp";
 
 export type PdpCartLine = { variantId: number; itemId: number; qty: number; unitPaise: number };
 
 export function PdpInteractive({
+  productId,
   name,
   categoryName,
   categorySlug,
@@ -30,8 +35,15 @@ export function PdpInteractive({
   variants,
   cartLines,
   cartTotalPaise,
+  group,
+  cityName,
+  radiusKm,
+  deliveryMinutes,
+  whatsapp,
+  productUrl,
   children,
 }: {
+  productId: number;
   name: string;
   categoryName: string | null;
   categorySlug: string | null;
@@ -42,6 +54,12 @@ export function PdpInteractive({
   variants: PdpVariant[];
   cartLines: PdpCartLine[];
   cartTotalPaise: number;
+  group: ProductGroupView | null;
+  cityName: string;
+  radiusKm: number;
+  deliveryMinutes: string;
+  whatsapp: string;
+  productUrl: string;
   children?: ReactNode;
 }) {
   const custom = listing === "custom";
@@ -57,6 +75,10 @@ export function PdpInteractive({
   const [imageIndex, setImageIndex] = useState(() => variantGalleryIndex(gallery, variantImageFor(variant, gallery)));
   const line = variant ? cartLineForVariant(cartLines, variant.id) : undefined;
   const savings = variant ? savingsPercent(variant.pricePaise, variant.comparePaise) : 0;
+  const wa = whatsappHref(whatsapp, `${name} ${productUrl}`);
+  const optionSummary = group
+    ? Object.values(group.members.find((member) => member.productId === productId)?.options || {}).join(" · ")
+    : Object.values(selected).filter(Boolean).join(" · ") || variant?.name || name;
 
   const selectVariant = useCallback(
     (next: PdpVariant) => {
@@ -81,12 +103,19 @@ export function PdpInteractive({
   return (
     <>
       <div className="grid gap-6 md:grid-cols-2">
-        <ProductGallery images={gallery} alt={name} index={imageIndex} onIndexChange={setImageIndex} />
+        <PdpGallery images={gallery} alt={name} index={imageIndex} onIndexChange={setImageIndex} />
         <div>
           <Link href={categorySlug ? `/c/${categorySlug}` : "/"} className="text-sm font-semibold text-navy">
             ← {categoryName || "Shop"}
           </Link>
-          <h1 className="mt-2 text-[22px] font-extrabold leading-tight md:text-4xl">{name}</h1>
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
+            <h1 className="text-[22px] font-extrabold leading-tight md:text-4xl">{name}</h1>
+            {wa ? (
+              <a href={wa} className="text-sm font-semibold text-navy" data-pdp-whatsapp-title>
+                Ask on WhatsApp
+              </a>
+            ) : null}
+          </div>
           {variant && !custom ? (
             <div className="mt-2" data-pdp-price={variant.pricePaise} data-pdp-sku={variant.sku} data-pdp-stock={variant.qty} data-pdp-variant={variant.id}>
               <p className="flex flex-wrap items-baseline gap-2 text-xl font-extrabold">
@@ -95,18 +124,21 @@ export function PdpInteractive({
                 ) : null}
                 <span>{formatInr(variant.pricePaise)}</span>
                 {savings > 0 ? <span className="rounded-md bg-navy px-1.5 py-0.5 text-[11px] font-extrabold text-white">{savings}% OFF</span> : null}
+                <span className="text-[12px] font-semibold text-steel">Incl. of all GST</span>
               </p>
               <p className="mt-1 text-[12.5px] text-steel">
-                SKU {variant.sku || "—"} · {variant.qty > 0 ? `In stock (${variant.qty})` : "Out of stock"}
+                SKU {variant.sku || "—"} · {variant.qty > 0 ? `In stock (${variant.qty})` : "Out of Stock"}
               </p>
             </div>
           ) : null}
           <p className="mt-3 text-sm leading-6">{summary}</p>
-          {!custom ? <VariantSelector axes={axes} variants={variants} selected={selected} onSelect={onSelectOption} /> : null}
+          {group ? <ProductGroupSelector group={group} currentProductId={productId} /> : null}
+          {!group && !custom && variants.length > 1 ? <VariantSelector axes={axes} variants={variants} selected={selected} onSelect={onSelectOption} /> : null}
+          <PdpTrustStrip cityName={cityName} radiusKm={radiusKm} deliveryMinutes={deliveryMinutes} />
           {children}
         </div>
       </div>
-      {variant && !custom && variant.qty > 0 ? (
+      {variant && !custom ? (
         <PdpBuyBar
           key={variant.id}
           variantId={variant.id}
@@ -114,11 +146,12 @@ export function PdpInteractive({
           qty={line?.qty || 0}
           pricePaise={variant.pricePaise}
           cartTotalPaise={cartTotalPaise}
+          summary={optionSummary}
+          outOfStock={variant.qty <= 0}
+          whatsapp={whatsapp}
+          productName={name}
+          productUrl={productUrl}
         />
-      ) : variant && !custom ? (
-        <div className="cm-pdp-bar no-print fixed inset-x-3 z-30 md:inset-x-auto md:left-1/2 md:w-full md:max-w-3xl md:-translate-x-1/2">
-          <p className="rounded-xl bg-white px-4 py-3 text-center text-sm font-extrabold text-steel shadow-[0_8px_24px_rgba(20,32,28,.12)]">Out of stock</p>
-        </div>
       ) : null}
     </>
   );

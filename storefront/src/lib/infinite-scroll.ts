@@ -22,6 +22,7 @@ export type ListingCard = {
   variantId: number;
   listing: string;
   qty: number;
+  optionCount?: number;
   cartQty: number;
   itemId?: number;
 };
@@ -124,6 +125,7 @@ export function toListingCard(
     variantId: item.variantId,
     listing: item.listing,
     qty: item.qty,
+    optionCount: item.optionCount,
     cartQty: line?.qty || 0,
     ...(line ? { itemId: line.itemId } : {}),
   };
@@ -225,6 +227,7 @@ export function parseListingPayload(value: unknown): {
         variantId: card.variantId,
         listing: card.listing,
         qty: typeof card.qty === "number" ? card.qty : 1,
+        optionCount: typeof card.optionCount === "number" ? card.optionCount : undefined,
         cartQty: card.cartQty,
         ...(typeof card.itemId === "number" ? { itemId: card.itemId } : {}),
       };

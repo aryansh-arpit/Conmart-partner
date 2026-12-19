@@ -87,6 +87,7 @@ export function ProductGallery({
           type="button"
           className="relative block w-full"
           aria-labelledby={labelId}
+          data-pdp-main-image
           onClick={() => setLightbox(true)}
           onPointerDown={(event) => swipeStart(event.clientX)}
           onPointerUp={(event) => swipeEnd(event.clientX)}
@@ -129,6 +130,19 @@ export function ProductGallery({
         ) : null}
       </div>
       <div className="md:hidden">{thumbs}</div>
+      {many ? (
+        <div className="mt-2 flex justify-center gap-1.5 md:hidden" data-pdp-dots>
+          {images.map((image, imageIndex) => (
+            <button
+              key={`dot-${image.url}`}
+              type="button"
+              aria-label={`Go to image ${imageIndex + 1}`}
+              onClick={() => onIndexChange(imageIndex)}
+              className={`h-2 w-2 rounded-full ${imageIndex === active ? "bg-navy" : "bg-line"}`}
+            />
+          ))}
+        </div>
+      ) : null}
       {lightbox ? (
         <div
           className="fixed inset-0 z-50 flex flex-col bg-[#101413]/95 p-3 text-white"

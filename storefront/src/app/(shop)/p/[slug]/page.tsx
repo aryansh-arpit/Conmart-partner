@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import sanitizeHtml from "sanitize-html";
 import { CustomBuilder } from "@/components/custom-builder";
+import { PdpDetails } from "@/components/pdp-details";
 import { PdpInteractive } from "@/components/pdp-interactive";
 import { ProductCard } from "@/components/product-card";
 import type { CustomConfig } from "@/lib/catalog-import";
+import { cityProfile } from "@/lib/city-ui";
 import { t } from "@/lib/i18n";
 import { productBySlug, relatedProducts } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
@@ -35,9 +37,10 @@ export default async function ProductPage({
   const product = productBySlug(slug, shop.cityId);
   if (!product) notFound();
   const details = sanitizeHtml(product.detailsHtml, {
-    allowedTags: sanitizeHtml.defaults.allowedTags.concat(["h1", "h2", "h3", "img"]),
-    allowedAttributes: { a: ["href"], img: ["src", "alt"] },
+    allowedTags: sanitizeHtml.defaults.allowedTags.concat(["h1", "h2", "h3", "img", "table", "thead", "tbody", "tr", "th", "td"]),
+    allowedAttributes: { a: ["href"], img: ["src", "alt"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
   });
+  const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
   let custom: CustomConfig | null = null;
   if (product.listing === "custom" && product.customConfig) {
     try {
@@ -73,6 +76,7 @@ export default async function ProductPage({
     <article className="pb-40 md:pb-28">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <PdpInteractive
+        productId={product.id}
         name={product.name}
         categoryName={product.categoryName}
         categorySlug={product.categorySlug}
@@ -83,16 +87,19 @@ export default async function ProductPage({
         variants={product.variants}
         cartLines={cartLines}
         cartTotalPaise={shop.lines.reduce((sum, item) => sum + item.unitPaise * item.qty, 0)}
+        group={product.group}
+        cityName={city.name}
+        radiusKm={city.radiusKm}
+        deliveryMinutes={city.deliveryMinutes}
+        whatsapp={shop.settings.whatsapp || ""}
+        productUrl={absoluteSiteUrl(`/p/${product.slug}`)}
       >
         {custom?.rates?.length ? (
           <div className="mt-4">
             <CustomBuilder productId={product.id} slug={product.slug} config={custom} error={first(query.error)} preset={{ rate: first(query.rate), width: first(query.width), height: first(query.height), length: first(query.length), sides: first(query.sides) }} />
           </div>
         ) : null}
-        <details className="mt-4 rounded-[14px] border border-line bg-white p-3">
-          <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_details")}</summary>
-          <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: details }} />
-        </details>
+        <PdpDetails detailsHtml={details} fallbackLabel={t(shop.lang, "product_details")} />
         <details className="mt-3 rounded-[14px] border border-line bg-white p-3">
           <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_faqs")}</summary>
           {product.faqs.length ? product.faqs.map((faq) => (

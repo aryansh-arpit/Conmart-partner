@@ -19,6 +19,8 @@ export type ListingItem = {
   featured: boolean;
   categoryId: number;
   facets: Record<string, string[]>;
+  groupId?: number | null;
+  optionCount?: number;
 };
 
 export type ListingQuery = {
@@ -145,8 +147,8 @@ export function listedFacetValues(facets: Record<string, string[]>, hints: { siz
 }
 
 export function isListedInCity(item: { qty: number; listing: string }): boolean {
-  if (item.listing === "custom") return true;
-  return Number(item.qty) > 0;
+  void item;
+  return true;
 }
 
 export function countByCategory(items: { id: number; categoryId: number }[]): Map<number, number> {

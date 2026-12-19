@@ -295,7 +295,8 @@ test("storefront grids scroll instead of paging, and the listing API keeps page 
   const otherCity = listingFromSearchParams(new URLSearchParams({ scope: "category", slug, city: "kanpur", limit: "24" }), lucknow.id);
   assert.equal(otherCity.status, 200);
   if (otherCity.status !== 200) return;
-  assert.ok(otherCity.body.total < first.body.total);
+  assert.equal(otherCity.body.total, first.body.total);
+  assert.ok(otherCity.body.products.some((product) => product.qty === 0));
 
   const variantId = first.body.products[0].variantId;
   const withCart = listingFromSearchParams(firstUrl, lucknow.id, { [variantId]: { qty: 3, itemId: 77 } });

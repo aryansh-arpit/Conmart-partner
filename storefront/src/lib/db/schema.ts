@@ -112,6 +112,31 @@ export const productCategories = sqliteTable(
   (table) => [primaryKey({ columns: [table.productId, table.categoryId] })],
 );
 
+export const productGroups = sqliteTable("product_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  brand: text("brand").notNull().default(""),
+  axes: text("axes").notNull().default("[]"),
+});
+
+export const productGroupMembers = sqliteTable(
+  "product_group_members",
+  {
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => productGroups.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .unique()
+      .references(() => products.id, { onDelete: "cascade" }),
+    options: text("options").notNull().default("{}"),
+    swatchHex: text("swatch_hex"),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.productId] })],
+);
+
 export const productImages = sqliteTable("product_images", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   productId: integer("product_id")

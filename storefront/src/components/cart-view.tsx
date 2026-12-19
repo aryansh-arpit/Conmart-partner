@@ -93,7 +93,8 @@ export function CartView({
         const data = new FormData();
         data.set("itemId", String(itemId));
         data.set("qty", String(qty));
-        await updateCartItem(data);
+        const result = await updateCartItem(data);
+        if (!result.ok) throw new Error(result.error);
         confirmed.current.set(itemId, qty);
         if (qty <= 0) confirmed.current.delete(itemId);
       } catch {

@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { AddStepper } from "@/components/add-stepper";
+import { ClearCartButton } from "@/components/clear-cart";
 import { addToCart } from "@/lib/actions/store";
+import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
 import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
 
@@ -32,19 +34,48 @@ export function PdpBuyBar({
 }) {
   const [pending, start] = useTransition();
   const [localQty, setLocalQty] = useState(qty);
+  const [cleared, setCleared] = useState(false);
+  const localQtyRef = useRef(qty);
+  const previousQty = useRef(qty);
+  localQtyRef.current = localQty;
   useEffect(() => setLocalQty(qty), [qty, variantId, itemId]);
+  useEffect(() => {
+    const onCleared = () => {
+      previousQty.current = localQtyRef.current;
+      setCleared(true);
+      setLocalQty(0);
+    };
+    const onFailed = () => {
+      setCleared(false);
+      setLocalQty(previousQty.current);
+    };
+    const onRestored = (event: Event) => {
+      const lines = ((event as CustomEvent).detail || []) as CartSnapshotLine[];
+      const hit = lines.find((line) => line.variantId === variantId);
+      setCleared(false);
+      setLocalQty(hit?.qty ?? previousQty.current);
+    };
+    window.addEventListener(CART_CLEARED_EVENT, onCleared);
+    window.addEventListener(CART_CLEAR_FAILED_EVENT, onFailed);
+    window.addEventListener(CART_RESTORED_EVENT, onRestored);
+    return () => {
+      window.removeEventListener(CART_CLEARED_EVENT, onCleared);
+      window.removeEventListener(CART_CLEAR_FAILED_EVENT, onFailed);
+      window.removeEventListener(CART_RESTORED_EVENT, onRestored);
+    };
+  }, [variantId]);
   const inCart = localQty >= 1;
-  const total = cartTotalPaise + (qty < 1 && localQty >= 1 ? pricePaise : 0);
+  const total = cleared ? 0 : cartTotalPaise + (qty < 1 && localQty >= 1 ? pricePaise : 0);
   const wa = whatsappHref(whatsapp || "", `${productName || "Product"} ${productUrl || ""}`.trim());
   return (
     <div className="cm-pdp-bar no-print fixed inset-x-3 z-30 md:inset-x-auto md:left-1/2 md:w-full md:max-w-3xl md:-translate-x-1/2" data-pdp-buybar>
-      <div className="flex items-center gap-2 rounded-2xl border border-line bg-white p-2 shadow-[0_8px_24px_rgba(20,32,28,.12)]">
+      <div className="flex items-center gap-1.5 rounded-2xl border border-line bg-white p-2 shadow-[0_8px_24px_rgba(20,32,28,.12)] md:gap-2">
         <div className="min-w-0 flex-1 px-1">
           <p className="truncate text-[12px] font-semibold text-steel">{summary || "Selected option"}</p>
-          <p className="text-sm font-extrabold">{formatInr(pricePaise)}</p>
+          <p className="truncate text-sm font-extrabold">{formatInr(pricePaise)}</p>
         </div>
         {wa ? (
-          <a href={wa} className="grid h-12 min-w-12 place-items-center rounded-xl border border-line px-3 text-xs font-extrabold text-navy" data-pdp-whatsapp>
+          <a href={wa} className="hidden h-12 min-w-12 place-items-center rounded-xl border border-line px-3 text-xs font-extrabold text-navy md:grid" data-pdp-whatsapp>
             WhatsApp
           </a>
         ) : null}
@@ -53,7 +84,7 @@ export function PdpBuyBar({
         ) : inCart ? (
           <>
             <AddStepper variantId={variantId} itemId={itemId} initialQty={localQty} />
-            <Link href="/cart" className="flex h-12 min-h-11 items-center justify-center rounded-xl bg-coral px-3 text-center text-sm font-extrabold text-white">
+            <Link href="/cart" className="flex h-12 min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-coral px-2.5 text-center text-[13px] font-extrabold text-white md:px-3 md:text-sm">
               View Cart · {formatInr(total)}
             </Link>
           </>
@@ -73,6 +104,7 @@ export function PdpBuyBar({
             Add · {formatInr(pricePaise)}
           </button>
         )}
+        <ClearCartButton />
       </div>
     </div>
   );

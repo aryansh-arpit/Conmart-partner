@@ -22,7 +22,7 @@ import { customPrice, type CustomMeasure } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { gstFromInclusive } from "../pricing";
 import { lookupPin, lucknowId } from "../read";
-import { addCartVariant, decrementCartByVariant as decrementCartVariant, setCartQtyByItem, setCartQtyByVariant as writeCartQtyByVariant } from "../cart-write";
+import { addCartVariant, clearCartItems, decrementCartByVariant as decrementCartVariant, restoreCartItems, setCartQtyByItem, setCartQtyByVariant as writeCartQtyByVariant, type CartSnapshotLine } from "../cart-write";
 import { getDb, nowIso, one, sql } from "../db";
 import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
@@ -107,6 +107,28 @@ export async function decrementCartByVariant(variantId: number) {
   const result = decrementCartVariant({ cartId: id, variantId, cityId: await shopCityId() });
   if (result.ok) revalidatePath("/", "layout");
   return result;
+}
+
+export async function clearCustomerCart(): Promise<
+  { ok: true; lines: CartSnapshotLine[]; count: number } | { ok: false; error: string }
+> {
+  const id = await cartId();
+  if (!id) return { ok: true, lines: [], count: 0 };
+  const lines = clearCartItems(id);
+  revalidatePath("/", "layout");
+  return { ok: true, lines, count: 0 };
+}
+
+export async function restoreCustomerCart(
+  lines: CartSnapshotLine[],
+): Promise<{ ok: true; lines: CartSnapshotLine[]; count: number } | { ok: false; error: string }> {
+  const id = await ensureCartId();
+  const customer = await currentCustomer();
+  const result = restoreCartItems({ cartId: id, lines, customerId: customer?.id ?? null });
+  if (!result.ok) return result;
+  revalidatePath("/", "layout");
+  const count = result.lines.reduce((sum, line) => sum + line.qty, 0);
+  return { ok: true, lines: result.lines, count };
 }
 
 export async function requestOtp(formData: FormData): Promise<{ error?: string; sent?: boolean; dev?: boolean; devCode?: string }> {

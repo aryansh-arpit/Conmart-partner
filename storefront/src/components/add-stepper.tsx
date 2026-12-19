@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { addToCart, decrementCartByVariant, setCartQtyByVariant, updateCartItem } from "@/lib/actions/store";
+import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
 
 export function AddStepper({
   variantId,
@@ -17,10 +18,50 @@ export function AddStepper({
   const [qty, setQty] = useState(initialQty);
   const [currentItemId, setCurrentItemId] = useState(itemId);
   const [pending, start] = useTransition();
+  const qtyRef = useRef(qty);
+  const itemIdRef = useRef(currentItemId);
+  qtyRef.current = qty;
+  itemIdRef.current = currentItemId;
+  const clearedQty = useRef<{ qty: number; itemId?: number } | null>(null);
   useEffect(() => {
     setQty(initialQty);
     setCurrentItemId(itemId);
   }, [initialQty, itemId]);
+  useEffect(() => {
+    const onCleared = () => {
+      clearedQty.current = { qty: qtyRef.current, itemId: itemIdRef.current };
+      setQty(0);
+      setCurrentItemId(undefined);
+    };
+    const onFailed = () => {
+      if (!clearedQty.current) return;
+      setQty(clearedQty.current.qty);
+      setCurrentItemId(clearedQty.current.itemId);
+      clearedQty.current = null;
+    };
+    const onRestored = (event: Event) => {
+      const lines = ((event as CustomEvent).detail || []) as CartSnapshotLine[];
+      const hit = lines.find((line) => line.variantId === variantId);
+      if (hit) {
+        setQty(hit.qty);
+        clearedQty.current = null;
+        return;
+      }
+      if (clearedQty.current) {
+        setQty(clearedQty.current.qty);
+        setCurrentItemId(clearedQty.current.itemId);
+        clearedQty.current = null;
+      }
+    };
+    window.addEventListener(CART_CLEARED_EVENT, onCleared);
+    window.addEventListener(CART_CLEAR_FAILED_EVENT, onFailed);
+    window.addEventListener(CART_RESTORED_EVENT, onRestored);
+    return () => {
+      window.removeEventListener(CART_CLEARED_EVENT, onCleared);
+      window.removeEventListener(CART_CLEAR_FAILED_EVENT, onFailed);
+      window.removeEventListener(CART_RESTORED_EVENT, onRestored);
+    };
+  }, [variantId]);
 
   const persist = (next: number) => {
     const previousQty = qty;

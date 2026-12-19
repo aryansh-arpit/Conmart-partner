@@ -97,3 +97,45 @@ export function decrementCartByVariant(input: { cartId: string; variantId: numbe
   if (!item) return { ok: true, itemId: 0, qty: 0 };
   return setCartQtyByVariant({ cartId: input.cartId, variantId: input.variantId, qty: item.qty - 1, cityId: input.cityId });
 }
+
+export type CartSnapshotLine = { variantId: number; qty: number };
+
+export function snapshotCartItems(cartId: string): CartSnapshotLine[] {
+  return getDb()
+    .select({ variantId: cartItems.variantId, qty: cartItems.qty })
+    .from(cartItems)
+    .where(eq(cartItems.cartId, cartId))
+    .all()
+    .map((row) => ({ variantId: row.variantId, qty: row.qty }))
+    .sort((a, b) => a.variantId - b.variantId);
+}
+
+/** Snapshot every line, then delete them so Undo can restore the exact cart. */
+export function clearCartItems(cartId: string): CartSnapshotLine[] {
+  const db = getDb();
+  const snapshot = snapshotCartItems(cartId);
+  db.delete(cartItems).where(eq(cartItems.cartId, cartId)).run();
+  db.update(carts).set({ updatedAt: nowIso() }).where(eq(carts.id, cartId)).run();
+  return snapshot;
+}
+
+export function restoreCartItems(input: {
+  cartId: string;
+  lines: CartSnapshotLine[];
+  customerId?: number | null;
+}): { ok: true; lines: CartSnapshotLine[] } | { ok: false; error: string } {
+  const db = getDb();
+  const cleaned = input.lines
+    .map((line) => ({ variantId: Math.floor(Number(line.variantId)), qty: Math.floor(Number(line.qty)) }))
+    .filter((line) => Number.isFinite(line.variantId) && line.variantId > 0 && Number.isFinite(line.qty) && line.qty > 0)
+    .map((line) => ({ variantId: line.variantId, qty: Math.min(999, line.qty) }));
+  ensureCart(input.cartId, input.customerId);
+  db.delete(cartItems).where(eq(cartItems.cartId, input.cartId)).run();
+  for (const line of cleaned) {
+    const variant = db.select().from(variants).where(eq(variants.id, line.variantId)).get();
+    if (!variant || !variant.enabled) continue;
+    db.insert(cartItems).values({ cartId: input.cartId, variantId: line.variantId, qty: line.qty }).run();
+  }
+  db.update(carts).set({ updatedAt: nowIso() }).where(eq(carts.id, input.cartId)).run();
+  return { ok: true, lines: snapshotCartItems(input.cartId) };
+}

@@ -1,4 +1,5 @@
 import { CartView } from "@/components/cart-view";
+import { CartPageHeading } from "@/components/clear-cart";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { prepareCheckout } from "@/lib/checkout";
 import { t } from "@/lib/i18n";
@@ -12,7 +13,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
   const minOrderPaise = shop.pin?.status === "ok" ? shop.pin.charge.minOrderPaise : null;
   return (
     <div className="space-y-4">
-      <h1 className="display text-4xl">{t(shop.lang, "cart_title")}</h1>
+      <CartPageHeading title={t(shop.lang, "cart_title")} />
       <CartView
         lines={shop.lines.map((line) => ({
           itemId: line.itemId,

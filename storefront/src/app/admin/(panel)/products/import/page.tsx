@@ -4,12 +4,16 @@ import { commitImportAction } from "@/lib/actions/admin-phase1";
 import { loadImportRun } from "@/lib/admin-phase1";
 import { requireStaff } from "@/lib/auth";
 
-export default async function ImportPreviewPage({ searchParams }: { searchParams: Promise<{ run?: string; error?: string; ok?: string }> }) {
+export default async function ImportPreviewPage({ searchParams }: { searchParams: Promise<{ run?: string; error?: string; ok?: string; imported?: string }> }) {
   await requireStaff("cities.manage");
   const query = await searchParams;
   const run = loadImportRun(Number(query.run || 0));
   if (!run) notFound();
   const valid = run.preview.create + run.preview.update;
+  const importedIds = (query.imported || "")
+    .split(",")
+    .map((value) => Number(value.trim()))
+    .filter((id) => Number.isInteger(id) && id > 0);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -20,6 +24,14 @@ export default async function ImportPreviewPage({ searchParams }: { searchParams
         <Link href="/admin/products" className="text-sm font-semibold text-navy">Back to products</Link>
       </div>
       {query.error ? <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-bad">{query.error}</p> : null}
+      {query.ok ? <p className="rounded-xl bg-white px-3 py-2 text-sm">{query.ok}</p> : null}
+      {run.status === "committed" ? (
+        <p className="rounded-xl border border-line bg-white px-3 py-2 text-sm">
+          <Link href={importedIds.length ? `/admin/product-analyzer?imported=${importedIds.join(",")}` : "/admin/product-analyzer"} className="font-semibold text-navy">
+            Analyze newly imported products →
+          </Link>
+        </p>
+      ) : null}
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Create" value={run.preview.create} />
         <Stat label="Update" value={run.preview.update} />

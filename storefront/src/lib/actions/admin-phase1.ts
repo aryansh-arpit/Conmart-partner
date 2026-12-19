@@ -189,7 +189,8 @@ export async function commitImportAction(formData: FormData) {
   const result = commitImportRun(id);
   if (!result.ok) fail(`/admin/products/import?run=${id}`, result.error);
   audit(user.id, "catalog.import", "import", String(id), `${result.created} created, ${result.updated} updated, store ${result.store.id}`);
-  go("/admin/products", `Imported ${result.created} new and ${result.updated} updated into ${result.store.name}. Auto-grouped ${result.grouped} products.`);
+  const imported = (result.productIds || []).join(",");
+  redirect(`/admin/products/import?run=${id}&ok=${encodeURIComponent(`Imported ${result.created} new and ${result.updated} updated into ${result.store.name}.`)}${imported ? `&imported=${imported}` : ""}`);
 }
 
 export async function uploadProductImages(formData: FormData) {

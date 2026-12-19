@@ -1,10 +1,17 @@
 import { sql, type SQL } from "drizzle-orm";
-import { searchSynonymGroups } from "../data/search-synonyms";
 import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
-
-/** Terms that must match as whole words so "tmt" does not hit "PTMT" and "tap" does not hit "tape". */
-const BOUNDARY_TERMS = new Set(["tmt", "rebar", "tap", "int", "ply", "fan", "sand"]);
+import { listCustomSynonymGroups } from "./search-synonym-store";
+import {
+  expandSearchTerms as expandBuiltinSearchTerms,
+  needsBoundary,
+  planSearchQuery,
+  productMatchesPlan,
+  rankSearchHit,
+  termHits as synonymTermHits,
+  type SearchPlan,
+  type SearchTermPlan,
+} from "./search-synonyms";
 
 export type SuggestCategory = { id: number; slug: string; name: string };
 export type SuggestProduct = {
@@ -18,42 +25,30 @@ export type SuggestProduct = {
   categoryName: string;
 };
 
-type TermPlan = { text: string; boundary: boolean };
+export type SearchPlanWithCustom = SearchPlan;
+
+export function currentSearchPlan(raw: string): SearchPlan {
+  return planSearchQuery(raw, listCustomSynonymGroups());
+}
 
 export function expandSearchTerms(raw: string): string[] {
-  return planSearchTerms(raw).map((term) => term.text);
+  try {
+    return currentSearchPlan(raw).terms.map((term) => term.text);
+  } catch {
+    return expandBuiltinSearchTerms(raw);
+  }
 }
 
-function matchesAlias(query: string, alias: string): boolean {
-  if (alias === query) return true;
-  if (query.length < 3) return false;
-  if (alias.includes(" ")) {
-    return query.startsWith(alias) || (query.includes(" ") && alias.startsWith(query));
+export function planSearchTerms(raw: string): SearchTermPlan[] {
+  try {
+    return currentSearchPlan(raw).terms;
+  } catch {
+    return planSearchQuery(raw).terms;
   }
-  return alias.startsWith(query) || query.startsWith(alias);
-}
-
-export function planSearchTerms(raw: string): TermPlan[] {
-  const query = raw.trim().toLowerCase().replace(/[%_]/g, "").slice(0, 40);
-  if (!query) return [];
-  const terms = new Set<string>([query]);
-  if (query.length >= 2) {
-    for (const group of searchSynonymGroups) {
-      if (!group.aliases.some((alias) => matchesAlias(query, alias))) continue;
-      for (const alias of group.aliases) terms.add(alias);
-      for (const target of group.targets) terms.add(target);
-    }
-  }
-  return [...terms].slice(0, 32).map((text) => ({ text, boundary: BOUNDARY_TERMS.has(text) }));
 }
 
 export function termHits(haystack: string, term: string, boundary: boolean): boolean {
-  const text = haystack.toLowerCase();
-  const needle = term.toLowerCase();
-  if (!needle) return false;
-  if (!boundary) return text.includes(needle);
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(text);
+  return synonymTermHits(haystack, term, boundary);
 }
 
 function boundaryPatterns(term: string): string[] {
@@ -72,7 +67,7 @@ function boundaryPatterns(term: string): string[] {
   ];
 }
 
-function columnMatch(columns: string[], term: TermPlan): { sql: string; params: string[] } {
+function columnMatch(columns: string[], term: SearchTermPlan): { sql: string; params: string[] } {
   const parts: string[] = [];
   const params: string[] = [];
   const patterns = term.boundary ? boundaryPatterns(term.text) : [`%${term.text}%`];
@@ -120,16 +115,35 @@ export function productSearchSql(raw: string): SQL | null {
   return sql`(${sql.join(parts, sql` OR `)})`;
 }
 
+export function haystackForProduct(row: {
+  title?: string;
+  name?: string;
+  brand?: string;
+  sku?: string;
+  summary?: string | null;
+  searchText?: string | null;
+  categoryName?: string | null;
+  variantSkus?: string | null;
+  categoryNames?: string | null;
+}): string {
+  return `${row.title || row.name || ""} ${row.brand || ""} ${row.sku || ""} ${row.summary || ""} ${row.searchText || ""} ${row.categoryName || ""} ${row.variantSkus || ""} ${row.categoryNames || ""}`;
+}
+
+export function rankProductHaystack(haystack: string, raw: string): number {
+  return rankSearchHit(haystack, currentSearchPlan(raw));
+}
+
 export type SuggestPage = { limit?: number; offset?: number };
 
 export function suggestCatalog(
   raw: string,
   citySlug = "lucknow",
   options?: SuggestPage,
-): { categories: SuggestCategory[]; products: SuggestProduct[]; total: number } {
-  const terms = planSearchTerms(raw);
-  if (!terms.length) return { categories: [], products: [], total: 0 };
+): { categories: SuggestCategory[]; products: SuggestProduct[]; total: number; expandedTerms: string[]; cleanedQuery: string } {
   bootstrap();
+  const plan = currentSearchPlan(raw);
+  const terms = plan.terms;
+  if (!terms.length) return { categories: [], products: [], total: 0, expandedTerms: [], cleanedQuery: "" };
   const sqlite = getSqlite();
   const city = sqlite.prepare("SELECT id FROM cities WHERE slug = ?").get(citySlug) as { id: number } | undefined;
   const fallback = sqlite.prepare("SELECT id FROM cities WHERE enabled = 1 ORDER BY name LIMIT 1").get() as { id: number } | undefined;
@@ -166,8 +180,7 @@ export function suggestCatalog(
         (${productParts.map((part) => `(${part.sql})`).join(" OR ")})
         OR EXISTS (SELECT 1 FROM variants vsku WHERE vsku.product_id = p.id AND vsku.enabled = 1 AND (${variantParts.map((part) => `(${part.sql})`).join(" OR ")}))
         OR EXISTS (SELECT 1 FROM product_categories pcs JOIN categories cs ON cs.id = pcs.category_id AND cs.enabled = 1 WHERE pcs.product_id = p.id AND (${categoryPartsMatch.map((part) => `(${part.sql})`).join(" OR ")}))
-      )
-      ORDER BY CASE WHEN p.name LIKE ? COLLATE NOCASE THEN 0 ELSE 1 END, p.name`,
+      )`,
     )
     .all(
       cityId,
@@ -175,21 +188,24 @@ export function suggestCatalog(
       ...productParts.flatMap((part) => part.params),
       ...variantParts.flatMap((part) => part.params),
       ...categoryPartsMatch.flatMap((part) => part.params),
-      `${terms[0].text}%`,
     ) as (SuggestProduct & { sku: string; summary: string; searchText: string; qty: number; variantSkus: string | null; categoryNames: string | null })[];
   const matched = rows
-    .filter((row) =>
-      terms.some((term) =>
-        termHits(
-          `${row.title} ${row.brand} ${row.sku} ${row.summary || ""} ${row.searchText} ${row.categoryName || ""} ${row.variantSkus || ""} ${row.categoryNames || ""}`,
-          term.text,
-          term.boundary,
-        ),
-      ),
-    )
-    .sort((a, b) => Number(b.qty > 0) - Number(a.qty > 0) || a.title.localeCompare(b.title));
+    .filter((row) => productMatchesPlan(haystackForProduct(row), plan))
+    .map((row) => ({ row, rank: rankSearchHit(haystackForProduct(row), plan) }))
+    .sort((a, b) => b.rank - a.rank || Number(b.row.qty > 0) - Number(a.row.qty > 0) || a.row.title.localeCompare(b.row.title));
   const limit = Math.max(1, options?.limit ?? 8);
   const offset = Math.max(0, options?.offset ?? 0);
-  const products = matched.slice(offset, offset + limit).map(({ sku: _sku, summary: _summary, searchText: _search, qty: _qty, variantSkus: _skus, categoryNames: _cats, ...product }) => product);
-  return { categories: keptCategories, products, total: matched.length };
+  const products = matched.slice(offset, offset + limit).map(({ row }) => {
+    const { sku: _sku, summary: _summary, searchText: _search, qty: _qty, variantSkus: _skus, categoryNames: _cats, ...product } = row;
+    return product;
+  });
+  return {
+    categories: keptCategories,
+    products,
+    total: matched.length,
+    expandedTerms: terms.map((term) => term.text),
+    cleanedQuery: plan.cleaned,
+  };
 }
+
+export { needsBoundary };

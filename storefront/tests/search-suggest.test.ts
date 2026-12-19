@@ -22,13 +22,14 @@ test("search suggestions expand Hinglish construction words", () => {
   assert.ok(expandSearchTerms("putty").includes("putty"));
   assert.ok(expandSearchTerms("patti").includes("putty"));
   assert.ok(expandSearchTerms("taar").includes("wire"));
-  assert.ok(expandSearchTerms("nal").includes("pipe"));
   assert.ok(expandSearchTerms("nal").includes("tap"));
+  assert.ok(expandSearchTerms("nal").includes("faucet"));
   assert.ok(expandSearchTerms("tonti").includes("faucet"));
   assert.ok(expandSearchTerms("paip").includes("pipe"));
   assert.ok(expandSearchTerms("pankha").includes("fan"));
   assert.ok(expandSearchTerms("ply").includes("plywood"));
-  assert.ok(expandSearchTerms("commode").includes("sanitary"));
+  assert.ok(expandSearchTerms("commode").includes("wc"));
+  assert.ok(expandSearchTerms("commode").includes("water closet"));
   assert.ok(expandSearchTerms("jangla").includes("grill"));
   assert.ok(expandSearchTerms("rang").includes("paint"));
   assert.deepEqual(expandSearchTerms("  "), []);
@@ -40,4 +41,6 @@ test("search suggestions expand Hinglish construction words", () => {
   assert.equal(termHits("masking tape", "tap", true), false);
   assert.equal(termHits("pillar tap", "tap", true), true);
   assert.equal(termHits("internal primer", "int", true), false);
+  assert.equal(termHits("Newcomer paint brush", "wc", true), false);
+  assert.equal(termHits("Jaquar Wall Hung WC", "wc", true), true);
 });

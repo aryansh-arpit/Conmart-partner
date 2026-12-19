@@ -2,7 +2,8 @@ import { eq, type SQL } from "drizzle-orm";
 import { bootstrap } from "./bootstrap";
 import { etaLabel, etaMinutesFor } from "./eta";
 import { getDb, many, one, sql } from "./db";
-import { productSearchSql } from "./search-suggest";
+import { currentSearchPlan, haystackForProduct, productSearchSql, rankProductHaystack } from "./search-suggest";
+import { productMatchesPlan } from "./search-synonyms";
 import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
 import { listedFacetValues, type ListingItem } from "./listing";
@@ -177,6 +178,8 @@ function catalogOrder(sort?: CatalogSort) {
 
 export function productCardTotal(input: { cityId: number; categorySlug?: string; query?: string; featured?: boolean; brand?: string }): number {
   bootstrap();
+  const query = (input.query || "").trim();
+  if (query) return productCards({ ...input, query, limit: 100000, offset: 0 }).length;
   const { where } = catalogFilter(input);
   const row = one<{ n: number }>(sql`
     SELECT COUNT(*) as n
@@ -197,8 +200,10 @@ export function productCards(input: {
 }): ProductCard[] {
   bootstrap();
   const { city, where } = catalogFilter(input);
-  return many<ProductCard & { shadeRequired: number | boolean }>(sql`
-    SELECT p.id, p.slug, p.name, p.brand, p.summary,
+  const query = (input.query || "").trim();
+  const rankQuery = Boolean(query) && !input.sort;
+  const rows = many<ProductCard & { shadeRequired: number | boolean; sku: string; searchText: string }>(sql`
+    SELECT p.id, p.slug, p.name, p.brand, p.summary, p.sku, p.search_text as searchText,
       v.id as variantId,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
@@ -210,9 +215,16 @@ export function productCards(input: {
       COALESCE(p.shade_picker, '') as shadePicker,
       COALESCE(p.shade_required, 0) as shadeRequired
     ${where}
-    ${catalogOrder(input.sort)}
-    LIMIT ${input.limit} OFFSET ${input.offset || 0}
+    ${rankQuery ? sql`` : catalogOrder(input.sort)}
+    ${query ? sql`` : sql`LIMIT ${input.limit} OFFSET ${input.offset || 0}`}
   `).map((card) => ({ ...card, shadePicker: card.shadePicker || "", shadeRequired: Boolean(card.shadeRequired) }));
+  const plan = rankQuery ? currentSearchPlan(query) : null;
+  const kept = plan ? rows.filter((row) => productMatchesPlan(haystackForProduct(row), plan)) : rows;
+  const ranked = rankQuery
+    ? [...kept].sort((a, b) => rankProductHaystack(haystackForProduct(b), query) - rankProductHaystack(haystackForProduct(a), query) || Number(b.qty > 0) - Number(a.qty > 0) || a.name.localeCompare(b.name))
+    : kept;
+  const sliced = query ? ranked.slice(input.offset || 0, (input.offset || 0) + input.limit) : ranked;
+  return sliced.map(({ sku: _sku, searchText: _search, ...card }) => card);
 }
 
 export function categoryBySlug(slug: string) {
@@ -399,17 +411,18 @@ export function categoryNode(slug: string) {
   `);
 }
 
-type ListingRow = Omit<ListingItem, "facets"> & { variantSize: string };
+type ListingRow = Omit<ListingItem, "facets"> & { variantSize: string; sku?: string; summary?: string; searchText?: string; categoryNames?: string | null };
 
 export function listingItems(input: { cityId: number; categoryId?: number; includeChildren?: boolean; query?: string }): ListingRow[] {
   bootstrap();
   const city = input.cityId;
   const categoryId = input.categoryId || 0;
   const scoped = !categoryId ? [] : input.includeChildren ? descendantCategoryIds([categoryId]) : [categoryId];
-  const search = productSearchSql(input.query || "");
+  const query = (input.query || "").trim();
+  const search = productSearchSql(query);
   const inScope = () => (categoryId ? sql`c.id IN (${idIn(scoped)})` : sql`1`);
-  return many<ListingRow>(sql`
-    SELECT p.id, p.slug, p.name, p.brand, p.featured as featured,
+  const rows = many<ListingRow>(sql`
+    SELECT p.id, p.slug, p.name, p.brand, p.sku, p.summary, p.search_text as searchText, p.featured as featured,
       COALESCE(p.listing, 'priced') as listing,
       v.id as variantId,
       v.size as variantSize,
@@ -428,7 +441,8 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
         LIMIT 1) as categoryId,
       (SELECT m.group_id FROM product_group_members m WHERE m.product_id = p.id) as groupId,
       COALESCE(p.shade_picker, '') as shadePicker,
-      COALESCE(p.shade_required, 0) as shadeRequired
+      COALESCE(p.shade_required, 0) as shadeRequired,
+      (SELECT GROUP_CONCAT(c2.name, ' ') FROM categories c2 JOIN product_categories pc2 ON pc2.category_id = c2.id WHERE pc2.product_id = p.id AND c2.enabled = 1) as categoryNames
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
@@ -447,6 +461,12 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
       WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1
     ) > 0 THEN 0 ELSE 1 END, p.name
   `);
+  if (!query) return rows;
+  const plan = currentSearchPlan(query);
+  return rows
+    .filter((row) => productMatchesPlan(haystackForProduct(row), plan))
+    .map((row) => ({ ...row, searchRank: rankProductHaystack(haystackForProduct(row), query) }))
+    .sort((a, b) => (b.searchRank || 0) - (a.searchRank || 0) || Number(b.qty > 0) - Number(a.qty > 0) || a.name.localeCompare(b.name));
 }
 
 export function facetsFor(productIds: number[]): Map<number, Record<string, string[]>> {
@@ -478,7 +498,7 @@ export function loadListing(input: { cityId: number; categoryId?: number; includ
   const rows = listingItems(input);
   const facets = facetsFor(rows.map((row) => row.id));
   return attachListingGroups(rows.map((row) => {
-    const { variantSize, ...item } = row;
+    const { variantSize, sku: _sku, summary: _summary, searchText: _search, categoryNames: _cats, ...item } = row;
     return {
       ...item,
       featured: Boolean(row.featured),

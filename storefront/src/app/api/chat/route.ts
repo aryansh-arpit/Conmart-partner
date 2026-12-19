@@ -1,0 +1,48 @@
+import { NextResponse } from "next/server";
+import { bootstrap } from "@/lib/bootstrap";
+import { answerChatQuestion, CHAT_SYSTEM_PROMPT } from "@/lib/chat-search";
+import { clientIp, rateLimit } from "@/lib/security";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  bootstrap();
+  if (!rateLimit(`chat:${await clientIp()}`, 40, 10 * 60 * 1000)) {
+    return NextResponse.json({ ok: false, error: "Too many questions. Try again later." }, { status: 429 });
+  }
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ ok: false, error: "Send a JSON question." }, { status: 400 });
+  }
+  const q = String(body.q || body.question || "").trim().slice(0, 160);
+  const city = String(body.city || "lucknow").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
+  const cityName = String(body.cityName || "Lucknow").slice(0, 40);
+  const rain = body.rain === true;
+  const result = answerChatQuestion(q, { citySlug: city, cityName, rain });
+  return NextResponse.json({
+    ok: true,
+    reply: result.reply,
+    products: result.products,
+    cleanedQuery: result.cleanedQuery,
+    expandedTerms: result.expandedTerms,
+    prompt: CHAT_SYSTEM_PROMPT,
+  });
+}
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const q = url.searchParams.get("q") || "";
+  const city = (url.searchParams.get("city") || "lucknow").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
+  bootstrap();
+  const result = answerChatQuestion(q, { citySlug: city });
+  return NextResponse.json({
+    ok: true,
+    reply: result.reply,
+    products: result.products,
+    cleanedQuery: result.cleanedQuery,
+    expandedTerms: result.expandedTerms,
+  });
+}

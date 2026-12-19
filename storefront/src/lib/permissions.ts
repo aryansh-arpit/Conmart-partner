@@ -86,6 +86,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/products", label: "Products", perm: "products.read", group: "Catalog" },
   { href: "/admin/categories", label: "Categories", perm: "categories.read", group: "Catalog" },
   { href: "/admin/facets", label: "Facets", perm: "settings.manage", group: "Catalog" },
+  { href: "/admin/synonyms", label: "Search Synonyms", perm: "settings.manage", group: "Catalog" },
   { href: "/admin/custom", label: "Custom Rates", perm: "settings.manage", group: "Catalog" },
   { href: "/admin/customers", label: "Customers", perm: "customers.read", group: "Customers" },
   { href: "/admin/customers/abandoned-carts", label: "Abandoned Carts", perm: "customers.read", group: "Customers" },

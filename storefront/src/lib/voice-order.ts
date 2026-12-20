@@ -101,6 +101,12 @@ const DEVANAGARI_PHRASES: [string, string][] = [
   ["टोटी", "toti"],
   ["टोंटी", "toti"],
   ["नल", "nal"],
+  ["बिब कॉक", "bib cock"],
+  ["बिब काक", "bib cock"],
+  ["एल्बो", "elbow"],
+  ["ऐल्बो", "elbow"],
+  ["सीपीवीसी", "cpvc"],
+  ["सी पी वी सी", "cpvc"],
   ["कब्जा", "kabja"],
   ["कब्ज़े", "kabja"],
   ["पाइप", "pipe"],
@@ -231,7 +237,7 @@ const FILLER_WORDS = new Set([
   "jaldi",
 ]);
 
-/** Generic catalog nouns that should not drive a voice match on their own. */
+/** Generic catalog nouns that should not drive a match on their own. */
 const VOICE_GENERIC_WORDS = new Set(["product", "products", "item", "items", "cheez", "saman", "samaan", "chiz"]);
 
 const HINGE_QUERY = /\b(kabja|kabza|hinge|hinges)\b/;
@@ -241,6 +247,12 @@ const TAP_QUERY = /\b(toti|tonti|tap|nal)\b/;
 const TAP_SHOWER_QUERY = /\b(health faucet|hand shower|jet spray)\b/;
 const TAP_LISTING = /\b(bib cock|pillar cock|sink cock|angle cock|angle valve|basin tap|wall mixer|water tap|taps?)\b/;
 const TAP_SHOWER_LISTING = /\b(hand shower|health faucet|jet spray)\b/;
+const ELBOW_QUERY = /\b(elbow|elbo)\b/;
+const ELBOW_LISTING = /\b(elbow|elbo|bend)\b/;
+const CPVC_QUERY = /\bcpvc\b/;
+const CPVC_LISTING = /\bcpvc\b/;
+const BIB_COCK_QUERY = /\bbib cock\b/;
+const BIB_COCK_LISTING = /\bbib cock\b/;
 
 const UNIT_ALIASES: Record<string, string> = {
   bori: "bori",
@@ -470,8 +482,16 @@ function voiceIntentScore(query: string, name: string, haystack: string): number
     else if (/\bhinges?\b/.test(hay)) score += 80;
   }
   if (TAP_QUERY.test(q) && !TAP_SHOWER_QUERY.test(q)) {
-    if (TAP_LISTING.test(hay)) score += 220;
+    if (/\b(bib cock|pillar cock|sink cock|angle cock|angle valve|basin tap)\b/.test(hay)) score += 300;
+    else if (TAP_LISTING.test(hay)) score += 180;
     if (TAP_SHOWER_LISTING.test(hay)) score -= 320;
+  }
+  if (BIB_COCK_QUERY.test(q) && BIB_COCK_LISTING.test(hay)) score += 240;
+  if (ELBOW_QUERY.test(q) && ELBOW_LISTING.test(hay)) score += 220;
+  if (CPVC_QUERY.test(q) && CPVC_LISTING.test(hay)) score += 180;
+  if (CPVC_QUERY.test(q) && !ELBOW_QUERY.test(q) && !/\b(tee|valve|bend)\b/.test(q)) {
+    if (/\bpipe\b/.test(name.toLowerCase())) score += 220;
+    if (/\b(elbow|bend)\b/.test(name.toLowerCase())) score -= 80;
   }
   return score;
 }
@@ -577,6 +597,7 @@ function searchVoiceCatalog(query: string, cityId: number): CatalogHit[] {
         b.nameScore - a.nameScore ||
         b.rank - a.rank ||
         Number(b.row.stock > 0) - Number(a.row.stock > 0) ||
+        Number(b.row.stock || 0) - Number(a.row.stock || 0) ||
         a.row.name.localeCompare(b.row.name),
     )
     .map(({ row, haystack, rank, nameScore }) => ({
@@ -624,6 +645,7 @@ function preferVoiceIntent(query: string, hits: CatalogHit[]): CatalogHit[] {
       b.nameScore - a.nameScore ||
       b.rank - a.rank ||
       Number(b.stock > 0) - Number(a.stock > 0) ||
+      b.stock - a.stock ||
       a.name.localeCompare(b.name),
   );
 }

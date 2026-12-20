@@ -8,6 +8,7 @@ import { CartClearProvider, ClearCartButton, useCartClear } from "@/components/c
 import { PageContainer } from "@/components/page-container";
 import { LiveSearch } from "@/components/live-search";
 import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-sheet";
+import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet";
 import { checkPincode } from "@/lib/actions/store";
 import type { CityProfile } from "@/lib/city-ui";
 import { noticeText } from "@/lib/city-ui";
@@ -163,6 +164,7 @@ function ShopChromeInner({
   const [help, setHelp] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const rain = weather === "rain";
   const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
   return (
@@ -201,6 +203,7 @@ function ShopChromeInner({
               </Link>
             </div>
             <div className="hidden min-w-0 flex-1 md:block"><LiveSearch citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
+            <div className="hidden md:block"><ListOrderTrigger onClick={() => setListOpen(true)} /></div>
             {VOICE_ORDER_ENABLED ? <div className="hidden md:block"><VoiceOrderTrigger onClick={() => setVoiceOpen(true)} /></div> : null}
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
             <HeaderAccount />
@@ -228,64 +231,39 @@ function ShopChromeInner({
           <main className="min-w-0">{children}</main>
           {footer}
         </PageContainer>
-        {VOICE_ORDER_ENABLED ? (
-          <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }}>
-            <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
-              <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
-              <li className="relative z-10 flex min-w-0 flex-1">
-                <Link href="/" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Home</Link>
-              </li>
-              <li className="relative z-10 flex min-w-0 flex-1">
-                <Link href="/categories" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Categories</Link>
-              </li>
-              <li className="relative z-20 flex w-[76px] shrink-0 flex-col items-center justify-end pb-1">
-                <span className="absolute -top-6">
-                  <VoiceOrderTrigger fab onClick={() => setVoiceOpen(true)} />
-                </span>
-                <span className="text-[9px] font-extrabold leading-none text-navy">Voice</span>
-              </li>
-              <li className="relative z-10 flex min-w-0 flex-1">
-                <Link href="/cart" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">
-                  Cart
-                  {count > 0 ? <span className="mt-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-navy px-1 text-[10px] text-white">{count}</span> : null}
-                </Link>
-              </li>
-              <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
-            </ul>
-          </nav>
-        ) : (
-          <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 flex items-end justify-center gap-2 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }}>
-            <ul className="relative flex h-14 flex-1 items-stretch overflow-hidden rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
-              <span aria-hidden className="pointer-events-none absolute inset-0 border border-white/60 bg-white/80 backdrop-blur" />
-              {[
-                ["/", "Home"],
-                ["/categories", "Categories"],
-                ["/cart", "Cart"],
-              ].map(([href, label]) => (
-                <li key={label} className="relative z-10 flex min-w-0 flex-1">
-                  <Link href={href} className="flex min-h-11 w-full flex-col items-center justify-center px-1 text-[11px] font-semibold">
-                    {label}
-                    {label === "Cart" && count > 0 ? <span className="mt-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-navy px-1 text-[10px] text-white">{count}</span> : null}
-                  </Link>
-                </li>
-              ))}
-              <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
-            </ul>
-            <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)]">
-              {help ? "×" : "?"}
-            </button>
-          </nav>
-        )}
-        {VOICE_ORDER_ENABLED ? (
-          <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
-            {help ? "×" : "?"}
-          </button>
-        ) : null}
+        <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }}>
+          <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
+            <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
+            <li className="relative z-10 flex min-w-0 flex-1">
+              <Link href="/" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Home</Link>
+            </li>
+            <li className="relative z-10 flex min-w-0 flex-1">
+              <Link href="/categories" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Categories</Link>
+            </li>
+            <li className="relative z-20 flex w-[76px] shrink-0 flex-col items-center justify-end pb-1">
+              <span className="absolute -top-6">
+                <ListOrderTrigger fab onClick={() => setListOpen(true)} />
+              </span>
+              <span className="text-[9px] font-extrabold leading-none text-navy">Parcha</span>
+            </li>
+            <li className="relative z-10 flex min-w-0 flex-1">
+              <Link href="/cart" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">
+                Cart
+                {count > 0 ? <span className="mt-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-navy px-1 text-[10px] text-white">{count}</span> : null}
+              </Link>
+            </li>
+            <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
+          </ul>
+        </nav>
+        <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
+          {help ? "×" : "?"}
+        </button>
         <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
           {help ? "×" : "Help"}
         </button>
-        {help ? <HelpPanel city={city} rain={rain} voiceEnabled={VOICE_ORDER_ENABLED} onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
+        {help ? <HelpPanel city={city} rain={rain} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
         {VOICE_ORDER_ENABLED ? <VoiceOrderSheet citySlug={city.slug} open={voiceOpen} onClose={() => setVoiceOpen(false)} /> : null}
+        <ListOrderSheet citySlug={city.slug} open={listOpen} onClose={() => setListOpen(false)} />
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
       </div>
   );

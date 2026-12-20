@@ -38,6 +38,7 @@ import {
 import { clientIp, rateLimit } from "../security";
 import { suggestCatalog, type SuggestProduct } from "../search-suggest";
 import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
+import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
@@ -266,6 +267,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const city = cityBySlug(requested || null);
       if ("error" in city) return apiError("city", city.error, 404);
       return apiOk(parseAndMatchVoiceOrder(checked.text, city.slug));
+    }
+
+    if (key === "POST list-order/scan") {
+      const parsed = await readListOrderScanRequest(request);
+      if (!parsed.ok) return apiError("invalid", parsed.error, parsed.status || 400);
+      const requested = parsed.city.replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null);
+      if ("error" in city) return apiError("city", city.error, 404);
+      return apiOk(await scanPaperList(parsed.image, city.slug));
     }
 
     if (key === "POST auth/otp") {

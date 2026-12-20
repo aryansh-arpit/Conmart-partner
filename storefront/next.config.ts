@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "12mb",
     },
+    // Base64 JSON for an 8 MB Parcha photo is about 11 MB, above the 10 MB proxy default.
+    proxyClientMaxBodySize: "16mb",
   },
   poweredByHeader: false,
   allowedDevOrigins: ["127.0.0.1", "localhost"],

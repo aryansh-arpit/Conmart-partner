@@ -482,12 +482,17 @@ function voiceIntentScore(query: string, name: string, haystack: string): number
     else if (/\bhinges?\b/.test(hay)) score += 80;
   }
   if (TAP_QUERY.test(q) && !TAP_SHOWER_QUERY.test(q)) {
-    if (TAP_LISTING.test(hay)) score += 220;
+    if (/\b(bib cock|pillar cock|sink cock|angle cock|angle valve|basin tap)\b/.test(hay)) score += 300;
+    else if (TAP_LISTING.test(hay)) score += 180;
     if (TAP_SHOWER_LISTING.test(hay)) score -= 320;
   }
   if (BIB_COCK_QUERY.test(q) && BIB_COCK_LISTING.test(hay)) score += 240;
   if (ELBOW_QUERY.test(q) && ELBOW_LISTING.test(hay)) score += 220;
   if (CPVC_QUERY.test(q) && CPVC_LISTING.test(hay)) score += 180;
+  if (CPVC_QUERY.test(q) && !ELBOW_QUERY.test(q) && !/\b(tee|valve|bend)\b/.test(q)) {
+    if (/\bpipe\b/.test(name.toLowerCase())) score += 220;
+    if (/\b(elbow|bend)\b/.test(name.toLowerCase())) score -= 80;
+  }
   return score;
 }
 
@@ -592,6 +597,7 @@ function searchVoiceCatalog(query: string, cityId: number): CatalogHit[] {
         b.nameScore - a.nameScore ||
         b.rank - a.rank ||
         Number(b.row.stock > 0) - Number(a.row.stock > 0) ||
+        Number(b.row.stock || 0) - Number(a.row.stock || 0) ||
         a.row.name.localeCompare(b.row.name),
     )
     .map(({ row, haystack, rank, nameScore }) => ({
@@ -639,6 +645,7 @@ function preferVoiceIntent(query: string, hits: CatalogHit[]): CatalogHit[] {
       b.nameScore - a.nameScore ||
       b.rank - a.rank ||
       Number(b.stock > 0) - Number(a.stock > 0) ||
+      b.stock - a.stock ||
       a.name.localeCompare(b.name),
   );
 }

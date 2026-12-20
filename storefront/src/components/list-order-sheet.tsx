@@ -56,6 +56,20 @@ function itemReady(item: ReviewItem): boolean {
   return true;
 }
 
+function fallbackNameOk(query: string, name: string): boolean {
+  const q = query.toLowerCase();
+  const n = name.toLowerCase();
+  if (/\b(combo|set of|pieces)\b/.test(n)) return false;
+  if (/\b(toti|nal|tap|bib cock|cock)\b/.test(q) && !/\b(hand shower|health faucet|jet spray)\b/.test(q)) {
+    if (/hand shower|health faucet|jet spray|bracket/.test(n)) return false;
+    return /bib cock|pillar cock|sink cock|angle cock|angle valve|basin tap|wall mixer|faucet|\btap\b|\bcock\b/.test(n);
+  }
+  if (/\belbow\b/.test(q)) return /elbow|bend/.test(n);
+  if (/\bcpvc\b/.test(q) && !/\belbow\b/.test(q)) return /cpvc/.test(n) && !/elbow|bend/.test(n);
+  const tokens = q.split(" ").filter((token) => token.length >= 3);
+  return tokens.length === 0 || tokens.some((token) => n.includes(token));
+}
+
 function CameraGlyph({ className = "" }: { className?: string }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden className={`fill-none stroke-current stroke-[1.8] ${className}`}>
@@ -187,6 +201,7 @@ export function ListOrderSheet({
         setError(payload.error?.message || "Could not match that list.");
         return;
       }
+      setOcrNote("");
       applyItems(payload.data.items);
     } catch {
       setError("Could not match that list. Try again.");
@@ -269,10 +284,48 @@ export function ListOrderSheet({
     try {
       let added = 0;
       for (const item of ready) {
-        if (!item.selected) continue;
-        const resultAdd = await addToCart(item.selected.variantId, item.quantity, item.shade || undefined);
-        if (!resultAdd.ok) {
-          setError(resultAdd.error || "Could not add every item.");
+        const candidates = [item.selected, ...item.alternatives].filter((entry): entry is VoiceOrderMatch => Boolean(entry && entry.stock > 0));
+        try {
+          const search = await fetch(`/api/v1/catalog?q=${encodeURIComponent(item.cleanedQuery)}&city=${encodeURIComponent(citySlug)}&limit=16`);
+          const payload = (await search.json()) as {
+            ok: boolean;
+            data?: { products?: { variantId: number; qty: number; name: string; shadeRequired?: boolean }[] };
+          };
+          for (const product of payload.data?.products || []) {
+            if (candidates.some((entry) => entry.variantId === product.variantId)) continue;
+            if (!fallbackNameOk(item.cleanedQuery, product.name)) continue;
+            candidates.push({
+              productId: 0,
+              variantId: product.variantId,
+              slug: "",
+              name: product.name,
+              sku: "",
+              pricePaise: 0,
+              mrpPaise: null,
+              imageUrl: null,
+              stock: product.qty,
+              shadePicker: false,
+              shadeRequired: Boolean(product.shadeRequired),
+            });
+          }
+        } catch {
+          /* keep matched candidates */
+        }
+        let placed = false;
+        let lastError = "Could not add every item.";
+        for (const match of candidates) {
+          if (match.stock < item.quantity) continue;
+          if (match.name && !fallbackNameOk(item.cleanedQuery, match.name) && match.productId === 0) continue;
+          if (match.shadeRequired && !item.shade) continue;
+          const resultAdd = await addToCart(match.variantId, item.quantity, item.shade || undefined);
+          if (resultAdd.ok) {
+            placed = true;
+            break;
+          }
+          lastError = resultAdd.error || lastError;
+        }
+        if (!placed) {
+          setError(lastError);
           break;
         }
         added += item.quantity;
@@ -362,7 +415,7 @@ export function ListOrderSheet({
               data-testid="list-order-preview"
               src={preview}
               alt="Uploaded paper list"
-              className="max-h-40 w-full rounded-xl border border-line bg-white object-contain"
+              className="max-h-24 w-full rounded-xl border border-line bg-white object-contain"
             />
           ) : null}
 

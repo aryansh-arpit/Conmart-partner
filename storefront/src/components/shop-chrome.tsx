@@ -21,6 +21,8 @@ export function useWeather() {
   return useContext(WeatherContext);
 }
 
+const VOICE_ORDER_ENABLED = process.env.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1";
+
 function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
   const [open, setOpen] = useState(Boolean(pin && pin.status !== "ok"));
   const message =
@@ -202,7 +204,7 @@ function ShopChromeInner({
             </div>
             <div className="hidden min-w-0 flex-1 md:block"><LiveSearch citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
             <div className="hidden md:block"><ListOrderTrigger onClick={() => setListOpen(true)} /></div>
-            <div className="hidden md:block"><VoiceOrderTrigger onClick={() => setVoiceOpen(true)} /></div>
+            {VOICE_ORDER_ENABLED ? <div className="hidden md:block"><VoiceOrderTrigger onClick={() => setVoiceOpen(true)} /></div> : null}
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
             <HeaderAccount />
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
@@ -213,10 +215,7 @@ function ShopChromeInner({
               </Link>
             </div>
           </div>
-          <div className="cm-page flex items-center gap-2 pb-2 md:hidden">
-            <div className="min-w-0 flex-1"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
-            <ListOrderTrigger compact onClick={() => setListOpen(true)} />
-          </div>
+          <div className="cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
           {menu ? (
             <nav className="cm-page hidden max-h-64 overflow-auto border-t border-line bg-white py-3 md:block">
               <div className="flex flex-wrap gap-2">
@@ -243,9 +242,9 @@ function ShopChromeInner({
             </li>
             <li className="relative z-20 flex w-[76px] shrink-0 flex-col items-center justify-end pb-1">
               <span className="absolute -top-6">
-                <VoiceOrderTrigger fab onClick={() => setVoiceOpen(true)} />
+                <ListOrderTrigger fab onClick={() => setListOpen(true)} />
               </span>
-              <span className="text-[9px] font-extrabold leading-none text-navy">Voice</span>
+              <span className="text-[9px] font-extrabold leading-none text-navy">Parcha</span>
             </li>
             <li className="relative z-10 flex min-w-0 flex-1">
               <Link href="/cart" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">
@@ -262,8 +261,8 @@ function ShopChromeInner({
         <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
           {help ? "×" : "Help"}
         </button>
-        {help ? <HelpPanel city={city} rain={rain} onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
-        <VoiceOrderSheet citySlug={city.slug} open={voiceOpen} onClose={() => setVoiceOpen(false)} />
+        {help ? <HelpPanel city={city} rain={rain} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
+        {VOICE_ORDER_ENABLED ? <VoiceOrderSheet citySlug={city.slug} open={voiceOpen} onClose={() => setVoiceOpen(false)} /> : null}
         <ListOrderSheet citySlug={city.slug} open={listOpen} onClose={() => setListOpen(false)} />
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
       </div>
@@ -279,7 +278,7 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /bulk|contractor|bada/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];
 
-function HelpPanel({ city, rain, onClose, onPincode }: { city: CityProfile; rain: boolean; onClose: () => void; onPincode: () => void }) {
+function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: CityProfile; rain: boolean; voiceEnabled: boolean; onClose: () => void; onPincode: () => void }) {
   const [messages, setMessages] = useState<{ from: "bot" | "me"; text: string }[]>([
     { from: "bot", text: `Conmart ${city.name}. Ask about delivery, pincodes, orders or payment.` },
   ]);
@@ -308,7 +307,7 @@ function HelpPanel({ city, rain, onClose, onPincode }: { city: CityProfile; rain
   }
   const chips = ["Delivery time", "Check my pincode", "Track my order", "Returns & refunds", "Payment options", "Cancel an order", "Bulk / contractor order"];
   return (
-    <section className="no-print fixed bottom-36 right-3 z-50 flex h-[min(540px,70vh)] w-[min(340px,calc(100vw-24px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20">
+    <section className={`no-print fixed right-3 z-50 flex h-[min(540px,70vh)] w-[min(340px,calc(100vw-24px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20 ${voiceEnabled ? "bottom-36" : "bottom-24"}`}>
       <header className="flex items-center gap-2 bg-gradient-to-r from-navy to-navy-2 px-3 py-3 text-white">
         <span className="grid h-9 w-9 place-items-center rounded-full bg-white font-extrabold text-navy">C</span>
         <span><span className="block text-sm font-extrabold">Conmart Help</span><span className="block text-xs text-white/80">Usually replies instantly</span></span>

@@ -25,6 +25,8 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 .cm-shop { scroll-padding-top: 7.5rem; }
 .cm-voice-fab { transform: translateZ(0); color: #fff; }
 .cm-voice-fab svg { stroke: #fff; }
+.cm-parcha-fab { transform: translateZ(0); color: #fff; }
+.cm-parcha-fab svg { stroke: #fff; }
 .cm-voice-pulse {
   position: absolute;
   inset: -8px;

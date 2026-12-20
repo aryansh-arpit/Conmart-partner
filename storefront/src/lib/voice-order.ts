@@ -8,7 +8,7 @@ import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
 import { absoluteImageUrl } from "./site-url";
 import { currentSearchPlan, haystackForProduct } from "./search-suggest";
-import { productMatchesPlan, rankSearchHit } from "./search-synonyms";
+import { needsBoundary, productMatchesPlan, rankSearchHit, termHits } from "./search-synonyms";
 
 export const VOICE_ORDER_TEXT_MAX = 2000;
 export const VOICE_ORDER_QTY_MIN = 1;
@@ -101,6 +101,12 @@ const DEVANAGARI_PHRASES: [string, string][] = [
   ["टोटी", "toti"],
   ["टोंटी", "toti"],
   ["नल", "nal"],
+  ["बिब कॉक", "bib cock"],
+  ["बिब काक", "bib cock"],
+  ["एल्बो", "elbow"],
+  ["ऐल्बो", "elbow"],
+  ["सीपीवीसी", "cpvc"],
+  ["सी पी वी सी", "cpvc"],
   ["कब्जा", "kabja"],
   ["कब्ज़े", "kabja"],
   ["पाइप", "pipe"],
@@ -230,6 +236,23 @@ const FILLER_WORDS = new Set([
   "zara",
   "jaldi",
 ]);
+
+/** Generic catalog nouns that should not drive a match on their own. */
+const VOICE_GENERIC_WORDS = new Set(["product", "products", "item", "items", "cheez", "saman", "samaan", "chiz"]);
+
+const HINGE_QUERY = /\b(kabja|kabza|hinge|hinges)\b/;
+const HINGE_TOOL_QUERY = /\b(jig|template|drill|tool|bit|cutter)\b/;
+const HINGE_TOOL_LISTING = /\b(jig|template|drill|cutter|bit|tool)\b/;
+const TAP_QUERY = /\b(toti|tonti|tap|nal)\b/;
+const TAP_SHOWER_QUERY = /\b(health faucet|hand shower|jet spray)\b/;
+const TAP_LISTING = /\b(bib cock|pillar cock|sink cock|angle cock|angle valve|basin tap|wall mixer|water tap|taps?)\b/;
+const TAP_SHOWER_LISTING = /\b(hand shower|health faucet|jet spray)\b/;
+const ELBOW_QUERY = /\b(elbow|elbo)\b/;
+const ELBOW_LISTING = /\b(elbow|elbo|bend)\b/;
+const CPVC_QUERY = /\bcpvc\b/;
+const CPVC_LISTING = /\bcpvc\b/;
+const BIB_COCK_QUERY = /\bbib cock\b/;
+const BIB_COCK_LISTING = /\bbib cock\b/;
 
 const UNIT_ALIASES: Record<string, string> = {
   bori: "bori",
@@ -430,6 +453,44 @@ export function parseVoiceOrderText(raw: string): ParsedVoicePhrase[] {
 
 type CatalogHit = VoiceOrderMatch & { rank: number; nameScore: number; haystack: string };
 
+function stripVoiceGenericWords(query: string): string {
+  return query
+    .split(" ")
+    .map((token) => token.trim())
+    .filter((token) => token && !VOICE_GENERIC_WORDS.has(token.toLowerCase()))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function unknownCatalogTokens(query: string): string[] {
+  return query
+    .split(" ")
+    .map((token) => token.trim().toLowerCase())
+    .filter((token) => {
+      if (!token || token.length < 3 || /^\d/.test(token) || VOICE_GENERIC_WORDS.has(token)) return false;
+      return currentSearchPlan(token).synonymTerms.length === 0;
+    });
+}
+
+function voiceIntentScore(query: string, name: string, haystack: string): number {
+  const q = query.toLowerCase();
+  const hay = `${name} ${haystack}`.toLowerCase();
+  let score = 0;
+  if (HINGE_QUERY.test(q) && !HINGE_TOOL_QUERY.test(q)) {
+    if (HINGE_TOOL_LISTING.test(hay)) score -= 500;
+    else if (/\bhinges?\b/.test(hay)) score += 80;
+  }
+  if (TAP_QUERY.test(q) && !TAP_SHOWER_QUERY.test(q)) {
+    if (TAP_LISTING.test(hay)) score += 220;
+    if (TAP_SHOWER_LISTING.test(hay)) score -= 320;
+  }
+  if (BIB_COCK_QUERY.test(q) && BIB_COCK_LISTING.test(hay)) score += 240;
+  if (ELBOW_QUERY.test(q) && ELBOW_LISTING.test(hay)) score += 220;
+  if (CPVC_QUERY.test(q) && CPVC_LISTING.test(hay)) score += 180;
+  return score;
+}
+
 function nameOverlapScore(name: string, brand: string, query: string): number {
   const hay = `${brand} ${name}`.toLowerCase();
   const cleaned = query.trim().toLowerCase();
@@ -460,8 +521,11 @@ function cityIdForSlug(slug: string): { id: number; slug: string } | null {
 }
 
 function searchVoiceCatalog(query: string, cityId: number): CatalogHit[] {
-  const plan = currentSearchPlan(query);
+  const cleanedQuery = stripVoiceGenericWords(query);
+  if (!cleanedQuery) return [];
+  const plan = currentSearchPlan(cleanedQuery);
   if (!plan.terms.length) return [];
+  const unknownTokens = unknownCatalogTokens(cleanedQuery);
   const sqlite = getSqlite();
   const rows = sqlite
     .prepare(
@@ -514,9 +578,15 @@ function searchVoiceCatalog(query: string, cityId: number): CatalogHit[] {
         variantSkus: row.variantSkus,
         categoryNames: row.categoryNames,
       });
-      return { row, haystack, rank: rankSearchHit(haystack, plan), nameScore: nameOverlapScore(row.name, row.brand, query) };
+      return {
+        row,
+        haystack,
+        rank: rankSearchHit(haystack, plan),
+        nameScore: nameOverlapScore(row.name, row.brand, cleanedQuery) + voiceIntentScore(cleanedQuery, row.name, haystack),
+      };
     })
     .filter(({ haystack }) => productMatchesPlan(haystack, plan))
+    .filter(({ haystack }) => unknownTokens.every((token) => termHits(haystack, token, needsBoundary(token))))
     .sort(
       (a, b) =>
         b.nameScore - a.nameScore ||
@@ -560,8 +630,21 @@ function preferInStock(hits: CatalogHit[]): CatalogHit[] {
   return inStock.length ? [...inStock, ...out] : hits;
 }
 
+function preferVoiceIntent(query: string, hits: CatalogHit[]): CatalogHit[] {
+  const cleaned = stripVoiceGenericWords(query);
+  if (!cleaned || hits.length < 2) return hits;
+  return [...hits].sort(
+    (a, b) =>
+      voiceIntentScore(cleaned, b.name, b.haystack) - voiceIntentScore(cleaned, a.name, a.haystack) ||
+      b.nameScore - a.nameScore ||
+      b.rank - a.rank ||
+      Number(b.stock > 0) - Number(a.stock > 0) ||
+      a.name.localeCompare(b.name),
+  );
+}
+
 export function matchVoicePhrase(parsed: ParsedVoicePhrase, cityId: number): VoiceOrderItem {
-  const hits = preferInStock(searchVoiceCatalog(parsed.cleanedQuery, cityId));
+  const hits = preferVoiceIntent(parsed.cleanedQuery, preferInStock(searchVoiceCatalog(parsed.cleanedQuery, cityId)));
   const best = hits[0] ? publicMatch(hits[0]) : null;
   const alternatives = hits.slice(1, 4).map(publicMatch);
   return {

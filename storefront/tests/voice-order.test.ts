@@ -213,3 +213,49 @@ test("voice order matches synonyms, flags stock and shade, and skips pot-life de
   const spec = (await openapi.json()) as { paths: Record<string, unknown> };
   assert.ok(spec.paths["/voice-order/parse"]);
 });
+
+test("Tap-to-Order stays hidden unless NEXT_PUBLIC_ENABLE_VOICE_ORDER is 1", () => {
+  const chrome = fs.readFileSync(path.join(process.cwd(), "src/components/shop-chrome.tsx"), "utf8");
+  assert.match(chrome, /const VOICE_ORDER_ENABLED = process\.env\.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1"/);
+  assert.match(chrome, /VOICE_ORDER_ENABLED \? <div className="hidden md:block"><VoiceOrderTrigger/);
+  assert.match(chrome, /VOICE_ORDER_ENABLED \? <VoiceOrderSheet/);
+  assert.match(chrome, /\["\/", "Home"\]/);
+  assert.match(chrome, /\["\/categories", "Categories"\]/);
+  assert.match(chrome, /\["\/cart", "Cart"\]/);
+  assert.equal(process.env.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1", false);
+});
+
+test("Permissions-Policy allows same-origin microphone access", () => {
+  const nextConfig = fs.readFileSync(path.join(process.cwd(), "next.config.ts"), "utf8");
+  const proxy = fs.readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");
+  for (const source of [nextConfig, proxy]) {
+    assert.match(source, /microphone=\(self\)/);
+    assert.equal(source.includes("microphone=()"), false);
+    assert.match(source, /camera=\(self\)/);
+    assert.match(source, /geolocation=\(self\)/);
+  }
+});
+
+test("voice parser rejects generic nonsense and ranks hinges and taps ahead of accessories", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  const { parseAndMatchVoiceOrder } = await import("../src/lib/voice-order");
+  bootstrap();
+
+  const nonsense = parseAndMatchVoiceOrder("xyzabc product", "lucknow");
+  assert.equal(nonsense.items[0].status, "not_found");
+  assert.equal(nonsense.items[0].bestMatch, null);
+  assert.deepEqual(nonsense.items[0].alternatives, []);
+
+  const kabja = parseAndMatchVoiceOrder("10 kabja", "lucknow");
+  assert.equal(kabja.items[0].quantity, 10);
+  assert.ok(kabja.items[0].bestMatch, "kabja should match a hinge");
+  assert.match(kabja.items[0].bestMatch?.name || "", /hinge/i);
+  assert.equal(/jig|template|drill|cutter|\bbit\b/i.test(kabja.items[0].bestMatch?.name || ""), false);
+
+  const toti = parseAndMatchVoiceOrder("2 toti", "lucknow");
+  assert.equal(toti.items[0].quantity, 2);
+  assert.ok(toti.items[0].bestMatch, "toti should match a tap");
+  const totiName = toti.items[0].bestMatch?.name || "";
+  assert.match(totiName, /bib cock|pillar cock|sink cock|angle cock|angle valve|basin tap|wall mixer|water tap|\btap\b/i);
+  assert.equal(/hand shower|health faucet|jet spray/i.test(totiName), false);
+});

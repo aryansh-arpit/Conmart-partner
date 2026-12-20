@@ -214,6 +214,17 @@ test("voice order matches synonyms, flags stock and shade, and skips pot-life de
   assert.ok(spec.paths["/voice-order/parse"]);
 });
 
+test("Tap-to-Order stays hidden unless NEXT_PUBLIC_ENABLE_VOICE_ORDER is 1", () => {
+  const chrome = fs.readFileSync(path.join(process.cwd(), "src/components/shop-chrome.tsx"), "utf8");
+  assert.match(chrome, /const VOICE_ORDER_ENABLED = process\.env\.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1"/);
+  assert.match(chrome, /VOICE_ORDER_ENABLED \? <div className="hidden md:block"><VoiceOrderTrigger/);
+  assert.match(chrome, /VOICE_ORDER_ENABLED \? <VoiceOrderSheet/);
+  assert.match(chrome, /\["\/", "Home"\]/);
+  assert.match(chrome, /\["\/categories", "Categories"\]/);
+  assert.match(chrome, /\["\/cart", "Cart"\]/);
+  assert.equal(process.env.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1", false);
+});
+
 test("Permissions-Policy allows same-origin microphone access", () => {
   const nextConfig = fs.readFileSync(path.join(process.cwd(), "next.config.ts"), "utf8");
   const proxy = fs.readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");

@@ -37,8 +37,8 @@ export function ProductCard({
   const discount = comparePaise && comparePaise > pricePaise ? Math.round((1 - pricePaise / comparePaise) * 100) : 0;
   const grouped = typeof optionCount === "number" && optionCount > 1;
   return (
-    <article className={`cm-card flex flex-col p-2 transition hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(20,32,28,.1)] ${outOfStock ? "opacity-70" : ""}`} data-out-of-stock={outOfStock ? "1" : "0"}>
-      <Link href={`/p/${slug}`} className="relative block overflow-hidden rounded-[10px] bg-white p-2">
+    <article className={`cm-card flex flex-col p-2 transition hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(20,32,28,.1)] ${outOfStock ? "opacity-70" : ""}`} data-out-of-stock={outOfStock ? "1" : "0"} data-product-card="1">
+      <Link href={`/p/${slug}`} className="relative block overflow-hidden rounded-[10px] bg-white p-2" data-product-photo="1">
         {discount > 0 ? (
           <span className="absolute left-0 top-0 z-10 rounded-br-lg bg-navy px-1.5 py-1 text-[10.5px] font-extrabold text-white">{discount}% OFF</span>
         ) : null}
@@ -54,8 +54,8 @@ export function ProductCard({
           <div className="grid aspect-square place-items-center text-2xl font-extrabold text-navy/30">C</div>
         )}
       </Link>
-      <Link href={`/p/${slug}`} className="mt-2 line-clamp-2 min-h-9 px-1 text-[13px] font-semibold leading-[18px]">{name}</Link>
-      <div className="mt-auto flex items-end justify-between gap-2 px-1 pb-1 pt-2">
+      <Link href={`/p/${slug}`} className="mt-2 line-clamp-2 min-h-9 px-1 text-[13px] font-semibold leading-[18px]" data-product-title="1">{name}</Link>
+      <div className="mt-auto flex items-end justify-between gap-2 px-1 pb-1 pt-2" data-product-meta="1">
         <div>
           <p className="text-[15px] font-extrabold">{custom || grouped ? `From ${formatInr(pricePaise)}` : formatInr(pricePaise)}</p>
           {discount > 0 && comparePaise ? <p className="text-xs text-[#9A9E9B] line-through">{formatInr(comparePaise)}</p> : null}

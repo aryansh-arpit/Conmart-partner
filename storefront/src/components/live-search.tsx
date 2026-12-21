@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { keepSearchFocus, useMobileSearch } from "@/components/mobile-search-mode";
 import { ProductCard } from "@/components/product-card";
+import { SearchCategoryChips } from "@/components/search-category-chips";
 import { formatInr } from "@/lib/money";
 import { listingCardsFromIndex, peekSearchIndex, preloadSearchIndex, subscribeSearchIndex, suggestFromClientIndex } from "@/lib/search-index-client";
 import type { ListingCard } from "@/lib/infinite-scroll";
@@ -238,15 +239,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
       </form>
       {showMobileResults ? (
         <div id={listId} role="listbox" data-mobile-search-results="global" className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto bg-paper px-3 pb-6 pt-2" style={{ top: "calc(52px + env(safe-area-inset-top, 0px))" }}>
-          {data.categories.length ? (
-            <div className="mb-2 flex gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none]">
-              {data.categories.map((category, index) => (
-                <button key={category.id} type="button" role="option" aria-selected={active === index} onPointerDown={keepSearchFocus} onMouseEnter={() => setActive(index)} onClick={() => go(`/c/${category.slug}`)} className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold ${active === index ? "border-navy bg-[#E7F2F1] text-navy" : "border-line bg-white"}`}>
-                  {category.name}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <SearchCategoryChips categories={data.categories} activeIndex={active} onHover={setActive} onSelect={(slug) => go(`/c/${slug}`)} />
           {cards.length ? (
             <div className="cm-product-grid" data-mobile-search-cards="1">
               {cards.map((product) => (

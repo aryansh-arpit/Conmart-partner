@@ -4,6 +4,7 @@ import { loadSearchShelf } from "@/lib/catalog-shelf";
 import type { FacetDef } from "@/lib/facet-config";
 import { parseListingQuery } from "@/lib/listing";
 import { t } from "@/lib/i18n";
+import { suggestCatalog } from "@/lib/search-suggest";
 import { shopContext } from "@/lib/shop-context";
 
 export const metadata: Metadata = { title: "Search", robots: { index: false } };
@@ -22,6 +23,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const shop = await shopContext();
   const citySlug = shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow";
   const items = queryText ? loadSearchShelf(shop.cityId, queryText) : [];
+  const searchCategories = queryText ? suggestCatalog(queryText, citySlug, { limit: 1 }).categories : [];
   return (
     <div className="min-w-0 space-y-4" data-search-page>
       <form action="/search" className="flex gap-2 max-md:hidden">
@@ -33,6 +35,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           path={`/search?q=${encodeURIComponent(queryText)}`}
           title={t(shop.lang, "nav_search")}
           chips={[]}
+          searchCategories={searchCategories}
           items={items}
           defs={SEARCH_FACETS}
           query={parseListingQuery(params)}

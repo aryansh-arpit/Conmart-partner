@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { keepSearchFocus, useMobileSearch } from "@/components/mobile-search-mode";
+import { SearchCategoryChips } from "@/components/search-category-chips";
 import { formatInr } from "@/lib/money";
 import { listingHref, type ListingQuery } from "@/lib/listing";
 import { categoryListingFromIndex, listingCardsFromIndex, peekSearchIndex, preloadSearchIndex, subscribeSearchIndex, suggestFromClientIndex } from "@/lib/search-index-client";
@@ -193,6 +194,11 @@ export function CategoryLiveSearch({
           <span className="grid h-11 w-11 place-items-center text-steel" aria-hidden>⌕</span>
         )}
       </div>
+      {pinned && value.trim() && data.categories.length ? (
+        <div className="pt-2" data-category-search-chips>
+          <SearchCategoryChips categories={data.categories} onSelect={(slug) => go(`/c/${slug}`)} />
+        </div>
+      ) : null}
       {open && value.trim() && !pinned ? (
         <div id={listId} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[min(50vh,360px)] overflow-y-auto rounded-2xl border border-line bg-white py-2 shadow-[0_10px_26px_rgba(20,32,28,.12)]">
           {data.products.map((product, index) => {

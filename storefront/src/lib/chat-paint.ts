@@ -1,6 +1,6 @@
 import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
-import { absoluteImageUrl } from "./site-url";
+import { chatProductImages } from "./product-image";
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
 
@@ -22,6 +22,8 @@ export type ChatPaintProduct = {
   comparePaise: number | null;
   image: string | null;
   imageUrl: string | null;
+  inStock: boolean;
+  qty: number;
   shadePicker: string;
   shadeRequired: boolean;
 };
@@ -215,7 +217,7 @@ function preferenceScore(name: string): number {
   return score;
 }
 
-export function listTintableFinishPaints(citySlug: string, finish: PaintFinishKind, limit = 5): ChatPaintProduct[] {
+export function listTintableFinishPaints(citySlug: string, finish: PaintFinishKind, limit = 10): ChatPaintProduct[] {
   bootstrap();
   const sqlite = getSqlite();
   const city = sqlite.prepare("SELECT id FROM cities WHERE slug = ?").get(citySlug) as { id: number } | undefined;
@@ -259,18 +261,28 @@ export function listTintableFinishPaints(citySlug: string, finish: PaintFinishKi
         a.title.localeCompare(b.title),
     )
     .slice(0, limit)
-    .map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      title: row.title,
-      brand: row.brand,
-      pricePaise: row.pricePaise,
-      comparePaise: row.comparePaise,
-      image: row.image,
-      imageUrl: absoluteImageUrl(row.image),
-      shadePicker: row.shadePicker,
-      shadeRequired: Boolean(row.shadeRequired),
-    }));
+    .map((row) => {
+      const photos = chatProductImages(row.id, row.image, row.image);
+      const qty = Number(row.qty) || 0;
+      return {
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        brand: row.brand,
+        pricePaise: row.pricePaise,
+        comparePaise: row.comparePaise,
+        image: photos.image,
+        imageUrl: photos.imageUrl,
+        inStock: qty > 0,
+        qty,
+        shadePicker: row.shadePicker,
+        shadeRequired: Boolean(row.shadeRequired),
+      };
+    });
+}
+
+export function countTintableFinishPaints(citySlug: string, finish: PaintFinishKind): number {
+  return listTintableFinishPaints(citySlug, finish, 500).length;
 }
 
 function shortPaintName(title: string): string {
@@ -292,12 +304,29 @@ export function paintShadeReply(intent: PaintQueryIntent, shades: ChatShadeHit[]
   const finishHint =
     intent.finish === "enamel" ? "enamel" : intent.finish === "exterior" ? "exterior" : intent.finish === "interior" || intent.finish === "wall" ? "wall" : "finish";
   const lead = intent.followUpPaint ? "Yes, finish paint is available." : `Yes, ${colourLabel} ${finishHint} paint is available as tintable finish paint.`;
-  return [
-    lead,
-    shades.length ? `Shade Card matches: ${shadeText}. Custom shades are also on the Shade Card.` : "Custom shades are available on the Shade Card.",
-    productText ? `Tintable paints: ${productText}.` : "Open a tintable finish paint to pick a shade.",
-    "Tap a paint and choose your shade from the Shade Card on the product page.",
-  ].join(" ");
+  return sanitizeChatReply(
+    [
+      lead,
+      shades.length ? `Shade Card matches: ${shadeText}. Custom shades are also on the Shade Card.` : "Custom shades are available on the Shade Card.",
+      productText ? `Tintable paints: ${productText}.` : "Open a tintable finish paint to pick a shade.",
+      "Tap a paint and choose your shade from the Shade Card on the product page.",
+    ].join(" "),
+  );
+}
+
+/** Drop stray "." lines that can appear in Shade Card follow-up replies. */
+export function sanitizeChatReply(reply: string): string {
+  return reply
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && line !== ".")
+    .join("\n")
+    .replace(/(^|\n)\s*\.\s*(?=\n|$)/g, "$1")
+    .replace(/[ \t]+\./g, ".")
+    .replace(/\.\s+\./g, ".")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export function paintContextBlock(intent: PaintQueryIntent, shades: ChatShadeHit[], products: ChatPaintProduct[]): string {

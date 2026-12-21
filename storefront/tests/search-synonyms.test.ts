@@ -39,6 +39,10 @@ test("Hinglish and phrase queries expand to catalog terms", () => {
   assertIncludesAll(expandSearchTerms("rang balti"), ["paint", "emulsion"]);
   assertIncludesAll(expandSearchTerms("batti"), ["led", "bulb", "light"]);
   assertIncludesAll(expandSearchTerms("switch board"), ["modular", "socket", "cover plate"]);
+  assertIncludesAll(expandSearchTerms("modular kitchen"), ["tandem box", "magic corner", "ebco", "hettich"]);
+  assert.equal(expandSearchTerms("modular kitchen").includes("socket"), false);
+  assert.equal(expandSearchTerms("modular kitchen").includes("cover plate"), false);
+  assertIncludesAll(expandSearchTerms("modular"), ["switch", "socket", "cover plate"]);
   const desi = planSearchQuery("desi seat");
   assert.equal(desi.cleaned, "desi seat");
   assert.equal(desi.synonymTerms.includes("orissa pan"), true);

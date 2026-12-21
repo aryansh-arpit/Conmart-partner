@@ -1,18 +1,22 @@
 import { catalogSearchPrompt, stripFillerWords } from "./search-synonyms";
 import { suggestCatalog, type SuggestProduct } from "./search-suggest";
+import { chatProductImages } from "./product-image";
 import {
+  countTintableFinishPaints,
   isPaintShadeQuestion,
   listTintableFinishPaints,
   matchPaintShades,
   paintContextBlock,
   paintShadeReply,
   parsePaintQuery,
+  sanitizeChatReply,
   type ChatPaintProduct,
   type ChatShadeHit,
   type ChatTurn,
 } from "./chat-paint";
 
 export const CHAT_SYSTEM_PROMPT = catalogSearchPrompt();
+export const CHAT_PRODUCT_LIMIT = 10;
 
 const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
@@ -25,10 +29,21 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
 
 export type ChatProductHit = Pick<SuggestProduct, "id" | "slug" | "title" | "brand" | "pricePaise"> & {
   comparePaise?: number | null;
-  image?: string | null;
-  imageUrl?: string | null;
+  image: string | null;
+  imageUrl: string | null;
+  inStock: boolean;
+  qty: number;
   shadePicker?: string;
   shadeRequired?: boolean;
+};
+
+export type ChatAction = {
+  type: "view_all";
+  label: string;
+  href: string;
+  query: string;
+  categorySlug: string | null;
+  total: number;
 };
 
 export type ChatSearchResult = {
@@ -39,6 +54,7 @@ export type ChatSearchResult = {
   prompt: string;
   shades?: ChatShadeHit[];
   paintContext?: string;
+  actions: ChatAction[];
 };
 
 export type ChatAnswerOptions = {
@@ -68,51 +84,85 @@ function historyFrom(options?: ChatAnswerOptions): ChatTurn[] {
     .slice(-16);
 }
 
-function paintHits(products: ChatPaintProduct[]): ChatProductHit[] {
-  return products.map((product) => ({
+function rankChatProducts(products: ChatProductHit[]): ChatProductHit[] {
+  return [...products].sort((a, b) => Number(b.inStock) - Number(a.inStock));
+}
+
+function viewAllAction(query: string, total: number, shown: number, categorySlug?: string | null): ChatAction[] {
+  if (total <= shown) return [];
+  const href = categorySlug ? `/c/${categorySlug}` : `/search?q=${encodeURIComponent(query)}`;
+  return [{ type: "view_all", label: "View all", href, query, categorySlug: categorySlug || null, total }];
+}
+
+function chatHitFromSuggest(product: SuggestProduct): ChatProductHit {
+  const photos = chatProductImages(product.id, product.image, product.image);
+  const qty = Number(product.qty ?? 0) || 0;
+  return {
     id: product.id,
     slug: product.slug,
     title: product.title,
     brand: product.brand,
     pricePaise: product.pricePaise,
     comparePaise: product.comparePaise,
-    image: product.image,
-    imageUrl: product.imageUrl,
-    shadePicker: product.shadePicker,
-    shadeRequired: product.shadeRequired,
-  }));
+    image: photos.image,
+    imageUrl: photos.imageUrl,
+    inStock: qty > 0,
+    qty,
+  };
 }
 
-export function searchPaintShadesForChat(query: string, citySlug = "lucknow", history: ChatTurn[] = [], limit = 5): ChatSearchResult | null {
+function paintHits(products: ChatPaintProduct[]): ChatProductHit[] {
+  return products.map((product) => {
+    const photos = chatProductImages(product.id, product.image, product.imageUrl);
+    const qty = Number(product.qty ?? 0) || 0;
+    return {
+      id: product.id,
+      slug: product.slug,
+      title: product.title,
+      brand: product.brand,
+      pricePaise: product.pricePaise,
+      comparePaise: product.comparePaise,
+      image: photos.image,
+      imageUrl: photos.imageUrl,
+      inStock: product.inStock ?? qty > 0,
+      qty,
+      shadePicker: product.shadePicker,
+      shadeRequired: product.shadeRequired,
+    };
+  });
+}
+
+function withCleanReply(result: ChatSearchResult): ChatSearchResult {
+  return { ...result, reply: sanitizeChatReply(result.reply) };
+}
+
+export function searchPaintShadesForChat(query: string, citySlug = "lucknow", history: ChatTurn[] = [], limit = CHAT_PRODUCT_LIMIT): ChatSearchResult | null {
   if (!isPaintShadeQuestion(query, history)) return null;
   const intent = parsePaintQuery(query, history);
   const shades = matchPaintShades(intent.colour, intent.finish);
   const products = listTintableFinishPaints(citySlug, intent.finish, limit);
   if (!products.length) return null;
   const cleaned = stripFillerWords(query) || query.trim();
+  const total = countTintableFinishPaints(citySlug, intent.finish);
   return {
     reply: paintShadeReply(intent, shades, products),
-    products: paintHits(products),
+    products: rankChatProducts(paintHits(products)),
     cleanedQuery: cleaned,
     expandedTerms: [intent.colour?.label, intent.finish, "shade card", "tintable paint"].filter((item): item is string => Boolean(item)),
     prompt: CHAT_SYSTEM_PROMPT,
     shades,
     paintContext: paintContextBlock(intent, shades, products),
+    actions: viewAllAction(cleaned, total, products.length, "paints-and-finishes"),
   };
 }
 
-export function searchProductsForChat(query: string, citySlug = "lucknow", limit = 5, history: ChatTurn[] = []): ChatSearchResult {
+export function searchProductsForChat(query: string, citySlug = "lucknow", limit = CHAT_PRODUCT_LIMIT, history: ChatTurn[] = []): ChatSearchResult {
   const painted = searchPaintShadesForChat(query, citySlug, history, limit);
   if (painted) return painted;
   const found = suggestCatalog(query, citySlug, { limit, offset: 0 });
-  const products = found.products.map((product) => ({
-    id: product.id,
-    slug: product.slug,
-    title: product.title,
-    brand: product.brand,
-    pricePaise: product.pricePaise,
-  }));
+  const products = rankChatProducts(found.products.map(chatHitFromSuggest));
   const cleaned = found.cleanedQuery || stripFillerWords(query);
+  const categorySlug = found.categories[0]?.slug || null;
   if (products.length) {
     const names = products.map((product) => product.title).join("; ");
     return {
@@ -121,6 +171,7 @@ export function searchProductsForChat(query: string, citySlug = "lucknow", limit
       cleanedQuery: cleaned,
       expandedTerms: found.expandedTerms,
       prompt: CHAT_SYSTEM_PROMPT,
+      actions: viewAllAction(cleaned || query, found.total, products.length, categorySlug),
     };
   }
   return {
@@ -131,6 +182,7 @@ export function searchProductsForChat(query: string, citySlug = "lucknow", limit
     cleanedQuery: cleaned,
     expandedTerms: found.expandedTerms,
     prompt: CHAT_SYSTEM_PROMPT,
+    actions: [],
   };
 }
 
@@ -142,24 +194,25 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   const trimmed = question.trim();
   const cleaned = stripFillerWords(trimmed);
   const painted = searchPaintShadesForChat(trimmed, citySlug, history);
-  if (painted) return painted;
+  if (painted) return withCleanReply(painted);
   const productish = Boolean(cleaned) && !/^(delivery|pincode|order|payment|refund|return)s?$/.test(cleaned);
   if (productish) {
-    const searched = searchProductsForChat(trimmed, citySlug, 5, history);
-    if (searched.products.length) return searched;
-    if (!looksLikeSupportQuestion(trimmed)) return searched;
+    const searched = searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history);
+    if (searched.products.length) return withCleanReply(searched);
+    if (!looksLikeSupportQuestion(trimmed)) return withCleanReply(searched);
   }
   const support = supportAnswer(trimmed, rain, cityName);
   if (support) {
-    return { reply: support, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT };
+    return { reply: support, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
   }
-  if (productish) return searchProductsForChat(trimmed, citySlug, 5, history);
+  if (productish) return withCleanReply(searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history));
   return {
     reply: "I'll connect you to our team. Call the store number in the footer.",
     products: [],
     cleanedQuery: cleaned,
     expandedTerms: [],
     prompt: CHAT_SYSTEM_PROMPT,
+    actions: [],
   };
 }
 
@@ -168,7 +221,7 @@ export async function answerChatQuestionLive(question: string, options?: ChatAns
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;
-  return { ...result, reply: synthesized };
+  return { ...result, reply: sanitizeChatReply(synthesized) };
 }
 
 export function readChatTurns(value: unknown): ChatTurn[] {
@@ -192,3 +245,5 @@ export function latestChatQuestion(body: Record<string, unknown>): string {
   const lastUser = [...turns].reverse().find((turn) => turn.role === "user");
   return (lastUser?.text || "").slice(0, 800);
 }
+
+export { sanitizeChatReply };

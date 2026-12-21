@@ -52,6 +52,7 @@ import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order"
 import { answerChatQuestionLive, latestChatQuestion, readChatTurns } from "../chat-search";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
+import { chatAbsoluteImageUrl } from "../product-image";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
 
@@ -327,13 +328,19 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       });
       return apiOk({
         reply: result.reply,
-        products: result.products.map((product) => ({
-          ...product,
-          image: product.imageUrl || product.image || null,
-          imageUrl: product.imageUrl || product.image || null,
-        })),
+        products: result.products.map((product) => {
+          const imageUrl = chatAbsoluteImageUrl(product.imageUrl || product.image);
+          const qty = Number(product.qty ?? 0) || 0;
+          return {
+            ...product,
+            image: imageUrl,
+            imageUrl,
+            qty,
+            inStock: qty > 0,
+          };
+        }),
         shades: result.shades || [],
-        actions: [],
+        actions: result.actions || [],
         cleanedQuery: result.cleanedQuery,
         expandedTerms: result.expandedTerms,
         city: { id: city.id, slug: city.slug, name: city.name },

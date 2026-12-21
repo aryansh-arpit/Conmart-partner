@@ -261,10 +261,63 @@ export const BUILTIN_SYNONYM_GROUPS: SearchSynonymGroup[] = [
       "mcb",
       "box",
       "modular",
+      "modular switch",
       "cover plate",
       "db",
       "distribution board",
       "concealed box",
+    ],
+  },
+  {
+    id: "modular-kitchen",
+    terms: [
+      "modular kitchen",
+      "kitchen hardware",
+      "kitchen accessories",
+      "kitchen accessory",
+      "tandem box",
+      "ss kitchen basket",
+      "kitchen basket",
+      "magic corner",
+      "bottle pullout",
+      "bottle pull out",
+      "pantry",
+      "larder",
+      "dish drainer",
+      "wicker basket",
+      "cabinet lift-up",
+      "cabinet lift up",
+      "pro lift cabinet",
+      "soft close hinge",
+      "soft-close hinge",
+      "telescopic drawer channel",
+      "telescopic channel",
+      "gola profile",
+      "gola",
+      "pullout waste bin",
+      "pull out waste bin",
+      "waste bin",
+      "pvc skirting",
+      "quartz kitchen sink",
+      "kitchen chimney",
+      "furniture & cabinet hardware",
+      "furniture and cabinet hardware",
+      "ebco",
+      "hettich",
+    ],
+  },
+  {
+    id: "modular-wardrobe",
+    terms: [
+      "modular wardrobe",
+      "wardrobe hardware",
+      "wardrobe accessories",
+      "wardrobe rail",
+      "wardrobe rails and brackets",
+      "furniture & cabinet hardware",
+      "furniture and cabinet hardware",
+      "ebco",
+      "hettich",
     ],
   },
   {
@@ -426,6 +479,13 @@ export function matchSynonymGroups(cleaned: string, groups: SearchSynonymGroup[]
   return matchSynonymPlan(cleaned, groups).groups;
 }
 
+const FURNITURE_MODULAR_CONTEXT = /\b(kitchen|wardrobe|furniture)\b/;
+
+/** Bare "modular" means electrical switches unless the query is about kitchen, wardrobe, or furniture. */
+function skipElectricalModular(group: SearchSynonymGroup, token: string, cleaned: string): boolean {
+  return group.id === "switch" && token === "modular" && FURNITURE_MODULAR_CONTEXT.test(cleaned);
+}
+
 function matchSynonymPlan(cleaned: string, groups: SearchSynonymGroup[]): { groups: SearchSynonymGroup[]; consumed: Set<number> } {
   if (!cleaned) return { groups: [], consumed: new Set() };
   const tokens = cleaned.split(" ").filter(Boolean);
@@ -454,6 +514,7 @@ function matchSynonymPlan(cleaned: string, groups: SearchSynonymGroup[]): { grou
     if (consumed.has(index)) return;
     for (const group of groups) {
       const terms = groupTerms(group).filter((term) => !term.includes(" "));
+      if (skipElectricalModular(group, token, cleaned)) continue;
       if (terms.some((term) => tokenEquals(token, term) || prefixMatch(token, term))) {
         matched.set(group.id, group);
       }
@@ -463,6 +524,7 @@ function matchSynonymPlan(cleaned: string, groups: SearchSynonymGroup[]): { grou
   if (!tokens.length) return { groups: [], consumed };
   if (!matched.size && cleaned.length >= 3) {
     for (const group of groups) {
+      if (skipElectricalModular(group, cleaned.split(" ")[0] || "", cleaned)) continue;
       if (groupTerms(group).some((term) => prefixMatch(cleaned, term))) matched.set(group.id, group);
     }
   }
@@ -595,6 +657,8 @@ export function catalogSearchPrompt(): string {
     "kabja / kabza -> hinge. sariya / saria / loha -> TMT bar, steel bar, rebar.",
     "bijli taar / taar -> house wire, copper wire, cable. rang / balti -> paint, emulsion.",
     "batti -> LED, bulb, light. switch board -> modular switch, socket, cover plate.",
+    "modular kitchen / kitchen hardware / kitchen accessories -> tandem box, kitchen basket, magic corner, bottle pullout, pantry, larder, dish drainer, wicker basket, cabinet lift-up, soft close hinge, telescopic drawer channel, gola profile, pullout waste bin, pvc skirting, quartz kitchen sink, kitchen chimney, Ebco, Hettich. Bare modular / modular switch still means electrical switches, sockets, and cover plates.",
+    "modular wardrobe -> wardrobe rails, Ebco, Hettich, furniture and cabinet hardware.",
     "Ignore question filler such as hai, kya, chahiye, milega, rate, price, available.",
     "Only say a product is unavailable after the synonym-expanded catalog search returns no matches.",
     "Paint colours are Shade Card shades, not product-name matches. Query paint_shades by family, shade_name, shade_code, brand, and catalog, and offer tintable finish paints whose shade_picker is set (Royale, Tractor Emulsion, Apex, Apcolite Enamel).",

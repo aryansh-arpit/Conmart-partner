@@ -64,6 +64,7 @@ test("follow-up asking for paint instead of primer returns tintable finish paint
   assertFinishPaintReply(result.reply);
   assert.equal(/only have yellow primer/i.test(result.reply), false);
   assert.match(result.reply, /yellow|shade card/i);
+  assert.equal(result.reply.split(/\r?\n/).some((line) => line.trim() === "."), false);
 });
 
 test("blue wall paint, ivory emulsion, and grey enamel return matching tintable paints and shades", async () => {

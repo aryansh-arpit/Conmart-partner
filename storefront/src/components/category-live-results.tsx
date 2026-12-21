@@ -98,5 +98,9 @@ export function CategoryLiveResults({
   }, [q, query, slug, citySlug]);
 
   if (!products.length) return <p className="text-steel">{q ? `Nothing in this category matches “${q}”.` : "Nothing matches these filters."}</p>;
-  return <InfiniteProductGrid key={gridKey} initialProducts={products} total={total} feedHref={feedHref} />;
+  return (
+    <div data-category-search-results={q ? "1" : undefined}>
+      <InfiniteProductGrid key={gridKey} initialProducts={products} total={total} feedHref={feedHref} />
+    </div>
+  );
 }

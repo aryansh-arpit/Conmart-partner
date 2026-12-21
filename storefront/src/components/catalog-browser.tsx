@@ -5,6 +5,7 @@ import { CategoryLiveSearch } from "@/components/category-live-search";
 import { ChipScroller } from "@/components/chip-scroller";
 import { InfiniteProductGrid } from "@/components/infinite-product-grid";
 import { MobileFilterChips } from "@/components/mobile-filter-chips";
+import { SearchCategoryChips, type SearchCategoryChip } from "@/components/search-category-chips";
 import type { FacetDef } from "@/lib/facet-config";
 import { listingFeedHref, orderedListing, pageWindow, toListingCard } from "@/lib/infinite-scroll";
 import {
@@ -30,6 +31,7 @@ export function CatalogBrowser({
   title,
   description,
   chips,
+  searchCategories = [],
   items,
   defs,
   query,
@@ -41,6 +43,7 @@ export function CatalogBrowser({
   title: string;
   description?: string;
   chips: { href: string; label: string; count: number; active: boolean }[];
+  searchCategories?: SearchCategoryChip[];
   items: ListingItem[];
   defs: FacetDef[];
   query: ListingQuery;
@@ -80,6 +83,11 @@ export function CatalogBrowser({
               </Link>
             ))}
           </ChipScroller>
+        </div>
+      ) : null}
+      {feed.scope === "search" && searchCategories.length ? (
+        <div className="md:hidden" data-search-page-categories>
+          <SearchCategoryChips categories={searchCategories} />
         </div>
       ) : null}
       <div className="cm-catalog">

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ShadePicker, type SelectedShade } from "@/components/shade-picker";
 import { addToCart } from "@/lib/actions/store";
+import { inrFromPaise, trackAddToCart } from "@/lib/analytics";
 import { CART_COUNT_EVENT } from "@/lib/cart-clear";
 import { formatInr } from "@/lib/money";
 import type { ShadeCard } from "@/lib/paint-shades";
@@ -335,6 +336,12 @@ export function ListOrderSheet({
           if (match.shadeRequired && !item.shade) continue;
           const resultAdd = await addToCart(match.variantId, item.quantity, item.shade || undefined);
           if (resultAdd.ok) {
+            trackAddToCart({
+              id: String(match.productId || match.variantId),
+              name: match.name,
+              quantity: item.quantity,
+              value: inrFromPaise(match.pricePaise * item.quantity),
+            });
             placed = true;
             break;
           }

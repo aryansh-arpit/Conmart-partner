@@ -1,4 +1,5 @@
 import { CheckoutForm } from "@/components/checkout-form";
+import { CheckoutSignals } from "@/components/commerce-events";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { CustomerLogin } from "@/components/customer-login";
 import { MoneyRow } from "@/components/shop";
@@ -22,9 +23,12 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     : [];
   const khata = Boolean(shop.customer && shop.customer.khataLimitPaise > 0 && preview.ok && shop.customer.khataBalancePaise + preview.quote.totalPaise <= shop.customer.khataLimitPaise);
   const next = `/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`;
+  const valuePaise = preview.ok ? preview.quote.totalPaise : shop.lines.reduce((sum, line) => sum + line.unitPaise * line.qty, 0);
+  const checkoutItems = shop.lines.map((line) => ({ id: String(line.productId), name: line.name, quantity: line.qty, pricePaise: line.unitPaise }));
   if (!shop.customer) {
     return (
       <div className="mx-auto max-w-md space-y-3">
+        <CheckoutSignals valuePaise={valuePaise} items={checkoutItems} />
         <h1 className="display text-4xl">{t(shop.lang, "checkout_title")}</h1>
         <p className="text-sm text-steel">Order place karne ke liye mobile number se login karein.</p>
         <CustomerLogin next={next} />
@@ -33,6 +37,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   }
   return (
     <div className="flex flex-col gap-6 md:grid md:grid-cols-[1.2fr_0.8fr]">
+      <CheckoutSignals valuePaise={valuePaise} items={checkoutItems} />
       <div className="order-2 md:order-1">
         <h1 className="display mb-3 text-4xl">{t(shop.lang, "checkout_title")}</h1>
         {slots.length ? (

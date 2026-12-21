@@ -300,7 +300,43 @@ type HelpProduct = {
   inStock?: boolean;
   qty?: number;
 };
-type HelpAction = { type?: string; label?: string; href?: string; query?: string };
+type HelpAction = { type?: string; label?: string; href?: string; query?: string; categorySlug?: string | null; total?: number };
+
+function chatActionHref(action: HelpAction): string {
+  if (action.href) return action.href;
+  if (action.categorySlug) return `/c/${action.categorySlug}`;
+  if (action.query) return `/search?q=${encodeURIComponent(action.query)}`;
+  return "/search";
+}
+
+function chatActionIsPrompt(action: HelpAction): boolean {
+  return action.type === "prompt" || (action.type !== "category" && action.type !== "view_all" && !action.href && !action.categorySlug);
+}
+
+function ChatActionChip({ action, pending, onPrompt }: { action: HelpAction; pending: boolean; onPrompt: (text: string) => void }) {
+  const className = "inline-flex max-w-full min-h-10 items-center rounded-full border border-navy bg-white px-3 py-1.5 text-left text-[12px] font-semibold leading-4 text-navy active:bg-navy active:text-white";
+  const label = action.label || action.query || "View all";
+  if (chatActionIsPrompt(action)) {
+    const text = (action.query || action.label || "").trim();
+    return (
+      <button
+        type="button"
+        disabled={pending || !text}
+        onClick={() => onPrompt(text)}
+        className={className}
+        data-chat-action="prompt"
+        data-chat-action-label={label}
+      >
+        {label}
+      </button>
+    );
+  }
+  return (
+    <Link href={chatActionHref(action)} className={className} data-chat-action={action.type || "view_all"} data-chat-action-label={label}>
+      {label}
+    </Link>
+  );
+}
 type HelpMessage = { from: "bot" | "me"; text: string; products?: HelpProduct[]; actions?: HelpAction[] };
 
 function cleanHelpReply(text: string): string {
@@ -392,7 +428,7 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
       </header>
       <div ref={threadRef} className="flex-1 space-y-2 overflow-auto p-3">
         {messages.map((message, index) => (
-          <div key={index} className={`max-w-[96%] ${message.from === "me" ? "ml-auto" : ""}`}>
+          <div key={index} className={message.from === "me" ? "ml-auto max-w-[96%]" : "w-full min-w-0 max-w-full"}>
             <p className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${message.from === "me" ? "bg-coral text-white" : "bg-white"}`}>{message.text}</p>
             {message.products?.length ? (
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1" data-chat-products="1">
@@ -401,12 +437,15 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
                 ))}
               </div>
             ) : null}
-            {message.actions?.some((action) => action.href) ? (
-              <div className="mt-1">
-                {message.actions.filter((action) => action.href).map((action) => (
-                  <Link key={`${action.href}-${action.label}`} href={action.href || "/search"} className="inline-flex rounded-full border border-navy px-2 py-1 text-xs font-semibold text-navy">
-                    {action.label || "View all"}
-                  </Link>
+            {message.actions?.length ? (
+              <div className="mt-2 flex flex-wrap gap-1.5" data-chat-actions="1">
+                {message.actions.map((action) => (
+                  <ChatActionChip
+                    key={`${action.type || "chip"}-${action.label}-${action.query || action.href || action.categorySlug || ""}`}
+                    action={action}
+                    pending={pending}
+                    onPrompt={(text) => { if (!pending) void reply(text); }}
+                  />
                 ))}
               </div>
             ) : null}

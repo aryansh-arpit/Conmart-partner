@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { AddStepper } from "@/components/add-stepper";
 import { ClearCartButton } from "@/components/clear-cart";
 import { addToCart } from "@/lib/actions/store";
+import { inrFromPaise, trackAddToCart } from "@/lib/analytics";
 import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
 import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
@@ -21,6 +22,8 @@ export function PdpBuyBar({
   whatsapp,
   productName,
   productUrl,
+  productId,
+  categoryName,
   shade,
   needsShade,
 }: {
@@ -34,6 +37,8 @@ export function PdpBuyBar({
   whatsapp?: string;
   productName?: string;
   productUrl?: string;
+  productId?: number;
+  categoryName?: string;
   shade?: SelectedShade | null;
   needsShade?: boolean;
 }) {
@@ -92,7 +97,12 @@ export function PdpBuyBar({
           </button>
         ) : inCart ? (
           <>
-            <AddStepper variantId={variantId} itemId={itemId} initialQty={localQty} />
+            <AddStepper
+              variantId={variantId}
+              itemId={itemId}
+              initialQty={localQty}
+              analytics={productId ? { id: String(productId), name: productName || "Product", pricePaise, category: categoryName } : undefined}
+            />
             <Link href="/cart" className="flex h-12 min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-coral px-2.5 text-center text-[13px] font-extrabold text-white md:px-3 md:text-sm">
               View Cart · {formatInr(total)}
             </Link>
@@ -105,7 +115,19 @@ export function PdpBuyBar({
               setLocalQty(1);
               start(async () => {
                 const result = await addToCart(variantId, 1, shade || undefined);
-                if (!result.ok) setLocalQty(0);
+                if (!result.ok) {
+                  setLocalQty(0);
+                  return;
+                }
+                if (productId) {
+                  trackAddToCart({
+                    id: String(productId),
+                    name: productName || "Product",
+                    category: categoryName,
+                    quantity: 1,
+                    value: inrFromPaise(pricePaise),
+                  });
+                }
               });
             }}
             className="h-12 min-h-11 rounded-xl bg-coral px-4 text-sm font-extrabold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] disabled:opacity-60"

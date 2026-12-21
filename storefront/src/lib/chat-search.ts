@@ -1,3 +1,4 @@
+import { searchProjectGuideForChat } from "./chat-projects";
 import { catalogSearchPrompt, stripFillerWords } from "./search-synonyms";
 import { suggestCatalog, type SuggestProduct } from "./search-suggest";
 import { chatProductImages } from "./product-image";
@@ -38,12 +39,12 @@ export type ChatProductHit = Pick<SuggestProduct, "id" | "slug" | "title" | "bra
 };
 
 export type ChatAction = {
-  type: "view_all";
+  type: "prompt" | "category" | "view_all";
   label: string;
-  href: string;
-  query: string;
-  categorySlug: string | null;
-  total: number;
+  href?: string;
+  query?: string;
+  categorySlug?: string | null;
+  total?: number;
 };
 
 export type ChatSearchResult = {
@@ -55,6 +56,9 @@ export type ChatSearchResult = {
   shades?: ChatShadeHit[];
   paintContext?: string;
   actions: ChatAction[];
+  projectContext?: string;
+  projectMarkers?: string[];
+  projectMinNumbered?: number;
 };
 
 export type ChatAnswerOptions = {
@@ -74,6 +78,13 @@ function supportAnswer(question: string, rain: boolean, cityName: string): strin
   if (!hit) return null;
   if (rain && /deliver|time|eta|kab/i.test(question)) return `Rain can add 15–30 minutes in ${cityName}. Aim for 75–90 minutes.`;
   return hit.answer;
+}
+
+function shadeQuestionWins(question: string, history: ChatTurn[]): boolean {
+  const intent = parsePaintQuery(question, history);
+  if (intent.wantsPrimer) return false;
+  if (intent.followUpPaint) return true;
+  return Boolean(intent.colour && intent.wantsFinishPaint);
 }
 
 function historyFrom(options?: ChatAnswerOptions): ChatTurn[] {
@@ -157,6 +168,10 @@ export function searchPaintShadesForChat(query: string, citySlug = "lucknow", hi
 }
 
 export function searchProductsForChat(query: string, citySlug = "lucknow", limit = CHAT_PRODUCT_LIMIT, history: ChatTurn[] = []): ChatSearchResult {
+  if (!shadeQuestionWins(query, history)) {
+    const project = searchProjectGuideForChat(query, citySlug, limit);
+    if (project) return project;
+  }
   const painted = searchPaintShadesForChat(query, citySlug, history, limit);
   if (painted) return painted;
   const found = suggestCatalog(query, citySlug, { limit, offset: 0 });
@@ -193,6 +208,10 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   const history = historyFrom(options);
   const trimmed = question.trim();
   const cleaned = stripFillerWords(trimmed);
+  if (!shadeQuestionWins(trimmed, history)) {
+    const project = searchProjectGuideForChat(trimmed, citySlug);
+    if (project) return withCleanReply(project);
+  }
   const painted = searchPaintShadesForChat(trimmed, citySlug, history);
   if (painted) return withCleanReply(painted);
   const productish = Boolean(cleaned) && !/^(delivery|pincode|order|payment|refund|return)s?$/.test(cleaned);

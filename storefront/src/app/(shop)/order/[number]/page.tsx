@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
+import { PurchaseSignals } from "@/components/commerce-events";
 import { currentCustomer, currentStaff } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { getDb, getSqlite } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
 import { t } from "@/lib/i18n";
 import { formatInr, formatWhen } from "@/lib/money";
@@ -19,8 +20,26 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const allowed = order.publicToken === query.t || (customer && order.customerId === customer.id) || Boolean(staff);
   if (!allowed) notFound();
   const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, order.id)).all();
+  const variantIds = items.map((item) => item.variantId).filter((id): id is number => Boolean(id));
+  const productByVariant = new Map<number, number>();
+  if (variantIds.length) {
+    const rows = getSqlite()
+      .prepare(`SELECT id, product_id as productId FROM variants WHERE id IN (${variantIds.map(() => "?").join(",")})`)
+      .all(...variantIds) as { id: number; productId: number }[];
+    for (const row of rows) productByVariant.set(row.id, row.productId);
+  }
   return (
     <div className="space-y-3">
+      <PurchaseSignals
+        orderId={order.number}
+        valuePaise={order.totalPaise}
+        items={items.map((item) => ({
+          id: String((item.variantId && productByVariant.get(item.variantId)) || item.sku || item.variantId || item.id),
+          name: item.name,
+          quantity: item.qty,
+          pricePaise: item.unitPaise,
+        }))}
+      />
       <p className="text-sm font-semibold text-ok">{t(shop.lang, "order_thanks")}</p>
       <h1 className="display text-4xl">{order.number}</h1>
       <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {order.status.replaceAll("_", " ")} · {order.paymentMethod.toUpperCase()} · {order.paymentStatus}</p>

@@ -4,6 +4,7 @@ import { StorefrontImage } from "@/components/storefront-image";
 import { formatInr } from "@/lib/money";
 
 export function ProductCard({
+  id,
   slug,
   name,
   pricePaise,
@@ -17,7 +18,9 @@ export function ProductCard({
   cartQty,
   itemId,
   priority,
+  categoryName,
 }: {
+  id?: number;
   slug: string;
   name: string;
   pricePaise: number;
@@ -31,6 +34,7 @@ export function ProductCard({
   cartQty: number;
   itemId?: number;
   priority?: boolean;
+  categoryName?: string;
 }) {
   const custom = listing === "custom";
   const outOfStock = !custom && Number(qty ?? 0) <= 0;
@@ -67,7 +71,7 @@ export function ProductCard({
         ) : shadeRequired ? (
           <Link href={`/p/${slug}`} className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border-[1.5px] border-coral text-[13px] font-extrabold uppercase tracking-wide text-coral-dk">View</Link>
         ) : (
-          <AddStepper variantId={variantId} itemId={itemId} initialQty={cartQty} />
+          <AddStepper variantId={variantId} itemId={itemId} initialQty={cartQty} analytics={id ? { id: String(id), name, pricePaise, category: categoryName } : undefined} />
         )}
       </div>
     </article>

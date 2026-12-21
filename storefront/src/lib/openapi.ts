@@ -1,3 +1,5 @@
+import { FEED_CACHE_CONTROL, FEED_IMAGE_RULES } from "./catalog-feeds";
+
 const json = { "application/json": { schema: { type: "object", additionalProperties: true } } };
 const bearer = [{ bearerAuth: [] }];
 
@@ -27,6 +29,21 @@ export function openApiDocument() {
           },
           required: ["ok"],
         },
+        ChatAction: {
+          type: "object",
+          additionalProperties: false,
+          required: ["type", "label"],
+          description:
+            "Ask Conmart AI quick chip. prompt sends query, or label when query is omitted, as the next chat message. category and view_all open href, or /c/{categorySlug} when href is omitted. view_all keeps the existing shape: label, href, query, categorySlug, and total.",
+          properties: {
+            type: { type: "string", enum: ["prompt", "category", "view_all"] },
+            label: { type: "string" },
+            query: { type: "string" },
+            href: { type: "string" },
+            categorySlug: { type: "string", nullable: true },
+            total: { type: "integer" },
+          },
+        },
       },
     },
     paths: {
@@ -37,13 +54,37 @@ export function openApiDocument() {
       "/pincode/check": { post: op("Check a pincode", { requestBody: { content: json } }) },
       "/catalog": { get: op("Product cards for a city. Query: q, category (a parent slug includes products from every descendant subcategory), brand, sort=price_asc|price_desc|name|newest, limit, offset. data.total is the unpaged count. Product image and imageUrl are absolute, or null when the product has no image. Product detail includes weightGrams.") },
       "/home": { get: op("Active app banners and home offers for a city. Cache-Control public, max-age=60. Banners: id, title, subtitle, imageUrl (absolute), ctaLabel, ctaLink, startsAt, endsAt. Offers: code, title, description, discountType (percent|flat), value (percent hundredths of a percent, flat paise), minOrder (paise), endsAt.") },
+      "/feeds/google.xml": {
+        get: {
+          summary: `Google Merchant Center RSS 2.0 product feed. xmlns:g is http://base.google.com/ns/1.0. Items use g:id, g:title, g:description, g:link, g:image_link, g:availability (in_stock or out_of_stock), g:price (for example 450.00 INR), g:brand, g:product_type, and g:condition (new). ${FEED_IMAGE_RULES} Active products only (enabled, not deleted). Stock and price are the live Lucknow catalog. Cache-Control: ${FEED_CACHE_CONTROL}. No auth.`,
+          responses: {
+            "200": {
+              description: `application/xml; charset=utf-8. Cache-Control: ${FEED_CACHE_CONTROL}.`,
+              headers: { "Cache-Control": { schema: { type: "string", example: FEED_CACHE_CONTROL } } },
+              content: { "application/xml": { schema: { type: "string" } } },
+            },
+          },
+        },
+      },
+      "/feeds/meta.csv": {
+        get: {
+          summary: `Meta Commerce Manager CSV product feed. Header is id,title,description,availability,condition,price,link,image_link,brand,product_type. Availability is "in stock" or "out of stock". Fields that contain commas, quotes, or line breaks are quoted per RFC 4180 and embedded quotes are doubled. ${FEED_IMAGE_RULES} Active products only. Cache-Control: ${FEED_CACHE_CONTROL}. No auth.`,
+          responses: {
+            "200": {
+              description: `text/csv; charset=utf-8. Cache-Control: ${FEED_CACHE_CONTROL}.`,
+              headers: { "Cache-Control": { schema: { type: "string", example: FEED_CACHE_CONTROL } } },
+              content: { "text/csv": { schema: { type: "string" } } },
+            },
+          },
+        },
+      },
       "/categories": { get: op("Category tree roots") },
       "/categories/{slug}": { get: op("One category, its children, and products from that category plus every descendant subcategory. Query limit (default 48, max 100) and offset. data.total is the unpaged count. imageUrl is absolute or null.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/products/{slug}": { get: op("Product detail. Includes shadePicker, shadeRequired, and shades ({ id, shadeCode, shadeName, hex, family, popular, pricePaise, comparePaise, available }). When shadePicker is set, shades are returned even if shadeRequired is false.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/search": { get: op("Catalog search. Query q, page (default 1) and limit (default 20, max 50). data.total is the unpaged product count. Hindi, Hinglish, and Lucknow trade synonyms expand the query (commode/kamod -> WC/EWC/water closet, toti/nal -> bib cock/faucet, kabja -> hinge, sariya -> TMT, desi seat -> Orissa pan, and the rest of the search synonym list). Question filler such as hai/kya is stripped. data.cleanedQuery and data.expandedTerms describe that expansion. Short tokens such as wc, tmt, tap, int, ply, fan and sand match as whole words. Exact catalog matches rank above synonym matches. Typeahead is GET /search/suggest. Instant client search uses GET /search/index. Product imageUrl is absolute or null.") },
       "/chat": {
-        get: op("Ask Conmart AI. Query q and optional city. Colour and shade questions match paint_shades and return tintable finish paints. data.reply, data.products (up to 10), data.shades, data.actions. Each product has id, slug, title, brand, pricePaise, comparePaise, image, imageUrl, inStock, qty. image and imageUrl are the same absolute HTTPS URL, or null when the product has no photo. Out-of-stock products (qty 0, inStock false) are included and ranked after in-stock matches. When more matches exist, actions includes { type: view_all, label: View all, href, query, categorySlug, total }."),
-        post: op("Ask Conmart AI. Body { q } or { messages: [{ role, text }] }, optional city/citySlug, cityName, rain, history. Colour queries such as yellow paint / peela paint / blue wall paint match Shade Card families and tintable finish paints (shade_picker). Primers are returned only when the customer asks for primer. modular kitchen / kitchen hardware / kitchen accessories expand to cabinet hardware (tandem box, magic corner, bottle pullout, Ebco, Hettich) and not electrical switches. Bare modular / modular switch still match switches. Out-of-stock products stay visible with inStock false and qty 0. Product image and imageUrl are absolute HTTPS URLs. Up to 10 product cards. When GEMINI_API_KEY is set, Gemini may rewrite the reply from that Shade Card context; otherwise the deterministic reply is used. Same { ok, data } envelope. No auth.", { requestBody: { content: json } }),
+        get: op("Ask Conmart AI. Query q and optional city. Colour and shade questions match paint_shades and return tintable finish paints. Project questions in English, Hindi, or Hinglish (modular kitchen, wardrobe/almirah, bathroom, room painting without a shade, tiling, waterproofing, electrical wiring) return a numbered stage checklist from the live catalog, up to 10 product cards spread across those stages, and stage quick-chips. data.reply, data.products (up to 10), data.shades, data.actions. Each product has id, slug, title, brand, pricePaise, comparePaise, image, imageUrl, inStock, qty. image and imageUrl are the same absolute HTTPS URL, or null when the product has no photo. Out-of-stock products (qty 0, inStock false) are included and ranked after in-stock matches. data.actions items use schema ChatAction: { type: prompt | category | view_all, label, query?, href?, categorySlug?, total? }. prompt sends query or label as the next message. category and view_all open href, or /c/{categorySlug}. view_all is { type: view_all, label: View all, href, query, categorySlug, total } when more matches exist."),
+        post: op("Ask Conmart AI. Body { q } or { messages: [{ role, text }] }, optional city/citySlug, cityName, rain, history. Colour queries such as yellow paint / peela paint / blue wall paint match Shade Card families and tintable finish paints (shade_picker). Primers are returned only when the customer asks for primer. yellow paint, yellow metal primer, and finish-paint follow-ups such as 'I dont need primer i need paint' stay Shade Card searches. modular kitchen / kitchen hardware / kitchen accessories, including kitchen banana hai, kitchen me kya lagta hai, and किचन, return a 6-stage modular kitchen checklist and diverse cards (plywood/HDHMR, hinges/channels, baskets/pullouts, sink/faucet, chimney) with prompt chips Plywood & HDHMR, Hinges & Channels, Kitchen Baskets & Pullouts, Sinks & Faucets, Kitchen Chimneys, plus view_all. The same stage checklist is used for wardrobe, bathroom, room painting, tiling, waterproofing, and electrical wiring in English, Hinglish, and Hindi. Replies follow the customer language. Cards are real live-catalog products, in-stock first, out-of-stock kept with inStock false and qty. modular kitchen does not expand to electrical switches, sockets, or MCBs. Bare modular / modular switch still match switches. Product image and imageUrl are absolute HTTPS URLs. Up to 10 product cards. actions[] schema is components.schemas.ChatAction. When GEMINI_API_KEY is set, Gemini may rewrite the reply but must keep the numbered stages; otherwise the deterministic checklist is used. Same { ok, data } envelope. No auth.", { requestBody: { content: json } }),
       },
       "/search/index": {
         get: op(

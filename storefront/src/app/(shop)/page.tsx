@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BannerCarousel, OffersStrip } from "@/components/banners";
 import { TrustAndCalculators } from "@/components/calculators";
+import { GrowthShelves } from "@/components/growth-shelves";
 import { HomeShelf } from "@/components/home-shelf";
 import { JsonLd } from "@/components/json-ld";
 import { StorefrontImage } from "@/components/storefront-image";
@@ -35,6 +36,7 @@ export default async function HomePage() {
     <div className="pb-8">
       <h1 className="mt-1 text-[15px] font-extrabold leading-5 text-navy md:text-2xl">Construction Materials Delivered to Your Site in Lucknow</h1>
       <JsonLd data={websiteJsonLd()} />
+      <GrowthShelves citySlug={citySlug} cart={shop.lines.map((line) => ({ variantId: line.variantId, qty: line.qty, itemId: line.itemId }))} />
       {promos.banners.length ? (
         <section className="mt-1" data-home-hero="1">
           <BannerCarousel banners={promos.banners} />

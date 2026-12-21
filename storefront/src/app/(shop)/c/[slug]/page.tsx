@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBrowser } from "@/components/catalog-browser";
+import { CategorySignals } from "@/components/commerce-events";
 import { JsonLd } from "@/components/json-ld";
 import { loadCategoryShelf } from "@/lib/catalog-shelf";
 import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
@@ -64,6 +65,7 @@ export default async function CategoryPage({
   const cart = Object.fromEntries(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
   return (
     <>
+    <CategorySignals slug={category.slug} name={category.name} query={query.q} />
     <JsonLd data={breadcrumbJsonLd(categoryCrumbs(category))} />
     <CatalogBrowser
       path={`/c/${slug}`}

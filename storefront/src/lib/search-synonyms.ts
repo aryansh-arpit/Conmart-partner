@@ -659,6 +659,7 @@ export function catalogSearchPrompt(): string {
     "batti -> LED, bulb, light. switch board -> modular switch, socket, cover plate.",
     "modular kitchen / kitchen hardware / kitchen accessories -> tandem box, kitchen basket, magic corner, bottle pullout, pantry, larder, dish drainer, wicker basket, cabinet lift-up, soft close hinge, telescopic drawer channel, gola profile, pullout waste bin, pvc skirting, quartz kitchen sink, kitchen chimney, Ebco, Hettich. Bare modular / modular switch still means electrical switches, sockets, and cover plates.",
     "modular wardrobe -> wardrobe rails, Ebco, Hettich, furniture and cabinet hardware.",
+    "Project questions for a modular kitchen, wardrobe or almirah, bathroom, room painting without a specific shade, tiling, waterproofing, or house wiring should stay a numbered stage-by-stage checklist in the customer's language (English, Hindi, or Hinglish) and mention only categories the live catalog carries.",
     "Ignore question filler such as hai, kya, chahiye, milega, rate, price, available.",
     "Only say a product is unavailable after the synonym-expanded catalog search returns no matches.",
     "Paint colours are Shade Card shades, not product-name matches. Query paint_shades by family, shade_name, shade_code, brand, and catalog, and offer tintable finish paints whose shade_picker is set (Royale, Tractor Emulsion, Apex, Apcolite Enamel).",

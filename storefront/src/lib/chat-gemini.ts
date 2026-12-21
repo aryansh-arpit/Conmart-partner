@@ -17,6 +17,15 @@ function geminiUrl(model: string): string {
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 }
 
+function replyKeepsProjectGuide(reply: string, markers: string[], minNumbered: number): boolean {
+  const numbered = reply.split(/\n/).filter((line) => /^\d+\.\s+\S/.test(line.trim())).length;
+  if (minNumbered > 0 && numbered >= minNumbered) return true;
+  const hay = reply.toLowerCase();
+  const hits = markers.filter((marker) => marker && hay.includes(marker.toLowerCase())).length;
+  if (minNumbered <= 0) return hits > 0;
+  return hits >= minNumbered;
+}
+
 function extractText(payload: unknown): string {
   const body = payload as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   return (body?.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("\n").trim();
@@ -58,8 +67,11 @@ export async function synthesizeChatReply(
     .join("\n");
   const prompt = [
     result.prompt || CHAT_SYSTEM_PROMPT,
-    "Write a short customer reply in plain English. Do not invent products, shades, stock, or prices.",
+    result.projectContext
+      ? "Rewrite the project checklist in the customer's language (English, Hindi, or Hinglish). Keep every numbered stage. Do not invent products, shades, stock, or prices."
+      : "Write a short customer reply in plain English. Do not invent products, shades, stock, or prices.",
     "If SHADE CARD context is present, you must use it. Never say we only have primer in a colour, and never say finish paint is unavailable just because the colour is missing from a product name.",
+    result.projectContext || "",
     historyText ? `Conversation:\n${historyText}` : "",
     `Customer: ${question}`,
     `Deterministic catalog reply: ${result.reply}`,
@@ -76,8 +88,10 @@ export async function synthesizeChatReply(
       text = await generate(FALLBACK_MODEL, prompt);
     }
     if (!text) return null;
-    if (result.paintContext && looksLikeFalsePaintDenial(text)) return null;
-    return text.slice(0, 1200);
+    const clipped = text.slice(0, 1200);
+    if ((result.paintContext || result.projectContext) && looksLikeFalsePaintDenial(clipped)) return null;
+    if (result.projectContext && !replyKeepsProjectGuide(clipped, result.projectMarkers || [], result.projectMinNumbered ?? 1)) return null;
+    return clipped;
   } catch {
     return null;
   }

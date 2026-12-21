@@ -182,20 +182,24 @@ export const paintShadePrices = sqliteTable(
   (table) => [primaryKey({ columns: [table.productId, table.shadeId] })],
 );
 
-export const variants = sqliteTable("variants", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  productId: integer("product_id")
-    .notNull()
-    .references(() => products.id),
-  sku: text("sku").notNull().default(""),
-  name: text("name").notNull().default("Standard"),
-  brand: text("brand").notNull().default(""),
-  size: text("size").notNull().default(""),
-  grade: text("grade").notNull().default(""),
-  pricePaise: integer("price_paise").notNull(),
-  comparePaise: integer("compare_paise"),
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-});
+export const variants = sqliteTable(
+  "variants",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+    sku: text("sku").notNull().default(""),
+    name: text("name").notNull().default("Standard"),
+    brand: text("brand").notNull().default(""),
+    size: text("size").notNull().default(""),
+    grade: text("grade").notNull().default(""),
+    pricePaise: integer("price_paise").notNull(),
+    comparePaise: integer("compare_paise"),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [index("variants_product_id").on(table.productId)],
+);
 
 export const cityPrices = sqliteTable(
   "city_prices",

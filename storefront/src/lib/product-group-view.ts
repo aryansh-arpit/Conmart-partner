@@ -30,3 +30,7 @@ export function groupOptionAvailable(group: ProductGroupView, selected: Record<s
   const trial = { ...selected, [axis]: value };
   return group.members.some((member) => group.axes.every((key) => !trial[key] || (member.options[key] || "") === trial[key]));
 }
+
+export function groupSiblingHrefs(group: ProductGroupView, currentProductId: number): string[] {
+  return [...new Set(group.members.filter((member) => member.slug && member.productId !== currentProductId).map((member) => `/p/${member.slug}`))];
+}

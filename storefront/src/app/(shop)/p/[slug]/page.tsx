@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import sanitizeHtml from "sanitize-html";
 import { CustomBuilder } from "@/components/custom-builder";
 import { PdpDetails } from "@/components/pdp-details";
 import { PdpFaqs } from "@/components/pdp-faqs";
 import { PdpInteractive } from "@/components/pdp-interactive";
-import { ProductCard } from "@/components/product-card";
+import { FrequentlyUsedWith, RelatedProductsSkeleton } from "@/components/pdp-related";
 import type { CustomConfig } from "@/lib/catalog-import";
 import { cityProfile } from "@/lib/city-ui";
 import { t } from "@/lib/i18n";
-import { productBySlug, relatedProducts } from "@/lib/read";
+import { productBySlug } from "@/lib/read";
 import { shopContext } from "@/lib/shop-context";
 import { absoluteSiteUrl } from "@/lib/site-url";
 
@@ -68,7 +69,6 @@ export default async function ProductPage({
           availability: (product.variants[0]?.qty || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
         },
   };
-  const related = relatedProducts({ cityId: shop.cityId, productId: product.id, categoryName: product.categoryName || "", name: product.name, brand: product.brand });
   const variantIds = new Set(product.variants.map((variant) => variant.id));
   const cartLines = shop.lines
     .filter((item) => variantIds.has(item.variantId))
@@ -106,20 +106,16 @@ export default async function ProductPage({
         <PdpDetails detailsHtml={details} fallbackLabel={t(shop.lang, "product_details")} />
         <PdpFaqs faqs={product.faqs} title={t(shop.lang, "product_faqs")} />
       </PdpInteractive>
-      {related.length ? (
-        <section className="mt-8">
-          <h2 className="text-base font-extrabold">Frequently used with this</h2>
-          <p className="text-[12.5px] text-navy">Small items you'll need for this job</p>
-          <div className="mt-3 flex gap-2.5 overflow-x-auto pb-2">
-            {related.map((item) => (
-              <div key={item.id} className="w-[148px] shrink-0">
-                <ProductCard {...item} cartQty={shop.lines.find((lineItem) => lineItem.variantId === item.variantId)?.qty || 0} itemId={shop.lines.find((lineItem) => lineItem.variantId === item.variantId)?.itemId} />
-                <p className="px-1 pt-1 text-[11.5px] text-steel">{item.reason}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <Suspense fallback={<RelatedProductsSkeleton />}>
+        <FrequentlyUsedWith
+          cityId={shop.cityId}
+          productId={product.id}
+          categoryName={product.categoryName || ""}
+          name={product.name}
+          brand={product.brand}
+          lines={shop.lines}
+        />
+      </Suspense>
     </article>
   );
 }

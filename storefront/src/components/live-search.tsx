@@ -13,6 +13,7 @@ const WORDS = ["cement", "tiles", "wires", "TMT bars", "paint", "pipes", "plywoo
 export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: boolean; citySlug: string; onOpenChange?: (open: boolean) => void }) {
   const router = useRouter();
   const pathname = usePathname();
+  const categorySlug = pathname.startsWith("/c/") ? pathname.slice(3).split("/")[0] || "" : "";
   const root = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -52,7 +53,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (pathname === "/search") setValue(params.get("q") || "");
+    if (pathname === "/search" || pathname.startsWith("/c/")) setValue(params.get("q") || "");
     else {
       setValue("");
       setOpen(false);
@@ -68,7 +69,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      const url = `/api/search/suggest?q=${encodeURIComponent(query)}&city=${encodeURIComponent(citySlug)}`;
+      const url = `/api/search/suggest?q=${encodeURIComponent(query)}&city=${encodeURIComponent(citySlug)}${categorySlug ? `&category=${encodeURIComponent(categorySlug)}` : ""}`;
       fetch(url, { signal: controller.signal })
         .then((response) => response.json())
         .then((body: Payload) => {
@@ -84,7 +85,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [value, citySlug]);
+  }, [value, citySlug, categorySlug]);
 
   useEffect(() => {
     function onPointer(event: PointerEvent) {
@@ -97,7 +98,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
   const options = [
     ...data.categories.map((category) => ({ kind: "category" as const, href: `/c/${category.slug}`, label: category.name, category })),
     ...data.products.map((product) => ({ kind: "product" as const, href: `/p/${product.slug}`, label: product.title, product })),
-    { kind: "all" as const, href: `/search?q=${encodeURIComponent(value.trim())}`, label: value.trim() },
+    { kind: "all" as const, href: categorySlug ? `/c/${categorySlug}?q=${encodeURIComponent(value.trim())}` : `/search?q=${encodeURIComponent(value.trim())}`, label: value.trim() },
   ];
 
   function go(href: string) {
@@ -125,7 +126,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
 
   return (
     <div ref={root} className={`relative z-50 ${compact ? "" : "min-w-0 flex-1"}`}>
-      <form action="/search" className={`flex items-center bg-paper ${compact ? "h-12 rounded-xl border border-line" : "h-[46px] rounded-xl border-[1.5px] border-line focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]"}`}>
+      <form action={categorySlug ? `/c/${categorySlug}` : "/search"} className={`flex items-center bg-paper ${compact ? "h-12 rounded-xl border border-line" : "h-[46px] rounded-xl border-[1.5px] border-line focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]"}`}>
         <input
           ref={inputRef}
           name="q"
@@ -178,7 +179,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
             );
           })}
           {!data.categories.length && !data.products.length ? <p className="px-3 py-2 text-sm text-steel">No matches for “{value.trim()}”.</p> : null}
-          <button type="button" role="option" aria-selected={active === options.length - 1} onMouseEnter={() => setActive(options.length - 1)} onClick={() => go(`/search?q=${encodeURIComponent(value.trim())}`)} className={`mt-1 flex min-h-11 w-full items-center px-3 text-left text-sm font-bold text-coral-dk ${active === options.length - 1 ? "bg-[#FDF0EC]" : ""}`}>
+          <button type="button" role="option" aria-selected={active === options.length - 1} onMouseEnter={() => setActive(options.length - 1)} onClick={() => go(categorySlug ? `/c/${categorySlug}?q=${encodeURIComponent(value.trim())}` : `/search?q=${encodeURIComponent(value.trim())}`)} className={`mt-1 flex min-h-11 w-full items-center px-3 text-left text-sm font-bold text-coral-dk ${active === options.length - 1 ? "bg-[#FDF0EC]" : ""}`}>
             See all results for “{value.trim()}”
           </button>
         </div>

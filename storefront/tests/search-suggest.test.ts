@@ -45,3 +45,11 @@ test("search suggestions expand Hinglish construction words", () => {
   assert.equal(termHits("Newcomer paint brush", "wc", true), false);
   assert.equal(termHits("Jaquar Wall Hung WC", "wc", true), true);
 });
+
+test("partial prefixes match catalog names used by typeahead", async () => {
+  const { wordPrefixHits, productMatchesPlan, planSearchQuery } = await import("../src/lib/search-synonyms");
+  assert.equal(wordPrefixHits("Action Tesa HDHMR Board", "te"), true);
+  assert.equal(wordPrefixHits("Action Tesa HDHMR Board", "tes"), true);
+  assert.equal(productMatchesPlan("Action Tesa HDHMR Board Action Tesa", planSearchQuery("Action te")), true);
+  assert.equal(productMatchesPlan("Anchor Roma Bell Push Switch spring-return action", planSearchQuery("Action te")), false);
+});

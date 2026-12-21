@@ -54,7 +54,7 @@ export function buildListingResponse(input: {
   const limit = clampLimit(single(input.params.limit));
   const items = scope === "search"
     ? loadSearchShelf(input.cityId, single(input.params.q))
-    : loadCategoryShelf(input.cityId, single(input.params.slug))?.items;
+    : loadCategoryShelf(input.cityId, single(input.params.slug), single(input.params.q))?.items;
   if (!items) return { status: 404, body: { ok: false, error: "not_found" } };
   const window = pageWindow(orderedListing(items, query), query.page, limit);
   return {

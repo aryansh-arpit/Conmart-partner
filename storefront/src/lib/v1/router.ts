@@ -37,6 +37,7 @@ import {
 } from "../push";
 import { clientIp, rateLimit } from "../security";
 import { suggestCatalog, type SuggestProduct } from "../search-suggest";
+import { readSuggestQuery, runSuggestQuery } from "../suggest-api";
 import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
@@ -204,6 +205,26 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const response = apiOk(homePayload(city.slug, "app", true));
       response.headers.set("Cache-Control", "public, max-age=60");
       return response;
+    }
+
+    if (key === "GET search/suggest") {
+      const requested = (url.searchParams.get("city") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null);
+      if ("error" in city) return apiError("city", city.error, 404);
+      const query = readSuggestQuery(url, city.slug);
+      const found = runSuggestQuery({ ...query, city: city.slug });
+      if (found.unknownCategory) return apiError("not_found", "That category was not found.", 404);
+      return apiOk({
+        city,
+        query: query.q,
+        category: found.category,
+        categories: found.categories,
+        products: found.products.map(apiSuggestProduct),
+        total: found.total,
+        limit: query.limit,
+        cleanedQuery: found.cleanedQuery,
+        expandedTerms: found.expandedTerms,
+      });
     }
 
     if (key === "GET catalog" || key === "GET categories" || key.startsWith("GET categories/") || key.startsWith("GET products/") || key === "GET search") {

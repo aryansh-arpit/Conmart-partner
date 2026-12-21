@@ -34,12 +34,13 @@ export type ListingQuery = {
   inStock: boolean;
   sort: SortKey;
   page: number;
+  q: string;
 };
 
 const RESERVED = new Set(["page", "sort", "min", "max", "stock", "q"]);
 
 export function emptyQuery(): ListingQuery {
-  return { facets: {}, minPaise: null, maxPaise: null, inStock: false, sort: "relevance", page: 1 };
+  return { facets: {}, minPaise: null, maxPaise: null, inStock: false, sort: "relevance", page: 1, q: "" };
 }
 
 function asList(value: string | string[] | undefined): string[] {
@@ -59,6 +60,8 @@ export function parseListingQuery(params: Record<string, string | string[] | und
   const max = rupeesParam(params.max);
   query.minPaise = min;
   query.maxPaise = max;
+  const q = Array.isArray(params.q) ? params.q[0] : params.q;
+  query.q = (q || "").trim().slice(0, 80);
   for (const [key, value] of Object.entries(params)) {
     if (RESERVED.has(key)) continue;
     const list = asList(value);
@@ -207,8 +210,11 @@ export function listingHref(path: string, query: ListingQuery, patch?: Partial<L
     inStock: patch && "inStock" in patch ? Boolean(patch.inStock) : query.inStock,
     sort: patch?.sort || query.sort,
     page: patch?.page || 1,
+    q: patch && "q" in patch ? String(patch.q || "").trim() : query.q,
   };
   const params = new URLSearchParams();
+  const pathHasQ = path.includes("?") && new URLSearchParams(path.slice(path.indexOf("?") + 1)).has("q");
+  if (next.q && !pathHasQ) params.set("q", next.q);
   if (next.sort !== "relevance") params.set("sort", next.sort);
   if (next.page > 1) params.set("page", String(next.page));
   if (next.inStock) params.set("stock", "1");

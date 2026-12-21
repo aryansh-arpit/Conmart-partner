@@ -144,8 +144,11 @@ export function listingFeedHref(input: {
   const url = new URL(href, "http://storefront.local");
   url.searchParams.set("scope", input.scope);
   url.searchParams.set("city", cleanCitySlug(input.city) || "lucknow");
-  if (input.scope === "category") url.searchParams.set("slug", input.slug || "");
-  else url.searchParams.set("q", input.q || "");
+  if (input.scope === "category") {
+    url.searchParams.set("slug", input.slug || "");
+    if (input.query.q) url.searchParams.set("q", input.query.q);
+    else if (input.q) url.searchParams.set("q", input.q);
+  } else url.searchParams.set("q", input.q || "");
   url.searchParams.delete("page");
   url.searchParams.delete("limit");
   const text = url.searchParams.toString();

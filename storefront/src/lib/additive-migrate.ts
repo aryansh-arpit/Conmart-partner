@@ -147,6 +147,9 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec("DROP INDEX IF EXISTS cart_variant");
       sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS cart_variant_shade ON cart_items (cart_id, variant_id, shade_code)");
     }
+    if (tableExists(sqlite, "variants")) {
+      sqlite.exec("CREATE INDEX IF NOT EXISTS variants_product_id ON variants (product_id)");
+    }
     if (tableExists(sqlite, "pincodes") && columnNames(sqlite, "pincodes").has("lat")) seedPincodeCentres(sqlite);
     sqlite.exec("COMMIT");
   } catch (error) {

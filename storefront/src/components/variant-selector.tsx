@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { StorefrontImage } from "@/components/storefront-image";
 import { formatInr } from "@/lib/money";
-import { findGroupMember, groupOptionAvailable, type ProductGroupView } from "@/lib/product-group-view";
+import { findGroupMember, groupOptionAvailable, groupSiblingHrefs, type ProductGroupView } from "@/lib/product-group-view";
 import { visualSwatch } from "@/lib/pdp-variants";
 
 function axisKind(axis: string): "pill" | "finish" | "colour" | "light" {
@@ -20,25 +20,42 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
   const current = group.members.find((member) => member.productId === currentProductId) || group.members[0];
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<string | null>(null);
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
   const selected = current?.options || {};
   const axes = group.axes.length ? group.axes : Object.keys(selected);
+  const busy = pending || Boolean(pendingKey);
+
+  useEffect(() => {
+    for (const href of groupSiblingHrefs(group, currentProductId)) router.prefetch(href);
+  }, [group, currentProductId, router]);
+
+  useEffect(() => {
+    setPendingKey(null);
+  }, [currentProductId]);
 
   const go = (axis: string, value: string) => {
     const match = findGroupMember(group, { ...selected, [axis]: value }, currentProductId);
-    if (match && match.slug) router.push(`/p/${match.slug}`);
+    if (!match?.slug || match.productId === currentProductId) return;
+    setPendingKey(`${axis}:${value}`);
+    startTransition(() => {
+      router.push(`/p/${match.slug}`);
+    });
   };
 
   return (
-    <div className="mt-4 space-y-4" data-pdp-group={group.slug}>
+    <div className="mt-4 space-y-4" data-pdp-group={group.slug} aria-busy={busy || undefined}>
       {axes.map((axis) => {
         const kind = axisKind(axis);
         const values = [...new Set(group.members.map((member) => member.options[axis]).filter(Boolean))];
         const visible = kind === "colour" && values.length > 12 ? values.filter((value) => value.toLowerCase().includes(query.toLowerCase())) : values;
+        const pendingValue = pendingKey?.startsWith(`${axis}:`) ? pendingKey.slice(axis.length + 1) : "";
         return (
           <section key={axis}>
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-extrabold">
-                {axis}: <span className="font-semibold text-navy">{selected[axis] || values[0]}</span>
+                {axis}: <span className="font-semibold text-navy">{pendingValue || selected[axis] || values[0]}</span>
+                {pendingValue ? <span className="ml-2 text-[11px] font-semibold text-steel">Updating…</span> : null}
               </p>
               {kind === "colour" && values.length > 12 ? (
                 <button type="button" className="text-xs font-semibold text-navy" onClick={() => setSheet(axis)}>
@@ -50,6 +67,7 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
               {(sheet === axis ? visible : values).map((value) => {
                 const member = findGroupMember(group, { ...selected, [axis]: value });
                 const active = selected[axis] === value;
+                const waiting = pendingValue === value;
                 const available = groupOptionAvailable(group, selected, axis, value);
                 const out = !member || member.qty <= 0;
                 const swatch = visualSwatch(value, kind === "light" ? "light" : kind === "colour" ? "color" : kind === "finish" ? "finish" : "option");
@@ -57,12 +75,15 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
                   <button
                     key={value}
                     type="button"
-                    disabled={!available}
+                    disabled={!available || busy}
                     onClick={() => go(axis, value)}
+                    aria-pressed={active}
+                    aria-busy={waiting || undefined}
                     className={`inline-flex min-h-11 items-center gap-2 rounded-[12px] border px-2.5 py-1.5 text-left text-sm font-semibold ${
-                      active ? "border-navy ring-2 ring-navy" : "border-line bg-white"
-                    } ${!available || out ? "opacity-50" : ""} ${!available ? "line-through" : ""}`}
+                      waiting ? "border-navy bg-[#eef6f5] ring-2 ring-navy" : active ? "border-navy ring-2 ring-navy" : "border-line bg-white"
+                    } ${!available || out ? "opacity-50" : ""} ${!available ? "line-through" : ""} ${busy && !waiting ? "opacity-70" : ""}`}
                     data-group-option={value}
+                    data-option-pending={waiting ? "1" : "0"}
                   >
                     {kind === "pill" ? null : member?.image && (kind === "finish" || kind === "colour") ? (
                       <span className="relative h-10 w-10 overflow-hidden rounded-md border border-line bg-white">
@@ -79,7 +100,7 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
                     <span>
                       <span className="block">{value}</span>
                       {member && kind !== "pill" ? <span className="block text-[11px] font-medium text-steel">{formatInr(member.pricePaise)}</span> : null}
-                      {out ? <span className="block text-[11px] text-steel">Out of stock</span> : null}
+                      {waiting ? <span className="block text-[11px] font-medium text-navy">Loading…</span> : out ? <span className="block text-[11px] text-steel">Out of stock</span> : null}
                     </span>
                   </button>
                 );

@@ -547,6 +547,11 @@ const RELATED: { test: RegExp; picks: { q: string; reason: string }[] }[] = [
 ];
 
 const RELATED_LIMIT = 5;
+const relatedCache = new Map<string, (ProductCard & { reason: string })[]>();
+
+function relatedLike(term: string): string {
+  return `%${term.replace(/[%_]/g, "").trim()}%`;
+}
 
 function relatedCardSelect(cityId: number) {
   return sql`
@@ -608,8 +613,44 @@ function relatedFromIds(input: { cityId: number; productId: number; seen: Set<nu
   `);
 }
 
+function relatedByTerm(input: { cityId: number; term: string; seen: Set<number>; limit: number }): ProductCard[] {
+  const term = input.term.trim();
+  if (!term || input.limit <= 0) return [];
+  const like = relatedLike(term);
+  const excluded = [...input.seen];
+  return many<ProductCard>(sql`
+    ${relatedCardSelect(input.cityId)}
+      AND p.id NOT IN (${idIn(excluded.length ? excluded : [-1])})
+      AND (
+        p.name LIKE ${like} COLLATE NOCASE
+        OR p.sku LIKE ${like} COLLATE NOCASE
+        OR p.brand LIKE ${like} COLLATE NOCASE
+        OR p.summary LIKE ${like} COLLATE NOCASE
+        OR p.search_text LIKE ${like} COLLATE NOCASE
+        OR EXISTS (
+          SELECT 1 FROM product_categories pc
+          JOIN categories c ON c.id = pc.category_id AND c.enabled = 1
+          WHERE pc.product_id = p.id
+            AND (c.name LIKE ${like} COLLATE NOCASE OR c.slug LIKE ${like} COLLATE NOCASE)
+        )
+      )
+    ORDER BY CASE WHEN p.name LIKE ${like} COLLATE NOCASE THEN 0 ELSE 1 END,
+    CASE WHEN (
+      SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
+      JOIN stores s ON s.id = inv.store_id
+      WHERE inv.variant_id = v.id AND s.city_id = ${input.cityId} AND s.enabled = 1 AND inv.in_stock = 1
+    ) > 0 THEN 0 ELSE 1 END,
+    CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id) THEN 0 ELSE 1 END,
+    p.name
+    LIMIT ${input.limit}
+  `);
+}
+
 export function relatedProducts(input: { cityId: number; productId: number; categoryName: string; name: string; brand?: string }) {
   bootstrap();
+  const cacheKey = `${input.cityId}:${input.productId}`;
+  const cached = relatedCache.get(cacheKey);
+  if (cached) return cached;
   const haystack = `${input.categoryName} ${input.name}`;
   const rule = RELATED.find((row) => row.test.test(haystack));
   const seen = new Set<number>([input.productId]);
@@ -621,11 +662,14 @@ export function relatedProducts(input: { cityId: number; productId: number; cate
   };
   if (rule) {
     for (const pick of rule.picks) {
-      const matches = productCards({ cityId: input.cityId, query: pick.q, limit: 8 }).filter((card) => card.qty > 0 && !seen.has(card.id));
+      const matches = relatedByTerm({ cityId: input.cityId, term: pick.q, seen, limit: 8 }).filter((card) => card.qty > 0 && !seen.has(card.id));
       const match = matches.find((card) => card.id !== input.productId);
       if (!match) continue;
       push(match, pick.reason);
-      if (cards.length >= RELATED_LIMIT) return cards;
+      if (cards.length >= RELATED_LIMIT) {
+        relatedCache.set(cacheKey, cards);
+        return cards;
+      }
     }
   }
   const { categoryIds, parentIds } = relatedCategoryIds(input.productId);
@@ -645,6 +689,7 @@ export function relatedProducts(input: { cityId: number; productId: number; cate
   if (cards.length < RELATED_LIMIT && (input.brand || "").trim()) {
     fill(relatedFromIds({ cityId: input.cityId, productId: input.productId, seen, brand: input.brand, limit: RELATED_LIMIT }), "More from this brand");
   }
+  relatedCache.set(cacheKey, cards);
   return cards;
 }
 

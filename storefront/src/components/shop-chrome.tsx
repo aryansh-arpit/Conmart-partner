@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginProvider, useLogin } from "@/components/customer-login";
 import { CartClearProvider, ClearCartButton, useCartClear } from "@/components/clear-cart";
 import { PageContainer } from "@/components/page-container";
 import { LiveSearch } from "@/components/live-search";
+import { MobileSearchProvider, useMobileSearch } from "@/components/mobile-search-mode";
 import { SearchIndexPreload } from "@/components/search-index-preload";
 import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-sheet";
 import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet";
@@ -135,9 +137,11 @@ export function ShopChrome({
     <LoginProvider loggedIn={loggedIn}>
       <WeatherContext.Provider value={weather}>
         <CartClearProvider initialCount={serverCount}>
-          <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather}>
-            {children}
-          </ShopChromeInner>
+          <MobileSearchProvider>
+            <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather}>
+              {children}
+            </ShopChromeInner>
+          </MobileSearchProvider>
         </CartClearProvider>
       </WeatherContext.Provider>
     </LoginProvider>
@@ -160,6 +164,8 @@ function ShopChromeInner({
   weather: WeatherKind;
 }) {
   const { count } = useCartClear();
+  const pathname = usePathname();
+  const searchUi = useMobileSearch();
   const [notice, setNotice] = useState(true);
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
@@ -168,10 +174,12 @@ function ShopChromeInner({
   const [listOpen, setListOpen] = useState(false);
   const rain = weather === "rain";
   const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
+  const searchPage = pathname === "/search";
+  const mobileMode = searchUi?.mode === "category" ? "category" : searchUi?.mode === "global" || (searchUi?.mobile && searchPage) ? "global" : "idle";
   return (
-      <div className="cm-shop safe-bottom md:pb-8">
+      <div className="cm-shop safe-bottom md:pb-8" data-mobile-search={mobileMode}>
         {notice ? (
-          <div className={`no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
+          <div className={`cm-notice no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
             <p className="truncate">
               {weather === "rain" ? "Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain" : weather === "hot" ? "Tez dhoop – cement, paint and chemicals ship in safe packing" : weather === "cold" ? "Kohra or cold – delivery can run a little late" : noticeText(city)}
             </p>
@@ -179,8 +187,8 @@ function ShopChromeInner({
           </div>
         ) : null}
         <SearchIndexPreload citySlug={city.slug} />
-        <header className={`no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen ? "z-50" : "z-30"}`}>
-          <div className="cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
+        <header className={`cm-header no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen || mobileMode !== "idle" ? "z-50" : "z-30"}`}>
+          <div className="cm-header-row cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
             <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
             <Link href="/" className="shrink-0">
               <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
@@ -217,7 +225,7 @@ function ShopChromeInner({
               </Link>
             </div>
           </div>
-          <div className="cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
+          <div className="cm-header-search cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
           {menu ? (
             <nav className="cm-page hidden max-h-64 overflow-auto border-t border-line bg-white py-3 md:block">
               <div className="flex flex-wrap gap-2">
@@ -233,7 +241,7 @@ function ShopChromeInner({
           <main className="min-w-0">{children}</main>
           {footer}
         </PageContainer>
-        <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }}>
+        <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
           <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
             <li className="relative z-10 flex min-w-0 flex-1">
@@ -257,7 +265,7 @@ function ShopChromeInner({
             <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
           </ul>
         </nav>
-        <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
+        <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="cm-help-fab no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
           {help ? "×" : "?"}
         </button>
         <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">

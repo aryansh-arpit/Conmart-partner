@@ -61,8 +61,8 @@ export function CatalogBrowser({
     query,
   });
   return (
-    <div className="min-w-0 space-y-4">
-      <div className="scroll-mt-32">
+    <div className="min-w-0 space-y-4" data-catalog-browser={feed.scope}>
+      <div className="scroll-mt-32" data-catalog-heading>
         <h1 className="display scroll-mt-32 text-3xl leading-snug text-navy md:text-4xl">{title}</h1>
         {description ? <p className="mt-1 max-w-3xl text-sm leading-5 text-steel">{description}</p> : null}
         {feed.scope === "category" ? <CategoryLiveCount initial={ordered.length} /> : <p className="mt-1 text-xs text-steel">{ordered.length} products</p>}
@@ -71,14 +71,16 @@ export function CatalogBrowser({
         <CategoryLiveSearch path={path} query={query} citySlug={citySlug} categorySlug={feed.slug} categoryName={title} />
       ) : null}
       {chips.length ? (
-        <ChipScroller>
-          {chips.map((chip) => (
-            <Link key={chip.href} href={chip.href} className={`shrink-0 rounded-full border px-3 py-2 text-sm font-semibold ${chip.active ? "border-navy bg-navy text-white" : "border-line bg-white text-navy"}`}>
-              {chip.label}
-              <span className="ml-2 text-xs tabular-nums opacity-70">{chip.count}</span>
-            </Link>
-          ))}
-        </ChipScroller>
+        <div data-category-chips>
+          <ChipScroller>
+            {chips.map((chip) => (
+              <Link key={chip.href} href={chip.href} className={`shrink-0 rounded-full border px-3 py-2 text-sm font-semibold ${chip.active ? "border-navy bg-navy text-white" : "border-line bg-white text-navy"}`}>
+                {chip.label}
+                <span className="ml-2 text-xs tabular-nums opacity-70">{chip.count}</span>
+              </Link>
+            ))}
+          </ChipScroller>
+        </div>
       ) : null}
       <div className="cm-catalog">
         <FilterPanel path={path} query={query} defs={visible} counts={counts} className="hidden md:block" />

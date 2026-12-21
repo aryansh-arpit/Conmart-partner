@@ -1,0 +1,171 @@
+"use client";
+
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { formatInr } from "@/lib/money";
+import { listingHref, type ListingQuery } from "@/lib/listing";
+import type { SuggestCategory, SuggestProduct } from "@/lib/search-suggest";
+
+type Payload = { categories: SuggestCategory[]; products: SuggestProduct[] };
+
+export function CategoryLiveSearch({
+  path,
+  query,
+  citySlug,
+  categorySlug,
+  categoryName,
+}: {
+  path: string;
+  query: ListingQuery;
+  citySlug: string;
+  categorySlug: string;
+  categoryName: string;
+}) {
+  const router = useRouter();
+  const root = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const [value, setValue] = useState(query.q);
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<Payload>({ categories: [], products: [] });
+  const [active, setActive] = useState(-1);
+  const focused = useRef(false);
+
+  useEffect(() => {
+    if (!focused.current) setValue(query.q);
+  }, [query.q]);
+
+  useEffect(() => {
+    const typed = value.trim();
+    const href = listingHref(path, query, { q: typed, page: 1 });
+    if (typed === query.q) {
+      if (!typed) {
+        setData({ categories: [], products: [] });
+        setOpen(false);
+      }
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent("conmart:category-q", { detail: typed }));
+      if (typed !== query.q) router.replace(href, { scroll: false });
+      if (!typed) {
+        setData({ categories: [], products: [] });
+        setOpen(false);
+        return;
+      }
+      const url = `/api/search/suggest?q=${encodeURIComponent(typed)}&city=${encodeURIComponent(citySlug)}&category=${encodeURIComponent(categorySlug)}`;
+      fetch(url, { signal: controller.signal })
+        .then((response) => response.json())
+        .then((body: Payload) => {
+          setData({ categories: body.categories || [], products: body.products || [] });
+          if (document.activeElement === inputRef.current) setOpen(true);
+          setActive(-1);
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+        });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [value, citySlug, categorySlug, path, query, router]);
+
+  useEffect(() => {
+    function onPointer(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, []);
+
+  const options = [
+    ...data.products.map((product) => ({ kind: "product" as const, href: `/p/${product.slug}`, label: product.title })),
+    { kind: "all" as const, href: listingHref(path, query, { q: value.trim(), page: 1 }), label: value.trim() },
+  ];
+
+  function go(href: string) {
+    setOpen(false);
+    router.push(href);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      setOpen(false);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (open && active >= 0 && options[active]) go(options[active].href);
+      else router.replace(listingHref(path, query, { q: value.trim(), page: 1 }), { scroll: false });
+      return;
+    }
+    if (!open) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive((index) => Math.min(options.length - 1, index + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((index) => Math.max(-1, index - 1));
+    }
+  }
+
+  return (
+    <div ref={root} className="relative z-20 min-h-12">
+      <div className="flex h-12 items-center rounded-xl border border-line bg-white focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]">
+        <input
+          ref={inputRef}
+          value={value}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          autoComplete="off"
+          aria-label={`Search in ${categoryName}`}
+          placeholder={`Search in ${categoryName}`}
+          onChange={(event) => setValue(event.target.value)}
+          onFocus={() => { focused.current = true; if (value.trim()) setOpen(true); }}
+          onBlur={() => { focused.current = false; }}
+          onKeyDown={onKeyDown}
+          className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-[#8C918D]"
+        />
+        {value ? (
+          <button type="button" aria-label="Clear search" className="grid h-11 w-11 place-items-center text-steel" onClick={() => { setValue(""); setOpen(false); }}>
+            ×
+          </button>
+        ) : (
+          <span className="grid h-11 w-11 place-items-center text-steel" aria-hidden>⌕</span>
+        )}
+      </div>
+      {open && value.trim() ? (
+        <div id={listId} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[min(50vh,360px)] overflow-y-auto rounded-2xl border border-line bg-white py-2 shadow-[0_10px_26px_rgba(20,32,28,.12)]">
+          {data.products.map((product, index) => {
+            const discount = product.comparePaise && product.comparePaise > product.pricePaise;
+            return (
+              <button key={product.id} type="button" role="option" aria-selected={active === index} onMouseEnter={() => setActive(index)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === index ? "bg-[#FDF0EC]" : ""}`}>
+                {product.image ? (
+                  <Image src={product.image} alt="" width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
+                ) : (
+                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-paper text-xs font-bold text-navy">C</span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{product.title}</span>
+                  <span className="block truncate text-xs text-steel">{product.brand || product.categoryName}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block text-sm font-extrabold">{formatInr(product.pricePaise)}</span>
+                  {discount ? <span className="block text-xs text-[#9A9E9B] line-through">{formatInr(product.comparePaise || 0)}</span> : null}
+                </span>
+              </button>
+            );
+          })}
+          {!data.products.length ? <p className="px-3 py-2 text-sm text-steel">No matches in {categoryName} for “{value.trim()}”.</p> : null}
+          <button type="button" role="option" aria-selected={active === options.length - 1} onMouseEnter={() => setActive(options.length - 1)} onClick={() => go(listingHref(path, query, { q: value.trim(), page: 1 }))} className={`mt-1 flex min-h-11 w-full items-center px-3 text-left text-sm font-bold text-coral-dk ${active === options.length - 1 ? "bg-[#FDF0EC]" : ""}`}>
+            See {categoryName} results for “{value.trim()}”
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

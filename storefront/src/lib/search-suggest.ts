@@ -3,9 +3,11 @@ import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
 import { listCustomSynonymGroups } from "./search-synonym-store";
 import {
+  allowsPrefixMatch,
   expandSearchTerms as expandBuiltinSearchTerms,
   needsBoundary,
   planSearchQuery,
+  prefixLikePatterns,
   productMatchesPlan,
   rankSearchHit,
   termHits as synonymTermHits,
@@ -67,10 +69,16 @@ function boundaryPatterns(term: string): string[] {
   ];
 }
 
+function matchPatterns(term: SearchTermPlan): string[] {
+  const patterns = term.boundary ? boundaryPatterns(term.text) : [`%${term.text}%`];
+  if (allowsPrefixMatch(term.text)) patterns.push(...prefixLikePatterns(term.text));
+  return [...new Set(patterns)];
+}
+
 function columnMatch(columns: string[], term: SearchTermPlan): { sql: string; params: string[] } {
   const parts: string[] = [];
   const params: string[] = [];
-  const patterns = term.boundary ? boundaryPatterns(term.text) : [`%${term.text}%`];
+  const patterns = matchPatterns(term);
   for (const column of columns) {
     for (const pattern of patterns) {
       parts.push(`${column} LIKE ? COLLATE NOCASE`);
@@ -98,7 +106,7 @@ export function productSearchSql(raw: string): SQL | null {
   if (!terms.length) return null;
   const parts: SQL[] = [];
   for (const term of terms) {
-    const patterns = term.boundary ? boundaryPatterns(term.text) : [`%${term.text}%`];
+    const patterns = matchPatterns(term);
     parts.push(likeAny([...SEARCH_COLUMNS], patterns));
     parts.push(sql`EXISTS (
       SELECT 1 FROM variants vsku
@@ -133,30 +141,75 @@ export function rankProductHaystack(haystack: string, raw: string): number {
   return rankSearchHit(haystack, currentSearchPlan(raw));
 }
 
-export type SuggestPage = { limit?: number; offset?: number };
+export type SuggestPage = { limit?: number; offset?: number; category?: string };
+
+export const SUGGEST_DEFAULT_LIMIT = 8;
+export const SUGGEST_MAX_LIMIT = 20;
+
+export function clampSuggestLimit(raw: unknown, fallback = SUGGEST_DEFAULT_LIMIT): number {
+  const value = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(value) || value < 1) return fallback;
+  return Math.min(SUGGEST_MAX_LIMIT, Math.floor(value));
+}
+
+export function cleanCategorySlug(raw: string | null | undefined): string {
+  return (raw || "").replace(/[^a-z0-9-]/gi, "").slice(0, 80).toLowerCase();
+}
+
+function descendantIds(sqlite: ReturnType<typeof getSqlite>, rootId: number): number[] {
+  const rows = sqlite.prepare("SELECT id, parent_id as parentId FROM categories WHERE enabled = 1").all() as { id: number; parentId: number | null }[];
+  const children = new Map<number, number[]>();
+  for (const row of rows) {
+    if (row.parentId == null) continue;
+    const list = children.get(row.parentId) || [];
+    list.push(row.id);
+    children.set(row.parentId, list);
+  }
+  const seen = new Set<number>();
+  const stack = [rootId];
+  while (stack.length) {
+    const id = stack.pop() as number;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const child of children.get(id) || []) stack.push(child);
+  }
+  return [...seen];
+}
 
 export function suggestCatalog(
   raw: string,
   citySlug = "lucknow",
   options?: SuggestPage,
-): { categories: SuggestCategory[]; products: SuggestProduct[]; total: number; expandedTerms: string[]; cleanedQuery: string } {
+): { categories: SuggestCategory[]; products: SuggestProduct[]; total: number; expandedTerms: string[]; cleanedQuery: string; category: string | null; unknownCategory: boolean } {
   bootstrap();
   const plan = currentSearchPlan(raw);
   const terms = plan.terms;
-  if (!terms.length) return { categories: [], products: [], total: 0, expandedTerms: [], cleanedQuery: "" };
+  const categorySlug = cleanCategorySlug(options?.category);
+  const empty = { categories: [] as SuggestCategory[], products: [] as SuggestProduct[], total: 0, expandedTerms: [] as string[], cleanedQuery: "", category: categorySlug || null, unknownCategory: false };
+  if (!terms.length) return empty;
   const sqlite = getSqlite();
   const city = sqlite.prepare("SELECT id FROM cities WHERE slug = ?").get(citySlug) as { id: number } | undefined;
   const fallback = sqlite.prepare("SELECT id FROM cities WHERE enabled = 1 ORDER BY name LIMIT 1").get() as { id: number } | undefined;
   const cityId = city?.id || fallback?.id || 0;
+  let categoryIds: number[] = [];
+  if (categorySlug) {
+    const category = sqlite.prepare("SELECT id FROM categories WHERE slug = ? AND enabled = 1").get(categorySlug) as { id: number } | undefined;
+    if (!category) return { ...empty, unknownCategory: true };
+    categoryIds = descendantIds(sqlite, category.id);
+  }
+  const categoryScope = categoryIds.length ? ` AND id IN (${categoryIds.map(() => "?").join(",")})` : "";
+  const productScope = categoryIds.length
+    ? ` AND EXISTS (SELECT 1 FROM product_categories pcscope WHERE pcscope.product_id = p.id AND pcscope.category_id IN (${categoryIds.map(() => "?").join(",")}))`
+    : "";
   const categoryParts = terms.map((term) => columnMatch(["name", "slug"], term));
   const categories = sqlite
     .prepare(
-      `SELECT id, slug, name FROM categories WHERE enabled = 1 AND (${categoryParts.map((part) => `(${part.sql})`).join(" OR ")})
+      `SELECT id, slug, name FROM categories WHERE enabled = 1 AND (${categoryParts.map((part) => `(${part.sql})`).join(" OR ")})${categoryScope}
        ORDER BY parent_id IS NOT NULL, name LIMIT 12`,
     )
-    .all(...categoryParts.flatMap((part) => part.params)) as SuggestCategory[];
+    .all(...categoryParts.flatMap((part) => part.params), ...categoryIds) as SuggestCategory[];
   const keptCategories = categories
-    .filter((row) => terms.some((term) => termHits(`${row.name} ${row.slug}`, term.text, term.boundary)))
+    .filter((row) => terms.some((term) => termHits(`${row.name} ${row.slug}`, term.text, term.boundary) || (allowsPrefixMatch(term.text) && `${row.name} ${row.slug}`.toLowerCase().includes(term.text))))
     .slice(0, 3);
   const productParts = terms.map((term) => columnMatch(["p.name", "p.brand", "p.sku", "p.summary", "p.search_text"], term));
   const variantParts = terms.map((term) => columnMatch(["vsku.sku"], term));
@@ -180,7 +233,7 @@ export function suggestCatalog(
         (${productParts.map((part) => `(${part.sql})`).join(" OR ")})
         OR EXISTS (SELECT 1 FROM variants vsku WHERE vsku.product_id = p.id AND vsku.enabled = 1 AND (${variantParts.map((part) => `(${part.sql})`).join(" OR ")}))
         OR EXISTS (SELECT 1 FROM product_categories pcs JOIN categories cs ON cs.id = pcs.category_id AND cs.enabled = 1 WHERE pcs.product_id = p.id AND (${categoryPartsMatch.map((part) => `(${part.sql})`).join(" OR ")}))
-      )`,
+      )${productScope}`,
     )
     .all(
       cityId,
@@ -188,6 +241,7 @@ export function suggestCatalog(
       ...productParts.flatMap((part) => part.params),
       ...variantParts.flatMap((part) => part.params),
       ...categoryPartsMatch.flatMap((part) => part.params),
+      ...categoryIds,
     ) as (SuggestProduct & { sku: string; summary: string; searchText: string; qty: number; variantSkus: string | null; categoryNames: string | null })[];
   const matched = rows
     .filter((row) => productMatchesPlan(haystackForProduct(row), plan))
@@ -205,6 +259,8 @@ export function suggestCatalog(
     total: matched.length,
     expandedTerms: terms.map((term) => term.text),
     cleanedQuery: plan.cleaned,
+    category: categorySlug || null,
+    unknownCategory: false,
   };
 }
 

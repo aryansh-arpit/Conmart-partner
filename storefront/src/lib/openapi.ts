@@ -40,7 +40,81 @@ export function openApiDocument() {
       "/categories": { get: op("Category tree roots") },
       "/categories/{slug}": { get: op("One category, its children, and products from that category plus every descendant subcategory. Query limit (default 48, max 100) and offset. data.total is the unpaged count. imageUrl is absolute or null.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/products/{slug}": { get: op("Product detail. Includes shadePicker, shadeRequired, and shades ({ id, shadeCode, shadeName, hex, family, popular, pricePaise, comparePaise, available }). When shadePicker is set, shades are returned even if shadeRequired is false.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
-      "/search": { get: op("Catalog search. Query q, page (default 1) and limit (default 20, max 50). data.total is the unpaged product count. Hindi, Hinglish, and Lucknow trade synonyms expand the query (commode/kamod -> WC/EWC/water closet, toti/nal -> bib cock/faucet, kabja -> hinge, sariya -> TMT, desi seat -> Orissa pan, and the rest of the search synonym list). Question filler such as hai/kya is stripped. data.cleanedQuery and data.expandedTerms describe that expansion. Short tokens such as wc, tmt, tap, int, ply, fan and sand match as whole words. Exact catalog matches rank above synonym matches. Typeahead stays on GET /api/search/suggest and returns 8 products. Product imageUrl is absolute or null.") },
+      "/search": { get: op("Catalog search. Query q, page (default 1) and limit (default 20, max 50). data.total is the unpaged product count. Hindi, Hinglish, and Lucknow trade synonyms expand the query (commode/kamod -> WC/EWC/water closet, toti/nal -> bib cock/faucet, kabja -> hinge, sariya -> TMT, desi seat -> Orissa pan, and the rest of the search synonym list). Question filler such as hai/kya is stripped. data.cleanedQuery and data.expandedTerms describe that expansion. Short tokens such as wc, tmt, tap, int, ply, fan and sand match as whole words. Exact catalog matches rank above synonym matches. Typeahead is GET /search/suggest. Product imageUrl is absolute or null.") },
+      "/search/suggest": {
+        get: op(
+          "Realtime typeahead suggestions. Query q (partial prefixes such as \"Action te\" match \"Action Tesa\"; Hinglish synonyms such as comm/toti expand), city (optional city slug, default first open city), category (optional category slug; a parent slug includes every descendant subcategory), and limit (default 8, max 20). Empty or whitespace q returns empty categories/products with total 0. data.products[]: id, slug, title, brand, image, imageUrl, pricePaise, comparePaise, categoryName. data.categories[]: id, slug, name. Also returns city, query, category, total, limit, cleanedQuery, expandedTerms. Same { ok, data } envelope and CORS as the other v1 routes. No auth.",
+          {
+            parameters: [
+              { name: "q", in: "query", required: false, schema: { type: "string" }, description: "Search text. Partial prefixes and Hinglish synonyms are expanded." },
+              { name: "city", in: "query", required: false, schema: { type: "string", example: "lucknow" }, description: "City slug. Defaults to the first open city." },
+              { name: "category", in: "query", required: false, schema: { type: "string", example: "plywood-and-boards" }, description: "Category slug. Parent categories include descendant subcategories." },
+              { name: "limit", in: "query", required: false, schema: { type: "integer", default: 8, minimum: 1, maximum: 20 } },
+            ],
+            responses: {
+              "200": {
+                description: "JSON envelope { ok, data }",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      required: ["ok", "data"],
+                      properties: {
+                        ok: { type: "boolean", example: true },
+                        data: {
+                          type: "object",
+                          required: ["city", "query", "category", "categories", "products", "total", "limit", "cleanedQuery", "expandedTerms"],
+                          properties: {
+                            city: {
+                              type: "object",
+                              properties: {
+                                id: { type: "integer" },
+                                slug: { type: "string" },
+                                name: { type: "string" },
+                                enabled: { type: "integer" },
+                              },
+                            },
+                            query: { type: "string" },
+                            category: { type: "string", nullable: true },
+                            categories: {
+                              type: "array",
+                              items: {
+                                type: "object",
+                                properties: { id: { type: "integer" }, slug: { type: "string" }, name: { type: "string" } },
+                              },
+                            },
+                            products: {
+                              type: "array",
+                              items: {
+                                type: "object",
+                                properties: {
+                                  id: { type: "integer" },
+                                  slug: { type: "string" },
+                                  title: { type: "string" },
+                                  brand: { type: "string" },
+                                  image: { type: "string", nullable: true },
+                                  imageUrl: { type: "string", nullable: true },
+                                  pricePaise: { type: "integer" },
+                                  comparePaise: { type: "integer", nullable: true },
+                                  categoryName: { type: "string" },
+                                },
+                              },
+                            },
+                            total: { type: "integer" },
+                            limit: { type: "integer" },
+                            cleanedQuery: { type: "string" },
+                            expandedTerms: { type: "array", items: { type: "string" } },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ),
+      },
       "/list-order/scan": {
         post: op(
           "Scan a handwritten Parcha / paper material list into catalog matches. Accepts multipart/form-data with image (or file) plus optional city, or JSON { imageBase64, mimeType?, city? }. imageBase64 may be raw base64 or a data:image/...;base64,... URL. Allowed MIME types: image/jpeg, image/png, image/webp, image/heic, image/heif. Max image size 8 MB. Invalid MIME, missing image, or oversized image returns 400. city is a city slug and defaults to the first open city. Gemini Vision transcribes Hindi (Devanagari), Hinglish, and English lists with GEMINI_API_KEY. Primary model GEMINI_VISION_MODEL or gemini-flash-latest; falls back to gemini-3.5-flash-lite on 404/429/5xx. If the key is missing or Gemini fails, the route still returns 200 with ocrStatus missing_key|quota_exceeded|error, ocrModel null, a user-facing ocrError, extractedText \"\", items [], and zero summary counts — OCR text is never fabricated. On success, extractedText is the line-by-line transcription and items/summary match POST /voice-order/parse. Edit extractedText and re-match with POST /voice-order/parse. Per-IP rate limit: 10 requests / 10 minutes; over the limit returns 429 with Retry-After. Same { ok, data } envelope. No auth.",

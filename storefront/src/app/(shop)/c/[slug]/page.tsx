@@ -27,7 +27,8 @@ export default async function CategoryPage({
 }) {
   const { slug } = await params;
   const shop = await shopContext();
-  const shelf = loadCategoryShelf(shop.cityId, slug);
+  const query = parseListingQuery(await searchParams);
+  const shelf = loadCategoryShelf(shop.cityId, slug, query.q);
   if (!shelf) notFound();
   const { category, listed, items, rootId } = shelf;
   const child = Boolean(category.parentId);
@@ -58,7 +59,7 @@ export default async function CategoryPage({
       chips={chips}
       items={items}
       defs={defs}
-      query={parseListingQuery(await searchParams)}
+      query={query}
       cart={cart}
       citySlug={city.slug}
       feed={{ scope: "category", slug }}

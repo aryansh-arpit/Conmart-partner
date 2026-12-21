@@ -307,6 +307,14 @@ export function needsBoundary(term: string): boolean {
   return text.length <= 3 || BOUNDARY_TERMS.has(text);
 }
 
+/** Whole-word tokens such as tap/tmt/wc stay strict; other tokens may prefix-match while typing. */
+export function allowsPrefixMatch(term: string): boolean {
+  const text = term.trim().toLowerCase();
+  if (!text || text.length < 2) return false;
+  if (text.includes(" ")) return text.split(" ").every((part) => allowsPrefixMatch(part) || part.length >= 2);
+  return !BOUNDARY_TERMS.has(text);
+}
+
 export function termHits(haystack: string, term: string, boundary = needsBoundary(term)): boolean {
   const text = haystack.toLowerCase();
   const needle = term.toLowerCase().trim();
@@ -314,6 +322,18 @@ export function termHits(haystack: string, term: string, boundary = needsBoundar
   if (!boundary) return text.includes(needle);
   const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(text);
+}
+
+/** True when a haystack word starts with the typed token, so "te" matches "Tesa". */
+export function wordPrefixHits(haystack: string, term: string): boolean {
+  const needle = term.toLowerCase().trim();
+  if (!needle) return false;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}`, "i").test(haystack.toLowerCase());
+}
+
+export function prefixLikePatterns(term: string): string[] {
+  return [`${term}%`, `% ${term}%`, `%-${term}%`, `%/${term}%`];
 }
 
 function unique(values: string[]): string[] {
@@ -426,15 +446,33 @@ export function expandSearchTerms(raw: string, extraGroups: SearchSynonymGroup[]
   return planSearchQuery(raw, extraGroups).terms.map((term) => term.text);
 }
 
+function tokenHits(haystack: string, token: string, prefix: boolean): boolean {
+  if (termHits(haystack, token, needsBoundary(token))) return true;
+  return prefix && allowsPrefixMatch(token) && wordPrefixHits(haystack, token);
+}
+
+function tokensMatch(haystack: string, plan: SearchPlan, prefixLast: boolean): boolean {
+  const tokens = plan.tokens.filter((token) => token.length >= 2 || token === "wc");
+  if (!tokens.length) return false;
+  return tokens.every((token, index) => tokenHits(haystack, token, prefixLast && index === tokens.length - 1));
+}
+
 export function productMatchesPlan(haystack: string, plan: SearchPlan): boolean {
   if (!plan.terms.length) return false;
-  if (plan.exactTerms.some((term) => termHits(haystack, term, needsBoundary(term)))) return true;
+  if (plan.cleaned && termHits(haystack, plan.cleaned, needsBoundary(plan.cleaned))) return true;
+  if (plan.cleaned && allowsPrefixMatch(plan.cleaned) && wordPrefixHits(haystack, plan.cleaned)) return true;
+  if (tokensMatch(haystack, plan, true)) return true;
+  if (!plan.tokens.length && plan.exactTerms.some((term) => termHits(haystack, term, needsBoundary(term)))) return true;
   const strong = plan.synonymTerms.filter((term) => !WEAK_SYNONYMS.has(term));
   if (strong.some((term) => termHits(haystack, term, needsBoundary(term)))) return true;
   if (plan.tokens.some((token) => WEAK_SYNONYMS.has(token))) {
     return plan.synonymTerms.some((term) => termHits(haystack, term, needsBoundary(term)));
   }
   return false;
+}
+
+function synonymPrefixBoost(plan: SearchPlan): boolean {
+  return plan.tokens.some((token) => token.length >= 3 && plan.synonymTerms.some((term) => term !== token && (term.startsWith(token) || term.split(" ").some((part) => part.startsWith(token)))));
 }
 
 export function rankSearchHit(haystack: string, plan: SearchPlan): number {
@@ -444,15 +482,23 @@ export function rankSearchHit(haystack: string, plan: SearchPlan): number {
   if (plan.cleaned && termHits(hay, plan.cleaned, needsBoundary(plan.cleaned))) {
     score += 140;
     if (hay.startsWith(plan.cleaned) || hay.includes(` ${plan.cleaned}`)) score += 20;
+  } else if (plan.cleaned && allowsPrefixMatch(plan.cleaned) && wordPrefixHits(hay, plan.cleaned)) {
+    score += 120;
   }
   for (const term of plan.exactTerms) {
     if (term === plan.cleaned) continue;
     if (termHits(hay, term, needsBoundary(term))) score += term.includes(" ") ? 90 : 40;
+    else if (allowsPrefixMatch(term) && wordPrefixHits(hay, term)) score += term.includes(" ") ? 70 : 36;
   }
+  const last = plan.tokens[plan.tokens.length - 1];
+  if (last && allowsPrefixMatch(last) && wordPrefixHits(hay, last)) score += 48;
+  if (tokensMatch(hay, plan, true)) score += 30;
+  const prefixSynonym = synonymPrefixBoost(plan);
   for (const term of plan.synonymTerms) {
     if (termHits(hay, term, needsBoundary(term))) {
       const weak = WEAK_SYNONYMS.has(term);
       score += term.includes(" ") ? (weak ? 6 : 14) : weak ? 3 : 8;
+      if (prefixSynonym && !weak) score += 160;
     }
   }
   return score;

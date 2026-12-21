@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { CategoryLiveResults } from "@/components/category-live-results";
+import { CategoryLiveSearch } from "@/components/category-live-search";
 import { ChipScroller } from "@/components/chip-scroller";
 import { InfiniteProductGrid } from "@/components/infinite-product-grid";
 import { MobileFilterChips } from "@/components/mobile-filter-chips";
@@ -64,6 +66,9 @@ export function CatalogBrowser({
         {description ? <p className="mt-1 max-w-3xl text-sm leading-5 text-steel">{description}</p> : null}
         <p className="mt-1 text-xs text-steel">{ordered.length} products</p>
       </div>
+      {feed.scope === "category" ? (
+        <CategoryLiveSearch path={path} query={query} citySlug={citySlug} categorySlug={feed.slug} categoryName={title} />
+      ) : null}
       {chips.length ? (
         <ChipScroller>
           {chips.map((chip) => (
@@ -91,7 +96,9 @@ export function CatalogBrowser({
               </Link>
             ))}
           </div>
-          {cards.length ? (
+          {feed.scope === "category" ? (
+            <CategoryLiveResults slug={feed.slug} citySlug={citySlug} query={query} initialProducts={cards} initialTotal={first.total} />
+          ) : cards.length ? (
             <InfiniteProductGrid key={feedHref} initialProducts={cards} total={first.total} feedHref={feedHref} />
           ) : (
             <p className="text-steel">Nothing matches these filters.</p>
@@ -131,7 +138,7 @@ function FilterPanel({
           if (def.kind === "range") {
             return (
               <form key={def.key} action={path} className="space-y-2">
-                <HiddenQuery query={query} />
+                <HiddenQuery query={query} path={path} />
                 <p className="text-sm font-semibold">{def.label}</p>
                 <div className="flex gap-2">
                   <input name="min" inputMode="numeric" placeholder="Min ₹" defaultValue={query.minPaise != null ? String(query.minPaise / 100) : ""} className="h-11 w-full rounded-lg border border-line px-2 text-base" />
@@ -160,7 +167,7 @@ function FilterPanel({
             </div>
           );
         })}
-        <Link href={path} className="inline-block text-sm font-semibold text-navy">Clear filters</Link>
+        <Link href={listingHref(path, query, { facets: {}, minPaise: null, maxPaise: null, inStock: false, page: 1 })} className="inline-block text-sm font-semibold text-navy">Clear filters</Link>
         <div className="flex flex-col gap-1 md:hidden">
           {SORT_LABELS.map((sort) => (
             <Link key={sort.key} href={listingHref(path, query, { sort: sort.key, page: 1 })} className="text-sm">
@@ -173,9 +180,10 @@ function FilterPanel({
   );
 }
 
-function HiddenQuery({ query }: { query: ListingQuery }) {
+function HiddenQuery({ query, path }: { query: ListingQuery; path: string }) {
   return (
     <>
+      {query.q && !path.includes("q=") ? <input type="hidden" name="q" value={query.q} /> : null}
       {query.sort !== "relevance" ? <input type="hidden" name="sort" value={query.sort} /> : null}
       {query.inStock ? <input type="hidden" name="stock" value="1" /> : null}
       {Object.entries(query.facets).flatMap(([key, values]) => values.map((value) => <input key={`${key}:${value}`} type="hidden" name={key} value={value} />))}

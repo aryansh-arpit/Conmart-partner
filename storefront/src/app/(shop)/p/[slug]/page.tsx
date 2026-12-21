@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import sanitizeHtml from "sanitize-html";
 import { CustomBuilder } from "@/components/custom-builder";
 import { PdpDetails } from "@/components/pdp-details";
 import { PdpFaqs } from "@/components/pdp-faqs";
@@ -11,6 +10,7 @@ import type { CustomConfig } from "@/lib/catalog-import";
 import { cityProfile } from "@/lib/city-ui";
 import { t } from "@/lib/i18n";
 import { productBySlug } from "@/lib/read";
+import { sanitizeProductHtml } from "@/lib/sanitize-product-html";
 import { shopContext } from "@/lib/shop-context";
 import { absoluteSiteUrl } from "@/lib/site-url";
 
@@ -38,10 +38,7 @@ export default async function ProductPage({
   const shop = await shopContext();
   const product = productBySlug(slug, shop.cityId);
   if (!product) notFound();
-  const details = sanitizeHtml(product.detailsHtml, {
-    allowedTags: sanitizeHtml.defaults.allowedTags.concat(["h1", "h2", "h3", "img", "table", "thead", "tbody", "tr", "th", "td"]),
-    allowedAttributes: { a: ["href"], img: ["src", "alt"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
-  });
+  const details = sanitizeProductHtml(product.detailsHtml);
   const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
   let custom: CustomConfig | null = null;
   if (product.listing === "custom" && product.customConfig) {

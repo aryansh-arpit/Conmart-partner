@@ -35,7 +35,16 @@ import {
   savePushToken,
   type PushApp,
 } from "../push";
-import { clientIp, rateLimit } from "../security";
+import {
+  clientIp,
+  clientIpFromHeaders,
+  LIST_ORDER_SCAN_LIMIT,
+  LIST_ORDER_SCAN_WINDOW_MS,
+  rateLimit,
+  rateLimitRetryAfter,
+  VOICE_ORDER_PARSE_LIMIT,
+  VOICE_ORDER_PARSE_WINDOW_MS,
+} from "../security";
 import { suggestCatalog, type SuggestProduct } from "../search-suggest";
 import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
@@ -49,6 +58,13 @@ function apiOk(data: unknown, status = 200) {
 
 function apiError(code: string, message: string, status = 400) {
   return NextResponse.json({ ok: false, error: { code, message } }, { status });
+}
+
+function apiRateLimited(key: string, message: string) {
+  return NextResponse.json(
+    { ok: false, error: { code: "rate", message } },
+    { status: 429, headers: { "Retry-After": String(rateLimitRetryAfter(key)) } },
+  );
 }
 
 function cookieBase(maxAge: number) {
@@ -260,6 +276,11 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     }
 
     if (key === "POST voice-order/parse") {
+      const ip = await clientIp();
+      const limitKey = `voice-order:${ip}`;
+      if (!rateLimit(limitKey, VOICE_ORDER_PARSE_LIMIT, VOICE_ORDER_PARSE_WINDOW_MS)) {
+        return apiRateLimited(limitKey, "Too many list matches. Try again later.");
+      }
       const body = await readJson(request, 16_000);
       const checked = validateVoiceOrderText(body.text);
       if (!checked.ok) return apiError("invalid", checked.error, 400);
@@ -270,6 +291,11 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     }
 
     if (key === "POST list-order/scan") {
+      const ip = await clientIp();
+      const limitKey = `list-order-scan:${ip}`;
+      if (!rateLimit(limitKey, LIST_ORDER_SCAN_LIMIT, LIST_ORDER_SCAN_WINDOW_MS)) {
+        return apiRateLimited(limitKey, "Too many paper-list scans. Try again later.");
+      }
       const parsed = await readListOrderScanRequest(request);
       if (!parsed.ok) return apiError("invalid", parsed.error, parsed.status || 400);
       const requested = parsed.city.replace(/[^a-z0-9-]/gi, "").slice(0, 40);
@@ -574,8 +600,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
 }
 
 function requestIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return (forwarded || request.headers.get("x-real-ip") || "local").slice(0, 64);
+  return clientIpFromHeaders(request.headers);
 }
 
 async function optionalToken(request: Request, cookieName: string): Promise<string> {

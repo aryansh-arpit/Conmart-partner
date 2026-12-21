@@ -1,12 +1,14 @@
 import { hasStructuredDetails, parseDetails } from "@/lib/pdp-details";
+import { sanitizeProductHtml } from "@/lib/sanitize-product-html";
 
 export function PdpDetails({ detailsHtml, fallbackLabel }: { detailsHtml: string; fallbackLabel: string }) {
-  const parsed = parseDetails(detailsHtml);
+  const safeHtml = sanitizeProductHtml(detailsHtml);
+  const parsed = parseDetails(safeHtml);
   if (!hasStructuredDetails(parsed)) {
     return (
       <details open className="mt-4 rounded-[14px] border border-line bg-white p-3" data-pdp-details="fallback">
         <summary className="cursor-pointer font-semibold">{fallbackLabel}</summary>
-        <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: detailsHtml }} />
+        <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: safeHtml }} />
       </details>
     );
   }
@@ -54,7 +56,7 @@ export function PdpDetails({ detailsHtml, fallbackLabel }: { detailsHtml: string
         <section>
           <h2 className="text-sm font-extrabold">Description</h2>
           {parsed.intro ? <p className="mt-2 text-sm leading-6">{parsed.intro}</p> : null}
-          {parsed.rest ? <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: parsed.rest }} /> : null}
+          {parsed.rest ? <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: sanitizeProductHtml(parsed.rest) }} /> : null}
         </section>
       ) : null}
     </div>

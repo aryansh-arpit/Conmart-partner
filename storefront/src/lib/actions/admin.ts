@@ -119,7 +119,7 @@ export async function beginTotp() {
   const secret = newTotpSecret();
   getDb().update(staff).set({ totpSecret: encryptSecret(secret), totpEnabled: false }).where(eq(staff.id, user.id)).run();
   audit(user.id, "2fa.begin", "staff", String(user.id), "secret issued");
-  redirect(`/admin/settings?totp=${secret}`);
+  redirect("/admin/settings");
 }
 
 export async function confirmTotp(formData: FormData) {

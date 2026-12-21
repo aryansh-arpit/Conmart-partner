@@ -5,10 +5,24 @@ import { razorpayEnabled, requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { listPaymentToggles } from "@/lib/phase23-data";
 import { allSettings } from "@/lib/settings";
+import { decryptSecret } from "@/lib/totp";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; totp?: string }> }) {
-  await requireStaff("settings.manage");
-  const { ok, error, totp } = await searchParams;
+function pendingTotpSetupKey(staffId: number): string {
+  const row = getSqlite()
+    .prepare("SELECT totp_secret as totpSecret, totp_enabled as totpEnabled FROM staff WHERE id = ?")
+    .get(staffId) as { totpSecret: string | null; totpEnabled: number } | undefined;
+  if (!row?.totpSecret || row.totpEnabled) return "";
+  try {
+    return decryptSecret(row.totpSecret);
+  } catch {
+    return "";
+  }
+}
+
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const user = await requireStaff("settings.manage");
+  const { ok, error } = await searchParams;
+  const totp = pendingTotpSetupKey(user.id);
   const settings = allSettings();
   const cities = getSqlite().prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
   const toggles = listPaymentToggles();

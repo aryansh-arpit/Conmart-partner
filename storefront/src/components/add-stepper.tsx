@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { addToCart, decrementCartByVariant, setCartQtyByVariant, updateCartItem } from "@/lib/actions/store";
+import { inrFromPaise, trackAddToCart } from "@/lib/analytics";
 import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
 
 export function AddStepper({
@@ -9,11 +10,13 @@ export function AddStepper({
   itemId,
   initialQty,
   wide,
+  analytics,
 }: {
   variantId: number;
   itemId?: number;
   initialQty: number;
   wide?: boolean;
+  analytics?: { id: string; name: string; pricePaise: number; category?: string };
 }) {
   const [qty, setQty] = useState(initialQty);
   const [currentItemId, setCurrentItemId] = useState(itemId);
@@ -86,6 +89,16 @@ export function AddStepper({
       if (next <= 0) setCurrentItemId(undefined);
       else if (result.itemId) setCurrentItemId(result.itemId);
       if (typeof result.qty === "number") setQty(result.qty);
+      if (analytics && next > previousQty) {
+        const quantity = next - Math.max(previousQty, 0);
+        trackAddToCart({
+          id: analytics.id,
+          name: analytics.name,
+          category: analytics.category,
+          quantity,
+          value: inrFromPaise(analytics.pricePaise * quantity),
+        });
+      }
     });
   };
 

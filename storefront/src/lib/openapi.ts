@@ -1,3 +1,5 @@
+import { FEED_CACHE_CONTROL, FEED_IMAGE_RULES } from "./catalog-feeds";
+
 const json = { "application/json": { schema: { type: "object", additionalProperties: true } } };
 const bearer = [{ bearerAuth: [] }];
 
@@ -37,6 +39,30 @@ export function openApiDocument() {
       "/pincode/check": { post: op("Check a pincode", { requestBody: { content: json } }) },
       "/catalog": { get: op("Product cards for a city. Query: q, category (a parent slug includes products from every descendant subcategory), brand, sort=price_asc|price_desc|name|newest, limit, offset. data.total is the unpaged count. Product image and imageUrl are absolute, or null when the product has no image. Product detail includes weightGrams.") },
       "/home": { get: op("Active app banners and home offers for a city. Cache-Control public, max-age=60. Banners: id, title, subtitle, imageUrl (absolute), ctaLabel, ctaLink, startsAt, endsAt. Offers: code, title, description, discountType (percent|flat), value (percent hundredths of a percent, flat paise), minOrder (paise), endsAt.") },
+      "/feeds/google.xml": {
+        get: {
+          summary: `Google Merchant Center RSS 2.0 product feed. xmlns:g is http://base.google.com/ns/1.0. Items use g:id, g:title, g:description, g:link, g:image_link, g:availability (in_stock or out_of_stock), g:price (for example 450.00 INR), g:brand, g:product_type, and g:condition (new). ${FEED_IMAGE_RULES} Active products only (enabled, not deleted). Stock and price are the live Lucknow catalog. Cache-Control: ${FEED_CACHE_CONTROL}. No auth.`,
+          responses: {
+            "200": {
+              description: `application/xml; charset=utf-8. Cache-Control: ${FEED_CACHE_CONTROL}.`,
+              headers: { "Cache-Control": { schema: { type: "string", example: FEED_CACHE_CONTROL } } },
+              content: { "application/xml": { schema: { type: "string" } } },
+            },
+          },
+        },
+      },
+      "/feeds/meta.csv": {
+        get: {
+          summary: `Meta Commerce Manager CSV product feed. Header is id,title,description,availability,condition,price,link,image_link,brand,product_type. Availability is "in stock" or "out of stock". Fields that contain commas, quotes, or line breaks are quoted per RFC 4180 and embedded quotes are doubled. ${FEED_IMAGE_RULES} Active products only. Cache-Control: ${FEED_CACHE_CONTROL}. No auth.`,
+          responses: {
+            "200": {
+              description: `text/csv; charset=utf-8. Cache-Control: ${FEED_CACHE_CONTROL}.`,
+              headers: { "Cache-Control": { schema: { type: "string", example: FEED_CACHE_CONTROL } } },
+              content: { "text/csv": { schema: { type: "string" } } },
+            },
+          },
+        },
+      },
       "/categories": { get: op("Category tree roots") },
       "/categories/{slug}": { get: op("One category, its children, and products from that category plus every descendant subcategory. Query limit (default 48, max 100) and offset. data.total is the unpaged count. imageUrl is absolute or null.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/products/{slug}": { get: op("Product detail. Includes shadePicker, shadeRequired, and shades ({ id, shadeCode, shadeName, hex, family, popular, pricePaise, comparePaise, available }). When shadePicker is set, shades are returned even if shadeRequired is false.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },

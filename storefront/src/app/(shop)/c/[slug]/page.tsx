@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBrowser } from "@/components/catalog-browser";
+import { CategorySignals } from "@/components/commerce-events";
 import { loadCategoryShelf } from "@/lib/catalog-shelf";
 import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
 import { parseListingQuery } from "@/lib/listing";
@@ -52,6 +53,8 @@ export default async function CategoryPage({
   const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
   const cart = Object.fromEntries(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
   return (
+    <>
+    <CategorySignals slug={category.slug} name={category.name} query={query.q} />
     <CatalogBrowser
       path={`/c/${slug}`}
       title={category.name}
@@ -64,5 +67,6 @@ export default async function CategoryPage({
       citySlug={city.slug}
       feed={{ scope: "category", slug }}
     />
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CatalogBrowser } from "@/components/catalog-browser";
+import { SearchSignals } from "@/components/commerce-events";
 import { loadSearchShelf } from "@/lib/catalog-shelf";
 import type { FacetDef } from "@/lib/facet-config";
 import { parseListingQuery } from "@/lib/listing";
@@ -26,6 +27,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const searchCategories = queryText ? suggestCatalog(queryText, citySlug, { limit: 1 }).categories : [];
   return (
     <div className="min-w-0 space-y-4" data-search-page>
+      <SearchSignals query={queryText} />
       <form action="/search" className="flex gap-2 max-md:hidden">
         <input name="q" defaultValue={queryText} placeholder={t(shop.lang, "search_placeholder")} className="h-11 flex-1 rounded-xl border border-line bg-white px-3 text-base" />
         <button className="h-11 rounded-xl bg-navy px-4 text-sm font-semibold text-white">{t(shop.lang, "search_button")}</button>

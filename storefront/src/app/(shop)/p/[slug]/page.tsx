@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ProductSignals } from "@/components/commerce-events";
 import { CustomBuilder } from "@/components/custom-builder";
 import { PdpDetails } from "@/components/pdp-details";
 import { PdpFaqs } from "@/components/pdp-faqs";
@@ -70,8 +71,25 @@ export default async function ProductPage({
   const cartLines = shop.lines
     .filter((item) => variantIds.has(item.variantId))
     .map((item) => ({ variantId: item.variantId, itemId: item.itemId, qty: item.qty, unitPaise: item.unitPaise, shadeCode: item.shadeCode }));
+  const viewed = product.variants.find((variant) => variant.qty > 0) || product.variants[0];
   return (
     <article className="pb-40 md:pb-28">
+      <ProductSignals
+        product={{
+          id: product.id,
+          slug: product.slug,
+          name: product.name,
+          brand: product.brand,
+          categoryName: product.categoryName || "",
+          categorySlug: product.categorySlug || "",
+          pricePaise: viewed?.pricePaise || 0,
+          comparePaise: viewed?.comparePaise ?? null,
+          image: product.image,
+          variantId: viewed?.id || 0,
+          qty: viewed?.qty || 0,
+          listing: product.listing,
+        }}
+      />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <PdpInteractive
         productId={product.id}

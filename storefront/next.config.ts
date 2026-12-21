@@ -1,5 +1,29 @@
 import type { NextConfig } from "next";
 
+const analyticsScriptHosts = [
+  "https://connect.facebook.net",
+  "https://www.googletagmanager.com",
+  "https://www.google-analytics.com",
+  "https://googleads.g.doubleclick.net",
+].join(" ");
+const analyticsConnectHosts = [
+  "https://connect.facebook.net",
+  "https://www.facebook.com",
+  "https://www.googletagmanager.com",
+  "https://www.google-analytics.com",
+  "https://region1.google-analytics.com",
+  "https://www.googleadservices.com",
+  "https://googleads.g.doubleclick.net",
+].join(" ");
+const analyticsImageHosts = [
+  "https://www.facebook.com",
+  "https://www.google-analytics.com",
+  "https://www.googleadservices.com",
+  "https://googleads.g.doubleclick.net",
+  "https://www.googletagmanager.com",
+].join(" ");
+const analyticsFrameHosts = ["https://www.googletagmanager.com", "https://googleads.g.doubleclick.net"].join(" ");
+
 function securityHeaders() {
   const env = (process.env.ENV || "development").toLowerCase();
   const production = env === "production";
@@ -11,13 +35,13 @@ function securityHeaders() {
     "frame-ancestors 'none'",
     "object-src 'none'",
     dev
-      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com"
-      : "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
+      ? `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com ${analyticsScriptHosts}`
+      : `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com ${analyticsScriptHosts}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://cdn-upload.hyperzod.app https://www.conmart.in https://conmart.in https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com",
+    `img-src 'self' data: blob: https://cdn-upload.hyperzod.app https://www.conmart.in https://conmart.in https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com ${analyticsImageHosts}`,
     "font-src 'self'",
-    "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
-    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+    `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com ${analyticsConnectHosts}`,
+    `frame-src https://api.razorpay.com https://checkout.razorpay.com ${analyticsFrameHosts}`,
     production ? "upgrade-insecure-requests" : "",
   ].filter(Boolean).join("; ");
   const headers = [
@@ -47,7 +71,10 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders() }];
   },
   async rewrites() {
-    return [{ source: "/uploads/:path*", destination: "/media-files/:path*" }];
+    return [
+      { source: "/uploads/:path*", destination: "/media-files/:path*" },
+      { source: "/product/:slug", destination: "/p/:slug" },
+    ];
   },
   images: {
     remotePatterns: [

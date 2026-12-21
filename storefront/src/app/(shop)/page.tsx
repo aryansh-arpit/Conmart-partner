@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BannerCarousel, OffersStrip } from "@/components/banners";
 import { TrustAndCalculators } from "@/components/calculators";
+import { GrowthShelves } from "@/components/growth-shelves";
 import { HomeShelf } from "@/components/home-shelf";
 import { StorefrontImage } from "@/components/storefront-image";
 import { homePayload } from "@/lib/home-feed";
@@ -24,6 +25,7 @@ export default async function HomePage() {
   const home = loadHomeShelves(shop.cityId);
   return (
     <div className="pb-8">
+      <GrowthShelves citySlug={citySlug} cart={shop.lines.map((line) => ({ variantId: line.variantId, qty: line.qty, itemId: line.itemId }))} />
       {promos.banners.length ? (
         <section className="mt-1" data-home-hero="1">
           <BannerCarousel banners={promos.banners} />

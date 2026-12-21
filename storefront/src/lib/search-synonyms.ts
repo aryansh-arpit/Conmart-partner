@@ -517,5 +517,10 @@ export function catalogSearchPrompt(): string {
     "batti -> LED, bulb, light. switch board -> modular switch, socket, cover plate.",
     "Ignore question filler such as hai, kya, chahiye, milega, rate, price, available.",
     "Only say a product is unavailable after the synonym-expanded catalog search returns no matches.",
+    "Paint colours are Shade Card shades, not product-name matches. Query paint_shades by family, shade_name, shade_code, brand, and catalog, and offer tintable finish paints whose shade_picker is set (Royale, Tractor Emulsion, Apex, Apcolite Enamel).",
+    "yellow / peela -> Yellows. blue / neela -> Blues. green / hara -> Greens. red / laal -> Reds. grey / gray -> Greys. ivory / cream / off-white -> Whites and Creams. pink / gulabi, orange, brown, purple also match Shade Card families or shade names.",
+    "Never say we do not have finish paint in a colour just because that colour word is missing from products.name.",
+    "Do not return metal, wood, or wall primers when the customer asks for finish, wall, interior, exterior, or enamel paint. Show primers only when they explicitly ask for primer.",
+    "Mention matching Shade Card shade names and codes, or say custom shades are available on the Shade Card, and tell the customer to tap a tintable paint and choose a shade from the Shade Card on the product page.",
   ].join(" ");
 }

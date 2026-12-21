@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bootstrap } from "@/lib/bootstrap";
-import { answerChatQuestion, CHAT_SYSTEM_PROMPT } from "@/lib/chat-search";
+import { answerChatQuestionLive, CHAT_SYSTEM_PROMPT, latestChatQuestion, readChatTurns } from "@/lib/chat-search";
 import { clientIp, rateLimit } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
@@ -17,17 +17,19 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ ok: false, error: "Send a JSON question." }, { status: 400 });
   }
-  const q = String(body.q || body.question || "").trim().slice(0, 160);
-  const city = String(body.city || "lucknow").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
+  const q = latestChatQuestion(body);
+  const city = String(body.city || body.citySlug || "lucknow").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
   const cityName = String(body.cityName || "Lucknow").slice(0, 40);
   const rain = body.rain === true;
-  const result = answerChatQuestion(q, { citySlug: city, cityName, rain });
+  const history = readChatTurns(body.messages || body.history);
+  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history });
   return NextResponse.json({
     ok: true,
     reply: result.reply,
     products: result.products,
     cleanedQuery: result.cleanedQuery,
     expandedTerms: result.expandedTerms,
+    shades: result.shades || [],
     prompt: CHAT_SYSTEM_PROMPT,
   });
 }
@@ -37,12 +39,13 @@ export async function GET(request: Request) {
   const q = url.searchParams.get("q") || "";
   const city = (url.searchParams.get("city") || "lucknow").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
   bootstrap();
-  const result = answerChatQuestion(q, { citySlug: city });
+  const result = await answerChatQuestionLive(q, { citySlug: city });
   return NextResponse.json({
     ok: true,
     reply: result.reply,
     products: result.products,
     cleanedQuery: result.cleanedQuery,
     expandedTerms: result.expandedTerms,
+    shades: result.shades || [],
   });
 }

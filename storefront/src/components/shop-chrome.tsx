@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginProvider, useLogin } from "@/components/customer-login";
 import { CartClearProvider, ClearCartButton, useCartClear } from "@/components/clear-cart";
 import { PageContainer } from "@/components/page-container";
@@ -284,14 +284,27 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
   ]);
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
+  const threadRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, pending]);
   async function reply(question: string) {
     setMessages((rows) => [...rows, { from: "me", text: question }]);
     setPending(true);
     try {
+      const history = messages
+        .filter((message) => message.text.trim())
+        .map((message) => ({ role: message.from === "me" ? "user" : "assistant", text: message.text }));
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ q: question, city: city.slug, cityName: city.name, rain }),
+        body: JSON.stringify({
+          q: question,
+          city: city.slug,
+          cityName: city.name,
+          rain,
+          messages: [...history, { role: "user", text: question }],
+        }),
       });
       const payload = (await response.json()) as { reply?: string; products?: { slug: string; title: string }[] };
       const links = (payload.products || []).slice(0, 4).map((product) => product.title).join(" · ");
@@ -313,7 +326,7 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
         <span><span className="block text-sm font-extrabold">Conmart Help</span><span className="block text-xs text-white/80">Usually replies instantly</span></span>
         <button type="button" onClick={onClose} className="ml-auto text-xl" aria-label="Close">×</button>
       </header>
-      <div className="flex-1 space-y-2 overflow-auto p-3">
+      <div ref={threadRef} className="flex-1 space-y-2 overflow-auto p-3">
         {messages.map((message, index) => (
           <p key={index} className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm ${message.from === "me" ? "ml-auto bg-coral text-white" : "bg-white"}`}>{message.text}</p>
         ))}

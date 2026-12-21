@@ -315,25 +315,77 @@ export function allowsPrefixMatch(term: string): boolean {
   return !BOUNDARY_TERMS.has(text);
 }
 
+function isWordChar(char: string): boolean {
+  return char >= "a" && char <= "z" || char >= "0" && char <= "9";
+}
+
 export function termHits(haystack: string, term: string, boundary = needsBoundary(term)): boolean {
   const text = haystack.toLowerCase();
   const needle = term.toLowerCase().trim();
   if (!needle) return false;
   if (!boundary) return text.includes(needle);
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(text);
+  let from = 0;
+  while (from <= text.length - needle.length) {
+    const index = text.indexOf(needle, from);
+    if (index < 0) return false;
+    const before = index === 0 ? "" : text[index - 1];
+    const after = text[index + needle.length] || "";
+    if ((!before || !isWordChar(before)) && (!after || !isWordChar(after))) return true;
+    from = index + 1;
+  }
+  return false;
 }
 
 /** True when a haystack word starts with the typed token, so "te" matches "Tesa". */
 export function wordPrefixHits(haystack: string, term: string): boolean {
+  const text = haystack.toLowerCase();
   const needle = term.toLowerCase().trim();
   if (!needle) return false;
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^a-z0-9])${escaped}`, "i").test(haystack.toLowerCase());
+  let from = 0;
+  while (from <= text.length - needle.length) {
+    const index = text.indexOf(needle, from);
+    if (index < 0) return false;
+    const before = index === 0 ? "" : text[index - 1];
+    if (!before || !isWordChar(before)) return true;
+    from = index + 1;
+  }
+  return false;
 }
 
 export function prefixLikePatterns(term: string): string[] {
   return [`${term}%`, `% ${term}%`, `%-${term}%`, `%/${term}%`];
+}
+
+export function searchTokens(haystack: string): string[] {
+  return haystack.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+function sqlBoundaryHits(haystack: string, term: string): boolean {
+  if (haystack === term) return true;
+  if (haystack.startsWith(`${term} `) || haystack.startsWith(`${term}-`) || haystack.startsWith(`${term},`) || haystack.startsWith(`${term}/`)) return true;
+  if (haystack.endsWith(` ${term}`)) return true;
+  return (
+    haystack.includes(` ${term} `) ||
+    haystack.includes(` ${term},`) ||
+    haystack.includes(` ${term}-`) ||
+    haystack.includes(` ${term}/`) ||
+    haystack.includes(` ${term}.`)
+  );
+}
+
+function sqlPrefixHits(haystack: string, term: string): boolean {
+  if (haystack.startsWith(term)) return true;
+  return haystack.includes(` ${term}`) || haystack.includes(`-${term}`) || haystack.includes(`/${term}`);
+}
+
+/** Coarse candidate filter matching the old SQL LIKE search, including SKU hyphen quirks. */
+export function productCoarseHits(haystack: string, plan: SearchPlan): boolean {
+  if (!plan.terms.length) return false;
+  const hay = haystack.toLowerCase();
+  return plan.terms.some((term) => {
+    if (term.boundary ? sqlBoundaryHits(hay, term.text) : hay.includes(term.text)) return true;
+    return allowsPrefixMatch(term.text) && sqlPrefixHits(hay, term.text);
+  });
 }
 
 function unique(values: string[]): string[] {
@@ -418,10 +470,13 @@ function matchSynonymPlan(cleaned: string, groups: SearchSynonymGroup[]): { grou
 }
 
 export function planSearchQuery(raw: string, extraGroups: SearchSynonymGroup[] = []): SearchPlan {
+  return planSearchQueryFromGroups(raw, [...BUILTIN_SYNONYM_GROUPS, ...extraGroups]);
+}
+
+export function planSearchQueryFromGroups(raw: string, groups: SearchSynonymGroup[]): SearchPlan {
   const normalized = normalizeSearchText(raw);
   const cleaned = stripFillerWords(normalized) || normalized;
   const tokens = cleaned.split(" ").filter(Boolean);
-  const groups = [...BUILTIN_SYNONYM_GROUPS, ...extraGroups];
   const matchedPlan = matchSynonymPlan(cleaned, groups);
   const matched = matchedPlan.groups;
   const looseTokens = tokens.filter((token, index) => !matchedPlan.consumed.has(index) && (token.length >= 2 || token === "wc"));
@@ -455,6 +510,31 @@ function tokensMatch(haystack: string, plan: SearchPlan, prefixLast: boolean): b
   const tokens = plan.tokens.filter((token) => token.length >= 2 || token === "wc");
   if (!tokens.length) return false;
   return tokens.every((token, index) => tokenHits(haystack, token, prefixLast && index === tokens.length - 1));
+}
+
+function categoryTermHits(haystack: string, term: string): boolean {
+  if (termHits(haystack, term, needsBoundary(term))) return true;
+  if (BOUNDARY_TERMS.has(term)) {
+    return termHits(haystack, `${term}s`, true);
+  }
+  return wordPrefixHits(haystack, term);
+}
+
+/**
+ * Category cards require the full query or every token to hit the category
+ * name/slug. A single short token such as "te" must not surface "Tees" when
+ * the shopper typed "Action te". Single-token Hinglish queries still expand.
+ */
+export function categoryMatchesPlan(haystack: string, plan: SearchPlan): boolean {
+  if (!plan.cleaned && !plan.tokens.length) return false;
+  if (plan.cleaned && categoryTermHits(haystack, plan.cleaned)) return true;
+  const tokens = plan.tokens.filter((token) => token.length >= 2 || token === "wc");
+  if (tokens.length && tokens.every((token) => categoryTermHits(haystack, token))) return true;
+  if (tokens.length === 1) {
+    const strong = plan.synonymTerms.filter((term) => !WEAK_SYNONYMS.has(term));
+    if (strong.some((term) => categoryTermHits(haystack, term))) return true;
+  }
+  return false;
 }
 
 export function productMatchesPlan(haystack: string, plan: SearchPlan): boolean {

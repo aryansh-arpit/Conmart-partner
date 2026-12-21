@@ -3,6 +3,8 @@ import { bootstrap } from "./bootstrap";
 import { etaLabel, etaMinutesFor } from "./eta";
 import { getDb, many, one, sql } from "./db";
 import { currentSearchPlan, haystackForProduct, productSearchSql, rankProductHaystack } from "./search-suggest";
+import { getSearchIndexPayload } from "./search-index";
+import { querySearchIndex } from "./search-index-query";
 import { productMatchesPlan } from "./search-synonyms";
 import { cities, pincodes } from "./db/schema";
 import type { CityCharge } from "./pricing";
@@ -54,6 +56,11 @@ export function lucknowId(): number {
   const city = getDb().select().from(cities).where(eq(cities.slug, "lucknow")).get();
   if (!city) throw new Error("Lucknow is not configured");
   return city.id;
+}
+
+function citySlugForId(cityId: number): string {
+  const city = one<{ slug: string }>(sql`SELECT slug FROM cities WHERE id = ${cityId}`);
+  return city?.slug || "lucknow";
 }
 
 export type CategoryCard = { id: number; slug: string; name: string; count: number; gstRateBps: number; imageUrl: string | null };
@@ -199,8 +206,39 @@ export function productCards(input: {
   offset?: number;
 }): ProductCard[] {
   bootstrap();
-  const { city, where } = catalogFilter(input);
   const query = (input.query || "").trim();
+  if (query) {
+    const index = getSearchIndexPayload(citySlugForId(input.cityId));
+    if (index) {
+      const found = querySearchIndex(index, {
+        q: query,
+        category: input.categorySlug,
+        brand: input.brand,
+        featured: input.featured,
+      });
+      let hits = found.products;
+      if (input.sort === "price_asc") hits = [...hits].sort((a, b) => a.pricePaise - b.pricePaise || a.name.localeCompare(b.name));
+      else if (input.sort === "price_desc") hits = [...hits].sort((a, b) => b.pricePaise - a.pricePaise || a.name.localeCompare(b.name));
+      else if (input.sort === "name") hits = [...hits].sort((a, b) => a.name.localeCompare(b.name));
+      else if (input.sort === "newest") hits = [...hits].sort((a, b) => b.id - a.id);
+      const sliced = hits.slice(input.offset || 0, (input.offset || 0) + input.limit);
+      return sliced.map((product) => ({
+        id: product.id,
+        slug: product.slug,
+        name: product.name,
+        brand: product.brand,
+        summary: product.summary,
+        pricePaise: product.pricePaise,
+        comparePaise: product.mrpPaise,
+        image: product.image,
+        qty: product.qty,
+        variantId: product.variantId,
+        shadeRequired: product.shadeRequired,
+        shadePicker: product.shadePicker,
+      }));
+    }
+  }
+  const { city, where } = catalogFilter(input);
   const rankQuery = Boolean(query) && !input.sort;
   const rows = many<ProductCard & { shadeRequired: number | boolean; sku: string; searchText: string }>(sql`
     SELECT p.id, p.slug, p.name, p.brand, p.summary, p.sku, p.search_text as searchText,
@@ -419,6 +457,45 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
   const categoryId = input.categoryId || 0;
   const scoped = !categoryId ? [] : input.includeChildren ? descendantCategoryIds([categoryId]) : [categoryId];
   const query = (input.query || "").trim();
+  if (query) {
+    const index = getSearchIndexPayload(citySlugForId(city));
+    if (index) {
+      const categorySlug = categoryId
+        ? (one<{ slug: string }>(sql`SELECT slug FROM categories WHERE id = ${categoryId} AND enabled = 1`)?.slug || "")
+        : "";
+      if (categoryId && !categorySlug) return [];
+      const found = querySearchIndex(index, { q: query, category: categorySlug || undefined });
+      const scope = categoryId && !input.includeChildren ? new Set(scoped) : null;
+      return found.products
+        .filter((product) => !scope || scope.has(product.categoryId) || product.categorySlugs.some((slug) => {
+          const category = index.categories.find((row) => row.slug === slug);
+          return category ? scope.has(category.id) : false;
+        }))
+        .map((product) => ({
+          id: product.id,
+          slug: product.slug,
+          name: product.name,
+          brand: product.brand,
+          pricePaise: product.pricePaise,
+          comparePaise: product.mrpPaise,
+          image: product.image,
+          qty: product.qty,
+          variantId: product.variantId,
+          listing: product.listing,
+          featured: product.featured,
+          categoryId: product.categoryId,
+          groupId: product.groupId,
+          optionCount: product.optionCount,
+          groupName: product.groupName,
+          shadePicker: product.shadePicker,
+          shadeRequired: product.shadeRequired,
+          searchRank: product.rank,
+          variantSize: product.variantSize,
+          sku: product.sku,
+          summary: product.summary,
+        }));
+    }
+  }
   const search = productSearchSql(query);
   const inScope = () => (categoryId ? sql`c.id IN (${idIn(scoped)})` : sql`1`);
   const rows = many<ListingRow>(sql`

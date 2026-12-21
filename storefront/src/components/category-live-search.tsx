@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { formatInr } from "@/lib/money";
 import { listingHref, type ListingQuery } from "@/lib/listing";
+import { categoryListingFromIndex, listingCardsFromIndex, peekSearchIndex, preloadSearchIndex, subscribeSearchIndex, suggestFromClientIndex } from "@/lib/search-index-client";
 import type { SuggestCategory, SuggestProduct } from "@/lib/search-suggest";
 
 type Payload = { categories: SuggestCategory[]; products: SuggestProduct[] };
@@ -30,6 +31,7 @@ export function CategoryLiveSearch({
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Payload>({ categories: [], products: [] });
   const [active, setActive] = useState(-1);
+  const [indexReady, setIndexReady] = useState(false);
   const focused = useRef(false);
 
   useEffect(() => {
@@ -37,40 +39,53 @@ export function CategoryLiveSearch({
   }, [query.q]);
 
   useEffect(() => {
+    setIndexReady(Boolean(peekSearchIndex(citySlug)));
+    const unsubscribe = subscribeSearchIndex(citySlug, (index) => setIndexReady(Boolean(index)));
+    void preloadSearchIndex(citySlug).then((index) => setIndexReady(Boolean(index)));
+    return unsubscribe;
+  }, [citySlug]);
+
+  useEffect(() => {
     const typed = value.trim();
     const href = listingHref(path, query, { q: typed, page: 1 });
-    if (typed === query.q) {
-      if (!typed) {
-        setData({ categories: [], products: [] });
-        setOpen(false);
-      }
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("conmart:category-q", { detail: typed }));
-      if (typed !== query.q) router.replace(href, { scroll: false });
+    window.history.replaceState(window.history.state, "", href);
+    const index = peekSearchIndex(citySlug);
+    if (index) {
+      const grid = typed
+        ? listingCardsFromIndex(index, typed, categorySlug)
+        : categoryListingFromIndex(index, categorySlug);
+      window.dispatchEvent(new CustomEvent("conmart:category-q", { detail: { q: typed, grid } }));
       if (!typed) {
         setData({ categories: [], products: [] });
         setOpen(false);
         return;
       }
-      const url = `/api/search/suggest?q=${encodeURIComponent(typed)}&city=${encodeURIComponent(citySlug)}&category=${encodeURIComponent(categorySlug)}`;
-      fetch(url, { signal: controller.signal })
-        .then((response) => response.json())
-        .then((body: Payload) => {
-          setData({ categories: body.categories || [], products: body.products || [] });
-          if (document.activeElement === inputRef.current) setOpen(true);
-          setActive(-1);
-        })
-        .catch((error: unknown) => {
-          if (error instanceof DOMException && error.name === "AbortError") return;
-        });
-    }, 180);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [value, citySlug, categorySlug, path, query, router]);
+      const found = suggestFromClientIndex(index, typed, { category: categorySlug, limit: 8 });
+      setData({ categories: found.categories, products: found.products });
+      if (document.activeElement === inputRef.current) setOpen(true);
+      setActive(-1);
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("conmart:category-q", { detail: { q: typed, grid: null } }));
+    if (!typed) {
+      setData({ categories: [], products: [] });
+      setOpen(false);
+      return;
+    }
+    const controller = new AbortController();
+    const url = `/api/search/suggest?q=${encodeURIComponent(typed)}&city=${encodeURIComponent(citySlug)}&category=${encodeURIComponent(categorySlug)}`;
+    fetch(url, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((body: Payload) => {
+        setData({ categories: body.categories || [], products: body.products || [] });
+        if (document.activeElement === inputRef.current) setOpen(true);
+        setActive(-1);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      });
+    return () => controller.abort();
+  }, [value, citySlug, categorySlug, path, query, indexReady]);
 
   useEffect(() => {
     function onPointer(event: PointerEvent) {
@@ -98,7 +113,7 @@ export function CategoryLiveSearch({
     if (event.key === "Enter") {
       event.preventDefault();
       if (open && active >= 0 && options[active]) go(options[active].href);
-      else router.replace(listingHref(path, query, { q: value.trim(), page: 1 }), { scroll: false });
+      else window.history.replaceState(window.history.state, "", listingHref(path, query, { q: value.trim(), page: 1 }));
       return;
     }
     if (!open) return;
@@ -142,8 +157,9 @@ export function CategoryLiveSearch({
         <div id={listId} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[min(50vh,360px)] overflow-y-auto rounded-2xl border border-line bg-white py-2 shadow-[0_10px_26px_rgba(20,32,28,.12)]">
           {data.products.map((product, index) => {
             const discount = product.comparePaise && product.comparePaise > product.pricePaise;
+            const outOfStock = product.inStock === false || product.qty === 0;
             return (
-              <button key={product.id} type="button" role="option" aria-selected={active === index} onMouseEnter={() => setActive(index)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === index ? "bg-[#FDF0EC]" : ""}`}>
+              <button key={product.id} type="button" role="option" aria-selected={active === index} onMouseEnter={() => setActive(index)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === index ? "bg-[#FDF0EC]" : ""} ${outOfStock ? "opacity-60" : ""}`}>
                 {product.image ? (
                   <Image src={product.image} alt="" width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
                 ) : (
@@ -154,6 +170,7 @@ export function CategoryLiveSearch({
                   <span className="block truncate text-xs text-steel">{product.brand || product.categoryName}</span>
                 </span>
                 <span className="shrink-0 text-right">
+                  {outOfStock ? <span className="mb-0.5 block text-[10px] font-extrabold uppercase tracking-wide text-steel">Out of stock</span> : null}
                   <span className="block text-sm font-extrabold">{formatInr(product.pricePaise)}</span>
                   {discount ? <span className="block text-xs text-[#9A9E9B] line-through">{formatInr(product.comparePaise || 0)}</span> : null}
                 </span>

@@ -10,7 +10,48 @@ import * as schema from "./schema";
 
 export type DB = BetterSQLite3Database<typeof schema>;
 
-const globalForDb = globalThis as unknown as { conmartDb?: DB; conmartSqlite?: Database.Database };
+const globalForDb = globalThis as unknown as {
+  conmartDb?: DB;
+  conmartSqlite?: Database.Database;
+  conmartCatalogWriteHook?: (() => void) | null;
+  conmartCatalogWritesWrapped?: WeakSet<Database.Database>;
+};
+
+const CATALOG_WRITE = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i;
+const CATALOG_TABLE = /\b(products|categories|product_categories|variants|inventory|city_prices|settings|product_images|product_groups|product_group_members|stores|cities)\b/i;
+
+export function setCatalogWriteHook(hook: (() => void) | null) {
+  globalForDb.conmartCatalogWriteHook = hook;
+}
+
+function notifyCatalogWrite() {
+  globalForDb.conmartCatalogWriteHook?.();
+}
+
+function wrapCatalogWrites(sqlite: Database.Database) {
+  const wrapped = globalForDb.conmartCatalogWritesWrapped || new WeakSet<Database.Database>();
+  globalForDb.conmartCatalogWritesWrapped = wrapped;
+  if (wrapped.has(sqlite)) return;
+  wrapped.add(sqlite);
+  const originalPrepare = sqlite.prepare.bind(sqlite);
+  sqlite.prepare = ((source: string) => {
+    const stmt = originalPrepare(source);
+    if (!CATALOG_WRITE.test(source) || !CATALOG_TABLE.test(source)) return stmt;
+    const originalRun = stmt.run.bind(stmt);
+    stmt.run = ((...args: unknown[]) => {
+      const result = originalRun(...(args as Parameters<typeof stmt.run>));
+      notifyCatalogWrite();
+      return result;
+    }) as typeof stmt.run;
+    return stmt;
+  }) as typeof sqlite.prepare;
+  const originalExec = sqlite.exec.bind(sqlite);
+  sqlite.exec = ((source: string) => {
+    const result = originalExec(source);
+    if (CATALOG_WRITE.test(source) && CATALOG_TABLE.test(source)) notifyCatalogWrite();
+    return result;
+  }) as typeof sqlite.exec;
+}
 
 export function databaseFile(): string {
   const url = process.env.DATABASE_URL || "file:./data/storefront.db";
@@ -33,6 +74,7 @@ export function getDb(): DB {
   migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   ensurePhase2(sqlite);
   ensureAdditive(sqlite);
+  wrapCatalogWrites(sqlite);
   globalForDb.conmartSqlite = sqlite;
   globalForDb.conmartDb = db;
   return db;

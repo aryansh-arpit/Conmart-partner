@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { AnalyticsRoot } from "@/components/analytics";
+import { IntentCapture } from "@/components/commerce-events";
 import { ShopChrome, type PinSummary } from "@/components/shop-chrome";
+import { analyticsIdsFromEnv } from "@/lib/analytics";
 import { cityProfile } from "@/lib/city-ui";
 import { shopContext } from "@/lib/shop-context";
 import { maintenanceState } from "@/lib/phase23-read";
@@ -23,7 +26,9 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
   const pin: PinSummary = shop.pin
     ? { code: shop.pin.code, status: shop.pin.status, cityName: shop.pin.status === "invalid" || shop.pin.status === "unknown" ? city.name : shop.pin.cityName, timing: shop.pin.status === "ok" ? shop.pin.timing : "" }
     : null;
+  const analyticsIds = analyticsIdsFromEnv();
   return (
+    <>
     <ShopChrome
       city={city}
       pin={pin}
@@ -54,5 +59,8 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
     >
       {children}
     </ShopChrome>
+    <IntentCapture />
+    <AnalyticsRoot ids={analyticsIds} />
+    </>
   );
 }

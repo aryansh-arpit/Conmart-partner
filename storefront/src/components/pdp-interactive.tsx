@@ -167,6 +167,8 @@ export function PdpInteractive({
           whatsapp={whatsapp}
           productName={name}
           productUrl={productUrl}
+          productId={productId}
+          categoryName={categoryName || ""}
         />
       ) : null}
     </>

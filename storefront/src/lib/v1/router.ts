@@ -52,6 +52,7 @@ import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order"
 import { answerChatQuestionLive, latestChatQuestion, readChatTurns } from "../chat-search";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
+import { buildGoogleRss, buildMetaCsv, FEED_CACHE_CONTROL, loadCatalogFeedItems } from "../catalog-feeds";
 import { chatAbsoluteImageUrl } from "../product-image";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
@@ -207,6 +208,20 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
   try {
     const url = new URL(request.url);
     const key = `${method} ${parts.join("/")}`;
+
+    if (method === "GET" && parts.length === 2 && parts[0] === "feeds" && (parts[1] === "google.xml" || parts[1] === "meta.csv")) {
+      try {
+        const items = loadCatalogFeedItems();
+        const body = parts[1] === "google.xml" ? buildGoogleRss(items) : buildMetaCsv(items);
+        const contentType = parts[1] === "google.xml" ? "application/xml; charset=utf-8" : "text/csv; charset=utf-8";
+        return new NextResponse(body, {
+          status: 200,
+          headers: { "Content-Type": contentType, "Cache-Control": FEED_CACHE_CONTROL },
+        });
+      } catch {
+        return new NextResponse("Feed unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
+      }
+    }
 
     if (parts[0] === "admin") return handleAdminApi(request, parts.slice(1));
 

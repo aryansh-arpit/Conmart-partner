@@ -55,10 +55,10 @@ export function TrustAndCalculators({ city, lang, whatsapp }: { city: CityProfil
             <button type="button" onClick={() => setUnit("m")} className={`rounded-full px-2 py-1 ${unit === "m" ? "bg-coral text-white" : ""}`}>m</button>
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-          {(["cement", "tmt", "tiles", "paint"] as const).map((key) => (
+        <div className="mt-3 grid grid-cols-2 gap-2" data-calculator-tabs>
+          {(["cement", "paint"] as const).map((key) => (
             <button key={key} type="button" onClick={() => setTab(tab === key ? null : key)} className={`min-h-10 rounded-[10px] border text-sm font-bold ${tab === key ? "border-coral bg-coral text-white" : "border-line bg-white"}`}>
-              {key === "tmt" ? "TMT bars" : key[0].toUpperCase() + key.slice(1)}
+              {key[0].toUpperCase() + key.slice(1)}
             </button>
           ))}
         </div>

@@ -2,9 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { StorefrontImage } from "@/components/storefront-image";
 import { listRootCategories } from "@/lib/read";
+import { pageMetadata, SEO_OVERRIDES } from "@/lib/seo";
 import { shopContext } from "@/lib/shop-context";
 
-export const metadata: Metadata = { title: "All categories" };
+const categoriesSeo = SEO_OVERRIDES["/categories"];
+
+export const metadata: Metadata = pageMetadata({
+  title: categoriesSeo.title,
+  description: categoriesSeo.description,
+  path: "/categories",
+});
 
 const TILE = [
   "bg-[linear-gradient(145deg,#FFF3EF,#FBE2DA)] text-[#B8422B]",
@@ -24,7 +31,7 @@ export default async function CategoriesPage() {
         {categories.map((category, index) => (
           <Link key={category.id} href={`/c/${category.slug}`} className="cm-card flex items-center gap-3 p-3">
             <span className={`grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl text-xl font-extrabold ${category.imageUrl ? "bg-white" : TILE[index % 4]}`}>
-              {category.imageUrl ? <StorefrontImage src={category.imageUrl} alt="" width={96} height={96} sizes="56px" className="h-full w-full object-contain p-1" /> : category.name.slice(0, 1)}
+              {category.imageUrl ? <StorefrontImage src={category.imageUrl} alt={category.name} width={96} height={96} sizes="56px" className="h-full w-full object-contain p-1" /> : category.name.slice(0, 1)}
             </span>
             <span className="min-w-0">
               <span className="block font-extrabold leading-tight">{category.name}</span>

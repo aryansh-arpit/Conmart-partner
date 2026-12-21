@@ -6,12 +6,15 @@ import { PdpDetails } from "@/components/pdp-details";
 import { PdpFaqs } from "@/components/pdp-faqs";
 import { PdpInteractive } from "@/components/pdp-interactive";
 import { FrequentlyUsedWith, RelatedProductsSkeleton } from "@/components/pdp-related";
+import { JsonLd } from "@/components/json-ld";
 import type { CustomConfig } from "@/lib/catalog-import";
 import { cityProfile } from "@/lib/city-ui";
 import { t } from "@/lib/i18n";
 import { productBySlug } from "@/lib/read";
 import { sanitizeProductHtml } from "@/lib/sanitize-product-html";
 import { shopContext } from "@/lib/shop-context";
+import { breadcrumbJsonLd, cleanProductName, formatProductTitle, OG_IMAGE, pageMetadata, productCrumbs, productMetaDescription, SITE_ORIGIN } from "@/lib/seo";
+import { productSeoIndex } from "@/lib/seo-catalog";
 import { absoluteSiteUrl } from "@/lib/site-url";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -19,11 +22,28 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const shop = await shopContext();
   const product = productBySlug(slug, shop.cityId);
   if (!product) return { title: "Product" };
-  return {
-    title: product.name,
-    description: product.summary || product.name,
-    openGraph: { title: product.name, description: product.summary, images: product.image ? [product.image] : undefined },
-  };
+  const index = productSeoIndex();
+  const row = index.bySlug.get(product.slug);
+  const variant = product.variants[0];
+  const title = index.titles.get(product.slug) || formatProductTitle(cleanProductName(product.name));
+  const description = productMetaDescription({
+    slug: product.slug,
+    name: product.name,
+    summary: product.summary,
+    sku: row?.sku || product.sku,
+    brand: row?.brand || product.brand,
+    categoryName: row?.categoryName || product.categoryName,
+    size: row?.size || variant?.size,
+    grade: row?.grade || variant?.grade,
+    variantName: row?.variantName || variant?.name,
+  });
+  const image = product.image ? absoluteSiteUrl(product.image, SITE_ORIGIN) : OG_IMAGE;
+  return pageMetadata({
+    title,
+    description,
+    path: `/p/${product.slug}`,
+    image,
+  });
 }
 
 export default async function ProductPage({
@@ -49,11 +69,23 @@ export default async function ProductPage({
     }
   }
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value || "");
+  const seoRow = productSeoIndex().bySlug.get(product.slug);
+  const metaDescription = productMetaDescription({
+    slug: product.slug,
+    name: product.name,
+    summary: product.summary,
+    sku: seoRow?.sku || product.sku,
+    brand: seoRow?.brand || product.brand,
+    categoryName: seoRow?.categoryName || product.categoryName,
+    size: seoRow?.size || product.variants[0]?.size,
+    grade: seoRow?.grade || product.variants[0]?.grade,
+    variantName: seoRow?.variantName || product.variants[0]?.name,
+  });
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: product.name,
-    description: product.summary,
+    name: cleanProductName(product.name),
+    description: metaDescription,
     sku: product.sku,
     brand: product.brand || "Conmart",
     image: product.images.map((image) => absoluteSiteUrl(image.url)).filter(Boolean),
@@ -72,7 +104,17 @@ export default async function ProductPage({
     .map((item) => ({ variantId: item.variantId, itemId: item.itemId, qty: item.qty, unitPaise: item.unitPaise, shadeCode: item.shadeCode }));
   return (
     <article className="pb-40 md:pb-28">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <JsonLd data={jsonLd} />
+      <JsonLd
+        data={breadcrumbJsonLd(productCrumbs({
+          name: product.name,
+          slug: product.slug,
+          categoryName: seoRow?.categoryName || product.categoryName,
+          categorySlug: seoRow?.categorySlug || product.categorySlug,
+          parentName: seoRow?.parentName,
+          parentSlug: seoRow?.parentSlug,
+        }))}
+      />
       <PdpInteractive
         productId={product.id}
         name={product.name}

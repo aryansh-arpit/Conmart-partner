@@ -1,12 +1,21 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BannerCarousel, OffersStrip } from "@/components/banners";
 import { TrustAndCalculators } from "@/components/calculators";
 import { HomeShelf } from "@/components/home-shelf";
+import { JsonLd } from "@/components/json-ld";
 import { StorefrontImage } from "@/components/storefront-image";
 import { homePayload } from "@/lib/home-feed";
 import { loadHomeShelves } from "@/lib/home-shelf";
 import { cityProfile } from "@/lib/city-ui";
+import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata, websiteJsonLd } from "@/lib/seo";
 import { shopContext } from "@/lib/shop-context";
+
+export const metadata: Metadata = pageMetadata({
+  title: HOME_TITLE,
+  description: HOME_DESCRIPTION,
+  path: "/",
+});
 
 const TILE = [
   "bg-[linear-gradient(145deg,#FFF3EF,#FBE2DA)] text-[#B8422B]",
@@ -24,6 +33,8 @@ export default async function HomePage() {
   const home = loadHomeShelves(shop.cityId);
   return (
     <div className="pb-8">
+      <h1 className="mt-1 text-[15px] font-extrabold leading-5 text-navy md:text-2xl">Construction Materials Delivered to Your Site in Lucknow</h1>
+      <JsonLd data={websiteJsonLd()} />
       {promos.banners.length ? (
         <section className="mt-1" data-home-hero="1">
           <BannerCarousel banners={promos.banners} />
@@ -41,7 +52,7 @@ export default async function HomePage() {
             return (
               <Link key={category.id} href={`/c/${category.slug}`} className="cm-home-cat">
                 <span className={`grid h-14 w-14 place-items-center overflow-hidden rounded-2xl text-xl font-extrabold md:h-16 md:w-16 ${cover ? "bg-white" : TILE[index % 4]}`}>
-                  {cover ? <StorefrontImage src={cover} alt="" width={96} height={96} sizes="64px" className="h-full w-full object-contain p-1" /> : category.name.slice(0, 1)}
+                  {cover ? <StorefrontImage src={cover} alt={category.name} width={96} height={96} sizes="64px" className="h-full w-full object-contain p-1" /> : category.name.slice(0, 1)}
                 </span>
                 <span className="mt-1 line-clamp-2 text-center text-[11.5px] font-semibold leading-4 md:text-[12.5px]">{category.name}</span>
               </Link>

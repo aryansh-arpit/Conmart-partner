@@ -16,7 +16,7 @@ function SwatchMark({ value, axis, imageUrl }: { value: string; axis: VariantAxi
     return (
       <span className="relative block h-9 w-9 overflow-hidden rounded-md border border-line bg-white" data-swatch="image">
         {/* Native img keeps tiny option thumbs crisp and avoids a second encode of studio photos. */}
-        <img src={storefrontImageSrc(swatch.src)} alt="" className="h-full w-full object-contain" />
+        <img src={storefrontImageSrc(swatch.src)} alt={value} className="h-full w-full object-contain" />
       </span>
     );
   }

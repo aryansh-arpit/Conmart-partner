@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { CartView } from "@/components/cart-view";
 import { CartPageHeading } from "@/components/clear-cart";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { prepareCheckout } from "@/lib/checkout";
 import { t } from "@/lib/i18n";
 import { shopContext } from "@/lib/shop-context";
+
+export const metadata: Metadata = { robots: "noindex,follow" };
 
 export default async function CartPage({ searchParams }: { searchParams: Promise<{ coupon?: string }> }) {
   const { coupon = "" } = await searchParams;

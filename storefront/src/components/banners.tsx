@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { HomeBanner, HomeOffer } from "@/lib/home-feed";
+import { bannerImageAlt } from "@/lib/seo";
 
 export function BannerCarousel({ banners }: { banners: HomeBanner[] }) {
   const [index, setIndex] = useState(0);
@@ -20,7 +21,7 @@ export function BannerCarousel({ banners }: { banners: HomeBanner[] }) {
         {banner.imageUrl ? (
           <img
             src={banner.imageUrl}
-            alt=""
+            alt={bannerImageAlt(banner)}
             width={1280}
             height={720}
             loading={index === 0 ? "eager" : "lazy"}

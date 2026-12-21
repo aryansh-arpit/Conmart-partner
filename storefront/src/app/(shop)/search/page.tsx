@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { suggestCatalog } from "@/lib/search-suggest";
 import { shopContext } from "@/lib/shop-context";
 
-export const metadata: Metadata = { title: "Search", robots: { index: false } };
+export const metadata: Metadata = { title: "Search", robots: "noindex,follow" };
 
 const SEARCH_FACETS: FacetDef[] = [
   { key: "brand", label: "Brand", kind: "multi" },

@@ -273,7 +273,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
             return (
               <button key={product.id} type="button" role="option" aria-selected={active === optionIndex} onMouseEnter={() => setActive(optionIndex)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === optionIndex ? "bg-[#FDF0EC]" : ""} ${outOfStock ? "opacity-60" : ""}`}>
                 {product.image ? (
-                  <Image src={product.image} alt="" width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
+                  <Image src={product.image} alt={product.title || "Product"} width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
                 ) : (
                   <span className="grid h-11 w-11 place-items-center rounded-lg bg-paper text-xs font-bold text-navy">C</span>
                 )}

@@ -72,7 +72,7 @@ export function ProductGallery({
               selected ? "border-navy ring-2 ring-navy" : "border-line"
             }`}
           >
-            <StorefrontImage src={image.thumb || image.url} alt="" width={144} height={144} className="h-full w-full object-contain" />
+            <StorefrontImage src={image.thumb || image.url} alt={alt} width={144} height={144} className="h-full w-full object-contain" />
           </button>
         );
       })}
@@ -198,7 +198,7 @@ export function ProductGallery({
                     imageIndex === active ? "border-white ring-2 ring-white" : "border-white/30"
                   }`}
                 >
-                  <StorefrontImage src={image.thumb || image.url} alt="" width={112} height={112} className="h-full w-full object-contain" />
+                  <StorefrontImage src={image.thumb || image.url} alt={alt} width={112} height={112} className="h-full w-full object-contain" />
                 </button>
               ))}
             </div>

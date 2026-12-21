@@ -194,10 +194,11 @@ Cash on delivery is on. Razorpay appears only when both keys are set. Khata is a
 ## Security
 
 - Production HTTP requests are redirected to HTTPS. The browser is told to stay on HTTPS (HSTS) only when `ENV=production`.
-- Staff, customer, and cart cookies are `HttpOnly` and `SameSite=Lax`. They are marked `Secure` in production.
+- Staff, customer, and cart cookies are `HttpOnly` and `SameSite=Lax`. They are marked `Secure` in production. `OTP_DEV_MODE=true` can stay on with `ENV=production` until MSG91 DLT IDs arrive; it does not turn Secure cookies or HSTS off.
+- Rate limits use nginx `X-Real-IP`. A spoofed `X-Forwarded-For` value is ignored when `X-Real-IP` is present.
 - Staff passwords are hashed with Argon2id. Older scrypt hashes are upgraded on the next successful login.
 - Every admin page and action checks the signed-in role on the server. A store manager cannot open owner settings by typing the URL.
-- Login, OTP, and checkout are rate limited in SQLite (30 seconds and 5 sends an hour per mobile number, 20 sends an hour per IP). OTP codes are hashed, expire in 5 minutes, and lock after 5 wrong tries. The plain code is not stored or logged unless `OTP_DEV_MODE=true` and MSG91 is not configured.
+- Login, OTP, and checkout are rate limited in SQLite (30 seconds and 5 sends an hour per mobile number, 20 sends an hour per IP). Parcha scans are limited to 10 per IP every 10 minutes. Voice/list parse is limited to 30 per IP every 10 minutes. OTP codes are hashed, expire in 5 minutes, and lock after 5 wrong tries. The plain code is not stored or logged unless `OTP_DEV_MODE=true` and MSG91 is not configured.
 - Mutations reject a foreign `Origin`. The catalog download rejects cross-site requests.
 - Checkout, login, and OTP inputs are checked with Zod. Prices, delivery, coupons, and stock are read from the database again at checkout. The browser cannot send a price.
 - Razorpay's return signature is checked, then the payment is fetched from Razorpay and the amount must match the order. `POST /api/razorpay/webhook` checks `RAZORPAY_WEBHOOK_SECRET` before it marks an order paid.

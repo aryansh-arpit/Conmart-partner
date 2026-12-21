@@ -14,7 +14,7 @@ export function PinLogin({
   staff: { code: string; name: string; role: OpsRole }[];
   error: string;
 }) {
-  const [code, setCode] = useState(staff[0]?.code || "");
+  const [code, setCode] = useState("");
   const [pin, setPin] = useState("");
   const [localError, setLocalError] = useState("");
 
@@ -76,6 +76,7 @@ export function PinLogin({
             onChange={(event) => setCode(event.target.value.toUpperCase())}
             autoComplete="off"
             autoCapitalize="characters"
+            placeholder="Staff code"
             className="mt-1 h-14 w-full rounded-2xl border-2 border-black bg-white px-4 text-2xl font-bold uppercase"
           />
         </label>

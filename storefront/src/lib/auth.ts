@@ -42,11 +42,16 @@ export function newOtpCode(): string {
   return String(randomInt(100000, 1000000));
 }
 
+/** Session cookies are Secure only when ENV=production. Independent of OTP_DEV_MODE. */
+export function sessionCookiesSecure(): boolean {
+  return process.env.ENV === "production";
+}
+
 function cookieOptions(maxAge: number) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.ENV === "production",
+    secure: sessionCookiesSecure(),
     path: "/",
     maxAge,
   };

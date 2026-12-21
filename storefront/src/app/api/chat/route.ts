@@ -30,6 +30,7 @@ export async function POST(request: Request) {
     cleanedQuery: result.cleanedQuery,
     expandedTerms: result.expandedTerms,
     shades: result.shades || [],
+    actions: result.actions || [],
     prompt: CHAT_SYSTEM_PROMPT,
   });
 }
@@ -47,5 +48,6 @@ export async function GET(request: Request) {
     cleanedQuery: result.cleanedQuery,
     expandedTerms: result.expandedTerms,
     shades: result.shades || [],
+    actions: result.actions || [],
   });
 }

@@ -12,9 +12,11 @@ import { MobileSearchProvider, useMobileSearch } from "@/components/mobile-searc
 import { SearchIndexPreload } from "@/components/search-index-preload";
 import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-sheet";
 import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet";
+import { StorefrontImage } from "@/components/storefront-image";
 import { checkPincode } from "@/lib/actions/store";
 import type { CityProfile } from "@/lib/city-ui";
 import { noticeText } from "@/lib/city-ui";
+import { formatInr } from "@/lib/money";
 
 export type PinSummary = { code: string; status: "invalid" | "unknown" | "soon" | "ok"; cityName: string; timing: string } | null;
 type WeatherKind = "rain" | "hot" | "cold" | "clear" | "loading";
@@ -288,9 +290,59 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /bulk|contractor|bada/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];
 
+type HelpProduct = {
+  slug: string;
+  title: string;
+  brand?: string;
+  pricePaise?: number;
+  image?: string | null;
+  imageUrl?: string | null;
+  inStock?: boolean;
+  qty?: number;
+};
+type HelpAction = { type?: string; label?: string; href?: string; query?: string };
+type HelpMessage = { from: "bot" | "me"; text: string; products?: HelpProduct[]; actions?: HelpAction[] };
+
+function cleanHelpReply(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && line !== ".")
+    .join("\n")
+    .trim();
+}
+
+function HelpProductCard({ product }: { product: HelpProduct }) {
+  const photo = product.imageUrl || product.image || "";
+  const outOfStock = product.inStock === false || product.qty === 0;
+  return (
+    <Link
+      href={`/p/${product.slug}`}
+      className={`relative flex w-[132px] shrink-0 flex-col overflow-hidden rounded-[12px] border border-line bg-white ${outOfStock ? "opacity-75" : ""}`}
+      data-chat-product="1"
+      data-out-of-stock={outOfStock ? "1" : "0"}
+    >
+      <span className="relative block h-[88px] bg-[#f6f7f5]">
+        {photo ? (
+          <StorefrontImage src={photo} alt={product.title} width={264} height={176} sizes="132px" className="h-[88px] w-full object-contain p-1" />
+        ) : (
+          <span className="grid h-full place-items-center text-lg font-extrabold text-navy/30">C</span>
+        )}
+        {outOfStock ? (
+          <span className="absolute right-1 top-1 rounded-full bg-[#6e726f] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-white">
+            Out of Stock
+          </span>
+        ) : null}
+      </span>
+      <span className="line-clamp-2 min-h-8 px-1.5 pt-1 text-[11px] font-semibold leading-4 text-navy">{product.title}</span>
+      {typeof product.pricePaise === "number" ? <span className="px-1.5 pb-1.5 text-[12px] font-extrabold">{formatInr(product.pricePaise)}</span> : null}
+    </Link>
+  );
+}
+
 function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: CityProfile; rain: boolean; voiceEnabled: boolean; onClose: () => void; onPincode: () => void }) {
-  const [messages, setMessages] = useState<{ from: "bot" | "me"; text: string }[]>([
-    { from: "bot", text: `Conmart ${city.name}. Ask about delivery, pincodes, orders or payment.` },
+  const [messages, setMessages] = useState<HelpMessage[]>([
+    { from: "bot", text: `Ask Conmart AI · ${city.name}. Ask about products, delivery, pincodes, orders or payment.` },
   ]);
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
@@ -316,10 +368,12 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
           messages: [...history, { role: "user", text: question }],
         }),
       });
-      const payload = (await response.json()) as { reply?: string; products?: { slug: string; title: string }[] };
-      const links = (payload.products || []).slice(0, 4).map((product) => product.title).join(" · ");
-      const answer = payload.reply || "I'll connect you to our team. Call the store number in the footer.";
-      setMessages((rows) => [...rows, { from: "bot", text: links ? `${answer}` : answer }]);
+      const payload = (await response.json()) as { reply?: string; products?: HelpProduct[]; actions?: HelpAction[] };
+      const answer = cleanHelpReply(payload.reply || "I'll connect you to our team. Call the store number in the footer.");
+      setMessages((rows) => [
+        ...rows,
+        { from: "bot", text: answer, products: (payload.products || []).slice(0, 10), actions: payload.actions || [] },
+      ]);
     } catch {
       const hit = REPLIES.find((row) => row.test.test(question));
       const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "I'll connect you to our team. Call the store number in the footer.";
@@ -328,17 +382,35 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
       setPending(false);
     }
   }
-  const chips = ["Delivery time", "Check my pincode", "Track my order", "Returns & refunds", "Payment options", "Cancel an order", "Bulk / contractor order"];
+  const chips = ["Modular kitchen", "Delivery time", "Check my pincode", "Track my order", "Returns & refunds", "Payment options", "Cancel an order", "Bulk / contractor order"];
   return (
-    <section className={`no-print fixed right-3 z-50 flex h-[min(540px,70vh)] w-[min(340px,calc(100vw-24px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20 ${voiceEnabled ? "bottom-36" : "bottom-24"}`}>
+    <section className={`no-print fixed right-3 z-50 flex h-[min(640px,78vh)] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20 ${voiceEnabled ? "bottom-36" : "bottom-24"}`} data-ask-conmart-ai="1">
       <header className="flex items-center gap-2 bg-gradient-to-r from-navy to-navy-2 px-3 py-3 text-white">
         <span className="grid h-9 w-9 place-items-center rounded-full bg-white font-extrabold text-navy">C</span>
-        <span><span className="block text-sm font-extrabold">Conmart Help</span><span className="block text-xs text-white/80">Usually replies instantly</span></span>
+        <span><span className="block text-sm font-extrabold">Ask Conmart AI</span><span className="block text-xs text-white/80">Usually replies instantly</span></span>
         <button type="button" onClick={onClose} className="ml-auto text-xl" aria-label="Close">×</button>
       </header>
       <div ref={threadRef} className="flex-1 space-y-2 overflow-auto p-3">
         {messages.map((message, index) => (
-          <p key={index} className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm ${message.from === "me" ? "ml-auto bg-coral text-white" : "bg-white"}`}>{message.text}</p>
+          <div key={index} className={`max-w-[96%] ${message.from === "me" ? "ml-auto" : ""}`}>
+            <p className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${message.from === "me" ? "bg-coral text-white" : "bg-white"}`}>{message.text}</p>
+            {message.products?.length ? (
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-1" data-chat-products="1">
+                {message.products.slice(0, 10).map((product) => (
+                  <HelpProductCard key={product.slug} product={product} />
+                ))}
+              </div>
+            ) : null}
+            {message.actions?.some((action) => action.href) ? (
+              <div className="mt-1">
+                {message.actions.filter((action) => action.href).map((action) => (
+                  <Link key={`${action.href}-${action.label}`} href={action.href || "/search"} className="inline-flex rounded-full border border-navy px-2 py-1 text-xs font-semibold text-navy">
+                    {action.label || "View all"}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </div>
         ))}
         <div className="flex flex-wrap gap-1">
           {chips.map((chip) => (
@@ -347,7 +419,7 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
         </div>
       </div>
       <form className="flex gap-2 border-t border-line p-2" onSubmit={(event) => { event.preventDefault(); if (!text.trim() || pending) return; void reply(text.trim()); setText(""); }}>
-        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Type your question..." className="h-11 flex-1 rounded-full border border-line bg-white px-3" />
+        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Ask about modular kitchen, paint..." className="h-11 flex-1 rounded-full border border-line bg-white px-3" />
         <button disabled={pending} className="grid h-11 w-11 place-items-center rounded-full bg-coral font-bold text-white">↑</button>
       </form>
     </section>

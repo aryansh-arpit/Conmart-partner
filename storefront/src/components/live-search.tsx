@@ -4,6 +4,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { formatInr } from "@/lib/money";
+import { peekSearchIndex, preloadSearchIndex, subscribeSearchIndex, suggestFromClientIndex } from "@/lib/search-index-client";
 import type { SuggestCategory, SuggestProduct } from "@/lib/search-suggest";
 
 type Payload = { categories: SuggestCategory[]; products: SuggestProduct[] };
@@ -22,6 +23,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Payload>({ categories: [], products: [] });
   const [active, setActive] = useState(-1);
+  const [indexReady, setIndexReady] = useState(false);
 
   useEffect(() => {
     let word = 0;
@@ -61,31 +63,41 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
   }, [pathname]);
 
   useEffect(() => {
+    setIndexReady(Boolean(peekSearchIndex(citySlug)));
+    const unsubscribe = subscribeSearchIndex(citySlug, (index) => setIndexReady(Boolean(index)));
+    void preloadSearchIndex(citySlug).then((index) => setIndexReady(Boolean(index)));
+    return unsubscribe;
+  }, [citySlug]);
+
+  useEffect(() => {
     const query = value.trim();
     if (query.length < 1) {
       setData({ categories: [], products: [] });
       setOpen(false);
       return;
     }
+    const index = peekSearchIndex(citySlug);
+    if (index) {
+      const found = suggestFromClientIndex(index, query, { category: categorySlug || undefined, limit: 8 });
+      setData(found);
+      if (document.activeElement === inputRef.current) setOpen(true);
+      setActive(-1);
+      return;
+    }
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      const url = `/api/search/suggest?q=${encodeURIComponent(query)}&city=${encodeURIComponent(citySlug)}${categorySlug ? `&category=${encodeURIComponent(categorySlug)}` : ""}`;
-      fetch(url, { signal: controller.signal })
-        .then((response) => response.json())
-        .then((body: Payload) => {
-          setData({ categories: body.categories || [], products: body.products || [] });
-          if (document.activeElement === inputRef.current) setOpen(true);
-          setActive(-1);
-        })
-        .catch((error: unknown) => {
-          if (error instanceof DOMException && error.name === "AbortError") return;
-        });
-    }, 150);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [value, citySlug, categorySlug]);
+    const url = `/api/search/suggest?q=${encodeURIComponent(query)}&city=${encodeURIComponent(citySlug)}${categorySlug ? `&category=${encodeURIComponent(categorySlug)}` : ""}`;
+    fetch(url, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((body: Payload) => {
+        setData({ categories: body.categories || [], products: body.products || [] });
+        if (document.activeElement === inputRef.current) setOpen(true);
+        setActive(-1);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      });
+    return () => controller.abort();
+  }, [value, citySlug, categorySlug, indexReady]);
 
   useEffect(() => {
     function onPointer(event: PointerEvent) {
@@ -160,8 +172,9 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
           {data.products.map((product, index) => {
             const optionIndex = data.categories.length + index;
             const discount = product.comparePaise && product.comparePaise > product.pricePaise;
+            const outOfStock = product.inStock === false || product.qty === 0;
             return (
-              <button key={product.id} type="button" role="option" aria-selected={active === optionIndex} onMouseEnter={() => setActive(optionIndex)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === optionIndex ? "bg-[#FDF0EC]" : ""}`}>
+              <button key={product.id} type="button" role="option" aria-selected={active === optionIndex} onMouseEnter={() => setActive(optionIndex)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === optionIndex ? "bg-[#FDF0EC]" : ""} ${outOfStock ? "opacity-60" : ""}`}>
                 {product.image ? (
                   <Image src={product.image} alt="" width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
                 ) : (
@@ -172,6 +185,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
                   <span className="block truncate text-xs text-steel">{product.brand || product.categoryName}</span>
                 </span>
                 <span className="shrink-0 text-right">
+                  {outOfStock ? <span className="mb-0.5 block text-[10px] font-extrabold uppercase tracking-wide text-steel">Out of stock</span> : null}
                   <span className="block text-sm font-extrabold">{formatInr(product.pricePaise)}</span>
                   {discount ? <span className="block text-xs text-[#9A9E9B] line-through">{formatInr(product.comparePaise || 0)}</span> : null}
                 </span>

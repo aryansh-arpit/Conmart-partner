@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CategoryLiveCount } from "@/components/category-live-count";
 import { CategoryLiveResults } from "@/components/category-live-results";
 import { CategoryLiveSearch } from "@/components/category-live-search";
 import { ChipScroller } from "@/components/chip-scroller";
@@ -64,7 +65,7 @@ export function CatalogBrowser({
       <div className="scroll-mt-32">
         <h1 className="display scroll-mt-32 text-3xl leading-snug text-navy md:text-4xl">{title}</h1>
         {description ? <p className="mt-1 max-w-3xl text-sm leading-5 text-steel">{description}</p> : null}
-        <p className="mt-1 text-xs text-steel">{ordered.length} products</p>
+        {feed.scope === "category" ? <CategoryLiveCount initial={ordered.length} /> : <p className="mt-1 text-xs text-steel">{ordered.length} products</p>}
       </div>
       {feed.scope === "category" ? (
         <CategoryLiveSearch path={path} query={query} citySlug={citySlug} categorySlug={feed.slug} categoryName={title} />

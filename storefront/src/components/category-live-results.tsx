@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { InfiniteProductGrid } from "@/components/infinite-product-grid";
 import { listingFeedHref, listingRequestUrl, parseListingPayload, type ListingCard } from "@/lib/infinite-scroll";
 import type { ListingQuery } from "@/lib/listing";
+import { categoryListingFromIndex, listingCardsFromIndex, peekSearchIndex, preloadSearchIndex } from "@/lib/search-index-client";
+
+type LiveDetail = { q?: string; grid?: { products: ListingCard[]; total: number } | null };
 
 export function CategoryLiveResults({
   slug,
@@ -36,16 +39,47 @@ export function CategoryLiveResults({
   }, [query.q, initialProducts, initialTotal]);
 
   useEffect(() => {
+    void preloadSearchIndex(citySlug);
+  }, [citySlug]);
+
+  useEffect(() => {
     function onTyped(event: Event) {
-      const next = (event as CustomEvent<string>).detail;
-      if (typeof next === "string") setQ(next);
+      const detail = (event as CustomEvent<LiveDetail | string>).detail;
+      if (typeof detail === "string") {
+        setQ(detail);
+        return;
+      }
+      if (!detail || typeof detail !== "object") return;
+      const next = typeof detail.q === "string" ? detail.q : "";
+      setQ(next);
+      if (detail.grid) {
+        setProducts(detail.grid.products);
+        setTotal(detail.grid.total);
+        window.dispatchEvent(new CustomEvent("conmart:category-count", { detail: detail.grid.total }));
+        return;
+      }
+      const index = peekSearchIndex(citySlug);
+      if (index) {
+        const grid = next ? listingCardsFromIndex(index, next, slug) : categoryListingFromIndex(index, slug);
+        setProducts(grid.products);
+        setTotal(grid.total);
+        window.dispatchEvent(new CustomEvent("conmart:category-count", { detail: grid.total }));
+      }
     }
     window.addEventListener("conmart:category-q", onTyped);
     return () => window.removeEventListener("conmart:category-q", onTyped);
-  }, []);
+  }, [citySlug, slug]);
 
   useEffect(() => {
     if (q === query.q) return;
+    const index = peekSearchIndex(citySlug);
+    if (index) {
+      const grid = q ? listingCardsFromIndex(index, q, slug) : categoryListingFromIndex(index, slug);
+      setProducts(grid.products);
+      setTotal(grid.total);
+      window.dispatchEvent(new CustomEvent("conmart:category-count", { detail: grid.total }));
+      return;
+    }
     const controller = new AbortController();
     const href = listingFeedHref({ scope: "category", slug, city: citySlug, query: { ...query, q, page: 1 } });
     fetch(listingRequestUrl(href, 1), { signal: controller.signal, headers: { accept: "application/json" }, cache: "no-store" })
@@ -55,6 +89,7 @@ export function CategoryLiveResults({
         if (!payload) return;
         setProducts(payload.products);
         setTotal(payload.total);
+        window.dispatchEvent(new CustomEvent("conmart:category-count", { detail: payload.total }));
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;

@@ -187,10 +187,11 @@ export function sortListing(items: ListingItem[], sort: SortKey): ListingItem[] 
     if (sort === "price_desc") return b.pricePaise - a.pricePaise || a.name.localeCompare(b.name);
     if (sort === "newest") return b.id - a.id;
     if (sort === "discount") return discountRatio(b) - discountRatio(a) || a.pricePaise - b.pricePaise;
+    const stock = Number(b.qty > 0 || b.listing === "custom") - Number(a.qty > 0 || a.listing === "custom");
+    if (stock) return stock;
     const rank = (b.searchRank || 0) - (a.searchRank || 0);
     if (rank) return rank;
-    const stock = Number(b.qty > 0 || b.listing === "custom") - Number(a.qty > 0 || a.listing === "custom");
-    return stock || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name);
+    return Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name);
   });
   return copy;
 }

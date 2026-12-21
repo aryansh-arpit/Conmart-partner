@@ -3,27 +3,54 @@
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { keepSearchFocus, useMobileSearch } from "@/components/mobile-search-mode";
+import { ProductCard } from "@/components/product-card";
 import { formatInr } from "@/lib/money";
-import { peekSearchIndex, preloadSearchIndex, subscribeSearchIndex, suggestFromClientIndex } from "@/lib/search-index-client";
+import { listingCardsFromIndex, peekSearchIndex, preloadSearchIndex, subscribeSearchIndex, suggestFromClientIndex } from "@/lib/search-index-client";
+import type { ListingCard } from "@/lib/infinite-scroll";
 import type { SuggestCategory, SuggestProduct } from "@/lib/search-suggest";
 
 type Payload = { categories: SuggestCategory[]; products: SuggestProduct[] };
 
 const WORDS = ["cement", "tiles", "wires", "TMT bars", "paint", "pipes", "plywood", "switches", "sand", "bricks"];
 
+function cardsFromSuggest(products: SuggestProduct[]): ListingCard[] {
+  return products.map((product) => ({
+    id: product.id,
+    slug: product.slug,
+    name: product.title,
+    pricePaise: product.pricePaise,
+    comparePaise: product.comparePaise,
+    image: product.image,
+    variantId: product.id,
+    listing: "priced",
+    qty: product.qty ?? (product.inStock === false ? 0 : 1),
+    cartQty: 0,
+  }));
+}
+
 export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: boolean; citySlug: string; onOpenChange?: (open: boolean) => void }) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchUi = useMobileSearch();
   const categorySlug = pathname.startsWith("/c/") ? pathname.slice(3).split("/")[0] || "" : "";
   const root = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const blurTimer = useRef(0);
   const listId = useId();
   const [value, setValue] = useState("");
   const [placeholder, setPlaceholder] = useState("Search for cement");
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [session, setSession] = useState(false);
   const [data, setData] = useState<Payload>({ categories: [], products: [] });
+  const [cards, setCards] = useState<ListingCard[]>([]);
   const [active, setActive] = useState(-1);
   const [indexReady, setIndexReady] = useState(false);
+  const mobile = Boolean(compact && searchUi?.mobile);
+  const searchPage = pathname === "/search";
+  const pinned = mobile && (session || focused || searchPage);
+  const setGlobalActive = searchUi?.setGlobalActive;
 
   useEffect(() => {
     let word = 0;
@@ -54,11 +81,19 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
   }, [open, onOpenChange]);
 
   useEffect(() => {
+    if (!compact) return;
+    setGlobalActive?.(pinned);
+    return () => setGlobalActive?.(false);
+  }, [compact, pinned, setGlobalActive]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (pathname === "/search" || pathname.startsWith("/c/")) setValue(params.get("q") || "");
     else {
       setValue("");
       setOpen(false);
+      setSession(false);
+      setFocused(false);
     }
   }, [pathname]);
 
@@ -73,13 +108,15 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     const query = value.trim();
     if (query.length < 1) {
       setData({ categories: [], products: [] });
+      setCards([]);
       setOpen(false);
       return;
     }
     const index = peekSearchIndex(citySlug);
     if (index) {
-      const found = suggestFromClientIndex(index, query, { category: categorySlug || undefined, limit: 8 });
+      const found = suggestFromClientIndex(index, query, { category: categorySlug || undefined, limit: mobile ? 12 : 8 });
       setData(found);
+      setCards(listingCardsFromIndex(index, query, categorySlug).products.slice(0, 12));
       if (document.activeElement === inputRef.current) setOpen(true);
       setActive(-1);
       return;
@@ -89,7 +126,9 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     fetch(url, { signal: controller.signal })
       .then((response) => response.json())
       .then((body: Payload) => {
-        setData({ categories: body.categories || [], products: body.products || [] });
+        const products = body.products || [];
+        setData({ categories: body.categories || [], products });
+        setCards(cardsFromSuggest(products));
         if (document.activeElement === inputRef.current) setOpen(true);
         setActive(-1);
       })
@@ -97,7 +136,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
         if (error instanceof DOMException && error.name === "AbortError") return;
       });
     return () => controller.abort();
-  }, [value, citySlug, categorySlug, indexReady]);
+  }, [value, citySlug, categorySlug, indexReady, mobile]);
 
   useEffect(() => {
     function onPointer(event: PointerEvent) {
@@ -118,9 +157,25 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     router.push(href);
   }
 
+  function exitSearch() {
+    window.clearTimeout(blurTimer.current);
+    setOpen(false);
+    setFocused(false);
+    setSession(false);
+    inputRef.current?.blur();
+    if (searchPage) {
+      if (window.history.length > 1) router.back();
+      else router.push("/");
+      return;
+    }
+    setValue("");
+    setGlobalActive?.(false);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       setOpen(false);
+      if (pinned) exitSearch();
       return;
     }
     if (!open) return;
@@ -136,9 +191,16 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     }
   }
 
+  const showMobileResults = pinned && Boolean(value.trim()) && (focused || session || open);
+
   return (
-    <div ref={root} className={`relative z-50 ${compact ? "" : "min-w-0 flex-1"}`}>
-      <form action={categorySlug ? `/c/${categorySlug}` : "/search"} className={`flex items-center bg-paper ${compact ? "h-12 rounded-xl border border-line" : "h-[46px] rounded-xl border-[1.5px] border-line focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]"}`}>
+    <div ref={root} className={`relative z-50 ${compact ? "" : "min-w-0 flex-1"}`} data-global-search={compact ? "compact" : "desktop"}>
+      <form action={categorySlug ? `/c/${categorySlug}` : "/search"} className={`flex items-center bg-paper ${compact ? "h-12 rounded-xl border border-line" : "h-[46px] rounded-xl border-[1.5px] border-line focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]"} ${pinned ? "rounded-none border-x-0 border-t-0 bg-white" : ""}`}>
+        {pinned ? (
+          <button type="button" aria-label={searchPage ? "Back" : "Close search"} className="grid h-11 w-11 shrink-0 place-items-center text-xl font-semibold text-navy" onPointerDown={keepSearchFocus} onClick={exitSearch}>
+            {"<"}
+          </button>
+        ) : null}
         <input
           ref={inputRef}
           name="q"
@@ -150,15 +212,57 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
           autoComplete="off"
           aria-label="Search"
           placeholder={placeholder}
+          data-global-search-input={compact ? "1" : undefined}
           onChange={(event) => setValue(event.target.value)}
-          onFocus={() => { if (value.trim()) setOpen(true); }}
+          onFocus={() => {
+            window.clearTimeout(blurTimer.current);
+            setFocused(true);
+            setSession(true);
+            if (value.trim()) setOpen(true);
+          }}
+          onBlur={() => {
+            blurTimer.current = window.setTimeout(() => {
+              if (root.current?.contains(document.activeElement)) return;
+              setFocused(false);
+            }, 120);
+          }}
           onKeyDown={onKeyDown}
           className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-[#8C918D]"
         />
-        {compact ? <a href="/search" aria-label="Filter" className="grid h-11 w-11 place-items-center text-steel">☰</a> : null}
-        <button aria-label="Search" className="grid h-11 w-11 place-items-center text-steel">⌕</button>
+        {compact && value ? (
+          <button type="button" aria-label="Clear search" className="grid h-11 w-11 place-items-center text-xl text-steel" onPointerDown={keepSearchFocus} onClick={() => { setValue(""); setOpen(false); inputRef.current?.focus(); }}>
+            ×
+          </button>
+        ) : compact && !pinned ? <a href="/search" aria-label="Filter" className="grid h-11 w-11 place-items-center text-steel">☰</a> : null}
+        {pinned ? null : <button aria-label="Search" className="grid h-11 w-11 place-items-center text-steel">⌕</button>}
       </form>
-      {open ? (
+      {showMobileResults ? (
+        <div id={listId} role="listbox" data-mobile-search-results="global" className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto bg-paper px-3 pb-6 pt-2" style={{ top: "calc(52px + env(safe-area-inset-top, 0px))" }}>
+          {data.categories.length ? (
+            <div className="mb-2 flex gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none]">
+              {data.categories.map((category, index) => (
+                <button key={category.id} type="button" role="option" aria-selected={active === index} onPointerDown={keepSearchFocus} onMouseEnter={() => setActive(index)} onClick={() => go(`/c/${category.slug}`)} className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold ${active === index ? "border-navy bg-[#E7F2F1] text-navy" : "border-line bg-white"}`}>
+                  {category.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {cards.length ? (
+            <div className="cm-product-grid" data-mobile-search-cards="1">
+              {cards.map((product) => (
+                <div key={product.id}>
+                  <ProductCard {...product} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="px-1 py-2 text-sm text-steel">No matches for “{value.trim()}”.</p>
+          )}
+          <button type="button" role="option" aria-selected={active === options.length - 1} onPointerDown={keepSearchFocus} onClick={() => go(categorySlug ? `/c/${categorySlug}?q=${encodeURIComponent(value.trim())}` : `/search?q=${encodeURIComponent(value.trim())}`)} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl bg-white px-3 text-sm font-bold text-coral-dk">
+            See all results for “{value.trim()}”
+          </button>
+        </div>
+      ) : open && !pinned ? (
         <div id={listId} role="listbox" className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[min(50vh,360px)] overflow-y-auto rounded-2xl border border-line bg-white py-2 shadow-[0_10px_26px_rgba(20,32,28,.12)]">
           {data.categories.length ? (
             <div className="flex flex-wrap gap-1 px-2 pb-2">

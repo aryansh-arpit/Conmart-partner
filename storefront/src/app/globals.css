@@ -250,6 +250,61 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 .cm-cat-on { background: #e5f3f2; color: #0f6b68; }
 .cm-cat-off { background: #f8ebe7; color: #b8422b; }
 
+@media (max-width: 767px) {
+  .cm-shop[data-mobile-search="global"] .cm-notice,
+  .cm-shop[data-mobile-search="global"] .cm-header-row,
+  .cm-shop[data-mobile-search="global"] .cm-pin,
+  .cm-shop[data-mobile-search="global"] .cm-tabbar,
+  .cm-shop[data-mobile-search="global"] .cm-help-fab,
+  .cm-shop:has([data-search-page]) .cm-notice,
+  .cm-shop:has([data-search-page]) .cm-header-row,
+  .cm-shop:has([data-search-page]) .cm-pin,
+  .cm-shop:has([data-search-page]) .cm-tabbar,
+  .cm-shop:has([data-search-page]) .cm-help-fab {
+    display: none !important;
+  }
+  .cm-shop[data-mobile-search="global"] .cm-header,
+  .cm-shop:has([data-search-page]) .cm-header {
+    top: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    background: #fff;
+  }
+  .cm-shop[data-mobile-search="global"] .cm-header-search,
+  .cm-shop:has([data-search-page]) .cm-header-search {
+    padding-bottom: 8px;
+    padding-top: 4px;
+  }
+  .cm-shop[data-mobile-search="category"] .cm-notice,
+  .cm-shop[data-mobile-search="category"] .cm-header,
+  .cm-shop[data-mobile-search="category"] .cm-pin,
+  .cm-shop[data-mobile-search="category"] .cm-tabbar,
+  .cm-shop[data-mobile-search="category"] .cm-help-fab,
+  .cm-shop[data-mobile-search="category"] [data-catalog-heading],
+  .cm-shop[data-mobile-search="category"] [data-category-chips],
+  .cm-shop[data-mobile-search="category"] [data-mobile-filters],
+  .cm-shop[data-mobile-search="category"] #catalog-filters {
+    display: none !important;
+  }
+  .cm-shop[data-mobile-search="category"] .cm-category-search-pin {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    margin-left: -16px;
+    margin-right: -16px;
+    padding: calc(4px + env(safe-area-inset-top, 0px)) 12px 8px;
+    background: #fff;
+  }
+  .cm-shop:has([data-search-page]) [data-catalog-heading],
+  .cm-shop:has([data-search-page]) #catalog-filters {
+    display: none !important;
+  }
+  .cm-shop[data-mobile-search="global"] .cm-page,
+  .cm-shop:has([data-search-page]) .cm-page,
+  .cm-shop[data-mobile-search="category"] .cm-page {
+    padding-top: 0;
+  }
+}
+
 @media print {
   .no-print { display: none !important; }
   body { background: white; }

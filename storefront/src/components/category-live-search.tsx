@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { keepSearchFocus, useMobileSearch } from "@/components/mobile-search-mode";
 import { formatInr } from "@/lib/money";
 import { listingHref, type ListingQuery } from "@/lib/listing";
 import { categoryListingFromIndex, listingCardsFromIndex, peekSearchIndex, preloadSearchIndex, subscribeSearchIndex, suggestFromClientIndex } from "@/lib/search-index-client";
@@ -24,19 +25,30 @@ export function CategoryLiveSearch({
   categoryName: string;
 }) {
   const router = useRouter();
+  const searchUi = useMobileSearch();
   const root = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const blurTimer = useRef(0);
   const listId = useId();
   const [value, setValue] = useState(query.q);
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Payload>({ categories: [], products: [] });
   const [active, setActive] = useState(-1);
   const [indexReady, setIndexReady] = useState(false);
+  const [focusedNow, setFocusedNow] = useState(false);
   const focused = useRef(false);
+  const mobile = Boolean(searchUi?.mobile);
+  const pinned = mobile && (focusedNow || Boolean(value.trim()));
+  const setCategoryActive = searchUi?.setCategoryActive;
 
   useEffect(() => {
     if (!focused.current) setValue(query.q);
   }, [query.q]);
+
+  useEffect(() => {
+    setCategoryActive?.(pinned);
+    return () => setCategoryActive?.(false);
+  }, [pinned, setCategoryActive]);
 
   useEffect(() => {
     setIndexReady(Boolean(peekSearchIndex(citySlug)));
@@ -105,14 +117,25 @@ export function CategoryLiveSearch({
     router.push(href);
   }
 
+  function exitSearch() {
+    window.clearTimeout(blurTimer.current);
+    focused.current = false;
+    setFocusedNow(false);
+    setValue("");
+    setOpen(false);
+    inputRef.current?.blur();
+    setCategoryActive?.(false);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       setOpen(false);
+      if (pinned) exitSearch();
       return;
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      if (open && active >= 0 && options[active]) go(options[active].href);
+      if (open && active >= 0 && options[active] && !pinned) go(options[active].href);
       else window.history.replaceState(window.history.state, "", listingHref(path, query, { q: value.trim(), page: 1 }));
       return;
     }
@@ -127,8 +150,13 @@ export function CategoryLiveSearch({
   }
 
   return (
-    <div ref={root} className="relative z-20 min-h-12">
-      <div className="flex h-12 items-center rounded-xl border border-line bg-white focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]">
+    <div ref={root} className={`relative z-20 min-h-12 ${pinned ? "cm-category-search-pin" : ""}`} data-category-search={pinned ? "pinned" : "idle"}>
+      <div className={`flex h-12 items-center rounded-xl border border-line bg-white focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)] ${pinned ? "rounded-none border-x-0" : ""}`}>
+        {pinned ? (
+          <button type="button" aria-label="Exit category search" className="grid h-11 w-11 shrink-0 place-items-center text-xl font-semibold text-navy" onPointerDown={keepSearchFocus} onClick={exitSearch}>
+            {"<"}
+          </button>
+        ) : null}
         <input
           ref={inputRef}
           value={value}
@@ -139,21 +167,33 @@ export function CategoryLiveSearch({
           autoComplete="off"
           aria-label={`Search in ${categoryName}`}
           placeholder={`Search in ${categoryName}`}
+          data-category-search-input="1"
           onChange={(event) => setValue(event.target.value)}
-          onFocus={() => { focused.current = true; if (value.trim()) setOpen(true); }}
-          onBlur={() => { focused.current = false; }}
+          onFocus={() => {
+            window.clearTimeout(blurTimer.current);
+            focused.current = true;
+            setFocusedNow(true);
+            if (value.trim()) setOpen(true);
+          }}
+          onBlur={() => {
+            blurTimer.current = window.setTimeout(() => {
+              if (root.current?.contains(document.activeElement)) return;
+              focused.current = false;
+              setFocusedNow(false);
+            }, 120);
+          }}
           onKeyDown={onKeyDown}
           className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-[#8C918D]"
         />
         {value ? (
-          <button type="button" aria-label="Clear search" className="grid h-11 w-11 place-items-center text-steel" onClick={() => { setValue(""); setOpen(false); }}>
+          <button type="button" aria-label="Clear search" className="grid h-11 w-11 place-items-center text-steel" onPointerDown={keepSearchFocus} onClick={() => { setValue(""); setOpen(false); inputRef.current?.focus(); }}>
             ×
           </button>
         ) : (
           <span className="grid h-11 w-11 place-items-center text-steel" aria-hidden>⌕</span>
         )}
       </div>
-      {open && value.trim() ? (
+      {open && value.trim() && !pinned ? (
         <div id={listId} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[min(50vh,360px)] overflow-y-auto rounded-2xl border border-line bg-white py-2 shadow-[0_10px_26px_rgba(20,32,28,.12)]">
           {data.products.map((product, index) => {
             const discount = product.comparePaise && product.comparePaise > product.pricePaise;

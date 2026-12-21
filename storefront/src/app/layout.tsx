@@ -1,15 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import { Pwa } from "@/components/pwa";
+import { HOME_DESCRIPTION, HOME_TITLE, SITE_ORIGIN } from "@/lib/seo";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const hindi = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: "500", variable: "--font-devanagari", display: "swap", preload: false });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_BASE_URL || "https://conmart.in"),
-  title: { default: "Conmart — materials in 60 minutes", template: "%s · Conmart" },
-  description: "Construction materials delivered in about 60 minutes. Cement, steel, sand, bricks, tiles, plumbing, electrical and paint. Lucknow first.",
+  metadataBase: new URL(SITE_ORIGIN),
+  title: { default: HOME_TITLE, template: "%s · Conmart" },
+  description: HOME_DESCRIPTION,
   applicationName: "Conmart",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Conmart", statusBarStyle: "black-translucent" },

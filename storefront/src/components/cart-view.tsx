@@ -217,7 +217,7 @@ export function CartView({
           const atMax = line.qty >= max;
           return (
             <div key={line.itemId} data-testid="cart-line" className="flex gap-3 rounded-2xl border border-line bg-white p-3">
-              {line.imageSrc ? <img src={line.imageSrc} alt="" className="h-20 w-20 rounded-xl object-cover" /> : null}
+              {line.imageSrc ? <img src={line.imageSrc} alt={line.name || "Product"} className="h-20 w-20 rounded-xl object-cover" /> : null}
               <div className="min-w-0 flex-1">
                 <Link href={`/p/${line.slug}`} className="font-semibold">{line.name}</Link>
                 {line.shadeCode ? (

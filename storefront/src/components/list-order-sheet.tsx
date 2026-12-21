@@ -507,7 +507,7 @@ export function ListOrderSheet({
                       {match?.imageUrl ? (
                         // Absolute API image URLs are not always in next/image remotePatterns.
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={match.imageUrl} alt="" width={56} height={56} className="h-14 w-14 rounded-lg object-contain" />
+                        <img src={match.imageUrl} alt={match.name || "Product"} width={56} height={56} className="h-14 w-14 rounded-lg object-contain" />
                       ) : (
                         <span className="grid h-14 w-14 place-items-center rounded-lg bg-paper text-sm font-bold text-navy">C</span>
                       )}

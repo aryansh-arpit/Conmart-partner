@@ -87,7 +87,7 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
                   >
                     {kind === "pill" ? null : member?.image && (kind === "finish" || kind === "colour") ? (
                       <span className="relative h-10 w-10 overflow-hidden rounded-md border border-line bg-white">
-                        <StorefrontImage src={member.image} alt="" width={80} height={80} className="h-full w-full object-contain" />
+                        <StorefrontImage src={member.image} alt={member.name || value} width={80} height={80} className="h-full w-full object-contain" />
                         {active ? <span className="absolute right-0 top-0 bg-navy px-1 text-[10px] text-white">✓</span> : null}
                       </span>
                     ) : kind === "colour" ? (

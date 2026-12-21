@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { IMAGE_CREDITS, LICENCE_URLS, WIKIMEDIA_COMMONS_URL, commonsFileLabel, type ImageCredit } from "@/lib/image-credits";
+import { canonicalUrl } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Image credits",
   description: "Attribution for category photos from Wikimedia Commons used on Conmart.",
+  alternates: { canonical: canonicalUrl("/image-credits") },
 };
 
 const linkClass = "font-semibold text-navy underline decoration-navy/30 underline-offset-2 break-words [overflow-wrap:anywhere]";

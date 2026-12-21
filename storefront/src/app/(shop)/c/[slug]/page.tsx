@@ -2,21 +2,32 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBrowser } from "@/components/catalog-browser";
 import { CategorySignals } from "@/components/commerce-events";
+import { JsonLd } from "@/components/json-ld";
 import { loadCategoryShelf } from "@/lib/catalog-shelf";
 import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
 import { parseListingQuery } from "@/lib/listing";
 import { cityProfile } from "@/lib/city-ui";
 import { categoryAndDescendantIds, categoryChildren, categoryNode, facetDefsFor } from "@/lib/read";
+import { breadcrumbJsonLd, categoryCrumbs, categorySeo, pageMetadata } from "@/lib/seo";
+import { categoryActiveProductCount } from "@/lib/seo-catalog";
 import { shopContext } from "@/lib/shop-context";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const category = categoryNode(slug);
   if (!category) return { title: "Category" };
-  return {
-    title: category.name,
-    description: `Buy ${category.name} from Conmart. Delivery time depends on your pincode.`,
-  };
+  const seo = categorySeo({
+    slug: category.slug,
+    name: category.name,
+    parentSlug: category.parentSlug,
+    activeProducts: categoryActiveProductCount(category.id),
+  });
+  return pageMetadata({
+    title: seo.title,
+    description: seo.description,
+    path: `/c/${category.slug}`,
+    robots: seo.robots,
+  });
 }
 
 export default async function CategoryPage({
@@ -55,6 +66,7 @@ export default async function CategoryPage({
   return (
     <>
     <CategorySignals slug={category.slug} name={category.name} query={query.q} />
+    <JsonLd data={breadcrumbJsonLd(categoryCrumbs(category))} />
     <CatalogBrowser
       path={`/c/${slug}`}
       title={category.name}

@@ -24,9 +24,10 @@ test("image banners without a CTA omit the caption overlay", () => {
     }),
   );
   assert.match(html, /src="\/hero\.jpg"/);
-  assert.equal(html.includes("Designed hero"), false);
+  assert.match(html, /alt="Designed hero - Conmart site delivery in Lucknow"/);
   assert.equal(html.includes("Hidden copy"), false);
   assert.equal(html.includes("from-black/70"), false);
+  assert.equal(html.includes("<p"), false);
 });
 
 test("image banners with a CTA still show the overlay", () => {

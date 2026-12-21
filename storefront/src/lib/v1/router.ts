@@ -49,6 +49,7 @@ import { suggestCatalog, type SuggestProduct } from "../search-suggest";
 import { searchIndexHttpResponse } from "../search-index";
 import { readSuggestQuery, runSuggestQuery } from "../suggest-api";
 import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
+import { answerChatQuestionLive, latestChatQuestion, readChatTurns } from "../chat-search";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
@@ -301,6 +302,41 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         limit,
         cleanedQuery: found.cleanedQuery,
         expandedTerms: found.expandedTerms,
+      });
+    }
+
+    if (key === "GET chat" || key === "POST chat") {
+      const ip = await clientIp();
+      if (!rateLimit(`chat:${ip}`, 40, 10 * 60 * 1000)) {
+        return apiRateLimited(`chat:${ip}`, "Too many questions. Try again later.");
+      }
+      const body = method === "POST" ? await readJson(request, 24_000) : {};
+      const q = method === "GET" ? String(url.searchParams.get("q") || "").trim().slice(0, 800) : latestChatQuestion(body);
+      if (!q) return apiError("invalid", "Send a question.", 400);
+      const requested = String((method === "GET" ? url.searchParams.get("city") : body.city || body.citySlug) || url.searchParams.get("city") || "")
+        .replace(/[^a-z0-9-]/gi, "")
+        .slice(0, 40);
+      const city = cityBySlug(requested || null);
+      if ("error" in city) return apiError("city", city.error, 404);
+      const history = readChatTurns(body.messages || body.history);
+      const result = await answerChatQuestionLive(q, {
+        citySlug: city.slug,
+        cityName: city.name,
+        rain: body.rain === true,
+        history,
+      });
+      return apiOk({
+        reply: result.reply,
+        products: result.products.map((product) => ({
+          ...product,
+          image: product.imageUrl || product.image || null,
+          imageUrl: product.imageUrl || product.image || null,
+        })),
+        shades: result.shades || [],
+        actions: [],
+        cleanedQuery: result.cleanedQuery,
+        expandedTerms: result.expandedTerms,
+        city: { id: city.id, slug: city.slug, name: city.name },
       });
     }
 

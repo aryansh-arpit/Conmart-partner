@@ -40,7 +40,90 @@ export function openApiDocument() {
       "/categories": { get: op("Category tree roots") },
       "/categories/{slug}": { get: op("One category, its children, and products from that category plus every descendant subcategory. Query limit (default 48, max 100) and offset. data.total is the unpaged count. imageUrl is absolute or null.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
       "/products/{slug}": { get: op("Product detail. Includes shadePicker, shadeRequired, and shades ({ id, shadeCode, shadeName, hex, family, popular, pricePaise, comparePaise, available }). When shadePicker is set, shades are returned even if shadeRequired is false.", { parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }] }) },
-      "/search": { get: op("Catalog search. Query q, page (default 1) and limit (default 20, max 50). data.total is the unpaged product count. Hindi, Hinglish, and Lucknow trade synonyms expand the query (commode/kamod -> WC/EWC/water closet, toti/nal -> bib cock/faucet, kabja -> hinge, sariya -> TMT, desi seat -> Orissa pan, and the rest of the search synonym list). Question filler such as hai/kya is stripped. data.cleanedQuery and data.expandedTerms describe that expansion. Short tokens such as wc, tmt, tap, int, ply, fan and sand match as whole words. Exact catalog matches rank above synonym matches. Typeahead is GET /search/suggest. Product imageUrl is absolute or null.") },
+      "/search": { get: op("Catalog search. Query q, page (default 1) and limit (default 20, max 50). data.total is the unpaged product count. Hindi, Hinglish, and Lucknow trade synonyms expand the query (commode/kamod -> WC/EWC/water closet, toti/nal -> bib cock/faucet, kabja -> hinge, sariya -> TMT, desi seat -> Orissa pan, and the rest of the search synonym list). Question filler such as hai/kya is stripped. data.cleanedQuery and data.expandedTerms describe that expansion. Short tokens such as wc, tmt, tap, int, ply, fan and sand match as whole words. Exact catalog matches rank above synonym matches. Typeahead is GET /search/suggest. Instant client search uses GET /search/index. Product imageUrl is absolute or null.") },
+      "/search/index": {
+        get: op(
+          "Compact per-city search index for instant client-side catalog search. Query city (optional city slug, default first open city). data.products[]: id, slug, name, brand, sku, categorySlugs, categoryName, pricePaise, mrpPaise, imageUrl, inStock, groupId, haystack, plus storefront fields image, variantId, listing, qty, shadeRequired, optionCount. data.categories[]: id, slug, name, parentId, descendantSlugs so clients can filter a parent category and every subcategory locally. data.synonyms[]: id, terms for Hinglish expansion (toti, commode, kabja, and the rest of the dictionary, including custom admin groups). Unknown city returns 404. Responses include ETag and Cache-Control: public, max-age=60, stale-while-revalidate=300. Send If-None-Match to receive 304 Not Modified. Same { ok, data } envelope and CORS as the other v1 routes. No auth.",
+          {
+            parameters: [
+              { name: "city", in: "query", required: false, schema: { type: "string", example: "lucknow" }, description: "City slug. Defaults to the first open city." },
+            ],
+            responses: {
+              "200": {
+                description: "JSON envelope { ok, data }",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      required: ["ok", "data"],
+                      properties: {
+                        ok: { type: "boolean", example: true },
+                        data: {
+                          type: "object",
+                          required: ["city", "generatedAt", "products", "categories", "synonyms"],
+                          properties: {
+                            city: {
+                              type: "object",
+                              properties: { id: { type: "integer" }, slug: { type: "string" }, name: { type: "string" } },
+                            },
+                            generatedAt: { type: "string" },
+                            products: {
+                              type: "array",
+                              items: {
+                                type: "object",
+                                properties: {
+                                  id: { type: "integer" },
+                                  slug: { type: "string" },
+                                  name: { type: "string" },
+                                  brand: { type: "string" },
+                                  sku: { type: "string" },
+                                  categorySlugs: { type: "array", items: { type: "string" } },
+                                  categoryName: { type: "string" },
+                                  pricePaise: { type: "integer" },
+                                  mrpPaise: { type: "integer", nullable: true },
+                                  imageUrl: { type: "string", nullable: true },
+                                  inStock: { type: "boolean" },
+                                  groupId: { type: "integer", nullable: true },
+                                  haystack: { type: "string" },
+                                },
+                              },
+                            },
+                            categories: {
+                              type: "array",
+                              items: {
+                                type: "object",
+                                properties: {
+                                  id: { type: "integer" },
+                                  slug: { type: "string" },
+                                  name: { type: "string" },
+                                  parentId: { type: "integer", nullable: true },
+                                  descendantSlugs: { type: "array", items: { type: "string" } },
+                                },
+                              },
+                            },
+                            synonyms: {
+                              type: "array",
+                              items: {
+                                type: "object",
+                                properties: {
+                                  id: { type: "string" },
+                                  terms: { type: "array", items: { type: "string" } },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              "304": { description: "Not Modified. If-None-Match matched the current ETag." },
+              "404": { description: "Unknown city." },
+            },
+          },
+        ),
+      },
       "/search/suggest": {
         get: op(
           "Realtime typeahead suggestions. Query q (partial prefixes such as \"Action te\" match \"Action Tesa\"; Hinglish synonyms such as comm/toti expand), city (optional city slug, default first open city), category (optional category slug; a parent slug includes every descendant subcategory), and limit (default 8, max 20). Empty or whitespace q returns empty categories/products with total 0. data.products[]: id, slug, title, brand, image, imageUrl, pricePaise, comparePaise, categoryName. data.categories[]: id, slug, name. Also returns city, query, category, total, limit, cleanedQuery, expandedTerms. Same { ok, data } envelope and CORS as the other v1 routes. No auth.",

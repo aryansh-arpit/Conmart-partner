@@ -46,6 +46,7 @@ import {
   VOICE_ORDER_PARSE_WINDOW_MS,
 } from "../security";
 import { suggestCatalog, type SuggestProduct } from "../search-suggest";
+import { searchIndexHttpResponse } from "../search-index";
 import { readSuggestQuery, runSuggestQuery } from "../suggest-api";
 import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
@@ -221,6 +222,13 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const response = apiOk(homePayload(city.slug, "app", true));
       response.headers.set("Cache-Control", "public, max-age=60");
       return response;
+    }
+
+    if (key === "GET search/index") {
+      const requested = (url.searchParams.get("city") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+      const city = cityBySlug(requested || null);
+      if ("error" in city) return apiError("city", city.error, 404);
+      return searchIndexHttpResponse(request, city.slug);
     }
 
     if (key === "GET search/suggest") {

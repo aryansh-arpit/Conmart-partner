@@ -7,6 +7,7 @@ import { LoginProvider, useLogin } from "@/components/customer-login";
 import { CartClearProvider, ClearCartButton, useCartClear } from "@/components/clear-cart";
 import { PageContainer } from "@/components/page-container";
 import { LiveSearch } from "@/components/live-search";
+import { SearchIndexPreload } from "@/components/search-index-preload";
 import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-sheet";
 import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet";
 import { checkPincode } from "@/lib/actions/store";
@@ -177,6 +178,7 @@ function ShopChromeInner({
             <button type="button" aria-label="Dismiss notice" onClick={() => setNotice(false)} className="absolute right-3 top-1/2 -translate-y-1/2">×</button>
           </div>
         ) : null}
+        <SearchIndexPreload citySlug={city.slug} />
         <header className={`no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen ? "z-50" : "z-30"}`}>
           <div className="cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
             <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>

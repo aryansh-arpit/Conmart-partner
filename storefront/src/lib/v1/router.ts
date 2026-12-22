@@ -630,7 +630,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         return alertsJson(listRiderAlerts(rider.id, readAlertCursor(url)));
       }
       if (key === "POST rider/push-tokens" || key === "DELETE rider/push-tokens") {
-        return riderPushTokens(request, rider.id, method === "DELETE");
+        return await riderPushTokens(request, rider.id, method === "DELETE");
       }
       if (method === "GET" && parts[1] === "orders" && parts[2] && !parts[3]) {
         const job = riderJob(rider.id, num(parts[2]));
@@ -715,9 +715,16 @@ async function optionalToken(request: Request, cookieName: string): Promise<stri
 async function riderPushTokens(request: Request, riderId: number, remove: boolean): Promise<Response> {
   const header = request.headers.get("authorization") || "";
   if (!/^Bearer\s+\S+/i.test(header)) return apiError("unauthorized", "Rider sign-in required.", 401);
-  if (!rateLimit(`fcm-token:${requestIp(request)}`, 30, 15 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
-  if (!rateLimit(`fcm-token:rider:${riderId}`, 40, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
-  const body = await readJson(request);
+  if (!rateLimit(`fcm-rider-token:${requestIp(request)}`, 600, 15 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  if (!rateLimit(`fcm-rider-token:account:${riderId}`, 40, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  let body: Record<string, unknown>;
+  try {
+    body = await readJson(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "too_large") return apiError("payload_too_large", "Request is too large.", 413);
+    return apiError("invalid_json", "Request body must be JSON.", 400);
+  }
   if (remove) {
     const token = normalizeFcmToken(body.token);
     const deviceId = parseDeviceId(body.deviceId);

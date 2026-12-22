@@ -201,7 +201,7 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if ((method === "POST" || method === "DELETE") && head === "push-tokens" && parts.length === 1) {
     const header = request.headers.get("authorization") || "";
     if (!/^Bearer\s+\S+/i.test(header)) return fail("unauthorized", "Sign in required.", 401);
-    return adminPushTokens(user, request, method === "DELETE");
+    return await adminPushTokens(user, request, method === "DELETE");
   }
   if (method === "GET" && head === "alerts" && parts.length === 1) return staffAlerts(user, url);
   if (method === "GET" && head === "dashboard" && parts.length === 1) return dashboard(user, url);
@@ -239,9 +239,16 @@ async function adminPushTokens(user: AdminPrincipal, request: Request, remove: b
   const gate = staffCan(user, "orders.read") || staffCan(user, "ops") || staffCan(user, "orders.accept") ? user : guard(user, "orders.read");
   if (isResponse(gate)) return gate;
   const ip = clientIpFromHeaders(request.headers);
-  if (!rateLimit(`fcm-token:${ip}`, 30, 15 * 60 * 1000)) return fail("rate", "Too many attempts.", 429);
-  if (!rateLimit(`fcm-token:admin:${gate.id}`, 40, 60 * 60 * 1000)) return fail("rate", "Too many attempts.", 429);
-  const body = await readJson(request);
+  if (!rateLimit(`fcm-admin-token:${ip}`, 60, 15 * 60 * 1000)) return fail("rate", "Too many attempts.", 429);
+  if (!rateLimit(`fcm-admin-token:account:${gate.id}`, 40, 60 * 60 * 1000)) return fail("rate", "Too many attempts.", 429);
+  let body: Record<string, unknown>;
+  try {
+    body = await readJson(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "too_large") return fail("payload_too_large", "Request is too large.", 413);
+    return fail("invalid_json", "Request body must be JSON.", 400);
+  }
   if (remove) {
     const token = normalizeFcmToken(body.token);
     const deviceId = parseDeviceId(body.deviceId);

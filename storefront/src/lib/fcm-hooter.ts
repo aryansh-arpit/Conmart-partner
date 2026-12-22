@@ -195,17 +195,6 @@ function staffDevicesFor(order: OrderHooterRow): DeviceRow[] {
   });
 }
 
-function allowRider(riderId: number): boolean {
-  const raw = process.env.PUSH_ALLOWLIST;
-  if (raw == null || raw.trim() === "") return true;
-  const allowed = new Set<number>();
-  for (const part of raw.split(",")) {
-    const trimmed = part.trim();
-    if (/^[1-9]\d*$/.test(trimmed)) allowed.add(Number(trimmed));
-  }
-  return allowed.has(riderId);
-}
-
 async function sendTo(devices: DeviceRow[], payload: { data: Record<string, string>; ttlSec: number }): Promise<void> {
   if (!fcmSendReady()) return;
   for (const device of devices) {
@@ -223,7 +212,6 @@ function lastAttemptFor(orderId: number, riderId: number): number {
 
 export async function deliverRiderHooterStart(orderId: number, riderId: number): Promise<Record<string, string> | null> {
   if (!fcmSendReady()) return null;
-  if (!allowRider(riderId)) return null;
   const order = loadOrder(orderId);
   if (!order || order.riderId !== riderId || order.deliveryStatus !== "ASSIGNED" || order.status === "cancelled") return null;
   const payload = buildRiderStartPayload(order, nowIso());

@@ -14,6 +14,7 @@ process.env.SECRET_KEY = "fcm-hooter-test-secret";
 process.env.OTP_DEV_MODE = "true";
 process.env.UPLOAD_DIR = path.join(dir, "uploads");
 delete process.env.PUSH_ENABLED;
+delete process.env.HOOTER_PUSH_ENABLED;
 delete process.env.PUSH_ALLOWLIST;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_FILE;
 delete process.env.ACCEPT_ORDERS;
@@ -302,6 +303,7 @@ test("payloads, triggers, retries, UNREGISTERED, and flag off", async () => {
     assert.equal(calls.length, 0);
 
     process.env.PUSH_ENABLED = "true";
+    process.env.HOOTER_PUSH_ENABLED = "true";
     process.env.FIREBASE_SERVICE_ACCOUNT_FILE = saFile;
     fcm.resetFcmClientForTests(globalThis.fetch);
 
@@ -458,6 +460,7 @@ test("payloads, triggers, retries, UNREGISTERED, and flag off", async () => {
 
     fcmMode = "ok";
     delete process.env.PUSH_ENABLED;
+    delete process.env.HOOTER_PUSH_ENABLED;
     fcm.resetFcmClientForTests(globalThis.fetch);
     calls.length = 0;
     const silent = place("CM10009", "confirmed");
@@ -472,7 +475,7 @@ test("payloads, triggers, retries, UNREGISTERED, and flag off", async () => {
     assert.equal(assignedRow.riderId, rider.id);
 
     const missingWarns = logs.length;
-    process.env.PUSH_ENABLED = "true";
+    process.env.HOOTER_PUSH_ENABLED = "true";
     process.env.FIREBASE_SERVICE_ACCOUNT_FILE = path.join(dir, "missing.json");
     fcm.resetFcmClientForTests(globalThis.fetch);
     assert.equal(fcm.fcmSendReady(), false);
@@ -483,6 +486,7 @@ test("payloads, triggers, retries, UNREGISTERED, and flag off", async () => {
   } finally {
     restore();
     delete process.env.PUSH_ENABLED;
+    delete process.env.HOOTER_PUSH_ENABLED;
     delete process.env.FIREBASE_SERVICE_ACCOUNT_FILE;
     fcmMode = "ok";
   }
@@ -494,7 +498,7 @@ test("store-scoped admin devices do not receive another store's staff hooter", a
   const stamp = db.nowIso();
   const restore = installFetch(fcm);
   try {
-    process.env.PUSH_ENABLED = "true";
+    process.env.HOOTER_PUSH_ENABLED = "true";
     process.env.FIREBASE_SERVICE_ACCOUNT_FILE = saFile;
     fcm.resetFcmClientForTests(globalThis.fetch);
     const lucknow = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
@@ -534,6 +538,211 @@ test("store-scoped admin devices do not receive another store's staff hooter", a
   } finally {
     restore();
     delete process.env.PUSH_ENABLED;
+    delete process.env.HOOTER_PUSH_ENABLED;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_FILE;
+  }
+});
+
+async function rawApi(
+  handleV1: (request: Request, parts: string[]) => Promise<Response>,
+  method: string,
+  pathName: string,
+  body: string,
+  token: string,
+  ip = "198.51.100.40",
+) {
+  const headers: Record<string, string> = { "content-type": "application/json", "x-forwarded-for": ip, authorization: `Bearer ${token}` };
+  const parts = pathName.split("/").filter(Boolean);
+  const response = await handleV1(new Request(`http://127.0.0.1/api/v1/${pathName}`, { method, headers, body }), parts);
+  return { status: response.status, json: (await response.json()) as { ok: boolean; error?: { code: string; message: string } } };
+}
+
+test("previousToken and token takeover cannot delete another device, and a phone can still change account", async () => {
+  const { db, handleV1 } = await ready;
+  const sqlite = db.getSqlite();
+  const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
+  const other = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000004'").get() as { id: number };
+  const expires = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-fcm-session', ?, ?, ?)").run(rider.id, expires, db.nowIso());
+  sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-fcm-other', ?, ?, ?)").run(other.id, expires, db.nowIso());
+  const victimToken = "fcmVictimTokenValue0123456789abcdef1111";
+  const attackerToken = "fcmAttackTokenValue0123456789abcdef2222";
+  const victimDevice = "66666666-6666-4666-8666-666666666666";
+  const attackerDevice = "77777777-7777-4777-8777-777777777777";
+  assert.equal((await api(handleV1, "POST", "rider/push-tokens", riderBody(victimToken, victimDevice), "rider-fcm-session")).status, 200);
+
+  const stolenPrevious = await api(
+    handleV1,
+    "POST",
+    "rider/push-tokens",
+    riderBody(attackerToken, attackerDevice, { previousToken: victimToken }),
+    "rider-fcm-other",
+  );
+  assert.equal(stolenPrevious.status, 200);
+  assert.equal((sqlite.prepare("SELECT rider_id as riderId FROM fcm_push_tokens WHERE token = ?").get(victimToken) as { riderId: number }).riderId, rider.id);
+
+  const stolenToken = await api(handleV1, "POST", "rider/push-tokens", riderBody(victimToken, "88888888-8888-4888-8888-888888888888"), "rider-fcm-other");
+  assert.equal(stolenToken.status, 400);
+  assert.equal(stolenToken.json.error?.code, "invalid");
+  assert.equal(JSON.stringify(stolenToken.json).includes(victimToken), false);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE token = ? AND rider_id = ?").get(victimToken, rider.id) as { n: number }).n, 1);
+
+  const moved = await api(handleV1, "POST", "rider/push-tokens", riderBody(victimToken, victimDevice), "rider-fcm-other");
+  assert.equal(moved.status, 200);
+  assert.equal((sqlite.prepare("SELECT rider_id as riderId FROM fcm_push_tokens WHERE device_id = ? AND app = 'rider'").get(victimDevice) as { riderId: number }).riderId, other.id);
+});
+
+test("malformed JSON on rider and admin push-tokens returns 400", async () => {
+  const { db, handleV1, issueAdminToken } = await ready;
+  const sqlite = db.getSqlite();
+  const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
+  const expires = new Date(Date.now() + 86400000).toISOString();
+  sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-fcm-session', ?, ?, ?)").run(rider.id, expires, db.nowIso());
+  const owner = sqlite.prepare("SELECT id FROM staff WHERE email = 'owner@conmart.in'").get() as { id: number };
+  const admin = issueAdminToken(owner.id);
+  for (const pathName of ["rider/push-tokens", "admin/push-tokens"]) {
+    const token = pathName.startsWith("rider") ? "rider-fcm-session" : admin;
+    for (const method of ["POST", "DELETE"]) {
+      const bad = await rawApi(handleV1, method, pathName, "{", token);
+      assert.equal(bad.status, 400, `${method} ${pathName}`);
+      assert.equal(bad.json.ok, false);
+      assert.equal(bad.json.error?.code, "invalid_json");
+    }
+  }
+});
+
+test("rider and admin push-token rate limits are separate and per account", async () => {
+  const { db, handleV1, issueAdminToken } = await ready;
+  const sqlite = db.getSqlite();
+  const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
+  const other = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000004'").get() as { id: number };
+  const expires = new Date(Date.now() + 86400000).toISOString();
+  sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-rate-a', ?, ?, ?)").run(rider.id, expires, db.nowIso());
+  sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-rate-b', ?, ?, ?)").run(other.id, expires, db.nowIso());
+  const owner = sqlite.prepare("SELECT id FROM staff WHERE email = 'owner@conmart.in'").get() as { id: number };
+  const admin = issueAdminToken(owner.id);
+  const sharedIp = "203.0.113.90";
+
+  let riderLimited = 0;
+  for (let attempt = 0; attempt < 41; attempt += 1) {
+    const response = await rawApi(handleV1, "POST", "rider/push-tokens", "{}", "rider-rate-a", sharedIp);
+    riderLimited = response.status;
+  }
+  assert.equal(riderLimited, 429);
+
+  const otherRider = await rawApi(
+    handleV1,
+    "POST",
+    "rider/push-tokens",
+    JSON.stringify(riderBody("fcmOtherRiderRateToken0123456789abcd", "99999999-9999-4999-8999-999999999999")),
+    "rider-rate-b",
+    sharedIp,
+  );
+  assert.equal(otherRider.status, 200);
+
+  const adminFromSameIp = await rawApi(
+    handleV1,
+    "POST",
+    "admin/push-tokens",
+    JSON.stringify(adminBody("fcmAdminRateToken0123456789abcdef00", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")),
+    admin,
+    sharedIp,
+  );
+  assert.equal(adminFromSameIp.status, 200);
+
+  let adminLimited = 0;
+  for (let attempt = 0; attempt < 41; attempt += 1) {
+    const response = await rawApi(handleV1, "POST", "admin/push-tokens", "{}", admin, "203.0.113.91");
+    adminLimited = response.status;
+  }
+  assert.equal(adminLimited, 429);
+});
+
+test("flag combinations keep Expo and FCM independent and skip duplicate rider_assignment", async () => {
+  const { db, delivery, push, hooter, fcm, handleV1 } = await ready;
+  const sqlite = db.getSqlite();
+  const restore = installFetch(fcm);
+  const lucknow = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const store = sqlite.prepare("SELECT id FROM stores WHERE city_id = ? ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
+  const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
+  sqlite.prepare("UPDATE riders SET online = 1, active = 1 WHERE id = ?").run(rider.id);
+  const variant = sqlite.prepare("SELECT id FROM variants WHERE enabled = 1 ORDER BY id LIMIT 1").get() as { id: number };
+  const expires = new Date(Date.now() + 86400000).toISOString();
+  sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-fcm-session', ?, ?, ?)").run(rider.id, expires, db.nowIso());
+  await api(handleV1, "POST", "rider/push-tokens", riderBody("fcmFlagComboToken0123456789abcdefZZ", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), "rider-fcm-session");
+  sqlite.prepare("DELETE FROM push_tokens WHERE rider_id = ?").run(rider.id);
+  sqlite
+    .prepare(
+      `INSERT INTO push_tokens (token, app, platform, city_slug, customer_id, rider_id, created_at, updated_at)
+       VALUES ('ExponentPushToken[flagcombo0123456789ab]', 'rider', 'android', 'lucknow', NULL, ?, ?, ?)`,
+    )
+    .run(rider.id, db.nowIso(), db.nowIso());
+
+  function place(number: string) {
+    const id = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO orders (number, public_token, guest_name, guest_phone, city_id, store_id, address_line, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
+           VALUES (?, ?, 'Asha', '919811100000', ?, ?, 'Site', '226001', 'confirmed', 'cod', 'pending', 10000, 10000, ?, ?)`,
+        )
+        .run(number, `tok-${number}`, lucknow.id, store.id, db.nowIso(), db.nowIso()).lastInsertRowid,
+    );
+    sqlite.prepare("INSERT INTO order_items (order_id, variant_id, name, sku, qty, unit_paise, weight_grams) VALUES (?, ?, 'Tape', 'TAPE', 1, 10000, 400)").run(id, variant.id);
+    return id;
+  }
+
+  async function assignAndFlush(number: string) {
+    const orderId = place(number);
+    calls.length = 0;
+    assert.equal(delivery.assignRider(orderId, rider.id, "test", "manual").ok, true);
+    await push.flushPushes();
+    await hooter.flushHooterPushes();
+    return {
+      fcm: fcmSends().length,
+      oauth: calls.filter((call) => call.url.includes("oauth2.googleapis.com")).length,
+      expo: expoSends().length,
+    };
+  }
+
+  try {
+    process.env.FIREBASE_SERVICE_ACCOUNT_FILE = saFile;
+    fcmMode = "ok";
+
+    delete process.env.PUSH_ENABLED;
+    delete process.env.HOOTER_PUSH_ENABLED;
+    fcm.resetFcmClientForTests(globalThis.fetch);
+    const bothOff = await assignAndFlush("CM-FLAG-OFF");
+    assert.equal(bothOff.fcm, 0);
+    assert.equal(bothOff.oauth, 0);
+    assert.equal(bothOff.expo, 0);
+
+    process.env.PUSH_ENABLED = "true";
+    delete process.env.HOOTER_PUSH_ENABLED;
+    fcm.resetFcmClientForTests(globalThis.fetch);
+    const expoOnly = await assignAndFlush("CM-FLAG-EXPO");
+    assert.equal(expoOnly.fcm, 0);
+    assert.equal(expoOnly.oauth, 0);
+    assert.equal(expoOnly.expo, 1);
+
+    delete process.env.PUSH_ENABLED;
+    process.env.HOOTER_PUSH_ENABLED = "true";
+    fcm.resetFcmClientForTests(globalThis.fetch);
+    const hooterOnly = await assignAndFlush("CM-FLAG-HOOT");
+    assert.ok(hooterOnly.fcm >= 1);
+    assert.equal(hooterOnly.expo, 0);
+
+    process.env.PUSH_ENABLED = "true";
+    process.env.HOOTER_PUSH_ENABLED = "true";
+    process.env.PUSH_ALLOWLIST = "999999";
+    fcm.resetFcmClientForTests(globalThis.fetch);
+    const bothOn = await assignAndFlush("CM-FLAG-BOTH");
+    assert.ok(bothOn.fcm >= 1);
+    assert.equal(bothOn.expo, 0);
+  } finally {
+    restore();
+    delete process.env.PUSH_ENABLED;
+    delete process.env.HOOTER_PUSH_ENABLED;
+    delete process.env.PUSH_ALLOWLIST;
     delete process.env.FIREBASE_SERVICE_ACCOUNT_FILE;
   }
 });

@@ -91,17 +91,41 @@ export function adminScopeFromLogin(staffStoreId: number | null): { storeId: num
   return { storeId: scope.storeId, cityId };
 }
 
+type TokenOwnerRow = {
+  id: number;
+  app: string;
+  deviceId: string;
+  staffId: number | null;
+  riderId: number | null;
+};
+
+function sameAccount(row: TokenOwnerRow, input: FcmRegisterInput): boolean {
+  if (row.app !== input.app || row.deviceId !== input.deviceId) return false;
+  if (input.app === "admin") return row.staffId === input.staffId;
+  return row.riderId === input.riderId;
+}
+
 export function saveFcmToken(input: FcmRegisterInput): { ok: true } | { ok: false; code: string; error: string } {
   if (input.app === "admin" && !input.staffId) return { ok: false, code: "unauthorized", error: "Sign in required." };
   if (input.app === "rider" && !input.riderId) return { ok: false, code: "unauthorized", error: "Rider sign-in required." };
   const sqlite = getSqlite();
   const now = nowIso();
   const channels = JSON.stringify(input.channels);
+  const taken = sqlite
+    .prepare("SELECT id, app, device_id as deviceId, staff_id as staffId, rider_id as riderId FROM fcm_push_tokens WHERE token = ?")
+    .get(input.token) as TokenOwnerRow | undefined;
+  if (taken && !(taken.app === input.app && taken.deviceId === input.deviceId)) {
+    return { ok: false, code: "invalid", error: "token must be an FCM registration token." };
+  }
   sqlite.transaction(() => {
     if (input.previousToken && input.previousToken !== input.token) {
-      sqlite.prepare("DELETE FROM fcm_push_tokens WHERE token = ?").run(input.previousToken);
+      const previous = sqlite
+        .prepare("SELECT id, app, device_id as deviceId, staff_id as staffId, rider_id as riderId FROM fcm_push_tokens WHERE token = ?")
+        .get(input.previousToken) as TokenOwnerRow | undefined;
+      if (previous && sameAccount(previous, input)) {
+        sqlite.prepare("DELETE FROM fcm_push_tokens WHERE id = ?").run(previous.id);
+      }
     }
-    sqlite.prepare("DELETE FROM fcm_push_tokens WHERE token = ? AND NOT (app = ? AND device_id = ?)").run(input.token, input.app, input.deviceId);
     sqlite.prepare("DELETE FROM fcm_push_tokens WHERE app = ? AND device_id = ? AND token != ?").run(input.app, input.deviceId, input.token);
     const existing = sqlite
       .prepare("SELECT id FROM fcm_push_tokens WHERE app = ? AND device_id = ?")

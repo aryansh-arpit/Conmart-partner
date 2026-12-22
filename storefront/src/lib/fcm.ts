@@ -37,8 +37,8 @@ let cachedAccount: { path: string; mtimeMs: number; account: ServiceAccount } | 
 let cachedAccess: CachedAccess | null = null;
 let fetchImpl: typeof fetch = fetch;
 
-function pushFlagOn(): boolean {
-  const value = (process.env.PUSH_ENABLED || "").trim().toLowerCase();
+function hooterFlagOn(): boolean {
+  const value = (process.env.HOOTER_PUSH_ENABLED || "").trim().toLowerCase();
   return value === "1" || value === "true" || value === "yes" || value === "on";
 }
 
@@ -100,9 +100,9 @@ function readServiceAccount(): ServiceAccount | null {
   return account;
 }
 
-/** True only when PUSH_ENABLED is on and the service-account file is readable and well formed. */
+/** True only when HOOTER_PUSH_ENABLED is on and the service-account file is readable and well formed. PUSH_ENABLED is ignored. */
 export function fcmSendReady(): boolean {
-  if (!pushFlagOn()) return false;
+  if (!hooterFlagOn()) return false;
   return readServiceAccount() != null;
 }
 

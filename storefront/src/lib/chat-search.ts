@@ -1,3 +1,4 @@
+import { conmartEmailReply, looksLikeConmartEmailQuestion } from "./contact-emails";
 import { searchProjectGuideForChat } from "./chat-projects";
 import { catalogSearchPrompt, stripFillerWords } from "./search-synonyms";
 import { suggestCatalog, type SuggestProduct } from "./search-suggest";
@@ -208,6 +209,9 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   const history = historyFrom(options);
   const trimmed = question.trim();
   const cleaned = stripFillerWords(trimmed);
+  if (looksLikeConmartEmailQuestion(trimmed)) {
+    return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
+  }
   if (!shadeQuestionWins(trimmed, history)) {
     const project = searchProjectGuideForChat(trimmed, citySlug);
     if (project) return withCleanReply(project);
@@ -237,6 +241,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
+  if (looksLikeConmartEmailQuestion(question.trim())) return result;
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;

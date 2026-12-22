@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useLang } from "@/components/language";
 
 export function RiderLocate({ dev, lat, lon }: { dev: boolean; lat: number; lon: number }) {
+  const { t } = useLang();
   const [msg, setMsg] = useState("");
   async function send(nextLat: number, nextLon: number, source: "gps" | "simulated") {
     setMsg("Sending location…");
@@ -35,11 +37,11 @@ export function RiderLocate({ dev, lat, lon }: { dev: boolean; lat: number; lon:
           );
         }}
       >
-        Share live location
+        {t("rider_share")}
       </button>
       {dev ? (
         <button type="button" className="h-12 w-full rounded-xl border border-line bg-white text-base font-semibold" onClick={() => void send(lat, lon, "simulated")}>
-          Simulate GPS ping
+          {t("rider_sim")}
         </button>
       ) : null}
       {msg ? <p className="text-sm text-steel">{msg}</p> : null}

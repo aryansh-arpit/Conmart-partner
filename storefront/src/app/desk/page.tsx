@@ -26,7 +26,7 @@ export default async function OpsPage({ searchParams }: { searchParams: Promise<
         <h1 className="text-2xl font-semibold"><Tx k="desk_title" /></h1>
         <LanguageSwitch compact />
       </div>
-      <p className="text-base text-steel">{t(lang, "desk_help", { name: user.name })}</p>
+      <p className="text-base text-steel"><Tx k="desk_help" vars={{ name: user.name }} /></p>
       {ok ? <p className="text-base">{translateFlash(lang, ok)}</p> : null}
       {!rows.length ? <p><Tx k="desk_empty" /></p> : null}
       {rows.map((order) => (

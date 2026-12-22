@@ -94,7 +94,7 @@ function Home({ riderId, dev, lang }: { riderId: number; dev: boolean; lang: imp
       </div>
       <form action={riderShift} className="cm-card space-y-2 p-3">
         <input type="hidden" name="online" value={rider.online ? "0" : "1"} />
-        <button className={`h-12 w-full rounded-xl text-base font-medium text-white ${rider.online ? "bg-navy" : "bg-coral"}`}>{rider.online ? t(lang, "rider_online") : t(lang, "rider_go_online")}</button>
+        <button className={`h-12 w-full rounded-xl text-base font-medium text-white ${rider.online ? "bg-navy" : "bg-coral"}`}><Tx k={rider.online ? "rider_online" : "rider_go_online"} /></button>
       </form>
       <form action={riderShift} className="cm-card space-y-2 p-3">
         <input type="hidden" name="online" value={rider.online ? "1" : "0"} />
@@ -105,7 +105,7 @@ function Home({ riderId, dev, lang }: { riderId: number; dev: boolean; lang: imp
         </label>
         <label className="block text-base font-medium"><Tx k="rider_home_wh" />
           <select name="warehouseId" defaultValue={String(rider.warehouseId || "")} className={`mt-1 ${inputClass}`}>
-            <option value="">{t(lang, "rider_none")}</option>
+            <option value=""><Tx k="rider_none" /></option>
             {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
           </select>
         </label>
@@ -120,23 +120,23 @@ function Home({ riderId, dev, lang }: { riderId: number; dev: boolean; lang: imp
         <button className="h-12 w-full rounded-xl bg-navy text-base font-medium text-white"><Tx k="rider_save_shift" /></button>
       </form>
       <RiderLocate dev={dev} lat={rider.lat ?? 0} lon={rider.lon ?? 0} />
-      {rider.ping ? <p className="text-sm text-steel">{t(lang, "rider_last_ping", { when: rider.ping })}</p> : null}
+      {rider.ping ? <p className="text-sm text-steel"><Tx k="rider_last_ping" vars={{ when: rider.ping }} /></p> : null}
       <h2 className="text-lg font-semibold"><Tx k="rider_jobs" /></h2>
       {!jobs.length ? <p className="text-base text-steel"><Tx k="rider_no_jobs" /></p> : null}
       {jobs.map((job) => (
         <article key={job.id} className="cm-card space-y-2 p-3">
           <p className="font-semibold">{job.number}</p>
           <p className="text-base">{job.deliveryStatus.replaceAll("_", " ")} · {formatKg(job.loadGrams)} · needs {job.vehicleClass.replaceAll("_", " ")}</p>
-          <p className={`text-base font-medium ${job.fits ? "text-navy" : "text-coral"}`}>{job.fits ? t(lang, "rider_fits") : t(lang, "rider_over")}</p>
-          <p className="text-base">{t(lang, "rider_pickup", { name: job.pickupName, address: job.pickupAddress })}</p>
-          <p className="text-base">{t(lang, "rider_drop", { name: job.customerName, address: job.dropAddress })}</p>
+          <p className={`text-base font-medium ${job.fits ? "text-navy" : "text-coral"}`}>{job.fits ? <Tx k="rider_fits" /> : <Tx k="rider_over" />}</p>
+          <p className="text-base"><Tx k="rider_pickup" vars={{ name: job.pickupName, address: job.pickupAddress }} /></p>
+          <p className="text-base"><Tx k="rider_drop" vars={{ name: job.customerName, address: job.dropAddress }} /></p>
           <a className="text-base font-medium text-navy" href={`tel:${job.phone}`}>{job.phone}</a>
           <ul className="text-base">{job.items.map((item) => <li key={item.name}>{item.qty} × {item.name}</li>)}</ul>
           {nextStatus[job.deliveryStatus] ? (
             <form action={riderAdvance}>
               <input type="hidden" name="orderId" value={job.id} />
               <input type="hidden" name="status" value={nextStatus[job.deliveryStatus]} />
-              <button className="h-12 w-full rounded-xl bg-coral text-base font-medium text-white">{t(lang, nextKey[job.deliveryStatus])}</button>
+              <button className="h-12 w-full rounded-xl bg-coral text-base font-medium text-white"><Tx k={nextKey[job.deliveryStatus]} /></button>
             </form>
           ) : null}
           {job.deliveryStatus === "OUT_FOR_DELIVERY" ? (

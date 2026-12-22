@@ -212,7 +212,6 @@ function ShopChromeInner({
               {pin?.status === "ok" ? <p className="truncate text-xs text-steel">📍 {pin.code}</p> : null}
             </div>
             <HeaderAccount compact />
-            <div className="md:hidden"><LanguageSwitch compact /></div>
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
               <ClearCartButton />
               <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-medium text-white">

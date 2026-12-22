@@ -42,18 +42,18 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       </p>
       <ErrorBanner message={opsErrorText(query.error, lang)} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {canPick ? <Tile href="/ops/orders" title={<Tx k="ops_to_pick" />} count={counts.toPick} sub={t(lang, "ops_pick_running", { n: counts.openPickLists })} /> : null}
-        {opsCan(role, "pack") ? <Tile href="/ops/pack" title={<Tx k="ops_to_pack" />} count={counts.toPack} sub={t(lang, "ops_picking_now", { n: counts.picking })} /> : null}
+        {canPick ? <Tile href="/ops/orders" title={<Tx k="ops_to_pick" />} count={counts.toPick} sub={<Tx k="ops_pick_running" vars={{ n: counts.openPickLists }} />} /> : null}
+        {opsCan(role, "pack") ? <Tile href="/ops/pack" title={<Tx k="ops_to_pack" />} count={counts.toPack} sub={<Tx k="ops_picking_now" vars={{ n: counts.picking }} />} /> : null}
         {opsCan(role, "dispatch") ? <Tile href="/ops/dispatch" title={<Tx k="ops_to_dispatch" />} count={counts.toDispatch} sub={<Tx k="ops_wait_vehicle" />} /> : null}
         {canTransfer ? (
-          <Tile href="/ops/transfers" title={<Tx k="ops_transfer_road" />} count={counts.transfersIn + counts.transfersOut} sub={t(lang, "ops_transfer_sub", { in: counts.transfersIn, out: counts.transfersOut, draft: counts.transferDrafts })} tone="ghost" />
+          <Tile href="/ops/transfers" title={<Tx k="ops_transfer_road" />} count={counts.transfersIn + counts.transfersOut} sub={<Tx k="ops_transfer_sub" vars={{ in: counts.transfersIn, out: counts.transfersOut, draft: counts.transferDrafts }} />} tone="ghost" />
         ) : null}
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {canReceive ? (
           <TapLink href="/ops/receive" tone="ghost" className="min-h-24 flex-col gap-1 text-base">
             <Tx k="ops_receive_goods" />
-            <span className="text-base">{t(lang, "ops_draft_n", { n: drafts })}</span>
+            <span className="text-base"><Tx k="ops_draft_n" vars={{ n: drafts }} /></span>
           </TapLink>
         ) : null}
         <TapLink href="/ops/lookup" tone="ghost" className="min-h-24 text-base">
@@ -62,7 +62,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         {canApprove ? (
           <TapLink href="/ops/receive/pending" tone="ghost" className="min-h-24 flex-col text-base">
             <Tx k="ops_grn_approve" />
-            <span className="text-base">{t(lang, "ops_pending_n", { n: pending })}</span>
+            <span className="text-base"><Tx k="ops_pending_n" vars={{ n: pending }} /></span>
           </TapLink>
         ) : null}
         {canAdmin ? (

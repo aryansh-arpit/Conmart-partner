@@ -3,4 +3,6 @@ export async function register() {
   if (process.env.NEXT_PHASE === "phase-production-build") return;
   const { bootstrap } = await import("./lib/bootstrap");
   bootstrap();
+  const { startOfferSweepTimer } = await import("./lib/offer-sweep");
+  startOfferSweepTimer();
 }

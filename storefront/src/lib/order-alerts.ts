@@ -151,7 +151,7 @@ export function riderAlertQuerySql(kind: "assigned" | "changed"): string {
   const select = `SELECT o.id, o.number, o.created_at as createdAt, COALESCE(o.offered_at, o.updated_at, o.created_at) as assignedAt,
       COALESCE(o.is_test, 0) as isTest, c.name as cityName, c.slug as citySlug,
       ${itemCountSql()} as itemCount, o.delivery_status as deliveryStatus, o.offer_expires_at as offerExpiresAt,
-      o.delivery_rider_id as riderId
+      o.delivery_rider_id as riderId, o.status as orderStatus
     FROM orders o JOIN cities c ON c.id = o.city_id`;
   if (kind === "assigned") {
     return `${select} WHERE o.delivery_rider_id = ? AND o.delivery_status = 'ASSIGNED' ORDER BY o.id DESC LIMIT ${STAFF_LIMIT}`;
@@ -237,6 +237,7 @@ export function listRiderAlerts(riderId: number, cursor: AlertCursor | null): {
     deliveryStatus: string;
     offerExpiresAt: string | null;
     riderId: number | null;
+    orderStatus: string;
   };
 
   const assigned = sqlite.prepare(riderAlertQuerySql("assigned")).all(riderId) as RiderRow[];
@@ -258,7 +259,7 @@ export function listRiderAlerts(riderId: number, cursor: AlertCursor | null): {
           `SELECT o.id, o.number, o.created_at as createdAt, COALESCE(o.offered_at, o.updated_at, o.created_at) as assignedAt,
               COALESCE(o.is_test, 0) as isTest, c.name as cityName, c.slug as citySlug,
               ${itemCountSql()} as itemCount, o.delivery_status as deliveryStatus, o.offer_expires_at as offerExpiresAt,
-              o.delivery_rider_id as riderId
+              o.delivery_rider_id as riderId, o.status as orderStatus
            FROM orders o JOIN cities c ON c.id = o.city_id
            WHERE o.id IN (${ids.map(() => "?").join(",")})`,
         )
@@ -277,7 +278,7 @@ export function listRiderAlerts(riderId: number, cursor: AlertCursor | null): {
 
   const alerts = rows.map((row) => {
     const expired = Boolean(row.offerExpiresAt && row.offerExpiresAt <= serverTime);
-    const active = row.riderId === riderId && row.deliveryStatus === "ASSIGNED" && !expired;
+    const active = row.riderId === riderId && row.deliveryStatus === "ASSIGNED" && row.orderStatus !== "cancelled" && !expired;
     return {
       id: row.id,
       orderId: row.id,

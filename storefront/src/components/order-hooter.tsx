@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ackAlerts,
+  activeAlertKey,
   applyAlertPoll,
   claimSoundTab,
   emptyHooterMemory,
   nextPollDelay,
   pruneHandled,
+  shouldRefreshActiveAlerts,
   silenceAlerts,
   type HooterMemory,
   type TabLock,
@@ -85,6 +87,7 @@ export const HOOTER_TEXT = {
   noticeOrder: "Naya order aaya",
   noticeJob: "Naya delivery job",
   noticeBody: "Hooter baj raha hai. App kholo.",
+  cancelled: "Order cancel ho gaya",
 };
 
 function storageKey(kind: HooterKind, name: string) {
@@ -154,7 +157,7 @@ export function OrderHooter({
   const failuresRef = useRef(0);
   const stopped401 = useRef(false);
   const channelRef = useRef<BroadcastChannel | null>(null);
-  const activeKey = useRef("");
+  const activeKey = useRef<string | null>(null);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [bannerIds, setBannerIds] = useState<number[]>([]);
   const [sounding, setSounding] = useState(false);
@@ -338,8 +341,8 @@ export function OrderHooter({
     ringIdsRef.current = applied.ringIds;
     if (applied.play && !lockedRef.current) void startSound();
     else if (soundingRef.current && applied.ringIds.length === 0) stopSound();
-    const nextKey = applied.activeIds.join(",");
-    if (activeKey.current && activeKey.current !== nextKey) router.refresh();
+    const nextKey = activeAlertKey(applied.activeIds);
+    if (shouldRefreshActiveAlerts(activeKey.current, nextKey)) router.refresh();
     activeKey.current = nextKey;
   }, [kind, persist, pollUrl, router, startSound, stopSound]);
   pollRef.current = poll;

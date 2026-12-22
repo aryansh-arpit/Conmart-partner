@@ -337,3 +337,139 @@ test("alert polls use indexes instead of scanning the orders table", async () =>
   assert.match(plans[0], /orders_store_status_id|orders_status/);
   assert.match(plans[2], /orders_rider_delivery/);
 });
+
+test("order list refreshes when the active alert set changes, including the first order", async () => {
+  const { hooter } = await ready;
+  assert.equal(hooter.shouldRefreshActiveAlerts(null, ""), false);
+  assert.equal(hooter.shouldRefreshActiveAlerts(null, "7"), true);
+  assert.equal(hooter.shouldRefreshActiveAlerts("", "7"), true);
+  assert.equal(hooter.shouldRefreshActiveAlerts("7", "7"), false);
+  assert.equal(hooter.shouldRefreshActiveAlerts("7", ""), true);
+  assert.equal(hooter.shouldRefreshActiveAlerts("4,9", hooter.activeAlertKey([9, 4])), false);
+  assert.equal(hooter.shouldRefreshActiveAlerts("4", hooter.activeAlertKey([4, 9])), true);
+});
+
+test("cancelled rider jobs stop ringing, refuse steps, and stay off the next offer", async () => {
+  const { db, alerts, delivery, handleV1 } = await ready;
+  const phase = await import("../src/lib/admin-phase1");
+  const sqlite = db.getSqlite();
+  const stamp = db.nowIso();
+  const lucknow = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const store = sqlite.prepare("SELECT id FROM stores WHERE city_id = ? ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
+  const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
+  const other = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000004'").get() as { id: number };
+  sqlite.prepare("UPDATE riders SET online = 1, active = 1 WHERE id IN (?, ?)").run(rider.id, other.id);
+  const variant = sqlite.prepare("SELECT id FROM variants WHERE enabled = 1 ORDER BY id LIMIT 1").get() as { id: number };
+
+  function place(number: string) {
+    const id = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO orders (number, public_token, guest_name, guest_phone, city_id, store_id, address_line, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
+           VALUES (?, ?, 'Asha', '919811100000', ?, ?, 'Site', '226001', 'confirmed', 'cod', 'pending', 10000, 10000, ?, ?)`,
+        )
+        .run(number, `tok-${number}`, lucknow.id, store.id, stamp, stamp).lastInsertRowid,
+    );
+    sqlite.prepare("INSERT INTO order_items (order_id, variant_id, name, sku, qty, unit_paise, weight_grams) VALUES (?, ?, 'Tape', 'TAPE', 1, 10000, 400)").run(id, variant.id);
+    return id;
+  }
+
+  const boot = alerts.listRiderAlerts(rider.id, null);
+
+  const manualId = place("CM-CAN-MAN");
+  assert.equal(delivery.assignRider(manualId, rider.id, "test", "manual").ok, true);
+  const ringing = alerts.listRiderAlerts(rider.id, boot.cursor);
+  assert.equal(ringing.alerts.find((row) => row.id === manualId)?.active, true);
+  const cancelledManual = phase.cancelOrderRecord(manualId, "owner@conmart.in", "Customer changed the site");
+  assert.equal(cancelledManual.ok, true);
+  const afterManual = alerts.listRiderAlerts(rider.id, ringing.cursor);
+  const stopped = afterManual.alerts.find((row) => row.id === manualId);
+  assert.equal(stopped?.active, false);
+  const cursorSql = alerts.riderAlertQuerySql("changed");
+  assert.match(cursorSql, /updated_at >=/);
+  const changedRows = sqlite.prepare(cursorSql).all(rider.id, ringing.cursor.sinceId, ringing.cursor.since) as { id: number; orderStatus: string }[];
+  assert.equal(changedRows.some((row) => row.id === manualId && row.orderStatus === "cancelled"), true);
+  const acceptCancelled = delivery.transitionDelivery(manualId, rider.id, "ACCEPTED", { actor: "test" });
+  assert.equal(acceptCancelled.ok, false);
+  if (!acceptCancelled.ok) assert.equal(acceptCancelled.error, "This order was cancelled.");
+  assert.equal(delivery.listRiderJobs(rider.id).some((job) => job.id === manualId), false);
+  assert.equal(delivery.riderJob(rider.id, manualId), null);
+  assert.equal((sqlite.prepare("SELECT outcome FROM rider_offers WHERE order_id = ? AND outcome = 'pending'").get(manualId) as { outcome: string } | undefined), undefined);
+
+  const expires = new Date(Date.now() + 86400000).toISOString();
+  sqlite.prepare("INSERT INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-alert-cancel', ?, ?, ?)").run(rider.id, expires, db.nowIso());
+  const bearer = await handleV1(
+    new Request(`http://127.0.0.1/api/v1/rider/alerts?sinceId=${ringing.cursor.sinceId}&since=${encodeURIComponent(ringing.cursor.since)}`, {
+      headers: { authorization: "Bearer rider-alert-cancel" },
+    }),
+    ["rider", "alerts"],
+  );
+  const bearerBody = (await bearer.json()) as { data: { alerts: { id: number; active: boolean }[] } };
+  assert.equal(bearerBody.data.alerts.find((row) => row.id === manualId)?.active, false);
+
+  const autoId = place("CM-CAN-AUTO");
+  assert.equal(delivery.assignRider(autoId, rider.id, "test", "auto").ok, true);
+  const autoLive = alerts.listRiderAlerts(rider.id, afterManual.cursor);
+  assert.equal(autoLive.alerts.find((row) => row.id === autoId)?.active, true);
+  assert.equal(phase.cancelOrderRecord(autoId, "owner@conmart.in", "Site closed").ok, true);
+  const afterAuto = alerts.listRiderAlerts(rider.id, autoLive.cursor);
+  assert.equal(afterAuto.alerts.find((row) => row.id === autoId)?.active, false);
+  sqlite.prepare("UPDATE orders SET offer_expires_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), autoId);
+  delivery.sweepExpiredOffers();
+  const autoRow = sqlite.prepare("SELECT delivery_rider_id as riderId, delivery_status as deliveryStatus, status FROM orders WHERE id = ?").get(autoId) as {
+    riderId: number | null;
+    deliveryStatus: string;
+    status: string;
+  };
+  assert.equal(autoRow.status, "cancelled");
+  assert.equal(autoRow.riderId, rider.id);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM rider_offers WHERE order_id = ? AND rider_id = ?").get(autoId, other.id) as { n: number }).n, 0);
+  assert.equal(alerts.listRiderAlerts(other.id, null).alerts.some((row) => row.id === autoId && row.active), false);
+
+  const laterId = place("CM-CAN-STEP");
+  assert.equal(delivery.assignRider(laterId, rider.id, "test", "manual").ok, true);
+  assert.equal(delivery.transitionDelivery(laterId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
+  assert.equal(phase.cancelOrderRecord(laterId, "owner@conmart.in", "Hold the goods").ok, true);
+  for (const step of ["AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY", "FAILED"] as const) {
+    const refused = delivery.transitionDelivery(laterId, rider.id, step, { actor: "test", reason: "Customer unavailable" });
+    assert.equal(refused.ok, false);
+    if (!refused.ok) assert.equal(refused.error, "This order was cancelled.");
+  }
+  const kept = delivery.listRiderJobs(rider.id).find((job) => job.id === laterId);
+  assert.equal(kept?.cancelled, true);
+  assert.equal(kept?.deliveryStatus, "ACCEPTED");
+  assert.equal(delivery.riderJob(rider.id, laterId)?.cancelled, true);
+
+  const pickedId = place("CM-CAN-PICK");
+  assert.equal(delivery.assignRider(pickedId, rider.id, "test", "manual").ok, true);
+  assert.equal(delivery.transitionDelivery(pickedId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
+  assert.equal(delivery.transitionDelivery(pickedId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  assert.equal(delivery.transitionDelivery(pickedId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
+  assert.equal(phase.cancelOrderRecord(pickedId, "owner@conmart.in", "Customer refused").ok, true);
+  const picked = delivery.listRiderJobs(rider.id).find((job) => job.id === pickedId);
+  assert.equal(picked?.cancelled, true);
+  assert.equal(picked?.deliveryStatus, "PICKED_UP");
+  const drop = delivery.transitionDelivery(pickedId, rider.id, "OUT_FOR_DELIVERY", { actor: "test" });
+  assert.equal(drop.ok, false);
+  if (!drop.ok) assert.equal(drop.error, "This order was cancelled.");
+
+  const podId = place("CM-CAN-POD");
+  assert.equal(delivery.assignRider(podId, rider.id, "test", "manual").ok, true);
+  assert.equal(delivery.transitionDelivery(podId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
+  assert.equal(delivery.transitionDelivery(podId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  assert.equal(delivery.transitionDelivery(podId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
+  assert.equal(delivery.transitionDelivery(podId, rider.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
+  const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(podId) as { otp: string }).otp;
+  assert.equal(phase.cancelOrderRecord(podId, "owner@conmart.in", "Stop the drop").ok, true);
+  const pod = await delivery.completePod({
+    orderId: podId,
+    riderId: rider.id,
+    otp,
+    recipient: "Ramesh",
+    note: "",
+    photo: { bytes: Buffer.from("photo"), contentType: "image/jpeg", filename: "pod.jpg" },
+    actor: "test",
+  });
+  assert.equal(pod.ok, false);
+  if (!pod.ok) assert.equal(pod.error, "This order was cancelled.");
+});

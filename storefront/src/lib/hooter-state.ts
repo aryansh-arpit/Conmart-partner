@@ -91,3 +91,13 @@ export function nextPollDelay(failures: number, baseMs: number): number {
   if (failures <= 0) return baseMs;
   return Math.min(30_000, baseMs * 2 ** Math.min(failures, 4));
 }
+
+export function activeAlertKey(ids: number[]): string {
+  return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => a - b).join(",");
+}
+
+/** Refresh the server-rendered order list when the active alert set changes, including the first poll. */
+export function shouldRefreshActiveAlerts(previousKey: string | null, nextKey: string): boolean {
+  if (previousKey === null) return nextKey !== "";
+  return previousKey !== nextKey;
+}

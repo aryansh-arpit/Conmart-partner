@@ -6,7 +6,7 @@ import { showDemoCredentials } from "@/lib/demo-credentials";
 import { currentStaff } from "@/lib/auth";
 import { RiderDemoCredentials } from "@/components/rider-demo";
 import { RiderLocate } from "@/components/rider-tools";
-import { OrderHooter } from "@/components/order-hooter";
+import { HOOTER_TEXT, OrderHooter } from "@/components/order-hooter";
 import { riderReject } from "@/lib/actions/rider";
 import { bootstrap } from "@/lib/bootstrap";
 import { getSqlite } from "@/lib/db";
@@ -124,29 +124,30 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
       {jobs.map((job) => (
         <article key={job.id} className="space-y-2 rounded-2xl border border-line bg-white p-3">
           <p className="font-semibold">{job.number}</p>
+          {job.cancelled ? <p className="text-sm font-medium text-coral">{HOOTER_TEXT.cancelled}</p> : null}
           <p className="text-sm">{job.deliveryStatus.replaceAll("_", " ")} · {formatKg(job.loadGrams)} · needs {job.vehicleClass.replaceAll("_", " ")}</p>
           <p className={`text-sm font-semibold ${job.fits ? "text-navy" : "text-coral"}`}>{job.fits ? "Fits your vehicle" : "Over your vehicle capacity"}</p>
           <p className="text-sm">Pickup {job.pickupName}: {job.pickupAddress}</p>
           <p className="text-sm">Drop {job.customerName}: {job.dropAddress}</p>
           <a className="text-sm font-semibold text-navy" href={`tel:${job.phone}`}>{job.phone}</a>
           <ul className="text-sm">{job.items.map((item) => <li key={item.name}>{item.qty} × {item.name}</li>)}</ul>
-          {job.deliveryStatus === "ASSIGNED" && job.offerExpiresAt ? (
+          {job.cancelled ? null : job.deliveryStatus === "ASSIGNED" && job.offerExpiresAt ? (
             <p className="text-sm font-semibold">Offer expires {job.offerExpiresAt}</p>
           ) : null}
-          {nextStatus[job.deliveryStatus] ? (
+          {!job.cancelled && nextStatus[job.deliveryStatus] ? (
             <form action={riderAdvance}>
               <input type="hidden" name="orderId" value={job.id} />
               <input type="hidden" name="status" value={nextStatus[job.deliveryStatus]} />
               <button className="h-12 w-full rounded-xl bg-coral text-base font-semibold text-white">{nextLabel[job.deliveryStatus]}</button>
             </form>
           ) : null}
-          {job.deliveryStatus === "ASSIGNED" ? (
+          {!job.cancelled && job.deliveryStatus === "ASSIGNED" ? (
             <form action={riderReject}>
               <input type="hidden" name="orderId" value={job.id} />
               <button className="h-12 w-full rounded-xl border border-line text-base font-semibold">Reject</button>
             </form>
           ) : null}
-          {job.deliveryStatus === "OUT_FOR_DELIVERY" ? (
+          {!job.cancelled && job.deliveryStatus === "OUT_FOR_DELIVERY" ? (
             <form action={riderPod} className="space-y-2">
               <input type="hidden" name="orderId" value={job.id} />
               <input name="photo" type="file" accept="image/*" capture="environment" required className="text-sm" />
@@ -156,7 +157,7 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
               <button className="h-12 w-full rounded-xl bg-navy text-base font-semibold text-white">Confirm delivery</button>
             </form>
           ) : null}
-          {job.deliveryStatus !== "DELIVERED" ? (
+          {!job.cancelled && job.deliveryStatus !== "DELIVERED" ? (
             <form action={riderAdvance} className="space-y-2">
               <input type="hidden" name="orderId" value={job.id} />
               <input type="hidden" name="status" value="FAILED" />

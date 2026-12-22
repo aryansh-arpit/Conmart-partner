@@ -180,7 +180,16 @@ test("fcm_push_tokens table is created by additive migrate", async () => {
   const sqlite = db.getSqlite();
   const table = sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'fcm_push_tokens'").get() as { sql: string };
   assert.match(table.sql, /device_id/);
-  assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fcm_push_tokens_app_device'").get());
+  assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fcm_push_tokens_app_device'").get(), undefined);
+  assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fcm_push_tokens_rider_account_device'").get());
+  assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fcm_push_tokens_admin_account_device'").get());
+  sqlite.exec("DROP INDEX IF EXISTS fcm_push_tokens_rider_account_device");
+  sqlite.exec("DROP INDEX IF EXISTS fcm_push_tokens_admin_account_device");
+  sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS fcm_push_tokens_app_device ON fcm_push_tokens (app, device_id)");
+  const { ensureAdditive } = await import("../src/lib/additive-migrate");
+  ensureAdditive(sqlite);
+  assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fcm_push_tokens_app_device'").get(), undefined);
+  assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fcm_push_tokens_rider_account_device'").get());
 });
 
 test("registration auth, upsert, rotation, account switch, delete, and store scope", async () => {
@@ -227,6 +236,7 @@ test("registration auth, upsert, rotation, account switch, delete, and store sco
   assert.equal(saved.status, 200);
   assert.equal(saved.json.data?.app, "rider");
   assert.equal(saved.json.data?.riderId, rider.id);
+  assert.equal(JSON.stringify(saved.json).includes(RIDER_TOKEN), false);
 
   const rotated = await api(handleV1, "POST", "rider/push-tokens", riderBody(ROTATED, DEVICE_A, { previousToken: RIDER_TOKEN }), "rider-fcm-session");
   assert.equal(rotated.status, 200);
@@ -557,39 +567,122 @@ async function rawApi(
   return { status: response.status, json: (await response.json()) as { ok: boolean; error?: { code: string; message: string } } };
 }
 
-test("previousToken and token takeover cannot delete another device, and a phone can still change account", async () => {
-  const { db, handleV1 } = await ready;
+test("token ownership follows the FCM token, not deviceId", async () => {
+  const { db, handleV1, issueAdminToken, hashPassword, hooter, fcm, push } = await ready;
   const sqlite = db.getSqlite();
   const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
   const other = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000004'").get() as { id: number };
   const expires = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
   sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-fcm-session', ?, ?, ?)").run(rider.id, expires, db.nowIso());
   sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-fcm-other', ?, ?, ?)").run(other.id, expires, db.nowIso());
-  const victimToken = "fcmVictimTokenValue0123456789abcdef1111";
-  const attackerToken = "fcmAttackTokenValue0123456789abcdef2222";
-  const victimDevice = "66666666-6666-4666-8666-666666666666";
-  const attackerDevice = "77777777-7777-4777-8777-777777777777";
-  assert.equal((await api(handleV1, "POST", "rider/push-tokens", riderBody(victimToken, victimDevice), "rider-fcm-session")).status, 200);
-
-  const stolenPrevious = await api(
-    handleV1,
-    "POST",
-    "rider/push-tokens",
-    riderBody(attackerToken, attackerDevice, { previousToken: victimToken }),
-    "rider-fcm-other",
+  const owner = sqlite.prepare("SELECT id FROM staff WHERE email = 'owner@conmart.in'").get() as { id: number };
+  const admin = issueAdminToken(owner.id);
+  const lucknow = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const lkoStore = sqlite.prepare("SELECT id FROM stores WHERE city_id = ? ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
+  const otherStaff = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO staff (name, email, phone, password_hash, role, store_id, active, commission_paise, created_at)
+         VALUES ('Other FCM', 'other-fcm@conmart.test', '919800022299', ?, 'store_manager', ?, 1, 0, ?)`,
+      )
+      .run(hashPassword("store-pass-1"), lkoStore.id, db.nowIso()).lastInsertRowid,
   );
-  assert.equal(stolenPrevious.status, 200);
-  assert.equal((sqlite.prepare("SELECT rider_id as riderId FROM fcm_push_tokens WHERE token = ?").get(victimToken) as { riderId: number }).riderId, rider.id);
+  const otherAdmin = issueAdminToken(otherStaff);
 
-  const stolenToken = await api(handleV1, "POST", "rider/push-tokens", riderBody(victimToken, "88888888-8888-4888-8888-888888888888"), "rider-fcm-other");
-  assert.equal(stolenToken.status, 400);
-  assert.equal(stolenToken.json.error?.code, "invalid");
-  assert.equal(JSON.stringify(stolenToken.json).includes(victimToken), false);
-  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE token = ? AND rider_id = ?").get(victimToken, rider.id) as { n: number }).n, 1);
+  const phoneToken = "fcmPhoneProofToken0123456789abcdef01";
+  const oldDevice = "66666666-6666-4666-8666-666666666666";
+  const newDevice = "77777777-7777-4777-8777-777777777777";
+  const otherToken = "fcmOtherAccountToken0123456789abcd02";
+  assert.equal((await api(handleV1, "POST", "rider/push-tokens", riderBody(phoneToken, oldDevice), "rider-fcm-session")).status, 200);
 
-  const moved = await api(handleV1, "POST", "rider/push-tokens", riderBody(victimToken, victimDevice), "rider-fcm-other");
-  assert.equal(moved.status, 200);
-  assert.equal((sqlite.prepare("SELECT rider_id as riderId FROM fcm_push_tokens WHERE device_id = ? AND app = 'rider'").get(victimDevice) as { riderId: number }).riderId, other.id);
+  const reinstallSame = await api(handleV1, "POST", "rider/push-tokens", riderBody(phoneToken, newDevice), "rider-fcm-session");
+  assert.equal(reinstallSame.status, 200);
+  assert.equal(JSON.stringify(reinstallSame.json).includes(phoneToken), false);
+  const sameRow = sqlite.prepare("SELECT rider_id as riderId, device_id as deviceId FROM fcm_push_tokens WHERE token = ?").get(phoneToken) as { riderId: number; deviceId: string };
+  assert.equal(sameRow.riderId, rider.id);
+  assert.equal(sameRow.deviceId, newDevice);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE token = ?").get(phoneToken) as { n: number }).n, 1);
+
+  const reinstallOther = await api(handleV1, "POST", "rider/push-tokens", riderBody(phoneToken, "88888888-8888-4888-8888-888888888888"), "rider-fcm-other");
+  assert.equal(reinstallOther.status, 200);
+  assert.equal((sqlite.prepare("SELECT rider_id as riderId FROM fcm_push_tokens WHERE token = ?").get(phoneToken) as { riderId: number }).riderId, other.id);
+  const previousDelete = await api(handleV1, "DELETE", "rider/push-tokens", { token: phoneToken, deviceId: oldDevice }, "rider-fcm-session");
+  assert.equal(previousDelete.json.data?.removed, false);
+  const logoutDelete = await api(handleV1, "DELETE", "rider/push-tokens", { token: phoneToken, deviceId: oldDevice }, "rider-fcm-other");
+  assert.equal(logoutDelete.json.data?.removed, true);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE token = ?").get(phoneToken) as { n: number }).n, 0);
+
+  assert.equal((await api(handleV1, "POST", "rider/push-tokens", riderBody(phoneToken, oldDevice), "rider-fcm-session")).status, 200);
+  assert.equal((await api(handleV1, "POST", "rider/push-tokens", riderBody(otherToken, oldDevice), "rider-fcm-other")).status, 200);
+  assert.equal((sqlite.prepare("SELECT rider_id as riderId FROM fcm_push_tokens WHERE token = ?").get(phoneToken) as { riderId: number }).riderId, rider.id);
+  assert.equal((sqlite.prepare("SELECT rider_id as riderId FROM fcm_push_tokens WHERE token = ?").get(otherToken) as { riderId: number }).riderId, other.id);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE device_id = ? AND app = 'rider'").get(oldDevice) as { n: number }).n, 2);
+
+  const rotated = "fcmRotatedProofToken0123456789abcdef03";
+  assert.equal((await api(handleV1, "POST", "rider/push-tokens", riderBody(rotated, oldDevice, { previousToken: phoneToken }), "rider-fcm-session")).status, 200);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE token = ?").get(phoneToken) as { n: number }).n, 0);
+  assert.equal((sqlite.prepare("SELECT token FROM fcm_push_tokens WHERE rider_id = ? AND device_id = ?").get(rider.id, oldDevice) as { token: string }).token, rotated);
+  assert.equal((sqlite.prepare("SELECT token FROM fcm_push_tokens WHERE rider_id = ? AND device_id = ?").get(other.id, oldDevice) as { token: string }).token, otherToken);
+
+  const adminToken = "fcmAdminProofToken0123456789abcdef04";
+  const adminDevice = "99999999-9999-4999-8999-999999999999";
+  assert.equal((await api(handleV1, "POST", "admin/push-tokens", adminBody(adminToken, adminDevice), admin)).status, 200);
+  const adminTakeover = await api(handleV1, "POST", "admin/push-tokens", adminBody("fcmAdminOtherToken0123456789abcdef05", adminDevice), otherAdmin);
+  assert.equal(adminTakeover.status, 200);
+  assert.equal((sqlite.prepare("SELECT staff_id as staffId FROM fcm_push_tokens WHERE token = ?").get(adminToken) as { staffId: number }).staffId, owner.id);
+  assert.equal((sqlite.prepare("SELECT staff_id as staffId FROM fcm_push_tokens WHERE device_id = ? AND staff_id = ?").get(adminDevice, otherStaff) as { staffId: number }).staffId, otherStaff);
+
+  const cross = await api(handleV1, "POST", "rider/push-tokens", riderBody(adminToken, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01"), "rider-fcm-session");
+  assert.equal(cross.status, 200);
+  const crossed = sqlite.prepare("SELECT app, rider_id as riderId, staff_id as staffId FROM fcm_push_tokens WHERE token = ?").get(adminToken) as { app: string; riderId: number; staffId: number | null };
+  assert.equal(crossed.app, "rider");
+  assert.equal(crossed.riderId, rider.id);
+  assert.equal(crossed.staffId, null);
+
+  const restore = installFetch(fcm);
+  try {
+    sqlite.prepare("DELETE FROM rider_sessions WHERE rider_id = ?").run(other.id);
+    sqlite.prepare("UPDATE riders SET active = 0 WHERE id = ?").run(rider.id);
+    assert.equal((sqlite.prepare("SELECT token FROM fcm_push_tokens WHERE rider_id = ? AND token = ?").get(other.id, otherToken) as { token: string }).token, otherToken);
+    assert.ok((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE rider_id = ?").get(rider.id) as { n: number }).n >= 1);
+    process.env.HOOTER_PUSH_ENABLED = "true";
+    process.env.FIREBASE_SERVICE_ACCOUNT_FILE = saFile;
+    fcm.resetFcmClientForTests(globalThis.fetch);
+    const store = sqlite.prepare("SELECT id FROM stores WHERE city_id = ? ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
+    const variant = sqlite.prepare("SELECT id FROM variants WHERE enabled = 1 ORDER BY id LIMIT 1").get() as { id: number };
+    const orderId = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO orders (number, public_token, guest_name, guest_phone, city_id, store_id, address_line, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
+           VALUES ('CM-TOKEN-OLD', 'tok-token-old', 'Asha', '919811100000', ?, ?, 'Site', '226001', 'confirmed', 'cod', 'pending', 10000, 10000, ?, ?)`,
+        )
+        .run(lucknow.id, store.id, db.nowIso(), db.nowIso()).lastInsertRowid,
+    );
+    sqlite.prepare("INSERT INTO order_items (order_id, variant_id, name, sku, qty, unit_paise, weight_grams) VALUES (?, ?, 'Tape', 'TAPE', 1, 10000, 400)").run(orderId, variant.id);
+    sqlite.prepare("UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ASSIGNED', assignment_mode = 'manual', assignment_attempt = 1, offered_at = ? WHERE id = ?").run(other.id, db.nowIso(), orderId);
+    calls.length = 0;
+    await hooter.deliverRiderHooterStart(orderId, other.id);
+    assert.equal(fcmSends().length, 0);
+    sqlite.prepare("UPDATE orders SET delivery_rider_id = ? WHERE id = ?").run(rider.id, orderId);
+    calls.length = 0;
+    await hooter.deliverRiderHooterStart(orderId, rider.id);
+    assert.equal(fcmSends().length, 0);
+    assert.equal(logs.some((line) => line.includes(rotated) || line.includes(otherToken) || line.includes(adminToken)), false);
+  } finally {
+    restore();
+    sqlite.prepare("UPDATE riders SET active = 1 WHERE id = ?").run(rider.id);
+    sqlite.prepare("INSERT OR REPLACE INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-fcm-other', ?, ?, ?)").run(other.id, expires, db.nowIso());
+    delete process.env.HOOTER_PUSH_ENABLED;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_FILE;
+    await push.flushPushes();
+  }
+
+  for (let index = 0; index < 11; index += 1) {
+    const token = `fcmCapTokenValue0123456789abcdef${String(index).padStart(2, "0")}`;
+    const device = `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`;
+    assert.equal((await api(handleV1, "POST", "rider/push-tokens", riderBody(token, device), "rider-fcm-other")).status, 200);
+  }
+  assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM fcm_push_tokens WHERE app = 'rider' AND rider_id = ?").get(other.id) as { n: number }).n, 10);
 });
 
 test("malformed JSON on rider and admin push-tokens returns 400", async () => {

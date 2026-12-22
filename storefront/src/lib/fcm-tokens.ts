@@ -91,6 +91,8 @@ export function adminScopeFromLogin(staffStoreId: number | null): { storeId: num
   return { storeId: scope.storeId, cityId };
 }
 
+const MAX_ROWS_PER_ACCOUNT = 10;
+
 type TokenOwnerRow = {
   id: number;
   app: string;
@@ -99,10 +101,60 @@ type TokenOwnerRow = {
   riderId: number | null;
 };
 
-function sameAccount(row: TokenOwnerRow, input: FcmRegisterInput): boolean {
-  if (row.app !== input.app || row.deviceId !== input.deviceId) return false;
+function accountId(input: FcmRegisterInput): number {
+  return input.app === "admin" ? input.staffId || 0 : input.riderId || 0;
+}
+
+function sameAccountApp(row: TokenOwnerRow, input: FcmRegisterInput): boolean {
+  if (row.app !== input.app) return false;
   if (input.app === "admin") return row.staffId === input.staffId;
   return row.riderId === input.riderId;
+}
+
+function callerDeviceRow(sqlite: ReturnType<typeof getSqlite>, input: FcmRegisterInput): { id: number; token: string } | undefined {
+  if (input.app === "admin") {
+    return sqlite
+      .prepare("SELECT id, token FROM fcm_push_tokens WHERE app = 'admin' AND staff_id = ? AND device_id = ?")
+      .get(input.staffId, input.deviceId) as { id: number; token: string } | undefined;
+  }
+  return sqlite
+    .prepare("SELECT id, token FROM fcm_push_tokens WHERE app = 'rider' AND rider_id = ? AND device_id = ?")
+    .get(input.riderId, input.deviceId) as { id: number; token: string } | undefined;
+}
+
+function pruneAccountRows(sqlite: ReturnType<typeof getSqlite>, input: FcmRegisterInput): void {
+  const account = accountId(input);
+  if (!account) return;
+  const column = input.app === "admin" ? "staff_id" : "rider_id";
+  sqlite
+    .prepare(
+      `DELETE FROM fcm_push_tokens WHERE app = ? AND ${column} = ? AND id NOT IN (
+         SELECT id FROM fcm_push_tokens WHERE app = ? AND ${column} = ? ORDER BY updated_at DESC, id DESC LIMIT ?
+       )`,
+    )
+    .run(input.app, account, input.app, account, MAX_ROWS_PER_ACCOUNT);
+}
+
+function writeCallerRow(sqlite: ReturnType<typeof getSqlite>, input: FcmRegisterInput, rowId: number, now: string, channels: string): void {
+  sqlite
+    .prepare(
+      `UPDATE fcm_push_tokens SET token = ?, app = ?, platform = 'android', transport = 'fcm', device_id = ?, staff_id = ?, rider_id = ?,
+         store_id = ?, city_id = ?, hooter_capable = 1, channels = ?, app_version = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .run(
+      input.token,
+      input.app,
+      input.deviceId,
+      input.app === "admin" ? input.staffId : null,
+      input.app === "rider" ? input.riderId : null,
+      input.app === "admin" ? input.storeId : 0,
+      input.app === "admin" ? input.cityId : 0,
+      channels,
+      input.appVersion,
+      now,
+      rowId,
+    );
 }
 
 export function saveFcmToken(input: FcmRegisterInput): { ok: true } | { ok: false; code: string; error: string } {
@@ -111,34 +163,36 @@ export function saveFcmToken(input: FcmRegisterInput): { ok: true } | { ok: fals
   const sqlite = getSqlite();
   const now = nowIso();
   const channels = JSON.stringify(input.channels);
-  const taken = sqlite
-    .prepare("SELECT id, app, device_id as deviceId, staff_id as staffId, rider_id as riderId FROM fcm_push_tokens WHERE token = ?")
-    .get(input.token) as TokenOwnerRow | undefined;
-  if (taken && !(taken.app === input.app && taken.deviceId === input.deviceId)) {
-    return { ok: false, code: "invalid", error: "token must be an FCM registration token." };
-  }
   sqlite.transaction(() => {
     if (input.previousToken && input.previousToken !== input.token) {
       const previous = sqlite
         .prepare("SELECT id, app, device_id as deviceId, staff_id as staffId, rider_id as riderId FROM fcm_push_tokens WHERE token = ?")
         .get(input.previousToken) as TokenOwnerRow | undefined;
-      if (previous && sameAccount(previous, input)) {
+      if (previous && sameAccountApp(previous, input)) {
         sqlite.prepare("DELETE FROM fcm_push_tokens WHERE id = ?").run(previous.id);
       }
     }
-    sqlite.prepare("DELETE FROM fcm_push_tokens WHERE app = ? AND device_id = ? AND token != ?").run(input.app, input.deviceId, input.token);
-    const existing = sqlite
-      .prepare("SELECT id FROM fcm_push_tokens WHERE app = ? AND device_id = ?")
-      .get(input.app, input.deviceId) as { id: number } | undefined;
-    if (existing) {
+    const byToken = sqlite
+      .prepare("SELECT id, app, device_id as deviceId, staff_id as staffId, rider_id as riderId FROM fcm_push_tokens WHERE token = ?")
+      .get(input.token) as TokenOwnerRow | undefined;
+    const ownDevice = callerDeviceRow(sqlite, input);
+    if (byToken) {
+      if (ownDevice && ownDevice.id !== byToken.id) sqlite.prepare("DELETE FROM fcm_push_tokens WHERE id = ?").run(ownDevice.id);
+      writeCallerRow(sqlite, input, byToken.id, now, channels);
+    } else if (ownDevice) {
+      writeCallerRow(sqlite, input, ownDevice.id, now, channels);
+    } else {
       sqlite
         .prepare(
-          `UPDATE fcm_push_tokens SET token = ?, platform = 'android', transport = 'fcm', staff_id = ?, rider_id = ?,
-             store_id = ?, city_id = ?, hooter_capable = 1, channels = ?, app_version = ?, updated_at = ?
-           WHERE id = ?`,
+          `INSERT INTO fcm_push_tokens (
+             token, app, platform, transport, device_id, staff_id, rider_id, store_id, city_id,
+             hooter_capable, channels, app_version, created_at, updated_at
+           ) VALUES (?, ?, 'android', 'fcm', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
         )
         .run(
           input.token,
+          input.app,
+          input.deviceId,
           input.app === "admin" ? input.staffId : null,
           input.app === "rider" ? input.riderId : null,
           input.app === "admin" ? input.storeId : 0,
@@ -146,39 +200,19 @@ export function saveFcmToken(input: FcmRegisterInput): { ok: true } | { ok: fals
           channels,
           input.appVersion,
           now,
-          existing.id,
+          now,
         );
-      return;
     }
-    sqlite
-      .prepare(
-        `INSERT INTO fcm_push_tokens (
-           token, app, platform, transport, device_id, staff_id, rider_id, store_id, city_id,
-           hooter_capable, channels, app_version, created_at, updated_at
-         ) VALUES (?, ?, 'android', 'fcm', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-      )
-      .run(
-        input.token,
-        input.app,
-        input.deviceId,
-        input.app === "admin" ? input.staffId : null,
-        input.app === "rider" ? input.riderId : null,
-        input.app === "admin" ? input.storeId : 0,
-        input.app === "admin" ? input.cityId : 0,
-        channels,
-        input.appVersion,
-        now,
-        now,
-      );
+    pruneAccountRows(sqlite, input);
   })();
   return { ok: true };
 }
 
-export function removeFcmToken(input: { token: string; deviceId: string; staffId: number | null; riderId: number | null; app: FcmApp }): boolean {
+export function removeFcmToken(input: { token: string; deviceId?: string; staffId: number | null; riderId: number | null; app: FcmApp }): boolean {
   const sqlite = getSqlite();
   const row = sqlite
-    .prepare("SELECT id, staff_id as staffId, rider_id as riderId, app FROM fcm_push_tokens WHERE token = ? AND device_id = ?")
-    .get(input.token, input.deviceId) as { id: number; staffId: number | null; riderId: number | null; app: string } | undefined;
+    .prepare("SELECT id, staff_id as staffId, rider_id as riderId, app FROM fcm_push_tokens WHERE token = ?")
+    .get(input.token) as { id: number; staffId: number | null; riderId: number | null; app: string } | undefined;
   if (!row || row.app !== input.app) return false;
   const owns =
     (input.app === "admin" && input.staffId != null && row.staffId === input.staffId) ||

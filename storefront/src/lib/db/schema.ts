@@ -327,7 +327,8 @@ export const fcmPushTokens = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [
-    uniqueIndex("fcm_push_tokens_app_device").on(table.app, table.deviceId),
+    uniqueIndex("fcm_push_tokens_admin_account_device").on(table.staffId, table.deviceId),
+    uniqueIndex("fcm_push_tokens_rider_account_device").on(table.riderId, table.deviceId),
     index("fcm_push_tokens_staff").on(table.staffId),
     index("fcm_push_tokens_rider").on(table.riderId),
   ],

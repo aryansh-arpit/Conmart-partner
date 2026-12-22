@@ -128,7 +128,9 @@ const TABLES = [
     created_at text NOT NULL,
     updated_at text NOT NULL
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS fcm_push_tokens_app_device ON fcm_push_tokens (app, device_id)`,
+  `DROP INDEX IF EXISTS fcm_push_tokens_app_device`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS fcm_push_tokens_admin_account_device ON fcm_push_tokens (staff_id, device_id) WHERE app = 'admin' AND staff_id IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS fcm_push_tokens_rider_account_device ON fcm_push_tokens (rider_id, device_id) WHERE app = 'rider' AND rider_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS fcm_push_tokens_staff ON fcm_push_tokens (staff_id)`,
   `CREATE INDEX IF NOT EXISTS fcm_push_tokens_rider ON fcm_push_tokens (rider_id)`,
 ];
@@ -162,6 +164,8 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec(TABLES[9]);
       sqlite.exec(TABLES[10]);
       sqlite.exec(TABLES[11]);
+      sqlite.exec(TABLES[12]);
+      sqlite.exec(TABLES[13]);
     }
     if (tableExists(sqlite, "products")) {
       sqlite.exec(TABLES[4]);

@@ -251,10 +251,9 @@ async function adminPushTokens(user: AdminPrincipal, request: Request, remove: b
   }
   if (remove) {
     const token = normalizeFcmToken(body.token);
-    const deviceId = parseDeviceId(body.deviceId);
     if (!token) return fail("invalid", "token must be an FCM registration token.", 400);
-    if (!deviceId) return fail("invalid", "deviceId must be a UUID.", 400);
-    const removed = removeFcmToken({ token, deviceId, staffId: gate.id, riderId: null, app: "admin" });
+    if (body.deviceId != null && body.deviceId !== "" && !parseDeviceId(body.deviceId)) return fail("invalid", "deviceId must be a UUID.", 400);
+    const removed = removeFcmToken({ token, staffId: gate.id, riderId: null, app: "admin" });
     return ok({ removed });
   }
   const parsed = parseRegisterBody(body, "admin");

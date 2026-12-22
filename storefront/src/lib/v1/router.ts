@@ -727,10 +727,9 @@ async function riderPushTokens(request: Request, riderId: number, remove: boolea
   }
   if (remove) {
     const token = normalizeFcmToken(body.token);
-    const deviceId = parseDeviceId(body.deviceId);
     if (!token) return apiError("invalid", "token must be an FCM registration token.", 400);
-    if (!deviceId) return apiError("invalid", "deviceId must be a UUID.", 400);
-    const removed = removeFcmToken({ token, deviceId, staffId: null, riderId, app: "rider" });
+    if (body.deviceId != null && body.deviceId !== "" && !parseDeviceId(body.deviceId)) return apiError("invalid", "deviceId must be a UUID.", 400);
+    const removed = removeFcmToken({ token, staffId: null, riderId, app: "rider" });
     return apiOk({ removed });
   }
   const parsed = parseRegisterBody(body, "rider");

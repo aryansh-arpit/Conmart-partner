@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ProductCard } from "@/components/product-card";
 import { listingCardsFromIndex, peekSearchIndex, preloadSearchIndex, subscribeSearchIndex } from "@/lib/search-index-client";
 import { captureLandingIntent, readIntent, recommendFromCatalog, type IntentSnapshot, type ViewedProduct } from "@/lib/intent";
+import { GROWTH_SHELF_LIMIT, takeGrowthShelfItems } from "@/lib/growth-shelf";
 import type { SearchIndexPayload } from "@/lib/search-index-query";
 
 type CartLine = { variantId: number; qty: number; itemId: number };
@@ -29,33 +30,116 @@ export function GrowthShelves({ citySlug, cart }: { citySlug: string; cart: Cart
 
   if (!snapshot) return null;
   const cartMap = Object.fromEntries(cart.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
-  const recommended = index ? recommendFromCatalog(index, snapshot, 8) : null;
-  const recommendedCards = recommended && index ? listingCardsFromIndex(index, recommended.focus.query, "").products.slice(0, 8) : [];
-  const recent = snapshot.products.slice(0, 8);
+  const recommended = index ? recommendFromCatalog(index, snapshot, GROWTH_SHELF_LIMIT) : null;
+  const recommendedCards = recommended && index
+    ? takeGrowthShelfItems(listingCardsFromIndex(index, recommended.focus.query, "").products, GROWTH_SHELF_LIMIT)
+    : [];
+  const recent = takeGrowthShelfItems(snapshot.products, GROWTH_SHELF_LIMIT);
   if (!recommendedCards.length && !recent.length) return null;
 
   return (
-    <div className="mt-2" data-growth-shelves="1">
+    <div className="mt-1.5 min-w-0 max-w-full" data-growth-shelves="1">
       {recommended && recommendedCards.length ? (
         <section aria-label="Recommended for You" data-growth-recommended="1">
-          <h2 className="text-base font-extrabold leading-tight md:text-lg">Recommended for You</h2>
-          <p className="mt-0.5 text-[12.5px] font-semibold leading-4 text-navy" data-growth-subtitle="1">{recommended.focus.subtitle}</p>
-          <div className="cm-growth-shelf mt-2">
+          <h2 className="text-[13px] font-extrabold leading-tight md:text-[15px]">Recommended for You</h2>
+          <p className="mt-0.5 text-[11.5px] font-semibold leading-4 text-navy" data-growth-subtitle="1">{recommended.focus.subtitle}</p>
+          <GrowthShelfRow label="Recommended for You">
             {recommendedCards.map((product) => (
               <ProductCard key={product.id} {...product} cartQty={cartMap[product.variantId]?.qty || 0} itemId={cartMap[product.variantId]?.itemId} />
             ))}
-          </div>
+          </GrowthShelfRow>
         </section>
       ) : null}
       {recent.length ? (
-        <section className={recommendedCards.length ? "mt-4" : ""} aria-label="Recently Viewed" data-growth-recent="1">
-          <h2 className="text-base font-extrabold leading-tight md:text-lg">Recently Viewed</h2>
-          <div className="cm-growth-shelf mt-2">
+        <section className={recommendedCards.length ? "mt-2.5" : ""} aria-label="Recently Viewed" data-growth-recent="1">
+          <h2 className="text-[13px] font-extrabold leading-tight md:text-[15px]">Recently Viewed</h2>
+          <GrowthShelfRow label="Recently Viewed">
             {recent.map((product) => (
               <ProductCard key={product.id} {...recentCard(product, cartMap)} />
             ))}
-          </div>
+          </GrowthShelfRow>
         </section>
+      ) : null}
+    </div>
+  );
+}
+
+function GrowthShelfRow({ label, children }: { label: string; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      setCanLeft(el.scrollLeft > 4);
+      setCanRight(max - el.scrollLeft > 4);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    for (const child of el.children) observer.observe(child);
+    window.addEventListener("resize", update);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [children]);
+
+  const scrollByDir = (direction: -1 | 1) => {
+    const el = scroller.current;
+    if (!el) return;
+    const delta = Math.max(160, Math.round(el.clientWidth * 0.8)) * direction;
+    el.scrollBy({ left: delta, behavior: "smooth" });
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      scrollByDir(1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      scrollByDir(-1);
+    }
+  };
+
+  return (
+    <div className="relative mt-1.5 flex min-w-0 max-w-full items-center gap-1">
+      {canLeft ? (
+        <button
+          type="button"
+          data-growth-arrow="left"
+          aria-label={`Scroll ${label} left`}
+          className="absolute left-0 z-10 hidden h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-white text-base leading-none text-navy shadow-sm md:grid"
+          onClick={() => scrollByDir(-1)}
+        >
+          ‹
+        </button>
+      ) : null}
+      <div
+        ref={scroller}
+        className="cm-growth-shelf min-w-0 flex-1"
+        tabIndex={0}
+        role="region"
+        aria-label={`${label} products`}
+        onKeyDown={onKeyDown}
+      >
+        {children}
+      </div>
+      {canRight ? (
+        <button
+          type="button"
+          data-growth-arrow="right"
+          aria-label={`Scroll ${label} right`}
+          className="absolute right-0 z-10 hidden h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-white text-base leading-none text-navy shadow-sm md:grid"
+          onClick={() => scrollByDir(1)}
+        >
+          ›
+        </button>
       ) : null}
     </div>
   );

@@ -126,31 +126,96 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 }
 .cm-growth-shelf {
   display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  overflow-y: hidden;
+  padding: 2px 0 4px;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
+  max-width: 100%;
 }
 .cm-growth-shelf::-webkit-scrollbar { display: none; }
+.cm-growth-shelf:focus-visible {
+  outline: 2px solid #0f6b68;
+  outline-offset: 2px;
+}
 .cm-growth-shelf > * {
-  width: 136px;
-  flex: 0 0 auto;
+  width: 118px;
+  flex: 0 0 118px;
   min-width: 0;
+  max-width: 118px;
   scroll-snap-align: start;
 }
-@media (min-width: 768px) {
-  .cm-growth-shelf {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    overflow: visible;
-    gap: 12px;
-  }
-  .cm-growth-shelf > * { width: auto; }
+.cm-growth-shelf .cm-card {
+  padding: 6px;
+  overflow: hidden;
 }
-@media (min-width: 1100px) {
-  .cm-growth-shelf { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.cm-growth-shelf [data-product-photo] {
+  padding: 4px;
+}
+.cm-growth-shelf [data-product-photo] img,
+.cm-growth-shelf [data-product-photo] .aspect-square {
+  aspect-ratio: auto;
+  height: 72px;
+  width: 100%;
+  object-fit: contain;
+}
+.cm-growth-shelf [data-product-title] {
+  margin-top: 4px;
+  min-height: 28px;
+  padding-left: 1px;
+  padding-right: 1px;
+  font-size: 11.5px;
+  line-height: 14px;
+}
+.cm-growth-shelf [data-product-meta] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px 1px 1px;
+}
+.cm-growth-shelf [data-product-meta] > div {
+  min-width: 0;
+}
+.cm-growth-shelf [data-product-meta] p {
+  font-size: 12.5px;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+.cm-growth-shelf [data-product-meta] p + p {
+  font-size: 10.5px;
+  line-height: 13px;
+}
+.cm-growth-shelf [data-add-stepper],
+.cm-growth-shelf [data-product-meta] > a,
+.cm-growth-shelf [data-product-meta] > button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  height: 28px;
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 11px;
+}
+.cm-growth-shelf [data-add-stepper] button {
+  width: 28px;
+}
+@media (min-width: 768px) {
+  .cm-growth-shelf { gap: 10px; }
+  .cm-growth-shelf > * {
+    width: 124px;
+    flex-basis: 124px;
+    max-width: 124px;
+  }
+  .cm-growth-shelf [data-product-photo] img,
+  .cm-growth-shelf [data-product-photo] .aspect-square {
+    height: 80px;
+  }
 }
 .cm-product-grid {
   display: grid;

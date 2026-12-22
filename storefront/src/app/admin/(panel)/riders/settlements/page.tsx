@@ -48,7 +48,7 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
               <input name="note" placeholder={t(lang, "admin_utr_note")} className={field} />
               <button className="h-11 rounded-lg border border-line px-3 font-medium"><Tx k="admin_record_payout" /></button>
             </form>
-            <ul className="text-xs text-steel">{ledger.map((entry) => <li key={entry.createdAt + entry.kind + entry.amount}>{formatWhen(entry.createdAt)} · {entry.kind} · {formatInr(entry.amount)} · {entry.note} · {entry.actor}</li>)}</ul>
+            <ul className="text-xs text-steel">{ledger.map((entry) => <li key={entry.createdAt + entry.kind + entry.amount}>{formatWhen(entry.createdAt, lang)} · {entry.kind} · {formatInr(entry.amount)} · {entry.note} · {entry.actor}</li>)}</ul>
           </article>
         );
       })}

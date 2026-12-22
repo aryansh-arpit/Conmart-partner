@@ -9,6 +9,19 @@ import { setAcceptOrders } from "@/lib/actions/phase2";
 import type { StaffSession } from "@/lib/auth";
 import { LanguageSwitch, useLang } from "@/components/language";
 import { ADMIN_GROUP_KEYS, ADMIN_NAV_KEYS } from "@/lib/i18n/admin-nav";
+import type { MessageKey } from "@/lib/i18n";
+
+const ROLE_KEYS: Record<string, MessageKey> = {
+  owner: "admin_role_owner",
+  store_manager: "admin_role_manager",
+  support: "admin_role_support",
+  rider: "admin_role_rider",
+};
+
+function roleLabel(role: string, t: (key: MessageKey) => string) {
+  const key = ROLE_KEYS[role];
+  return key ? t(key) : role.replaceAll("_", " ");
+}
 
 type LinkItem = { href: string; label: string; group: string };
 type City = { id: number; name: string };
@@ -89,7 +102,7 @@ export function AdminFrame({
         </nav>
         <div className="border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm">
           <p className="font-medium">{user.name}</p>
-          <p className="capitalize text-steel">{user.role.replaceAll("_", " ")}</p>
+          <p className="capitalize text-steel">{roleLabel(user.role, t)}</p>
           <div className="mt-2"><LanguageSwitch compact /></div>
           <form action={staffLogout}><button className="mt-2 h-11 w-full rounded-lg border border-line font-medium">{t("admin_logout")}</button></form>
         </div>
@@ -113,7 +126,7 @@ export function AdminFrame({
                 <option value="0">{t("admin_all_stores")}</option>
                 {visibleStores.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
-              <button className="h-11 rounded-lg border border-line px-3 text-sm font-medium">{t("admin_apply")}</button>
+              <button className="h-11 rounded-lg border border-navy bg-white px-3 text-sm font-medium text-navy">{t("admin_apply")}</button>
             </form>
             {canToggle ? (
               <form action={setAcceptOrders}>

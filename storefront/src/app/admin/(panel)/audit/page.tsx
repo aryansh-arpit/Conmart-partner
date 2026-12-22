@@ -50,7 +50,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         <button className="h-11 rounded-lg bg-navy text-sm font-medium text-white"><Tx k="admin_filter" /></button>
       </form>
       <ul className="space-y-1 text-sm">
-        {rows.map((row) => <li key={row.createdAt + row.action + row.entityId + row.detail}>{formatWhen(row.createdAt)} · {row.email || t(lang, "admin_system")} · {row.action} · {row.entity} {row.entityId} · {row.detail}</li>)}
+        {rows.map((row) => <li key={row.createdAt + row.action + row.entityId + row.detail}>{formatWhen(row.createdAt, lang)} · {row.email || t(lang, "admin_system")} · {row.action} · {row.entity} {row.entityId} · {row.detail}</li>)}
       </ul>
     </div>
   );

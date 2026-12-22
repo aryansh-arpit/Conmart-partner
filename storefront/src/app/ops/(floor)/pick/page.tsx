@@ -34,7 +34,7 @@ export default async function PickListsPage({ searchParams }: { searchParams: Pr
               <span className="block text-base">
                 {t(lang, "ops_orders_n", { n: row.orderCount })} · {t(lang, "ops_line_done", { done: row.total - row.open, total: row.total })}{row.assignedName ? ` · ${row.assignedName}` : ""}
               </span>
-              <span className="block text-base">{formatWhen(row.createdAt)}</span>
+              <span className="block text-base">{formatWhen(row.createdAt, lang)}</span>
             </span>
             <span className="text-3xl font-semibold">{row.open}</span>
           </TapLink>
@@ -45,7 +45,7 @@ export default async function PickListsPage({ searchParams }: { searchParams: Pr
           <h2 className="text-xl font-semibold"><Tx k="ops_done" /></h2>
           {done.map((row) => (
             <TapLink key={row.id} href={`/ops/pick/${row.id}`} className="h-auto min-h-14 w-full justify-start px-4 text-left text-base">
-              {row.number} · {t(lang, "ops_orders_n", { n: row.orderCount })} · {formatWhen(row.createdAt)}
+              {row.number} · {t(lang, "ops_orders_n", { n: row.orderCount })} · {formatWhen(row.createdAt, lang)}
             </TapLink>
           ))}
         </section>

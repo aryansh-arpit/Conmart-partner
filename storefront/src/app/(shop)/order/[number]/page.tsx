@@ -64,7 +64,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       />
       <p className="text-sm font-semibold text-ok">{t(shop.lang, "order_thanks")}</p>
       <h1 className="display text-4xl">{order.number}</h1>
-      <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {orderStatusLabel(shop.lang, order.status)} · {paymentMethodLabel(shop.lang, order.paymentMethod)} · {paymentStatusLabel(shop.lang, order.paymentStatus)}</p>
+      <p className="text-sm text-steel">{formatWhen(order.createdAt, shop.lang)} · {orderStatusLabel(shop.lang, order.status)} · {paymentMethodLabel(shop.lang, order.paymentMethod)} · {paymentStatusLabel(shop.lang, order.paymentStatus)}</p>
       <p>{order.guestName} · {displayPhone(order.guestPhone)}</p>
       <p>{order.addressLine}, {order.area} {order.pincode}</p>
       <a className="inline-flex h-12 items-center font-semibold text-navy" href={`/orders/${order.id}/track?t=${order.publicToken}`}>{t(shop.lang, "track_delivery")}</a>

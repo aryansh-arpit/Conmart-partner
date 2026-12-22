@@ -87,11 +87,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       </section>
       <section>
         <h2 className="font-semibold"><Tx k="admin_orders" /></h2>
-        {orders.map((order) => <p key={order.number} className="text-sm"><Link className="underline" href={`/admin/orders/${order.id}`}>{order.number}</Link> · {adminOrderStatus(lang, order.status)} · {formatInr(order.total)} · {formatWhen(order.createdAt)}</p>)}
+        {orders.map((order) => <p key={order.number} className="text-sm"><Link className="underline" href={`/admin/orders/${order.id}`}>{order.number}</Link> · {adminOrderStatus(lang, order.status)} · {formatInr(order.total)} · {formatWhen(order.createdAt, lang)}</p>)}
       </section>
       <section>
         <h2 className="font-semibold"><Tx k="admin_khata" /></h2>
-        {khata.map((entry) => <p key={entry.createdAt + entry.note} className="text-sm">{formatWhen(entry.createdAt)} · {formatInr(entry.amount)} · {entry.note}</p>)}
+        {khata.map((entry) => <p key={entry.createdAt + entry.note} className="text-sm">{formatWhen(entry.createdAt, lang)} · {formatInr(entry.amount)} · {entry.note}</p>)}
       </section>
     </div>
   );

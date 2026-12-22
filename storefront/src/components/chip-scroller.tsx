@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLang } from "@/components/language";
 
 export function ChipScroller({ children }: { children: ReactNode }) {
+  const { t } = useLang();
   const scroller = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
 
@@ -30,7 +32,7 @@ export function ChipScroller({ children }: { children: ReactNode }) {
           <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-14 bg-gradient-to-l from-paper via-paper/90 to-transparent" />
           <button
             type="button"
-            aria-label="More categories"
+            aria-label={t("chip_more_categories")}
             className="absolute right-0 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-line bg-white text-lg leading-none text-navy shadow-sm"
             onClick={() => scroller.current?.scrollBy({ left: 200, behavior: "smooth" })}
           >

@@ -1,5 +1,7 @@
 import { Tx } from "@/components/language";
 import { ProductCard } from "@/components/product-card";
+import { displayRelatedReason } from "@/lib/i18n/status";
+import { readShopLang } from "@/lib/lang-cookie";
 import { relatedProducts, type CartLine } from "@/lib/read";
 
 export function RelatedProductsSkeleton() {
@@ -41,6 +43,7 @@ export async function FrequentlyUsedWith({
   // Yield so the product shell and option controls can stream before recommendations.
   await Promise.resolve();
   const related = relatedProducts({ cityId, productId, categoryName, name, brand });
+  const lang = await readShopLang();
   if (!related.length) return null;
   return (
     <section className="mt-8" data-pdp-related="">
@@ -50,7 +53,7 @@ export async function FrequentlyUsedWith({
         {related.map((item) => (
           <div key={item.id} className="w-[148px] shrink-0">
             <ProductCard {...item} cartQty={lines.find((lineItem) => lineItem.variantId === item.variantId)?.qty || 0} itemId={lines.find((lineItem) => lineItem.variantId === item.variantId)?.itemId} />
-            <p className="px-1 pt-1 text-[11.5px] text-steel">{item.reason}</p>
+            <p className="px-1 pt-1 text-[11.5px] text-steel">{displayRelatedReason(lang, item.reason)}</p>
           </div>
         ))}
       </div>

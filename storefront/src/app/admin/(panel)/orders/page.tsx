@@ -6,9 +6,16 @@ import { ORDER_TABS, adminHref, listAdminOrders } from "@/lib/admin-phase1";
 import { resolveAdminScope } from "@/lib/admin-scope";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
-import { t, type MessageKey } from "@/lib/i18n";
+import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { readStaffLang } from "@/lib/lang-cookie";
 import { formatInr, formatWhen } from "@/lib/money";
+
+function paymentLabel(lang: Lang, method: string) {
+  if (method === "cod") return t(lang, "pay_cod");
+  if (method === "razorpay") return t(lang, "pay_razorpay");
+  if (method === "khata") return t(lang, "pay_khata");
+  return method.toUpperCase();
+}
 
 const LABELS: Record<string, MessageKey> = {
   all: "status_all",
@@ -114,11 +121,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 <td className="p-2">
                   <Link href={`/admin/orders/${order.id}`} className="font-semibold">{order.number}</Link>
                   <TestTag on={order.isTest} />
-                  <p className="text-xs text-steel">{adminOrderStatus(lang, order.status)} · {formatWhen(order.createdAt)}</p>
+                  <p className="text-xs text-steel">{adminOrderStatus(lang, order.status)} · {formatWhen(order.createdAt, lang)}</p>
                 </td>
                 <td className="p-2">{order.name}<p className="text-xs text-steel">{order.phone}</p></td>
                 <td className="p-2">{order.city}{order.store ? <p className="text-xs text-steel">{order.store}</p> : null}</td>
-                <td className="p-2 uppercase">{order.paymentMethod}<p className="text-xs text-steel">{adminPayStatus(lang, order.paymentStatus)}</p></td>
+                <td className="p-2">{paymentLabel(lang, order.paymentMethod)}<p className="text-xs text-steel">{adminPayStatus(lang, order.paymentStatus)}</p></td>
                 <td className="p-2">{formatInr(order.total)}</td>
                 <td className="p-2">{order.rider || "—"}</td>
               </tr>

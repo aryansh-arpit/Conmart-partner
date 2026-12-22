@@ -12,6 +12,7 @@ import { opsCan } from "@/lib/ops/roles";
 import { requireOps } from "@/lib/ops/session";
 import { readStaffLang } from "@/lib/lang-cookie";
 import { t } from "@/lib/i18n";
+import { displayGrnStatus } from "@/lib/i18n/status";
 import { translateFlash } from "@/lib/i18n/flash";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export default async function GrnDetailPage({
           <h1 className="text-2xl font-semibold leading-none">{grn.number}</h1>
           <p className="text-base">
             {grn.supplierName}
-            {grn.poNumber ? ` · ${grn.poNumber}` : ""} · {grn.status}
+            {grn.poNumber ? ` · ${grn.poNumber}` : ""} · {displayGrnStatus(lang, grn.status)}
           </p>
         </div>
         <TapLink href="/ops/receive"><Tx k="ops_list" /></TapLink>

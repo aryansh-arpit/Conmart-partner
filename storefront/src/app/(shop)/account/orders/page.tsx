@@ -35,7 +35,7 @@ export default async function OrdersPage() {
       {rows.map((order) => (
         <Link key={order.number} href={`/order/${order.number}?t=${order.token}`} className="block rounded-2xl border border-line bg-white p-3">
           <p className="font-semibold">{order.number}</p>
-          <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {orderStatusLabel(shop.lang, order.status)} · {formatInr(order.totalPaise)}</p>
+          <p className="text-sm text-steel">{formatWhen(order.createdAt, shop.lang)} · {orderStatusLabel(shop.lang, order.status)} · {formatInr(order.totalPaise)}</p>
         </Link>
       ))}
     </div>

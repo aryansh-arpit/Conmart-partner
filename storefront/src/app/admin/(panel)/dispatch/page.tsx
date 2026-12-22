@@ -45,7 +45,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
       <section className="rounded-2xl border border-line bg-white p-3 text-sm">
         <h2 className="font-semibold"><Tx k="admin_partner_sync" /></h2>
         {!sync.length ? <p className="text-steel"><Tx k="admin_no_sync" /></p> : null}
-        {sync.map((row) => <p key={row.id}>{formatWhen(row.createdAt)} · {row.direction} {row.kind} · {row.ok ? t(lang, "admin_ok_word") : t(lang, "admin_failed")} · {row.detail} · {row.bytes} bytes</p>)}
+        {sync.map((row) => <p key={row.id}>{formatWhen(row.createdAt, lang)} · {row.direction} {row.kind} · {row.ok ? t(lang, "admin_ok_word") : t(lang, "admin_failed")} · {row.detail} · {row.bytes} bytes</p>)}
       </section>
       {orders.map((order) => {
         const items = sqlite.prepare("SELECT name, qty FROM order_items WHERE order_id = ?").all(order.id) as { name: string; qty: number }[];
@@ -73,7 +73,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                 <button className="h-11 rounded-lg bg-coral-dk px-3 text-sm font-medium text-white"><Tx k="admin_smart_assign" /></button>
               </form>
             </div>
-            {events.length ? <ol className="text-xs text-steel">{events.map((event) => <li key={`${event.status}${event.at}`}>{formatWhen(event.at)} · {adminDeliveryStatus(lang, event.status) || event.status} · {adminEventNote(lang, event.note)}</li>)}</ol> : null}
+            {events.length ? <ol className="text-xs text-steel">{events.map((event) => <li key={`${event.status}${event.at}`}>{formatWhen(event.at, lang)} · {adminDeliveryStatus(lang, event.status) || event.status} · {adminEventNote(lang, event.note)}</li>)}</ol> : null}
             {order.podOtp ? <p className="text-sm">{t(lang, "admin_otp_not_sent", { otp: String(order.podOtp) })}</p> : null}
             {order.podRecipient ? <p className="text-sm">{t(lang, "admin_pod", { name: String(order.podRecipient) })}</p> : null}
             {order.podPhoto ? <img src={String(order.podPhoto)} alt={t(lang, "admin_pod_alt")} className="max-h-40 rounded-xl" /> : null}

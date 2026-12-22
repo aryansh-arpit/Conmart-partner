@@ -15,7 +15,7 @@ export default async function OtpPage() {
       <h1 className="display text-4xl font-semibold"><Tx k="admin_otp_log" /></h1>
       <p className="my-2 text-sm">{dev ? t(lang, "admin_otp_dev_on") : t(lang, "admin_otp_dev_off")}</p>
       <ul className="space-y-1 text-sm">
-        {rows.map((row) => <li key={row.createdAt + row.destination}>{formatWhen(row.createdAt)} · {row.channel} · {row.destination} · {dev ? row.code || t(lang, "admin_hidden") : t(lang, "admin_hidden")} · {row.consumedAt ? t(lang, "admin_used") : t(lang, "admin_open")}</li>)}
+        {rows.map((row) => <li key={row.createdAt + row.destination}>{formatWhen(row.createdAt, lang)} · {row.channel} · {row.destination} · {dev ? row.code || t(lang, "admin_hidden") : t(lang, "admin_hidden")} · {row.consumedAt ? t(lang, "admin_used") : t(lang, "admin_open")}</li>)}
       </ul>
     </div>
   );

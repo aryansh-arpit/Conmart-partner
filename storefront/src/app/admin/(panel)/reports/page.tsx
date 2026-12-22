@@ -42,7 +42,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead><tr className="border-b border-line"><th className="p-2 font-medium"><Tx k="admin_order" /></th><th className="font-medium"><Tx k="admin_when" /></th><th className="font-medium"><Tx k="admin_city" /></th><th className="font-medium"><Tx k="admin_store" /></th><th className="font-medium"><Tx k="admin_payment" /></th><th className="font-medium"><Tx k="total" /></th></tr></thead>
             <tbody>
-              {sales.rows.map((row) => <tr key={row.number} className="border-b border-line"><td className="p-2">{row.number}</td><td>{formatWhen(row.createdAt)}</td><td>{row.city}</td><td>{row.store || "—"}</td><td>{row.payment}</td><td>{formatInr(row.total)}</td></tr>)}
+              {sales.rows.map((row) => <tr key={row.number} className="border-b border-line"><td className="p-2">{row.number}</td><td>{formatWhen(row.createdAt, lang)}</td><td>{row.city}</td><td>{row.store || "—"}</td><td>{row.payment}</td><td>{formatInr(row.total)}</td></tr>)}
             </tbody>
           </table>
         </div>

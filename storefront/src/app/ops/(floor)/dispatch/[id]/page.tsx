@@ -28,7 +28,7 @@ export default async function DispatchDetailPage({ params, searchParams }: { par
         <div>
           <h1 className="text-2xl font-semibold leading-none">{d.number}</h1>
           <p className="text-base">
-            {d.warehouseName} · {formatWhen(d.createdAt)} · {d.createdByName}
+            {d.warehouseName} · {formatWhen(d.createdAt, lang)} · {d.createdByName}
           </p>
         </div>
         <div className="no-print flex gap-2">

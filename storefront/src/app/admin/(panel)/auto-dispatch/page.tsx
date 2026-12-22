@@ -67,7 +67,7 @@ export default async function AutoDispatchPage({ searchParams }: { searchParams:
                   <td>{adminVehicle(lang, String(rider.vehicleType))}</td>
                   <td>{rider.maxLoadKg} kg</td>
                   <td>{rider.activeTasks}</td>
-                  <td>{rider.lat != null ? `${rider.lat.toFixed(4)}, ${rider.lon?.toFixed(4)}` : "—"} {rider.gpsAt ? `· ${formatWhen(rider.gpsAt)}` : ""}</td>
+                  <td>{rider.lat != null ? `${rider.lat.toFixed(4)}, ${rider.lon?.toFixed(4)}` : "—"} {rider.gpsAt ? `· ${formatWhen(rider.gpsAt, lang)}` : ""}</td>
                   <td>{rider.distanceKm == null ? "—" : rider.distanceKm}</td>
                 </tr>
               ))}

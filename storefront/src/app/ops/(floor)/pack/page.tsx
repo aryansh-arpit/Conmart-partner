@@ -31,7 +31,7 @@ export default async function PackListPage({ searchParams }: { searchParams: Pro
                 {row.name} · {row.area || row.pincode} · {t(lang, "ops_qty_n", { n: row.picked })}{row.shorts ? ` · ${t(lang, "ops_short_n", { n: row.shorts })}` : ""}
               </span>
               <span className="block text-base">
-                {row.paymentMethod.toUpperCase()} {formatInr(row.totalPaise)} · {formatWhen(row.updatedAt)}
+                {row.paymentMethod.toUpperCase()} {formatInr(row.totalPaise)} · {formatWhen(row.updatedAt, lang)}
               </span>
             </span>
           </TapLink>

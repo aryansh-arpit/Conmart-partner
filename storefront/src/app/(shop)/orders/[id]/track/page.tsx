@@ -49,14 +49,14 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
     <div className="mx-auto max-w-lg space-y-4">
       <p className="text-sm font-semibold text-navy">{track.cityName}</p>
       <h1 className="display text-4xl">{track.number}</h1>
-      <p className="text-sm text-steel">{statusLabel(shop.lang, track.deliveryStatus || track.status)} · {t(shop.lang, "track_placed", { when: formatWhen(track.placedAt) })}</p>
+      <p className="text-sm text-steel">{statusLabel(shop.lang, track.deliveryStatus || track.status)} · {t(shop.lang, "track_placed", { when: formatWhen(track.placedAt, shop.lang) })}</p>
       {track.riderName ? <p>{t(shop.lang, "track_rider")} {track.riderName}{vehicle ? ` · ${vehicle}` : ""}</p> : <p className="text-sm text-steel">{t(shop.lang, "track_no_rider")}</p>}
       {track.etaMinutes ? <p className="text-lg font-semibold text-navy">{t(shop.lang, "track_eta", { eta: `${track.etaMinutes} min` })}</p> : null}
       {track.deliveryOtp ? <p className="rounded-xl border border-line bg-white p-3 text-sm">{t(shop.lang, "track_otp")} <span className="font-semibold tracking-widest">{track.deliveryOtp}</span>. {t(shop.lang, "track_otp_share")}</p> : null}
       {track.location ? (
         <div className="rounded-2xl border border-line bg-white p-3">
           <p className="text-sm">{t(shop.lang, "track_location")} {track.location.lat.toFixed(5)}, {track.location.lon.toFixed(5)}</p>
-          <p className="text-xs text-steel">{t(shop.lang, "track_updated", { when: formatWhen(track.location.updatedAt) })}</p>
+          <p className="text-xs text-steel">{t(shop.lang, "track_updated", { when: formatWhen(track.location.updatedAt, shop.lang) })}</p>
           <a className="mt-2 inline-flex h-12 items-center font-semibold text-navy" href={map}>{t(shop.lang, "track_map")}</a>
         </div>
       ) : <p className="text-sm text-steel">{t(shop.lang, "track_wait_ping")}</p>}
@@ -64,7 +64,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
         {track.timeline.map((event) => (
           <li key={`${event.status}-${event.at}`} className="rounded-2xl border border-line bg-white p-3">
             <p className="font-semibold">{statusLabel(shop.lang, event.status)}</p>
-            <p className="text-xs text-steel">{formatWhen(event.at)}{event.note ? ` · ${displayEventNote(shop.lang, event.note)}` : ""}</p>
+            <p className="text-xs text-steel">{formatWhen(event.at, shop.lang)}{event.note ? ` · ${displayEventNote(shop.lang, event.note)}` : ""}</p>
           </li>
         ))}
       </ol>
@@ -72,7 +72,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
       {track.pod ? (
         <section className="space-y-2 rounded-2xl border border-line bg-white p-3">
           <h2 className="font-semibold">{t(shop.lang, "track_pod")}</h2>
-          <p className="text-sm">{t(shop.lang, "track_received", { name: track.pod.recipient })} · {formatWhen(track.pod.verifiedAt)}</p>
+          <p className="text-sm">{t(shop.lang, "track_received", { name: track.pod.recipient })} · {formatWhen(track.pod.verifiedAt, shop.lang)}</p>
           {track.pod.note ? <p className="text-sm">{track.pod.note}</p> : null}
           {track.pod.photoUrl ? <img src={track.pod.photoUrl} alt={t(shop.lang, "track_photo")} className="max-h-64 rounded-xl object-cover" /> : null}
         </section>

@@ -170,7 +170,7 @@ function ShopChromeInner({
   weather: WeatherKind;
 }) {
   const { count } = useCartClear();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const pathname = usePathname();
   const searchUi = useMobileSearch();
   const [notice, setNotice] = useState(true);
@@ -180,7 +180,10 @@ function ShopChromeInner({
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const rain = weather === "rain";
-  const delivery = rain ? t("delivery_rain") : t("delivery_in", { time: city.deliveryMinutes });
+  const deliveryTime = lang === "hi" ? city.deliveryMinutes.replace("minutes", "मिनट") : lang === "hinglish" ? city.deliveryMinutes.replace("minutes", "min") : city.deliveryMinutes;
+  const delivery = rain ? t("delivery_rain") : t("delivery_in", { time: deliveryTime });
+  const deliveryShort = rain ? t("delivery_short_rain") : t("delivery_short");
+  const productPage = pathname.startsWith("/p/") || pathname.startsWith("/product/");
   const searchPage = pathname === "/search";
   const mobileMode = searchUi?.mode === "category" ? "category" : searchUi?.mode === "global" || (searchUi?.mobile && searchPage) ? "global" : "idle";
   return (
@@ -208,7 +211,7 @@ function ShopChromeInner({
               {pin?.status === "ok" ? <p className="text-[12.5px] text-steel">📍 {pin.code}</p> : null}
             </div>
             <div className="min-w-0 flex-1 md:hidden">
-              <p className="truncate text-base font-semibold leading-tight">{delivery}</p>
+              <p className="truncate text-sm font-semibold leading-tight">{deliveryShort}</p>
               {pin?.status === "ok" ? <p className="truncate text-xs text-steel">📍 {pin.code}</p> : null}
             </div>
             <HeaderAccount compact />
@@ -250,7 +253,7 @@ function ShopChromeInner({
           <main className="min-w-0">{children}</main>
           {footer}
         </PageContainer>
-        <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
+        <nav aria-label={t("nav_primary")} className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
           <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
             <li className="relative z-10 flex min-w-0 flex-1">
@@ -274,10 +277,10 @@ function ShopChromeInner({
             <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
           </ul>
         </nav>
-        <button type="button" aria-label={help ? t("nav_close_help") : t("nav_help")} onClick={() => setHelp((value) => !value)} className="cm-help-fab no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-medium text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
+        <button type="button" aria-label={help ? t("nav_close_help") : t("nav_help")} onClick={() => setHelp((value) => !value)} className="cm-help-fab no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-medium text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: productPage ? "calc(10.25rem + env(safe-area-inset-bottom, 0px))" : "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
           {help ? "×" : "?"}
         </button>
-        <button type="button" aria-label={help ? t("nav_close_help") : t("nav_help")} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-medium text-white md:flex">
+        <button type="button" aria-label={help ? t("nav_close_help") : t("nav_help")} onClick={() => setHelp((value) => !value)} className={`no-print fixed right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-medium text-white md:flex ${productPage ? "bottom-24" : "bottom-5"}`}>
           {help ? "×" : t("nav_help")}
         </button>
         {help ? <HelpPanel city={city} rain={rain} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}

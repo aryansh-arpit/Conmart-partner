@@ -39,7 +39,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="display text-3xl font-semibold sm:text-4xl">{order.number}<TestTag on={order.isTest} /></h1>
-          <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {city.name} · {adminOrderStatus(lang, order.status)}{delivery.deliveryStatus ? ` · ${adminDeliveryStatus(lang, delivery.deliveryStatus)}` : ""}</p>
+          <p className="text-sm text-steel">{formatWhen(order.createdAt, lang)} · {city.name} · {adminOrderStatus(lang, order.status)}{delivery.deliveryStatus ? ` · ${adminDeliveryStatus(lang, delivery.deliveryStatus)}` : ""}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/admin/orders/${order.id}/invoice`} className="inline-flex h-11 items-center rounded-lg bg-navy px-3 text-sm font-medium text-white"><Tx k="admin_gst_invoice" /></Link>
@@ -123,7 +123,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
       <section className="rounded-2xl border border-line bg-white p-4">
         <h2 className="font-semibold"><Tx k="admin_timeline" /></h2>
         <ol className="mt-2 space-y-1 text-sm text-steel">
-          {events.map((event, index) => <li key={`${event.at}-${event.status}-${index}`}>{formatWhen(event.at)} · {adminOrderStatus(lang, event.status)} · {event.actor} {adminEventNote(lang, event.note)}</li>)}
+          {events.map((event, index) => <li key={`${event.at}-${event.status}-${index}`}>{formatWhen(event.at, lang)} · {adminOrderStatus(lang, event.status)} · {event.actor} {adminEventNote(lang, event.note)}</li>)}
         </ol>
       </section>
     </div>

@@ -29,7 +29,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
       ))}
       <section>
         <h2 className="font-semibold"><Tx k="admin_recent" /></h2>
-        {recent.map((row) => <p key={row.createdAt + row.body} className="text-sm">{formatWhen(row.createdAt)} · {row.channel} · {row.status} · {row.destination}<br />{row.body}</p>)}
+        {recent.map((row) => <p key={row.createdAt + row.body} className="text-sm">{formatWhen(row.createdAt, lang)} · {row.channel} · {row.status} · {row.destination}<br />{row.body}</p>)}
       </section>
     </div>
   );

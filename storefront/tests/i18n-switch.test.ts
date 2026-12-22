@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { t } from "../src/lib/i18n";
-import { displayEventNote, displayStatus } from "../src/lib/i18n/status";
+import { displayEventNote, displayRelatedReason, displaySeededBanner, displayStatus } from "../src/lib/i18n/status";
+import { formatWhen } from "../src/lib/money";
 import { translateFlash } from "../src/lib/i18n/flash";
 import { hooterCopy, HOOTER_TEXT } from "../src/lib/hooter-text";
 import { answerChatQuestion } from "../src/lib/chat-search";
@@ -69,6 +70,29 @@ test("language pages stay private and are not given language URLs", () => {
   assert.match(proxy, /Vary/);
   const layout = fs.readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
   assert.match(layout, /<html lang="en"/);
+});
+
+test("display helpers translate notes, banners, and Hindi dates without changing English dates", () => {
+  const iso = "2026-12-22T17:56:00.000Z";
+  assert.equal(formatWhen(iso), formatWhen(iso, "en"));
+  assert.equal(formatWhen(iso, "hinglish"), formatWhen(iso));
+  assert.match(formatWhen(iso), /Dec/);
+  assert.match(formatWhen(iso, "hi"), /दिसंबर/);
+  assert.equal(formatWhen(iso, "hi").includes("Dec"), false);
+  assert.equal(displayEventNote("hi", "Assigned DEMO E-rickshaw"), "DEMO E-rickshaw को असाइन किया");
+  assert.equal(displayEventNote("hinglish", "Assigned DEMO E-rickshaw (offline)"), "DEMO E-rickshaw ko assign kiya (offline)");
+  assert.equal(displayEventNote("hi", "POD Ramesh"), "Ramesh ने लिया");
+  assert.equal(displayEventNote("hinglish", "POD Ramesh"), "Ramesh ne liya");
+  assert.equal(displayEventNote("hi", "Dispatch DP-12: Raju · UP32"), "डिस्पैच DP-12: Raju · UP32");
+  assert.equal(displayEventNote("en", "cod"), "COD");
+  assert.equal(displayEventNote("en", "Assigned Raju"), "Assigned Raju");
+  assert.equal(displayRelatedReason("hi", "More from this category"), "इस श्रेणी से और");
+  assert.equal(displayRelatedReason("en", "To protect the work from damp"), "To protect the work from damp");
+  assert.equal(displaySeededBanner("hi", "GST invoice on every order."), "हर ऑर्डर पर GST बिल।");
+  assert.equal(displaySeededBanner("hi", "Admin typed this"), "Admin typed this");
+  assert.equal(t("en", "delivery_in", { time: "60 minutes" }), "Delivery in 60 minutes");
+  assert.equal(t("hi", "delivery_short"), "60 मिनट");
+  assert.equal(t("hinglish", "delivery_short"), "60 min");
 });
 
 test("coral buttons keep at least 4.5:1 contrast", () => {

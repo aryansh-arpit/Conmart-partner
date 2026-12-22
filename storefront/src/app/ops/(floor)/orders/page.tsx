@@ -48,7 +48,7 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
                     {row.name} · {row.area || row.pincode} · {row.paymentMethod.toUpperCase()} {formatInr(row.totalPaise)}
                   </span>
                   <span className="block text-base">
-                    {formatWhen(row.createdAt)} · {displayStatus(lang, row.status)}
+                    {formatWhen(row.createdAt, lang)} · {displayStatus(lang, row.status)}
                     {row.payable ? "" : ` · ${t(lang, "ops_pay_pending")}`}
                   </span>
                 </span>

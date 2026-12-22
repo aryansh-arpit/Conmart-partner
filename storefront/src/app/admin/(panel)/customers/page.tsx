@@ -47,7 +47,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                 <td>{row.city || "—"}</td>
                 <td>{row.orders}</td>
                 <td>{formatInr(row.ltv)}</td>
-                <td>{row.lastOrder ? formatWhen(row.lastOrder) : "—"}</td>
+                <td>{row.lastOrder ? formatWhen(row.lastOrder, lang) : "—"}</td>
                 <td>{row.blocked ? t(lang, "admin_blocked") : t(lang, "admin_active")}</td>
               </tr>
             ))}

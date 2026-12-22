@@ -64,7 +64,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
           {recent.map((row) => (
             <TapLink key={row.id} href={`/ops/dispatch/${row.id}`} className="h-auto min-h-11 w-full justify-start px-4 text-left text-base">
               {row.number} · {row.driverName}
-              {row.vehicleNo ? ` · ${row.vehicleNo}` : ""} · {t(lang, "ops_orders_n", { n: row.orderCount })} · {formatWhen(row.createdAt)}
+              {row.vehicleNo ? ` · ${row.vehicleNo}` : ""} · {t(lang, "ops_orders_n", { n: row.orderCount })} · {formatWhen(row.createdAt, lang)}
             </TapLink>
           ))}
         </section>

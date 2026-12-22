@@ -34,7 +34,7 @@ export default async function OpsPage({ searchParams }: { searchParams: Promise<
           <p className="font-semibold">{order.number}<TestTag on={order.isTest} /> · {formatInr(order.total)}</p>
           <p className="text-base">{order.name} · {order.phone}</p>
           <p className="text-base">{order.address} {order.pincode}</p>
-          <p className="text-sm text-steel">{formatWhen(order.createdAt)}</p>
+          <p className="text-sm text-steel">{formatWhen(order.createdAt, lang)}</p>
           <form action={acceptOrder} className="mt-2">
             <input type="hidden" name="id" value={order.id} />
             <button className="h-12 w-full rounded-xl bg-navy font-medium text-white"><Tx k="desk_accept" /></button>

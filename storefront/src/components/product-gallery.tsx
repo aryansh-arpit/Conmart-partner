@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { StorefrontImage } from "@/components/storefront-image";
+import { useLang } from "@/components/language";
 import { clampGalleryIndex, nextGalleryIndex, type GalleryImage } from "@/lib/pdp-gallery";
 
 export function ProductGallery({
@@ -15,6 +16,7 @@ export function ProductGallery({
   index: number;
   onIndexChange: (index: number) => void;
 }) {
+  const { t } = useLang();
   const [lightbox, setLightbox] = useState(false);
   const startX = useRef<number | null>(null);
   const labelId = useId();
@@ -93,7 +95,7 @@ export function ProductGallery({
           onPointerUp={(event) => swipeEnd(event.clientX)}
         >
           <span id={labelId} className="sr-only">
-            Open larger view of {alt}
+            {t("pdp_open_larger", { name: alt })}
           </span>
           <StorefrontImage
             src={current.url}

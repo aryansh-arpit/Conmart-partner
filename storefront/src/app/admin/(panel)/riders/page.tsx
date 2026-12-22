@@ -55,7 +55,7 @@ export default async function RidersPage({ searchParams }: { searchParams: Promi
             <p className="text-sm">
               {rider.demo ? "DEMO · " : ""}
               {rider.is_test ? <TestTag on /> : null}{" "}
-              {t(lang, "admin_delivered_n", { n: completedDeliveries(Number(rider.id)) })} · {t(lang, "admin_last_ping", { when: rider.last_ping_at ? formatWhen(String(rider.last_ping_at)) : t(lang, "admin_none") })}
+              {t(lang, "admin_delivered_n", { n: completedDeliveries(Number(rider.id)) })} · {t(lang, "admin_last_ping", { when: rider.last_ping_at ? formatWhen(String(rider.last_ping_at), lang) : t(lang, "admin_none") })}
               {hint ? ` · ${t(lang, "admin_dev_pin", { pin: hint })}` : ""}
             </p>
             <form action={deleteDeliveryRider}><input type="hidden" name="id" value={String(rider.id)} /><button className="h-11 rounded-lg border border-line px-3 text-sm font-medium"><Tx k="admin_remove" /></button></form>

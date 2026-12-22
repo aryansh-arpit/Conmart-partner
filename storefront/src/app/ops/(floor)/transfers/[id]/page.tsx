@@ -70,9 +70,9 @@ export default async function TransferDetailPage({
             {transfer.fromLabel} → {transfer.toLabel} · {STATUS_KEY[transfer.status] ? t(lang, STATUS_KEY[transfer.status]) : transfer.status}
           </p>
           <p className="text-base">
-            {formatWhen(transfer.createdAt)}
-            {transfer.dispatchedAt ? ` · ${t(lang, "ops_left_at", { when: formatWhen(transfer.dispatchedAt) })}` : ""}
-            {transfer.receivedAt ? ` · ${t(lang, "ops_in_at", { when: formatWhen(transfer.receivedAt) })}` : ""}
+            {formatWhen(transfer.createdAt, lang)}
+            {transfer.dispatchedAt ? ` · ${t(lang, "ops_left_at", { when: formatWhen(transfer.dispatchedAt, lang) })}` : ""}
+            {transfer.receivedAt ? ` · ${t(lang, "ops_in_at", { when: formatWhen(transfer.receivedAt, lang) })}` : ""}
             {transfer.vehicleNo ? ` · ${transfer.vehicleNo}` : ""}
             {transfer.driverName ? ` · ${transfer.driverName}` : ""}
           </p>

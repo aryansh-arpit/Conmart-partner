@@ -53,7 +53,7 @@ export function QtyPad() {
       <div className="grid grid-cols-3 gap-2">
         {KEYS.map((key) => (
           <button key={key} type="button" onClick={() => press(key)} className="h-11 rounded-xl border border-line bg-white text-xl font-semibold">
-            {key}
+            {key === "C" ? t("ops_key_clear") : key === "Del" ? t("ops_key_del") : key}
           </button>
         ))}
       </div>

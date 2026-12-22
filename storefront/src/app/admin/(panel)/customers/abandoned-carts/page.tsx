@@ -23,7 +23,7 @@ export default async function AbandonedCartsPage({ searchParams }: { searchParam
         return (
           <article key={row.id} className="space-y-1 rounded-2xl border border-line bg-white p-3 text-sm">
             <p className="font-semibold">{row.name || t(lang, "admin_guest")} {row.phone ? `· ${displayPhone(row.phone)}` : ""} {row.city ? `· ${row.city}` : ""}</p>
-            <p>{t(lang, "admin_cart_line", { items: row.items, value: formatInr(row.value), when: formatWhen(row.updatedAt) })}</p>
+            <p>{t(lang, "admin_cart_line", { items: row.items, value: formatInr(row.value), when: formatWhen(row.updatedAt, lang) })}</p>
             <ul>{row.lines.map((line) => <li key={line.name}>{line.qty} × {line.name}</li>)}</ul>
             {href ? <a className="inline-flex h-11 items-center font-medium text-navy underline" href={href} target="_blank" rel="noreferrer"><Tx k="admin_wa_follow" /></a> : <p className="text-steel"><Tx k="admin_no_cart_phone" /></p>}
           </article>

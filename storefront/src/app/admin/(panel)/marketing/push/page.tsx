@@ -48,7 +48,7 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
         <h2 className="font-semibold"><Tx k="admin_history" /></h2>
         {history.map((row) => (
           <p key={String(row.id)} className="rounded-xl border border-line bg-white p-3 text-sm">
-            {formatWhen(String(row.created_at))} · {row.status} · {row.title} · {row.city_slug || t(lang, "admin_all_cities_word")} · {row.device_count} · {row.sent_count} · {row.deep_link} · {row.note}
+            {formatWhen(String(row.created_at), lang)} · {row.status} · {row.title} · {row.city_slug || t(lang, "admin_all_cities_word")} · {row.device_count} · {row.sent_count} · {row.deep_link} · {row.note}
           </p>
         ))}
       </section>

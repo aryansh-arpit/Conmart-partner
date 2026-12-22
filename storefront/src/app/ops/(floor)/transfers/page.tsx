@@ -49,7 +49,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
               <span className="block text-base">
                 {row.otherCity} · {STATUS_KEY[row.status] ? t(lang, STATUS_KEY[row.status]) : row.status} · {t(lang, "ops_line_n", { n: row.lineCount })} · {t(lang, "ops_qty_n", { n: row.qty })}
               </span>
-              <span className="block text-base">{formatWhen(row.createdAt)}</span>
+              <span className="block text-base">{formatWhen(row.createdAt, lang)}</span>
             </span>
           </TapLink>
         ))}

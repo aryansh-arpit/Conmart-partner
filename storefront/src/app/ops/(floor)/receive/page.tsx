@@ -6,6 +6,7 @@ import { opsErrorText } from "@/lib/ops/errors";
 import { requireOps } from "@/lib/ops/session";
 import { readStaffLang } from "@/lib/lang-cookie";
 import { t } from "@/lib/i18n";
+import { displayGrnStatus } from "@/lib/i18n/status";
 
 export const dynamic = "force-dynamic";
 
@@ -30,9 +31,9 @@ export default async function ReceiveListPage({ searchParams }: { searchParams: 
             <span>
               <span className="block text-xl font-semibold">{row.number}</span>
               <span className="block text-base">
-                {row.supplierName} · {row.status} · {t(lang, "ops_line_n", { n: row.lineCount })} · {t(lang, "ops_good_n", { n: row.qty })}
+                {row.supplierName} · {displayGrnStatus(lang, row.status)} · {t(lang, "ops_line_n", { n: row.lineCount })} · {t(lang, "ops_good_n", { n: row.qty })}
               </span>
-              <span className="block text-base">{row.createdByName} · {formatWhen(row.createdAt)}</span>
+              <span className="block text-base">{row.createdByName} · {formatWhen(row.createdAt, lang)}</span>
             </span>
           </TapLink>
         ))}

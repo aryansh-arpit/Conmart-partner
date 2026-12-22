@@ -27,7 +27,7 @@ export default async function PendingGrnPage({ searchParams }: { searchParams: P
               <span className="block text-base">
                 {row.supplierName} · {t(lang, "ops_good_n", { n: row.qty })} · {row.createdByName}
               </span>
-              <span className="block text-base">{formatWhen(row.createdAt)}</span>
+              <span className="block text-base">{formatWhen(row.createdAt, lang)}</span>
             </span>
           </TapLink>
         ))}

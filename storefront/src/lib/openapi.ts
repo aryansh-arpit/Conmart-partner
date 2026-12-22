@@ -330,6 +330,7 @@ export function openApiDocument() {
           { security: bearer },
         ),
       },
+      "/rider/alerts": { get: op("Rider hooter alerts. Same Bearer login as GET /rider/orders. Same JSON as GET /api/rider/alerts: serverTime, cursor, bootstrap, alerts with id, orderNumber, city, createdAt, isTest, active, itemCount, offerExpiresAt. No customer phone or address. Cache-Control no-store.", { security: bearer }) },
       "/rider/orders": { get: op("Assigned jobs with offerExpiresAt, pickup and drop coordinates. Rider apps may poll this to detect a new ASSIGNED job. Stop on a device silences only that device; the offer ends for everyone on accept, reject, expiry, or reassignment.", { security: bearer }) },
       "/rider/orders/{id}": { get: op("One assigned job", { security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }] }) },
       "/rider/orders/{id}/reject": { post: op("Reject or time out an offer. Body { reason: rejected|timeout }. The next free rider is offered.", { security: bearer, requestBody: { content: json } }) },

@@ -1,6 +1,7 @@
 export type HooterAlert = {
   id: number;
   active: boolean;
+  createdAt?: string;
 };
 
 export type HooterMemory = {
@@ -10,6 +11,8 @@ export type HooterMemory = {
   ackedIds: number[];
 };
 
+export const RING_WINDOW_MS = 10 * 60 * 1000;
+
 export function emptyHooterMemory(): HooterMemory {
   return { bootstrapped: false, seenIds: [], silencedIds: [], ackedIds: [] };
 }
@@ -18,32 +21,38 @@ function uniq(ids: number[]): number[] {
   return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))];
 }
 
+export function alertShouldRing(
+  alert: HooterAlert,
+  opts: { now: number; rider: boolean; silenced: Set<number> },
+): boolean {
+  if (!alert.active || opts.silenced.has(alert.id)) return false;
+  if (opts.rider) return true;
+  const created = Date.parse(alert.createdAt || "");
+  if (!Number.isFinite(created)) return false;
+  return opts.now - created <= RING_WINDOW_MS;
+}
+
 export function applyAlertPoll(
   memory: HooterMemory,
   alerts: HooterAlert[],
-): { memory: HooterMemory; freshIds: number[]; activeIds: number[]; bannerIds: number[]; play: boolean } {
+  opts: { now?: number; rider?: boolean } = {},
+): { memory: HooterMemory; freshIds: number[]; activeIds: number[]; bannerIds: number[]; play: boolean; ringIds: number[] } {
+  const now = opts.now ?? Date.now();
+  const rider = Boolean(opts.rider);
   const activeIds = uniq(alerts.filter((alert) => alert.active).map((alert) => alert.id));
   const known = new Set(memory.seenIds);
   const acked = new Set(memory.ackedIds);
-  if (!memory.bootstrapped) {
-    const seenIds = uniq([...memory.seenIds, ...alerts.map((alert) => alert.id), ...activeIds]);
-    return {
-      memory: { ...memory, bootstrapped: true, seenIds },
-      freshIds: [],
-      activeIds,
-      bannerIds: activeIds.filter((id) => !acked.has(id)),
-      play: false,
-    };
-  }
-  const freshIds = activeIds.filter((id) => !known.has(id));
-  const seenIds = uniq([...memory.seenIds, ...alerts.map((alert) => alert.id), ...activeIds]);
   const silenced = new Set(memory.silencedIds);
+  const ringIds = alerts.filter((alert) => alertShouldRing(alert, { now, rider, silenced })).map((alert) => alert.id);
+  const seenIds = uniq([...memory.seenIds, ...alerts.map((alert) => alert.id), ...activeIds]);
+  const freshIds = memory.bootstrapped ? activeIds.filter((id) => !known.has(id)) : [];
   return {
     memory: { ...memory, bootstrapped: true, seenIds },
     freshIds,
     activeIds,
     bannerIds: activeIds.filter((id) => !acked.has(id)),
-    play: freshIds.some((id) => !silenced.has(id)),
+    play: ringIds.length > 0,
+    ringIds: uniq(ringIds),
   };
 }
 

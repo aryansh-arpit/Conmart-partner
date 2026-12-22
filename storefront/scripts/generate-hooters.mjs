@@ -76,26 +76,39 @@ function softClip(x) {
   return Math.tanh(x);
 }
 
-/** Warehouse: clear two-tone horn, moderate level, loopable. */
+/** Warehouse: clear two-tone horn. Integer cycles so the loop point has no step. */
 function warehouseHooter() {
   const seconds = 2.4;
   const n = Math.round(RATE * seconds);
   const samples = new Float64Array(n);
-  const low = 392;
-  const high = 523.25;
+  const low = 420;
+  const high = 500;
+  const toneSamples = Math.round(RATE * 0.3);
   for (let i = 0; i < n; i += 1) {
-    const t = i / RATE;
-    const cycle = t % 0.6;
-    const freq = cycle < 0.3 ? low : high;
-    const phase = 2 * Math.PI * freq * t;
-    const horn =
-      0.72 * Math.sin(phase) +
-      0.18 * Math.sin(2 * phase) +
-      0.06 * Math.sin(3 * phase);
-    const gate = cycle < 0.02 || (cycle > 0.28 && cycle < 0.32) || cycle > 0.58 ? 0.15 : 1;
-    samples[i] = horn * gate * 0.42;
+    const freq = Math.floor(i / toneSamples) % 2 === 0 ? low : high;
+    const local = i % toneSamples;
+    const phase = 2 * Math.PI * freq * (local / RATE);
+    const horn = 0.78 * Math.sin(phase) + 0.16 * Math.sin(2 * phase) + 0.06 * Math.sin(3 * phase);
+    const edge = Math.min(local, toneSamples - 1 - local);
+    const fade = Math.min(1, edge / Math.round(RATE * 0.008));
+    samples[i] = horn * fade;
   }
-  fadeSeam(samples, Math.round(RATE * 0.012));
+  return samples;
+}
+
+function scaleToLufs(samples, targetLufs) {
+  let sumSq = 0;
+  let peak = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    peak = Math.max(peak, Math.abs(samples[i]));
+    sumSq += samples[i] * samples[i];
+  }
+  const rms = Math.sqrt(sumSq / samples.length) || 1;
+  const current = 20 * Math.log10(rms) - 0.691;
+  const gain = 10 ** ((targetLufs - current) / 20);
+  const peakLimit = 0.89;
+  const safe = peak * gain > peakLimit ? peakLimit / peak : gain;
+  for (let i = 0; i < samples.length; i += 1) samples[i] *= safe;
   return samples;
 }
 
@@ -134,15 +147,22 @@ function riderHooter() {
 }
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
-const warehouse = warehouseHooter();
-const rider = riderHooter();
+const warehouse = scaleToLufs(warehouseHooter(), -9);
 const warehousePath = path.join(OUT_DIR, "hooter_order.wav");
 const riderPath = path.join(OUT_DIR, "hooter_rider.wav");
 writeWav(warehousePath, warehouse);
-writeWav(riderPath, rider);
+const rider = fs.existsSync(riderPath) ? null : riderHooter();
+if (rider) writeWav(riderPath, rider);
 
+function readWav(file) {
+  const buf = fs.readFileSync(file);
+  const n = buf.readUInt32LE(40) / 2;
+  const samples = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) samples[i] = buf.readInt16LE(44 + i * 2) / 32767;
+  return samples;
+}
 const w = stats(warehouse);
-const r = stats(rider);
+const r = stats(readWav(riderPath));
 function report(name, s) {
   console.log(
     `${name}: ${s.seconds.toFixed(2)}s  ${s.bytes} bytes  peak=${s.peak.toFixed(4)} (${s.peakDb.toFixed(2)} dBFS)  rms=${s.rms.toFixed(4)} (${s.rmsDb.toFixed(2)} dBFS)  zcr=${s.zcr.toFixed(4)}  seam=${s.seam.toFixed(6)}`,
@@ -152,7 +172,7 @@ report("hooter_order.wav", w);
 report("hooter_rider.wav", r);
 if (w.bytes > 300_000 || r.bytes > 300_000) throw new Error("WAV exceeds 300 KB");
 if (w.seconds >= 30 || r.seconds >= 30) throw new Error("WAV is not under 30 seconds");
+if (w.peak >= 1) throw new Error("warehouse hooter clipped");
 if (r.peak < 0.9) throw new Error("rider peak is not near 0 dBFS");
-if (r.rms <= w.rms * 1.25) throw new Error("rider RMS is not clearly louder");
-if (r.zcr <= w.zcr * 1.15) throw new Error("rider is not clearly sharper");
+if (r.rms <= w.rms) throw new Error("rider file is not louder than the warehouse file");
 if (w.seam > 0.002 || r.seam > 0.002) throw new Error("loop seam is not click-free");

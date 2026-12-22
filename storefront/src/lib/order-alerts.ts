@@ -114,43 +114,70 @@ export function staffAlertScopeForAdmin(input: { staffStoreId: number | null; ci
   return { storeId, cityId, warehouseId: 0, desk: true };
 }
 
-function loadStaffRows(scope: StaffAlertScope, cursor: AlertCursor | null): OrderAlertRow[] {
-  if (scope.storeId < 0) return [];
-  const sqlite = getSqlite();
-  const activeExpr = staffActiveSql(scope.desk);
-  const filters = ["1 = 1"];
+function staffScopeSql(scope: StaffAlertScope): { sql: string; params: Record<string, string | number> } {
   const params: Record<string, string | number> = {};
-  if (scope.storeId) {
-    filters.push("o.store_id = @store");
+  if (scope.storeId > 0) {
     params.store = scope.storeId;
+    return { sql: "o.store_id = @store", params };
   }
-  if (scope.cityId) {
-    filters.push("o.city_id = @city");
+  if (scope.cityId > 0) {
     params.city = scope.cityId;
+    return { sql: "o.city_id = @city", params };
   }
-  const where = filters.join(" AND ");
+  return { sql: "o.id > 0", params };
+}
+
+function staffStatusSql(desk: boolean): string {
+  return desk ? "o.status = 'placed'" : "o.status IN ('placed', 'confirmed')";
+}
+
+export function staffAlertQuerySql(scope: StaffAlertScope, kind: "active" | "fresh" | "changed"): string {
+  const scopeSql = staffScopeSql(scope).sql;
+  const activeExpr = staffActiveSql(scope.desk);
   const select = `SELECT o.id, o.number, o.status, o.created_at as createdAt, COALESCE(o.is_test, 0) as isTest,
       c.name as cityName, c.slug as citySlug, ${itemCountSql()} as itemCount,
       o.store_id as storeId, o.city_id as cityId, ${activeExpr} as handled
     FROM orders o JOIN cities c ON c.id = o.city_id`;
-
-  if (!cursor) {
-    return sqlite
-      .prepare(`${select} WHERE ${where} AND (${activeExpr}) = 1 ORDER BY o.id DESC LIMIT ${STAFF_LIMIT}`)
-      .all(params) as OrderAlertRow[];
+  if (kind === "active") {
+    return `${select} WHERE ${scopeSql} AND ${staffStatusSql(scope.desk)} AND (${activeExpr}) = 1 ORDER BY o.id DESC LIMIT ${STAFF_LIMIT}`;
   }
+  if (kind === "fresh") {
+    return `${select} WHERE ${scopeSql} AND o.id > @sinceId ORDER BY o.id ASC LIMIT ${STAFF_LIMIT}`;
+  }
+  return `${select} WHERE ${scopeSql} AND o.updated_at >= @since ORDER BY o.id ASC LIMIT ${STAFF_LIMIT}`;
+}
 
-  params.sinceId = cursor.sinceId;
-  params.since = cursor.since || "";
+export function riderAlertQuerySql(kind: "assigned" | "changed"): string {
+  const select = `SELECT o.id, o.number, o.created_at as createdAt, COALESCE(o.offered_at, o.updated_at, o.created_at) as assignedAt,
+      COALESCE(o.is_test, 0) as isTest, c.name as cityName, c.slug as citySlug,
+      ${itemCountSql()} as itemCount, o.delivery_status as deliveryStatus, o.offer_expires_at as offerExpiresAt,
+      o.delivery_rider_id as riderId
+    FROM orders o JOIN cities c ON c.id = o.city_id`;
+  if (kind === "assigned") {
+    return `${select} WHERE o.delivery_rider_id = ? AND o.delivery_status = 'ASSIGNED' ORDER BY o.id DESC LIMIT ${STAFF_LIMIT}`;
+  }
+  return `${select}
+    WHERE o.delivery_rider_id = ? AND (o.id > ? OR o.updated_at >= ?)
+    ORDER BY o.id ASC LIMIT ${STAFF_LIMIT}`;
+}
+
+function loadStaffRows(scope: StaffAlertScope, cursor: AlertCursor | null): OrderAlertRow[] {
+  if (scope.storeId < 0) return [];
+  const sqlite = getSqlite();
+  const scoped = staffScopeSql(scope);
+  if (!cursor) {
+    return sqlite.prepare(staffAlertQuerySql(scope, "active")).all(scoped.params) as OrderAlertRow[];
+  }
   const fresh = sqlite
-    .prepare(`${select} WHERE ${where} AND (o.id > @sinceId OR (@since != '' AND o.updated_at >= @since)) ORDER BY o.id ASC LIMIT ${STAFF_LIMIT}`)
-    .all(params) as OrderAlertRow[];
-  const active = sqlite
-    .prepare(`${select} WHERE ${where} AND (${activeExpr}) = 1 ORDER BY o.id DESC LIMIT ${STAFF_LIMIT}`)
-    .all(params) as OrderAlertRow[];
+    .prepare(staffAlertQuerySql(scope, "fresh"))
+    .all({ ...scoped.params, sinceId: cursor.sinceId }) as OrderAlertRow[];
+  const changed = cursor.since
+    ? (sqlite.prepare(staffAlertQuerySql(scope, "changed")).all({ ...scoped.params, since: cursor.since }) as OrderAlertRow[])
+    : [];
+  const active = sqlite.prepare(staffAlertQuerySql(scope, "active")).all(scoped.params) as OrderAlertRow[];
   const seen = new Set<number>();
   const rows: OrderAlertRow[] = [];
-  for (const row of [...fresh, ...active]) {
+  for (const row of [...fresh, ...changed, ...active]) {
     if (seen.has(row.id) || !inScope(row, scope)) continue;
     seen.add(row.id);
     rows.push(row);
@@ -161,20 +188,15 @@ function loadStaffRows(scope: StaffAlertScope, cursor: AlertCursor | null): Orde
 
 function maxOrderCursor(scope: StaffAlertScope, cursor: AlertCursor | null): AlertCursor {
   const sqlite = getSqlite();
-  const filters = ["1 = 1"];
-  const params: Record<string, number> = {};
+  let row: { id: number } | undefined;
   if (scope.storeId > 0) {
-    filters.push("store_id = @store");
-    params.store = scope.storeId;
+    row = sqlite.prepare(`SELECT id FROM orders WHERE store_id = ? ORDER BY id DESC LIMIT 1`).get(scope.storeId) as { id: number } | undefined;
+  } else if (scope.cityId > 0) {
+    row = sqlite.prepare(`SELECT id FROM orders WHERE city_id = ? ORDER BY id DESC LIMIT 1`).get(scope.cityId) as { id: number } | undefined;
+  } else {
+    row = sqlite.prepare(`SELECT id FROM orders ORDER BY id DESC LIMIT 1`).get() as { id: number } | undefined;
   }
-  if (scope.cityId) {
-    filters.push("city_id = @city");
-    params.city = scope.cityId;
-  }
-  const row = sqlite
-    .prepare(`SELECT COALESCE(MAX(id), 0) as id, COALESCE(MAX(created_at), '') as createdAt FROM orders WHERE ${filters.join(" AND ")}`)
-    .get(params) as { id: number; createdAt: string };
-  const sinceId = Math.max(cursor?.sinceId || 0, row.id || 0);
+  const sinceId = Math.max(cursor?.sinceId || 0, row?.id || 0);
   return { sinceId, since: nowIso() };
 }
 
@@ -202,11 +224,6 @@ export function listRiderAlerts(riderId: number, cursor: AlertCursor | null): {
 } {
   const sqlite = getSqlite();
   const serverTime = nowIso();
-  const select = `SELECT o.id, o.number, o.created_at as createdAt, COALESCE(o.offered_at, o.updated_at, o.created_at) as assignedAt,
-      COALESCE(o.is_test, 0) as isTest, c.name as cityName, c.slug as citySlug,
-      ${itemCountSql()} as itemCount, o.delivery_status as deliveryStatus, o.offer_expires_at as offerExpiresAt,
-      o.delivery_rider_id as riderId
-    FROM orders o JOIN cities c ON c.id = o.city_id`;
 
   type RiderRow = {
     id: number;
@@ -222,25 +239,32 @@ export function listRiderAlerts(riderId: number, cursor: AlertCursor | null): {
     riderId: number | null;
   };
 
-  const assigned = sqlite
-    .prepare(
-      `${select}
-       WHERE o.delivery_rider_id = ? AND o.delivery_status = 'ASSIGNED'
-       ORDER BY o.id DESC LIMIT ${STAFF_LIMIT}`,
-    )
-    .all(riderId) as RiderRow[];
+  const assigned = sqlite.prepare(riderAlertQuerySql("assigned")).all(riderId) as RiderRow[];
 
   let fresh: RiderRow[] = [];
   if (cursor) {
-    fresh = sqlite
+    fresh = sqlite.prepare(riderAlertQuerySql("changed")).all(riderId, cursor.sinceId, cursor.since || "") as RiderRow[];
+    const offered = sqlite
       .prepare(
-        `${select}
-         WHERE (o.id > ? OR o.updated_at >= ?) AND (o.delivery_rider_id = ? OR EXISTS (
-           SELECT 1 FROM rider_offers ro WHERE ro.order_id = o.id AND ro.rider_id = ?
-         ))
+        `SELECT o.id FROM rider_offers ro JOIN orders o ON o.id = ro.order_id
+         WHERE ro.rider_id = ? AND (o.id > ? OR o.updated_at >= ?)
          ORDER BY o.id ASC LIMIT ${STAFF_LIMIT}`,
       )
-      .all(cursor.sinceId, cursor.since || "", riderId, riderId) as RiderRow[];
+      .all(riderId, cursor.sinceId, cursor.since || "") as { id: number }[];
+    if (offered.length) {
+      const ids = offered.map((row) => row.id);
+      const extra = sqlite
+        .prepare(
+          `SELECT o.id, o.number, o.created_at as createdAt, COALESCE(o.offered_at, o.updated_at, o.created_at) as assignedAt,
+              COALESCE(o.is_test, 0) as isTest, c.name as cityName, c.slug as citySlug,
+              ${itemCountSql()} as itemCount, o.delivery_status as deliveryStatus, o.offer_expires_at as offerExpiresAt,
+              o.delivery_rider_id as riderId
+           FROM orders o JOIN cities c ON c.id = o.city_id
+           WHERE o.id IN (${ids.map(() => "?").join(",")})`,
+        )
+        .all(...ids) as RiderRow[];
+      fresh = [...fresh, ...extra];
+    }
   }
 
   const seen = new Set<number>();
@@ -271,12 +295,14 @@ export function listRiderAlerts(riderId: number, cursor: AlertCursor | null): {
   });
 
   const maxAssigned = sqlite
-    .prepare(`SELECT COALESCE(MAX(id), 0) as id FROM orders WHERE delivery_rider_id = ?`)
-    .get(riderId) as { id: number };
+    .prepare(`SELECT id FROM orders WHERE delivery_rider_id = ? ORDER BY id DESC LIMIT 1`)
+    .get(riderId) as { id: number } | undefined;
+  const maxAssignedId = maxAssigned?.id || 0;
   const maxOffer = sqlite
-    .prepare(`SELECT COALESCE(MAX(order_id), 0) as id FROM rider_offers WHERE rider_id = ?`)
-    .get(riderId) as { id: number };
-  const sinceId = Math.max(cursor?.sinceId || 0, maxAssigned.id || 0, maxOffer.id || 0, ...alerts.map((alert) => alert.id), 0);
+    .prepare(`SELECT order_id as id FROM rider_offers WHERE rider_id = ? ORDER BY order_id DESC LIMIT 1`)
+    .get(riderId) as { id: number } | undefined;
+  const maxOfferId = maxOffer?.id || 0;
+  const sinceId = Math.max(cursor?.sinceId || 0, maxAssignedId, maxOfferId, ...alerts.map((alert) => alert.id), 0);
   return {
     serverTime,
     cursor: { sinceId, since: serverTime },

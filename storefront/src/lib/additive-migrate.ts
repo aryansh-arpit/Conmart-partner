@@ -150,6 +150,20 @@ export function ensureAdditive(sqlite: Database.Database): void {
     if (tableExists(sqlite, "variants")) {
       sqlite.exec("CREATE INDEX IF NOT EXISTS variants_product_id ON variants (product_id)");
     }
+    if (tableExists(sqlite, "orders")) {
+      sqlite.exec("CREATE INDEX IF NOT EXISTS orders_store_status_id ON orders (store_id, status, id)");
+      sqlite.exec("CREATE INDEX IF NOT EXISTS orders_city_status_id ON orders (city_id, status, id)");
+      sqlite.exec("CREATE INDEX IF NOT EXISTS orders_updated_at ON orders (updated_at)");
+      if (columnNames(sqlite, "orders").has("delivery_rider_id")) {
+        sqlite.exec("CREATE INDEX IF NOT EXISTS orders_rider_delivery ON orders (delivery_rider_id, delivery_status)");
+      }
+    }
+    if (tableExists(sqlite, "order_items")) {
+      sqlite.exec("CREATE INDEX IF NOT EXISTS order_items_order_id ON order_items (order_id)");
+    }
+    if (tableExists(sqlite, "rider_offers")) {
+      sqlite.exec("CREATE INDEX IF NOT EXISTS rider_offers_rider_order ON rider_offers (rider_id, order_id)");
+    }
     if (tableExists(sqlite, "pincodes") && columnNames(sqlite, "pincodes").has("lat")) seedPincodeCentres(sqlite);
     sqlite.exec("COMMIT");
   } catch (error) {

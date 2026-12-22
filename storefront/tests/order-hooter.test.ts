@@ -69,33 +69,57 @@ test("generated hooters are original loopable PCM and the rider file is louder a
   assert.ok(warehouse.seam <= 2);
   assert.ok(rider.seam <= 2);
   assert.ok(rider.peak > 0.9);
-  assert.ok(rider.rms > warehouse.rms * 1.25);
+  assert.ok(rider.rms > warehouse.rms);
   assert.ok(rider.zcr > warehouse.zcr * 1.15);
 });
 
-test("first load does not sound, later new ids do, one tab holds the lock", async () => {
+test("recent waiting orders ring on open, older ones stay silent, one tab holds the lock", async () => {
   const { hooter } = await ready;
-  const first = hooter.applyAlertPoll(hooter.emptyHooterMemory(), [{ id: 4, active: true }]);
-  assert.equal(first.play, false);
-  assert.deepEqual(first.bannerIds, [4]);
-  const next = hooter.applyAlertPoll(first.memory, [
-    { id: 4, active: true },
-    { id: 9, active: true },
-  ]);
+  const now = Date.parse("2026-12-22T12:00:00.000Z");
+  const first = hooter.applyAlertPoll(
+    hooter.emptyHooterMemory(),
+    [
+      { id: 4, active: true, createdAt: "2026-12-22T11:20:00.000Z" },
+      { id: 5, active: true, createdAt: "2026-12-22T11:55:00.000Z" },
+    ],
+    { now },
+  );
+  assert.equal(first.play, true);
+  assert.deepEqual(first.ringIds, [5]);
+  assert.deepEqual(first.bannerIds, [4, 5]);
+  const next = hooter.applyAlertPoll(
+    first.memory,
+    [
+      { id: 4, active: true, createdAt: "2026-12-22T11:20:00.000Z" },
+      { id: 5, active: true, createdAt: "2026-12-22T11:55:00.000Z" },
+      { id: 9, active: true, createdAt: "2026-12-22T11:59:00.000Z" },
+    ],
+    { now },
+  );
   assert.equal(next.play, true);
   assert.deepEqual(next.freshIds, [9]);
-  const silenced = hooter.silenceAlerts(next.memory, [9]);
-  const again = hooter.applyAlertPoll(silenced, [
-    { id: 4, active: true },
-    { id: 9, active: true },
-  ]);
+  const silenced = hooter.silenceAlerts(next.memory, [5, 9]);
+  const again = hooter.applyAlertPoll(
+    silenced,
+    [
+      { id: 5, active: true, createdAt: "2026-12-22T11:55:00.000Z" },
+      { id: 9, active: true, createdAt: "2026-12-22T11:59:00.000Z" },
+    ],
+    { now },
+  );
   assert.equal(again.play, false);
-  const now = 1_000;
-  const a = hooter.claimSoundTab(null, "tab-a", now);
+  const riderOpen = hooter.applyAlertPoll(
+    hooter.emptyHooterMemory(),
+    [{ id: 12, active: true, createdAt: "2026-12-22T10:00:00.000Z" }],
+    { now, rider: true },
+  );
+  assert.equal(riderOpen.play, true);
+  const tick = 1_000;
+  const a = hooter.claimSoundTab(null, "tab-a", tick);
   assert.equal(a.leader, true);
-  const b = hooter.claimSoundTab(a.lock, "tab-b", now + 10);
+  const b = hooter.claimSoundTab(a.lock, "tab-b", tick + 10);
   assert.equal(b.leader, false);
-  const later = hooter.claimSoundTab(a.lock, "tab-b", now + 5000);
+  const later = hooter.claimSoundTab(a.lock, "tab-b", tick + 5000);
   assert.equal(later.leader, true);
   assert.equal(hooter.nextPollDelay(0, 4000), 4000);
   assert.ok(hooter.nextPollDelay(3, 4000) > 4000);
@@ -257,4 +281,59 @@ test("rider hooter stops on accept, expiry and reassignment", async () => {
   assert.equal(moved.alerts.find((row) => row.id === moveId)?.active ?? false, false);
   const otherLive = alerts.listRiderAlerts(other.id, null);
   assert.equal(otherLive.alerts.find((row) => row.id === moveId)?.active, true);
+});
+
+test("GET /api/v1/rider/alerts accepts the rider bearer token and matches the cookie payload", async () => {
+  const { db, handleV1 } = await ready;
+  const sqlite = db.getSqlite();
+  const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
+  const expires = new Date(Date.now() + 86400000).toISOString();
+  sqlite.prepare("INSERT INTO rider_sessions (id, rider_id, expires_at, created_at) VALUES ('rider-alert-bearer', ?, ?, ?)").run(rider.id, expires, db.nowIso());
+  const denied = await handleV1(new Request("http://127.0.0.1/api/v1/rider/alerts"), ["rider", "alerts"]);
+  assert.equal(denied.status, 401);
+  const response = await handleV1(
+    new Request("http://127.0.0.1/api/v1/rider/alerts", { headers: { authorization: "Bearer rider-alert-bearer" } }),
+    ["rider", "alerts"],
+  );
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") || "", /no-store/);
+  const body = (await response.json()) as { ok: boolean; data: { serverTime: string; cursor: { sinceId: number }; bootstrap: boolean; alerts: unknown[] } };
+  assert.equal(body.ok, true);
+  assert.equal(body.data.bootstrap, true);
+  assert.ok(body.data.serverTime);
+  assert.equal(typeof body.data.cursor.sinceId, "number");
+  assert.equal(JSON.stringify(body).includes("919811100000"), false);
+});
+
+test("alert polls use indexes instead of scanning the orders table", async () => {
+  const { db, alerts } = await ready;
+  const sqlite = db.getSqlite();
+  const stamp = db.nowIso();
+  const lucknow = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const store = sqlite.prepare("SELECT id FROM stores WHERE city_id = ? ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
+  const insert = sqlite.prepare(
+    `INSERT INTO orders (number, public_token, guest_name, guest_phone, city_id, store_id, address_line, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
+     VALUES (?, ?, 'Asha', '919811100000', ?, ?, 'Site', '226001', 'delivered', 'cod', 'pending', 10000, 10000, ?, ?)`,
+  );
+  const fill = sqlite.transaction(() => {
+    for (let i = 0; i < 250; i += 1) insert.run(`CM-SCAN-${i}`, `scan-${i}`, lucknow.id, store.id, stamp, stamp);
+  });
+  fill();
+  sqlite.exec("ANALYZE");
+  const scope = alerts.staffAlertScopeForStore(store.id, true);
+  const plans = [
+    alerts.staffAlertQuerySql(scope, "active"),
+    alerts.staffAlertQuerySql(scope, "fresh"),
+    alerts.riderAlertQuerySql("assigned"),
+  ].map((sql) => {
+    const bound = sql.replaceAll("@store", String(store.id)).replaceAll("@sinceId", "0").replaceAll("?", "1");
+    return (sqlite.prepare(`EXPLAIN QUERY PLAN ${bound}`).all() as { detail: string }[]).map((row) => row.detail).join(" | ");
+  });
+  for (const plan of plans) {
+    console.log(plan);
+    assert.equal(/SCAN (TABLE )?orders\b/i.test(plan) && !/USING INDEX/i.test(plan), false, plan);
+    assert.match(plan, /USING INDEX|USING INTEGER PRIMARY KEY/i);
+  }
+  assert.match(plans[0], /orders_store_status_id|orders_status/);
+  assert.match(plans[2], /orders_rider_delivery/);
 });

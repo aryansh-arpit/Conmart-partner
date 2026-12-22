@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { useLang } from "@/components/language";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "Del"];
 const FIELDS = [
-  { key: "received", label: "Achha maal", name: "qtyReceived" },
-  { key: "damaged", label: "Damage", name: "qtyDamaged" },
-  { key: "short", label: "Short", name: "qtyShort" },
+  { key: "received", label: "ops_good", name: "qtyReceived" },
+  { key: "damaged", label: "ops_damage", name: "qtyDamaged" },
+  { key: "short", label: "ops_short", name: "qtyShort" },
 ] as const;
 
 type Field = (typeof FIELDS)[number]["key"];
 
 export function QtyPad() {
+  const { t } = useLang();
   const [field, setField] = useState<Field>("received");
   const [qty, setQty] = useState({ received: "0", damaged: "0", short: "0" });
 
@@ -40,17 +42,17 @@ export function QtyPad() {
               type="button"
               aria-pressed={selected}
               onClick={() => setField(item.key)}
-              className={`min-h-14 rounded-2xl border-2 px-2 py-1 ${selected ? "border-[#0c3d3b] bg-[#e7f3f2]" : "border-black bg-white"}`}
+              className={`min-h-11 rounded-xl border px-2 py-1 ${selected ? "border-navy bg-[#e7f3f2]" : "border-line bg-white"}`}
             >
-              <span className="block text-lg font-bold leading-tight">{item.label}</span>
-              <span className="block text-2xl font-extrabold leading-none">{qty[item.key]}</span>
+              <span className="block text-base font-medium leading-tight">{t(item.label)}</span>
+              <span className="block text-2xl font-semibold leading-none">{qty[item.key]}</span>
             </button>
           );
         })}
       </div>
       <div className="grid grid-cols-3 gap-2">
         {KEYS.map((key) => (
-          <button key={key} type="button" onClick={() => press(key)} className="h-14 rounded-2xl border-2 border-black bg-white text-2xl font-extrabold">
+          <button key={key} type="button" onClick={() => press(key)} className="h-11 rounded-xl border border-line bg-white text-xl font-semibold">
             {key}
           </button>
         ))}

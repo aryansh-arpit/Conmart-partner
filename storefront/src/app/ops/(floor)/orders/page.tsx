@@ -1,3 +1,4 @@
+import { Tx } from "@/components/language";
 import { TestTag } from "@/components/test-tag";
 import { ErrorBanner, PageMain, TapLink, tapClass } from "@/components/ops/ui";
 import { SelectAll } from "@/components/ops/select-all";
@@ -8,11 +9,14 @@ import { opsCan } from "@/lib/ops/roles";
 import { requireOps } from "@/lib/ops/session";
 import { warehouseLink } from "@/lib/ops/reservations";
 import { formatInr, formatWhen } from "@/lib/money";
+import { readStaffLang } from "@/lib/lang-cookie";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrderQueuePage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const session = await requireOps("lookup");
+  const lang = await readStaffLang("ops");
   const query = await searchParams;
   const canCreate = opsCan(session.role, "picklist");
   const link = warehouseLink(session.warehouseId);
@@ -20,31 +24,31 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
   return (
     <PageMain>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-4xl font-extrabold">Naye orders</h1>
-        <TapLink href="/ops/pick">Pick lists</TapLink>
+        <h1 className="text-2xl font-semibold"><Tx k="ops_new_orders_h" /></h1>
+        <TapLink href="/ops/pick"><Tx k="ops_pick_lists" /></TapLink>
       </div>
-      <ErrorBanner message={opsErrorText(query.error)} />
-      {!link ? <ErrorBanner message={opsErrorText("no_store")} /> : null}
-      {link && !rows.length ? <p className="text-xl">Abhi koi naya order nahi hai.</p> : null}
+      <ErrorBanner message={opsErrorText(query.error, lang)} />
+      {!link ? <ErrorBanner message={opsErrorText("no_store", lang)} /> : null}
+      {link && !rows.length ? <p className="text-base"><Tx k="ops_no_new" /></p> : null}
       {rows.length ? (
         <form action={createPickListAction} className="space-y-3">
           <div className="grid gap-2">
             {rows.map((row) => (
               <label
                 key={row.id}
-                className={`flex min-h-16 items-center gap-4 rounded-2xl border-2 bg-white px-4 py-3 ${row.payable ? "border-black" : "border-dashed border-[#9d2c1a]"}`}
+                className={`flex min-h-16 items-center gap-4 rounded-xl border bg-white px-4 py-3 ${row.payable ? "border-line" : "border-dashed border-bad"}`}
               >
                 <input type="checkbox" name="orderId" value={row.id} disabled={!row.payable || !canCreate} className="h-8 w-8 shrink-0" />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-2xl font-extrabold">
-                    {row.number}<TestTag on={row.isTest} /> <span className="text-lg font-semibold">· {row.itemCount} item · {row.qty} qty</span>
+                  <span className="block text-xl font-semibold">
+                    {row.number}<TestTag on={row.isTest} /> <span className="text-base">· {t(lang, "ops_item_qty", { items: row.itemCount, qty: row.qty })}</span>
                   </span>
-                  <span className="block text-lg font-semibold">
+                  <span className="block text-base">
                     {row.name} · {row.area || row.pincode} · {row.paymentMethod.toUpperCase()} {formatInr(row.totalPaise)}
                   </span>
                   <span className="block text-base">
                     {formatWhen(row.createdAt)} · {row.status}
-                    {row.payable ? "" : " · online payment pending"}
+                    {row.payable ? "" : ` · ${t(lang, "ops_pay_pending")}`}
                   </span>
                 </span>
               </label>
@@ -53,7 +57,7 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
           {canCreate ? (
             <div className="flex flex-wrap gap-2">
               <SelectAll name="orderId" />
-              <button className={tapClass("primary", "h-16 flex-1 text-2xl")}>Pick list banao</button>
+              <button className={tapClass("primary", "h-11 flex-1 text-base")}><Tx k="ops_make_pick" /></button>
             </div>
           ) : null}
         </form>

@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Tx } from "@/components/language";
 import { PrintButton } from "@/components/ops/print-button";
 import { getFulfilment } from "@/lib/ops/fulfil";
 import { requireOps } from "@/lib/ops/session";
 import { allSettings } from "@/lib/settings";
 import { formatInr } from "@/lib/money";
+import { readStaffLang } from "@/lib/lang-cookie";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +27,7 @@ const CSS = `
 
 export default async function LabelPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireOps("lookup");
+  const lang = await readStaffLang("ops");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const f = getFulfilment(Number(id));
@@ -35,12 +39,12 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
     <div className="bg-white">
       <style>{CSS}</style>
       <div className="no-print flex flex-wrap gap-2 p-3">
-        <PrintButton label={`Print ${count} label`} />
-        <Link href={`/ops/print/challan/${f.id}`} className="inline-flex min-h-12 items-center rounded-xl border-2 border-black px-4 text-lg font-bold">
-          Challan
+        <PrintButton k="ops_print_labels" vars={{ n: count }} />
+        <Link href={`/ops/print/challan/${f.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-base font-medium">
+          <Tx k="ops_challan" />
         </Link>
-        <Link href={`/ops/pack/${f.id}`} className="inline-flex min-h-12 items-center rounded-xl border-2 border-black px-4 text-lg font-bold">
-          Wapas
+        <Link href={`/ops/pack/${f.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-base font-medium">
+          <Tx k="ops_back" />
         </Link>
       </div>
       {Array.from({ length: count }, (_, index) => (
@@ -58,17 +62,17 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
             <p>
               {f.order.address}
               {f.order.area ? `, ${f.order.area}` : ""}
-              {f.order.landmark ? `, near ${f.order.landmark}` : ""}
+              {f.order.landmark ? `, ${t(lang, "ops_near", { place: f.order.landmark })}` : ""}
             </p>
             <p style={{ fontSize: "22pt", fontWeight: 800 }}>{f.order.pincode}</p>
           </div>
           <div className="row">
-            <span style={{ fontSize: "16pt", fontWeight: 800 }}>{collect ? `COD ${formatInr(f.order.totalPaise)}` : "PREPAID"}</span>
-            <span>{f.weightGrams ? `${(f.weightGrams / 1000).toLocaleString("en-IN")} kg` : ""}</span>
+            <span style={{ fontSize: "16pt", fontWeight: 800 }}>{collect ? `COD ${formatInr(f.order.totalPaise)}` : t(lang, "ops_prepaid")}</span>
+            <span>{f.weightGrams ? t(lang, "ops_kg", { n: (f.weightGrams / 1000).toLocaleString("en-IN") }) : ""}</span>
           </div>
           <div className="row" style={{ fontSize: "10pt" }}>
             <span>
-              From {f.warehouseCode}, {f.cityName}
+              {t(lang, "ops_from", { code: f.warehouseCode, city: f.cityName })}
             </span>
             <span>{f.dispatchNumber || f.pickListNumber}</span>
           </div>

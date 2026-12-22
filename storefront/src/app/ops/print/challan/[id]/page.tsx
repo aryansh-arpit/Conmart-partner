@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Tx } from "@/components/language";
 import { PrintButton } from "@/components/ops/print-button";
 import { getFulfilment } from "@/lib/ops/fulfil";
 import { requireOps } from "@/lib/ops/session";
 import { allSettings } from "@/lib/settings";
 import { formatInr, formatWhen } from "@/lib/money";
+import { readStaffLang } from "@/lib/lang-cookie";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +44,7 @@ export default async function ChallanPage({
   searchParams: Promise<{ size?: string }>;
 }) {
   const session = await requireOps("lookup");
+  const lang = await readStaffLang("ops");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const f = getFulfilment(Number(id));
@@ -54,15 +58,15 @@ export default async function ChallanPage({
     <div className="bg-white">
       <style>{COMMON + (thermal ? THERMAL : A4)}</style>
       <div className="no-print flex flex-wrap gap-2 p-3">
-        <PrintButton label="Print challan" />
-        <Link href={`/ops/print/challan/${f.id}${thermal ? "" : "?size=80"}`} className="inline-flex min-h-12 items-center rounded-xl border-2 border-black px-4 text-lg font-bold">
-          {thermal ? "A4" : "80mm thermal"}
+        <PrintButton k="ops_print_challan" />
+        <Link href={`/ops/print/challan/${f.id}${thermal ? "" : "?size=80"}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-base font-medium">
+          {thermal ? <Tx k="ops_a4" /> : <Tx k="ops_thermal" />}
         </Link>
-        <Link href={`/ops/print/label/${f.id}`} className="inline-flex min-h-12 items-center rounded-xl border-2 border-black px-4 text-lg font-bold">
-          Label
+        <Link href={`/ops/print/label/${f.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-base font-medium">
+          <Tx k="ops_label" />
         </Link>
-        <Link href={`/ops/pack/${f.id}`} className="inline-flex min-h-12 items-center rounded-xl border-2 border-black px-4 text-lg font-bold">
-          Wapas
+        <Link href={`/ops/pack/${f.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-base font-medium">
+          <Tx k="ops_back" />
         </Link>
       </div>
       <article className="challan">
@@ -71,34 +75,34 @@ export default async function ChallanPage({
             <p style={{ fontSize: thermal ? "14pt" : "20pt", fontWeight: 800 }}>{site.store_name}</p>
             <p>{f.warehouseName} ({f.warehouseCode}), {f.cityName}</p>
             {f.warehouseAddress ? <p>{f.warehouseAddress}</p> : null}
-            <p>{site.phone}{site.gstin ? ` · GSTIN ${site.gstin}` : ""}</p>
+            <p>{site.phone}{site.gstin ? ` · ${t(lang, "ops_gstin", { n: site.gstin })}` : ""}</p>
           </div>
           <div style={{ textAlign: thermal ? "left" : "right" }}>
-            <p style={{ fontSize: thermal ? "12pt" : "16pt", fontWeight: 800 }}>DELIVERY CHALLAN</p>
-            <p>No. DC-{f.order.number}</p>
-            <p>Order {f.order.number}</p>
+            <p style={{ fontSize: thermal ? "12pt" : "16pt", fontWeight: 800 }}>{t(lang, "ops_dc")}</p>
+            <p>{t(lang, "ops_dc_no", { n: f.order.number })}</p>
+            <p>{t(lang, "ops_order_n", { n: f.order.number })}</p>
             <p>{formatWhen(f.packedAt || f.order.createdAt)}</p>
-            {f.dispatchNumber ? <p>Dispatch {f.dispatchNumber}</p> : null}
+            {f.dispatchNumber ? <p>{t(lang, "ops_dispatch_n", { n: f.dispatchNumber })}</p> : null}
           </div>
         </header>
         <section style={{ marginTop: 8 }}>
-          <p style={{ fontWeight: 700 }}>Deliver to</p>
+          <p style={{ fontWeight: 700 }}>{t(lang, "ops_deliver_to")}</p>
           <p>{f.order.name} · {f.order.phone}</p>
           <p>
             {f.order.address}
             {f.order.area ? `, ${f.order.area}` : ""}
-            {f.order.landmark ? `, near ${f.order.landmark}` : ""} - {f.order.pincode}
+            {f.order.landmark ? `, ${t(lang, "ops_near", { place: f.order.landmark })}` : ""} - {f.order.pincode}
           </p>
-          {f.order.gstin ? <p>GSTIN {f.order.gstin}</p> : null}
+          {f.order.gstin ? <p>{t(lang, "ops_gstin", { n: f.order.gstin })}</p> : null}
         </section>
         <table style={{ marginTop: 8 }}>
           <thead>
             <tr>
               <th className="wide-only">#</th>
-              <th>Item</th>
-              <th className="num">Order</th>
-              <th className="num">Packed</th>
-              <th className="wide-only">Unit</th>
+              <th>{t(lang, "ops_item")}</th>
+              <th className="num">{t(lang, "ops_order")}</th>
+              <th className="num">{t(lang, "ops_packed")}</th>
+              <th className="wide-only">{t(lang, "ops_unit")}</th>
             </tr>
           </thead>
           <tbody>
@@ -118,22 +122,22 @@ export default async function ChallanPage({
         </table>
         <section style={{ marginTop: 8 }}>
           <p>
-            Packets: <b>{f.packages}</b>
-            {f.weightGrams ? <> · Weight: <b>{(f.weightGrams / 1000).toLocaleString("en-IN")} kg</b></> : null}
+            {t(lang, "ops_packets")}: <b>{f.packages}</b>
+            {f.weightGrams ? <> · {t(lang, "ops_weight_line")}: <b>{t(lang, "ops_kg", { n: (f.weightGrams / 1000).toLocaleString("en-IN") })}</b></> : null}
           </p>
           <p>
-            Payment: <b>{f.order.paymentMethod.toUpperCase()}</b> ({f.order.paymentStatus}) · Order total <b>{formatInr(f.order.totalPaise)}</b>
+            {t(lang, "ops_pay")}: <b>{f.order.paymentMethod.toUpperCase()}</b> ({f.order.paymentStatus}) · {t(lang, "ops_order_total", { amount: formatInr(f.order.totalPaise) })}
           </p>
-          {collect ? <p style={{ fontSize: "1.2em", fontWeight: 800 }}>COD collect: {formatInr(f.order.totalPaise)}{shorts.length ? " (short items: office se amount confirm karo)" : ""}</p> : null}
-          {shorts.length ? <p style={{ fontWeight: 700 }}>Short: {shorts.map((line) => `${line.name} ${line.qtyOrdered - line.qtyPicked}`).join(", ")}</p> : null}
-          {f.driverName ? <p>Driver: {f.driverName} · {f.driverPhone}{f.vehicleNo ? ` · ${f.vehicleNo}` : ""}</p> : null}
+          {collect ? <p style={{ fontSize: "1.2em", fontWeight: 800 }}>{t(lang, "ops_cod_collect")}: {formatInr(f.order.totalPaise)}{shorts.length ? ` ${t(lang, "ops_cod_short")}` : ""}</p> : null}
+          {shorts.length ? <p style={{ fontWeight: 700 }}>{t(lang, "ops_short_list", { items: shorts.map((line) => `${line.name} ${line.qtyOrdered - line.qtyPicked}`).join(", ") })}</p> : null}
+          {f.driverName ? <p>{t(lang, "ops_driver")}: {f.driverName} · {f.driverPhone}{f.vehicleNo ? ` · ${f.vehicleNo}` : ""}</p> : null}
         </section>
         <footer style={{ display: "grid", gridTemplateColumns: thermal ? "1fr" : "1fr 1fr 1fr", gap: 12, marginTop: thermal ? 12 : 36 }}>
-          <p style={{ borderTop: "1px solid #000", paddingTop: 4 }}>Packed by {f.packedByName}</p>
-          <p style={{ borderTop: "1px solid #000", paddingTop: 4 }}>Driver sign</p>
-          <p style={{ borderTop: "1px solid #000", paddingTop: 4 }}>Customer sign / date</p>
+          <p style={{ borderTop: "1px solid #000", paddingTop: 4 }}>{t(lang, "ops_packed_sign", { name: f.packedByName || "" })}</p>
+          <p style={{ borderTop: "1px solid #000", paddingTop: 4 }}>{t(lang, "ops_driver_sign")}</p>
+          <p style={{ borderTop: "1px solid #000", paddingTop: 4 }}>{t(lang, "ops_cust_sign")}</p>
         </footer>
-        <p style={{ marginTop: 8, fontSize: "0.8em" }}>Delivery challan, not a tax invoice.</p>
+        <p style={{ marginTop: 8, fontSize: "0.8em" }}>{t(lang, "ops_not_invoice")}</p>
       </article>
     </div>
   );

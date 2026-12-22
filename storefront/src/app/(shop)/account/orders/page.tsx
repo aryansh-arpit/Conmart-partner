@@ -5,6 +5,19 @@ import { t } from "@/lib/i18n";
 import { formatInr, formatWhen } from "@/lib/money";
 import { getSqlite } from "@/lib/db";
 import { shopContext } from "@/lib/shop-context";
+import type { Lang } from "@/lib/i18n";
+
+function orderStatusLabel(lang: Lang, status: string) {
+  if (status === "placed") return t(lang, "status_placed");
+  if (status === "confirmed") return t(lang, "status_confirmed");
+  if (status === "packing") return t(lang, "status_packing");
+  if (status === "out_for_delivery") return t(lang, "status_ofd");
+  if (status === "delivered") return t(lang, "status_delivered");
+  if (status === "cancelled") return t(lang, "status_cancelled");
+  if (status === "quote") return t(lang, "status_quote");
+  if (status === "draft") return t(lang, "status_draft");
+  return status.replaceAll("_", " ");
+}
 
 export default async function OrdersPage() {
   const shop = await shopContext();
@@ -24,12 +37,12 @@ export default async function OrdersPage() {
         <h1 className="display text-4xl">{t(shop.lang, "my_orders")}</h1>
         <form action={logout}><button className="text-sm font-semibold">{t(shop.lang, "logout")}</button></form>
       </div>
-      <p className="text-sm text-steel">{shop.customer.name || "Customer"} · {shop.customer.phone}</p>
+      <p className="text-sm text-steel">{shop.customer.name || t(shop.lang, "customer")} · {shop.customer.phone}</p>
       {!rows.length ? <p>{t(shop.lang, "empty_orders")}</p> : null}
       {rows.map((order) => (
         <Link key={order.number} href={`/order/${order.number}?t=${order.token}`} className="block rounded-2xl border border-line bg-white p-3">
           <p className="font-semibold">{order.number}</p>
-          <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {order.status.replaceAll("_", " ")} · {formatInr(order.totalPaise)}</p>
+          <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {orderStatusLabel(shop.lang, order.status)} · {formatInr(order.totalPaise)}</p>
         </Link>
       ))}
     </div>

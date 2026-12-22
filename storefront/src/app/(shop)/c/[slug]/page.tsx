@@ -10,6 +10,7 @@ import { cityProfile } from "@/lib/city-ui";
 import { categoryAndDescendantIds, categoryChildren, categoryNode, facetDefsFor } from "@/lib/read";
 import { breadcrumbJsonLd, categoryCrumbs, categorySeo, pageMetadata } from "@/lib/seo";
 import { categoryActiveProductCount } from "@/lib/seo-catalog";
+import { t } from "@/lib/i18n";
 import { shopContext } from "@/lib/shop-context";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -53,7 +54,7 @@ export default async function CategoryPage({
   };
   const chips = [
     ...(child && category.parentSlug
-      ? [{ href: `/c/${category.parentSlug}`, label: `All ${category.parentName}`, count: listed.length, active: false }]
+      ? [{ href: `/c/${category.parentSlug}`, label: t(shop.lang, "all_of", { name: category.parentName || "" }), count: listed.length, active: false }]
       : []),
     ...siblings.map((item) => ({ href: `/c/${item.slug}`, label: item.name, count: countIn(item.id), active: item.slug === slug })),
   ];
@@ -70,7 +71,7 @@ export default async function CategoryPage({
     <CatalogBrowser
       path={`/c/${slug}`}
       title={category.name}
-      description={category.description || `${category.name} for ${city.name} sites. Open a type, then filter by brand, size and price.`}
+      description={category.description || t(shop.lang, "cat_default_desc", { name: category.name, city: city.name })}
       chips={chips}
       items={items}
       defs={defs}

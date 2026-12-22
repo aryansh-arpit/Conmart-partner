@@ -4,6 +4,7 @@ import { CartPageHeading } from "@/components/clear-cart";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { prepareCheckout } from "@/lib/checkout";
 import { t } from "@/lib/i18n";
+import { translateFlash } from "@/lib/i18n/flash";
 import { shopContext } from "@/lib/shop-context";
 
 export const metadata: Metadata = { robots: "noindex,follow" };
@@ -35,11 +36,11 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
         preview={
           preview.ok
             ? { ok: true, subtotalPaise: preview.quote.subtotalPaise, discountPaise: preview.quote.discountPaise, deliveryPaise: preview.quote.deliveryPaise, totalPaise: preview.quote.totalPaise }
-            : { ok: false, error: preview.error }
+            : { ok: false, error: translateFlash(shop.lang, preview.error) }
         }
         minOrderPaise={minOrderPaise}
         checkoutHref={`/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`}
-        notice={shop.lines.length && !ordersAccepted() ? ORDERS_CLOSED_MESSAGE : ""}
+        notice={shop.lines.length && !ordersAccepted() ? translateFlash(shop.lang, ORDERS_CLOSED_MESSAGE) : ""}
         labels={{
           title: t(shop.lang, "cart_title"),
           empty: t(shop.lang, "cart_empty"),

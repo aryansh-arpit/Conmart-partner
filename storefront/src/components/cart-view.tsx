@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ProceedCheckout } from "@/components/customer-login";
+import { useLang } from "@/components/language";
 import { MoneyRow } from "@/components/shop";
 import { updateCartItem } from "@/lib/actions/store";
 import { cartTotals, clampQty, maxQtyFor, minOrderState, setLineQty } from "@/lib/cart-math";
@@ -59,6 +60,7 @@ export function CartView({
   labels: CartViewLabels;
   notice?: string;
 }) {
+  const { t } = useLang();
   const [lines, setLines] = useState(serverLines);
   const [error, setError] = useState("");
   const router = useRouter();
@@ -120,7 +122,7 @@ export function CartView({
           const original = serverRef.current.find((line) => line.itemId === itemId);
           return original ? [...current, { ...original, qty: back }].sort((x, y) => x.itemId - y.itemId) : current;
         });
-        setError("Cart update nahi ho paya. Dobara try karein.");
+        setError(t("cart_update_fail"));
       } finally {
         inflight.current -= 1;
         if (inflight.current === 0 && timers.current.size === 0) {
@@ -217,17 +219,17 @@ export function CartView({
           const atMax = line.qty >= max;
           return (
             <div key={line.itemId} data-testid="cart-line" className="flex gap-3 rounded-2xl border border-line bg-white p-3">
-              {line.imageSrc ? <img src={line.imageSrc} alt={line.name || "Product"} className="h-20 w-20 rounded-xl object-cover" /> : null}
+              {line.imageSrc ? <img src={line.imageSrc} alt={line.name || t("product_fallback")} className="h-20 w-20 rounded-xl object-cover" /> : null}
               <div className="min-w-0 flex-1">
                 <Link href={`/p/${line.slug}`} className="font-semibold">{line.name}</Link>
                 {line.shadeCode ? (
                   <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel" data-shade-line>
                     <span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />
-                    Shade: {line.shadeCode} {line.shadeName}
+                    {t("cart_shade")} {line.shadeCode} {line.shadeName}
                   </p>
                 ) : line.shadePicker ? (
                   <p className="mt-0.5 text-[12.5px] text-steel" data-shade-default>
-                    Default: White{line.shadeRequired ? "" : " (optional)"}
+                    {line.shadeRequired ? t("shade_select") : t("shade_default")}
                   </p>
                 ) : null}
                 <p className="text-sm">{formatInr(line.unitPaise)}</p>
@@ -236,20 +238,20 @@ export function CartView({
                     <button
                       type="button"
                       data-testid="qty-minus"
-                      aria-label="Quantity kam karein"
+                      aria-label={t("qty_dec")}
                       onClick={() => change(line, -1)}
-                      className="grid h-11 w-11 place-items-center text-xl font-bold text-navy touch-manipulation select-none"
+                      className="grid h-11 w-11 place-items-center text-xl font-medium text-navy touch-manipulation select-none"
                     >
                       −
                     </button>
-                    <span data-testid="qty-value" aria-live="polite" className="min-w-8 px-1 text-center text-base font-bold">{line.qty}</span>
+                    <span data-testid="qty-value" aria-live="polite" className="min-w-8 px-1 text-center text-base font-medium">{line.qty}</span>
                     <button
                       type="button"
                       data-testid="qty-plus"
-                      aria-label="Quantity badhayein"
+                      aria-label={t("qty_inc")}
                       disabled={atMax}
                       onClick={() => change(line, 1)}
-                      className="grid h-11 w-11 place-items-center text-xl font-bold text-navy touch-manipulation select-none disabled:opacity-30"
+                      className="grid h-11 w-11 place-items-center text-xl font-medium text-navy touch-manipulation select-none disabled:opacity-30"
                     >
                       +
                     </button>
@@ -257,14 +259,14 @@ export function CartView({
                   <button
                     type="button"
                     data-testid="qty-remove"
-                    aria-label="Hatayein"
+                    aria-label={t("remove")}
                     onClick={() => change(line, "remove")}
                     className="inline-flex h-11 min-w-11 items-center px-1 text-sm font-semibold text-bad underline underline-offset-2 touch-manipulation"
                   >
-                    Remove
+                    {t("remove")}
                   </button>
                 </div>
-                {atMax && max > 0 ? <p className="mt-1 text-xs text-steel">Stock mein bas {max} hain.</p> : null}
+                {atMax && max > 0 ? <p className="mt-1 text-xs text-steel">{t("cart_stock_left", { max })}</p> : null}
               </div>
             </div>
           );
@@ -282,20 +284,20 @@ export function CartView({
                 <p className="text-xs text-steel">{labels.taxNote}</p>
               </>
             ) : !min.below && (syncing || timers.current.size > 0 || preview.ok) ? (
-              <p className="text-xs text-steel">Total update ho raha hai…</p>
+              <p className="text-xs text-steel">{t("cart_updating")}</p>
             ) : null}
           </aside>
           {min.below && min.minPaise != null ? (
             <div data-testid="min-order" role="status" className="space-y-2 rounded-2xl border border-bad/40 bg-[#FDF0EC] p-4">
               <p className="text-sm font-semibold text-bad">
-                Minimum order {formatInr(min.minPaise)} hai — {formatInr(min.shortfallPaise)} ka aur saamaan add karein
+                {t("cart_min", { amount: formatInr(min.minPaise), shortfall: formatInr(min.shortfallPaise) })}
               </p>
               <div
                 role="progressbar"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={min.percent}
-                aria-label="Minimum order progress"
+                aria-label={t("min_progress")}
                 className="h-2 overflow-hidden rounded-full bg-white"
               >
                 <div className="h-full rounded-full bg-coral transition-all" style={{ width: `${min.percent}%` }} />
@@ -306,7 +308,7 @@ export function CartView({
           {showServerError ? <p className="text-sm text-bad">{preview.ok ? "" : preview.error}</p> : null}
           {error ? <p className="text-sm text-bad" role="alert">{error}</p> : null}
           {notice ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{notice}</p> : null}
-          <ProceedCheckout href={checkoutHref} label={labels.proceed} disabled={min.below} disabledHint="Minimum order poora hone par hi aage badh sakte hain" />
+          <ProceedCheckout href={checkoutHref} label={labels.proceed} disabled={min.below} disabledHint={t("cart_min_block")} />
         </>
       ) : null}
     </>

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { IMAGE_CREDITS, LICENCE_URLS, WIKIMEDIA_COMMONS_URL, commonsFileLabel, type ImageCredit } from "@/lib/image-credits";
 import { canonicalUrl } from "@/lib/seo";
+import { t } from "@/lib/i18n";
+import { shopContext } from "@/lib/shop-context";
 
 export const metadata: Metadata = {
   title: "Image credits",
@@ -26,32 +28,35 @@ function LicenceLink({ licence }: { licence: ImageCredit["licence"] }) {
   );
 }
 
-export default function ImageCreditsPage() {
+export default async function ImageCreditsPage() {
+  const shop = await shopContext();
   return (
     <article className="mx-auto max-w-3xl space-y-4 py-2">
-      <h1 className="display text-4xl text-navy">Image credits</h1>
+      <h1 className="display text-4xl text-navy">{t(shop.lang, "credits_title")}</h1>
       <p className="text-sm leading-6">
-        Some category photos come from <a href={WIKIMEDIA_COMMONS_URL} className={linkClass} target="_blank" rel="noreferrer">Wikimedia Commons</a> under Creative Commons Attribution licences. The authors are credited below. The photos were cropped, resized to 600x600 and converted to WebP.
+        {t(shop.lang, "credits_intro_before")}{" "}
+        <a href={WIKIMEDIA_COMMONS_URL} className={linkClass} target="_blank" rel="noreferrer">Wikimedia Commons</a>{" "}
+        {t(shop.lang, "credits_intro_after")}
       </p>
       <ul className="space-y-3 md:hidden">
         {IMAGE_CREDITS.map((row) => (
           <li key={row.filePage} className="space-y-1 rounded-[14px] border border-line bg-white p-3 text-sm leading-6">
             <p className="font-semibold">{row.usedFor}</p>
-            <p><span className="text-steel">Photo: </span><PhotoLink filePage={row.filePage} /></p>
-            <p><span className="text-steel">Author: </span>{row.author}</p>
-            <p><span className="text-steel">Licence: </span><LicenceLink licence={row.licence} /></p>
+            <p><span className="text-steel">{t(shop.lang, "credits_photo")}: </span><PhotoLink filePage={row.filePage} /></p>
+            <p><span className="text-steel">{t(shop.lang, "credits_author")}: </span>{row.author}</p>
+            <p><span className="text-steel">{t(shop.lang, "credits_licence")}: </span><LicenceLink licence={row.licence} /></p>
           </li>
         ))}
       </ul>
       <div className="hidden overflow-x-auto rounded-[14px] border border-line bg-white md:block">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">Category photo credits</caption>
+          <caption className="sr-only">{t(shop.lang, "credits_caption")}</caption>
           <thead className="border-b border-line text-xs font-semibold uppercase tracking-wide text-steel">
             <tr>
-              <th scope="col" className="px-3 py-2">Used for</th>
-              <th scope="col" className="px-3 py-2">Photo</th>
-              <th scope="col" className="px-3 py-2">Author</th>
-              <th scope="col" className="px-3 py-2">Licence</th>
+              <th scope="col" className="px-3 py-2">{t(shop.lang, "credits_used")}</th>
+              <th scope="col" className="px-3 py-2">{t(shop.lang, "credits_photo")}</th>
+              <th scope="col" className="px-3 py-2">{t(shop.lang, "credits_author")}</th>
+              <th scope="col" className="px-3 py-2">{t(shop.lang, "credits_licence")}</th>
             </tr>
           </thead>
           <tbody>
@@ -66,7 +71,7 @@ export default function ImageCreditsPage() {
           </tbody>
         </table>
       </div>
-      <p className="text-sm leading-6">Other category photos are in the public domain or CC0 and need no attribution. Brand product photos belong to their respective manufacturers.</p>
+      <p className="text-sm leading-6">{t(shop.lang, "credits_other")}</p>
     </article>
   );
 }

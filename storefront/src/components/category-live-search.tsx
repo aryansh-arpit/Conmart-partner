@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useLang } from "@/components/language";
 import { keepSearchFocus, useMobileSearch } from "@/components/mobile-search-mode";
 import { SearchCategoryChips } from "@/components/search-category-chips";
 import { formatInr } from "@/lib/money";
@@ -25,6 +26,7 @@ export function CategoryLiveSearch({
   categorySlug: string;
   categoryName: string;
 }) {
+  const { t } = useLang();
   const router = useRouter();
   const searchUi = useMobileSearch();
   const root = useRef<HTMLDivElement>(null);
@@ -154,7 +156,7 @@ export function CategoryLiveSearch({
     <div ref={root} className={`relative z-20 min-h-12 ${pinned ? "cm-category-search-pin" : ""}`} data-category-search={pinned ? "pinned" : "idle"}>
       <div className={`flex h-12 items-center rounded-xl border border-line bg-white focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)] ${pinned ? "rounded-none border-x-0" : ""}`}>
         {pinned ? (
-          <button type="button" aria-label="Exit category search" className="grid h-11 w-11 shrink-0 place-items-center text-xl font-semibold text-navy" onPointerDown={keepSearchFocus} onClick={exitSearch}>
+          <button type="button" aria-label={t("exit_cat_search")} className="grid h-11 w-11 shrink-0 place-items-center text-xl font-semibold text-navy" onPointerDown={keepSearchFocus} onClick={exitSearch}>
             {"<"}
           </button>
         ) : null}
@@ -166,8 +168,8 @@ export function CategoryLiveSearch({
           aria-controls={listId}
           aria-autocomplete="list"
           autoComplete="off"
-          aria-label={`Search in ${categoryName}`}
-          placeholder={`Search in ${categoryName}`}
+          aria-label={t("search_in", { name: categoryName })}
+          placeholder={t("search_in", { name: categoryName })}
           data-category-search-input="1"
           onChange={(event) => setValue(event.target.value)}
           onFocus={() => {
@@ -187,7 +189,7 @@ export function CategoryLiveSearch({
           className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-[#8C918D]"
         />
         {value ? (
-          <button type="button" aria-label="Clear search" className="grid h-11 w-11 place-items-center text-steel" onPointerDown={keepSearchFocus} onClick={() => { setValue(""); setOpen(false); inputRef.current?.focus(); }}>
+          <button type="button" aria-label={t("search_clear")} className="grid h-11 w-11 place-items-center text-steel" onPointerDown={keepSearchFocus} onClick={() => { setValue(""); setOpen(false); inputRef.current?.focus(); }}>
             ×
           </button>
         ) : (
@@ -207,25 +209,25 @@ export function CategoryLiveSearch({
             return (
               <button key={product.id} type="button" role="option" aria-selected={active === index} onMouseEnter={() => setActive(index)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === index ? "bg-[#FDF0EC]" : ""} ${outOfStock ? "opacity-60" : ""}`}>
                 {product.image ? (
-                  <Image src={product.image} alt={product.title || "Product"} width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
+                  <Image src={product.image} alt={product.title || t("product_fallback")} width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
                 ) : (
-                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-paper text-xs font-bold text-navy">C</span>
+                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-paper text-xs font-medium text-navy">C</span>
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{product.title}</span>
                   <span className="block truncate text-xs text-steel">{product.brand || product.categoryName}</span>
                 </span>
                 <span className="shrink-0 text-right">
-                  {outOfStock ? <span className="mb-0.5 block text-[10px] font-extrabold uppercase tracking-wide text-steel">Out of stock</span> : null}
-                  <span className="block text-sm font-extrabold">{formatInr(product.pricePaise)}</span>
+                  {outOfStock ? <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-steel">{t("out_of_stock")}</span> : null}
+                  <span className="block text-sm font-semibold">{formatInr(product.pricePaise)}</span>
                   {discount ? <span className="block text-xs text-[#9A9E9B] line-through">{formatInr(product.comparePaise || 0)}</span> : null}
                 </span>
               </button>
             );
           })}
-          {!data.products.length ? <p className="px-3 py-2 text-sm text-steel">No matches in {categoryName} for “{value.trim()}”.</p> : null}
-          <button type="button" role="option" aria-selected={active === options.length - 1} onMouseEnter={() => setActive(options.length - 1)} onClick={() => go(listingHref(path, query, { q: value.trim(), page: 1 }))} className={`mt-1 flex min-h-11 w-full items-center px-3 text-left text-sm font-bold text-coral-dk ${active === options.length - 1 ? "bg-[#FDF0EC]" : ""}`}>
-            See {categoryName} results for “{value.trim()}”
+          {!data.products.length ? <p className="px-3 py-2 text-sm text-steel">{t("search_no_in", { name: categoryName, q: value.trim() })}</p> : null}
+          <button type="button" role="option" aria-selected={active === options.length - 1} onMouseEnter={() => setActive(options.length - 1)} onClick={() => go(listingHref(path, query, { q: value.trim(), page: 1 }))} className={`mt-1 flex min-h-11 w-full items-center px-3 text-left text-sm font-medium text-coral-dk ${active === options.length - 1 ? "bg-[#FDF0EC]" : ""}`}>
+            {t("search_see_cat", { name: categoryName, q: value.trim() })}
           </button>
         </div>
       ) : null}

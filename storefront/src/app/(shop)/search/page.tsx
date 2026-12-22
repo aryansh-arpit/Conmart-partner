@@ -10,12 +10,14 @@ import { shopContext } from "@/lib/shop-context";
 
 export const metadata: Metadata = { title: "Search", robots: "noindex,follow" };
 
-const SEARCH_FACETS: FacetDef[] = [
-  { key: "brand", label: "Brand", kind: "multi" },
-  { key: "type", label: "Type", kind: "multi" },
-  { key: "price", label: "Price", kind: "range" },
-  { key: "in_stock", label: "Availability", kind: "stock" },
-];
+function searchFacets(lang: Parameters<typeof t>[0]): FacetDef[] {
+  return [
+    { key: "brand", label: t(lang, "brand"), kind: "multi" },
+    { key: "type", label: t(lang, "type"), kind: "multi" },
+    { key: "price", label: t(lang, "price"), kind: "range" },
+    { key: "in_stock", label: t(lang, "availability"), kind: "stock" },
+  ];
+}
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -39,7 +41,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           chips={[]}
           searchCategories={searchCategories}
           items={items}
-          defs={SEARCH_FACETS}
+          defs={searchFacets(shop.lang)}
           query={parseListingQuery(params)}
           cart={Object.fromEntries(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]))}
           citySlug={citySlug}

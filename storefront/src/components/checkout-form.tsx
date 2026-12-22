@@ -2,6 +2,8 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { confirmRazorpay, placeOrder, type RazorpayPayload } from "@/lib/actions/store";
+import { useLang } from "@/components/language";
+import { translateFlash } from "@/lib/i18n/flash";
 
 type Labels = {
   name: string;
@@ -44,6 +46,7 @@ export function CheckoutForm({
   ordersOpen?: boolean;
   closedMessage?: string;
 }) {
+  const { lang } = useLang();
   const [state, action, pending] = useActionState(placeOrder, { error: "" });
   const opened = useRef("");
   useEffect(() => {
@@ -74,8 +77,8 @@ export function CheckoutForm({
         {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> {labels.razorpay}</label> : null}
         {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {labels.khata}</label> : null}
       </fieldset>
-      {state.error ? <p className="text-sm text-bad">{state.error}</p> : null}
-      {!ordersOpen ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{closedMessage}</p> : null}
+      {state.error ? <p className="text-sm text-bad">{translateFlash(lang, state.error)}</p> : null}
+      {!ordersOpen ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{translateFlash(lang, closedMessage) || closedMessage}</p> : null}
       <p className="text-xs text-steel">{labels.guest}</p>
       <button disabled={pending || !ordersOpen} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
     </form>

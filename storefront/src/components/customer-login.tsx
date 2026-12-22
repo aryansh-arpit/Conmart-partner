@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { requestOtp, verifyOtp } from "@/lib/actions/store";
+import { useLang } from "@/components/language";
+import { translateFlash } from "@/lib/i18n/flash";
 
 type LoginContextValue = {
   loggedIn: boolean;
@@ -65,7 +67,7 @@ function LoginDialog({ next, onClose }: { next: string; onClose: () => void }) {
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line md:hidden" aria-hidden />
         <div className="mb-2 flex justify-end">
-          <button type="button" aria-label="Close" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-xl text-steel">×</button>
+          <LoginCloseButton onClose={onClose} />
         </div>
         <CustomerLogin
           key={next}
@@ -81,6 +83,11 @@ function LoginDialog({ next, onClose }: { next: string; onClose: () => void }) {
   );
 }
 
+function LoginCloseButton({ onClose }: { onClose: () => void }) {
+  const { t } = useLang();
+  return <button type="button" aria-label={t("nav_close")} onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-xl text-steel">×</button>;
+}
+
 function nationalDigits(raw: string): string {
   let digits = raw.replace(/\D/g, "");
   if (digits.length >= 12 && digits.startsWith("91")) digits = digits.slice(2);
@@ -93,6 +100,7 @@ function blankDigits(): string[] {
 }
 
 export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthenticated?: () => void }) {
+  const { t, lang } = useLang();
   const router = useRouter();
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phone, setPhone] = useState("");
@@ -133,7 +141,7 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
     try {
       const result = await requestOtp(data);
       if (result.error || !result.sent) {
-        setError(result.error || "OTP nahi ja paya. Thodi der baad try karein.");
+        setError(result.error ? translateFlash(lang, result.error) : t("otp_send_fail_ui"));
         return;
       }
       setDevCode(result.dev && result.devCode ? result.devCode : "");
@@ -142,7 +150,7 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
       setStep("otp");
       setCooldown(30);
     } catch {
-      setError("OTP nahi ja paya. Thodi der baad try karein.");
+      setError(t("otp_send_fail_ui"));
     } finally {
       setSending(false);
     }
@@ -160,13 +168,13 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
     try {
       const result = await verifyOtp(data);
       if (result.error || !result.ok) {
-        setError(result.error || "Code match nahi hua. Dobara try karein.");
+        setError(result.error ? translateFlash(lang, result.error) : t("otp_mismatch_ui"));
         lock.current = false;
         return;
       }
       finish();
     } catch {
-      setError("Kuch gadbad ho gayi. Dobara try karein.");
+      setError(t("otp_generic_ui"));
       lock.current = false;
     } finally {
       setVerifying(false);
@@ -238,11 +246,11 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
           className="space-y-4"
         >
           <div>
-            <h1 id="login-title" className="text-2xl font-extrabold">Log in</h1>
-            <p className="mt-1 text-sm text-steel">Enter your mobile number. We will send a 6-digit code.</p>
+            <h1 id="login-title" className="text-2xl font-semibold">{t("login")}</h1>
+            <p className="mt-1 text-sm text-steel">{t("login_help_otp")}</p>
           </div>
           <label className="block text-sm font-semibold" htmlFor="login-phone">
-            Mobile number
+            {t("mobile_number")}
             <span className="mt-1 flex h-12 overflow-hidden rounded-xl border border-line bg-white font-normal">
               <span className="grid place-items-center border-r border-line px-3 text-base font-semibold">+91</span>
               <input
@@ -253,7 +261,7 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
                 inputMode="numeric"
                 autoComplete="tel-national"
                 autoFocus
-                aria-label="Mobile number"
+                aria-label={t("mobile_number")}
                 className="min-w-0 flex-1 px-3 text-base outline-none"
               />
             </span>
@@ -265,14 +273,14 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
             disabled={!valid || sending}
             className="h-12 w-full rounded-xl bg-navy text-sm font-semibold text-white disabled:opacity-40"
           >
-            {sending ? "Sending…" : "Continue"}
+            {sending ? t("sending") : t("continue")}
           </button>
         </form>
       ) : (
         <div className="space-y-4">
           <div>
-            <h1 id="login-title" className="text-2xl font-extrabold">Enter OTP</h1>
-            <p className="mt-1 text-sm text-steel">Sent to +91 {phone.slice(0, 5)} {phone.slice(5)}</p>
+            <h1 id="login-title" className="text-2xl font-semibold">{t("enter_otp")}</h1>
+            <p className="mt-1 text-sm text-steel">{t("sent_to", { phone: `${phone.slice(0, 5)} ${phone.slice(5)}` })}</p>
             <button
               type="button"
               className="mt-1 text-sm font-semibold text-navy"
@@ -284,12 +292,12 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
                 lock.current = false;
               }}
             >
-              Change number
+              {t("change_number")}
             </button>
           </div>
           {devCode ? (
-            <p data-testid="otp-banner" className="rounded-xl border border-yellow-500 bg-yellow-100 px-3 py-2 text-sm font-bold text-yellow-950">
-              TEST MODE — OTP: {devCode} (testing only)
+            <p data-testid="otp-banner" className="rounded-xl border border-yellow-500 bg-yellow-100 px-3 py-2 text-sm font-medium text-yellow-950">
+              {t("test_otp", { code: devCode })} {t("test_otp_only")}
             </p>
           ) : null}
           <div className="flex justify-between gap-2">
@@ -304,21 +312,21 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
                 inputMode="numeric"
                 autoComplete={index === 0 ? "one-time-code" : "off"}
                 name={index === 0 ? "one-time-code" : undefined}
-                aria-label={`OTP digit ${index + 1}`}
+                aria-label={t("otp_digit", { n: index + 1 })}
                 disabled={verifying}
-                className="h-12 w-11 rounded-xl border border-line bg-white text-center text-xl font-bold outline-none focus:border-navy disabled:opacity-60"
+                className="h-12 w-11 rounded-xl border border-line bg-white text-center text-xl font-medium outline-none focus:border-navy disabled:opacity-60"
               />
             ))}
           </div>
           {error ? <p className="text-sm text-bad" role="alert">{error}</p> : null}
-          {verifying ? <p className="text-sm text-steel">Checking the code…</p> : null}
+          {verifying ? <p className="text-sm text-steel">{t("checking_code")}</p> : null}
           <button
             type="button"
             disabled={cooldown > 0 || sending}
             onClick={() => { if (cooldown === 0) void send(phone); }}
             className="h-11 text-sm font-semibold text-navy disabled:text-steel"
           >
-            {cooldown > 0 ? `Resend in ${cooldown}s` : sending ? "Sending…" : "Resend"}
+            {cooldown > 0 ? t("resend_in", { n: cooldown }) : sending ? t("sending") : t("resend")}
           </button>
         </div>
       )}

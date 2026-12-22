@@ -1,3 +1,4 @@
+import { Tx } from "@/components/language";
 import { ProductCard } from "@/components/product-card";
 import { relatedProducts, type CartLine } from "@/lib/read";
 
@@ -43,8 +44,8 @@ export async function FrequentlyUsedWith({
   if (!related.length) return null;
   return (
     <section className="mt-8" data-pdp-related="">
-      <h2 className="text-base font-extrabold">Frequently used with this</h2>
-      <p className="text-[12.5px] text-navy">Small items you'll need for this job</p>
+      <h2 className="text-base font-semibold"><Tx k="pdp_related" /></h2>
+      <p className="text-[12.5px] text-navy"><Tx k="pdp_related_sub" /></p>
       <div className="mt-3 flex gap-2.5 overflow-x-auto pb-2">
         {related.map((item) => (
           <div key={item.id} className="w-[148px] shrink-0">

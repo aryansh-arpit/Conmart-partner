@@ -2,9 +2,20 @@ import Link from "next/link";
 import { placeCustomOrder } from "@/lib/actions/store";
 import type { CustomConfig } from "@/lib/catalog-import";
 import { customPrice, type CustomMeasure } from "@/lib/custom-pricing";
+import { t, type Lang } from "@/lib/i18n";
+import { translateFlash } from "@/lib/i18n/flash";
 import { formatInr } from "@/lib/money";
+import { shopContext } from "@/lib/shop-context";
 
-export function CustomBuilder({
+function customError(lang: Lang, error: string) {
+  if (error === "No rate is set.") return t(lang, "custom_no_rate");
+  if (error === "This option has no confirmed rate. Request a quote.") return t(lang, "custom_unconfirmed");
+  if (error === "Enter width and height in feet.") return t(lang, "custom_need_wh");
+  if (error === "Enter the length in feet.") return t(lang, "custom_need_len");
+  return translateFlash(lang, error);
+}
+
+export async function CustomBuilder({
   productId,
   slug,
   config,
@@ -17,6 +28,8 @@ export function CustomBuilder({
   preset: { rate: string; width: string; height: string; length: string; sides: string };
   error?: string;
 }) {
+  const shop = await shopContext();
+  const lang = shop.lang;
   const rate = config.rates.find((item) => item.code === preset.rate) || config.rates[0];
   const measure: CustomMeasure = config.measure === "frame3" && preset.sides === "4" ? "frame4" : config.measure;
   const priced = rate
@@ -34,8 +47,8 @@ export function CustomBuilder({
   return (
     <form action={placeCustomOrder} className="space-y-3 rounded-2xl border border-line bg-white p-4">
       <input type="hidden" name="productId" value={productId} />
-      <p className="text-sm text-steel">Made to order. Not 60-minute delivery. Fitting is extra. {config.confirmed ? "Rates are confirmed." : "These are default rates and must be confirmed before you rely on them."}</p>
-      <label className="block text-sm font-semibold">Material / option
+      <p className="text-sm text-steel">{t(lang, "custom_note")} {config.confirmed ? t(lang, "custom_rates_ok") : t(lang, "custom_rates_default")}</p>
+      <label className="block text-sm font-semibold">{t(lang, "custom_material")}
         <select name="rate" defaultValue={rate?.code} className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal">
           {config.rates.map((item) => (
             <option key={item.code} value={item.code}>{item.label} · {formatInr(item.ratePaise)} / {unit}</option>
@@ -53,40 +66,40 @@ export function CustomBuilder({
       ) : null}
       {config.measure !== "flat" ? (
         <div className="grid grid-cols-2 gap-2">
-          <label className="text-sm font-semibold">{config.measure === "length" ? "Length (ft)" : "Width (ft)"}
+          <label className="text-sm font-semibold">{config.measure === "length" ? t(lang, "custom_length") : t(lang, "custom_width")}
             <input name={config.measure === "length" ? "length" : "width"} defaultValue={preset.length || preset.width || String(config.sizes[0]?.widthFt || "")} inputMode="decimal" className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
           </label>
           {config.measure === "length" ? null : (
-            <label className="text-sm font-semibold">Height (ft)
+            <label className="text-sm font-semibold">{t(lang, "custom_height")}
               <input name="height" defaultValue={preset.height || String(config.sizes[0]?.heightFt || "")} inputMode="decimal" className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
             </label>
           )}
         </div>
       ) : null}
       {config.measure === "frame3" ? (
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sides" value="4" defaultChecked={preset.sides === "4"} /> 4-sided frame (with sill)</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sides" value="4" defaultChecked={preset.sides === "4"} /> {t(lang, "custom_frame4")}</label>
       ) : null}
-      <p className="text-lg font-semibold">{priced.ok ? `Estimate ${formatInr(priced.totalPaise)}` : priced.error}</p>
-      {priced.ok ? <p className="text-xs text-steel">{priced.measureQty} {unit} × {formatInr(rate?.ratePaise || 0)}. GST included. The server recalculates this when you submit.</p> : null}
-      <label className="block text-sm font-semibold">Name
+      <p className="text-lg font-semibold">{priced.ok ? t(lang, "custom_estimate", { price: formatInr(priced.totalPaise) }) : customError(lang, priced.error)}</p>
+      {priced.ok ? <p className="text-xs text-steel">{t(lang, "custom_gst_note", { qty: priced.measureQty, unit, rate: formatInr(rate?.ratePaise || 0) })}</p> : null}
+      <label className="block text-sm font-semibold">{t(lang, "name")}
         <input name="name" required className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
       </label>
-      <label className="block text-sm font-semibold">Mobile
+      <label className="block text-sm font-semibold">{t(lang, "custom_mobile")}
         <input name="phone" required inputMode="tel" className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
       </label>
-      <label className="block text-sm font-semibold">Site address
+      <label className="block text-sm font-semibold">{t(lang, "custom_site")}
         <input name="address" required className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
       </label>
-      <label className="block text-sm font-semibold">Lucknow pincode
+      <label className="block text-sm font-semibold">{t(lang, "custom_pin")}
         <input name="pincode" required inputMode="numeric" maxLength={6} className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
       </label>
-      <label className="block text-sm font-semibold">Notes
+      <label className="block text-sm font-semibold">{t(lang, "custom_notes")}
         <input name="note" className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal" />
       </label>
-      {error ? <p className="text-sm text-bad">{error === "closed" ? "Conmart is not accepting new orders right now. You can keep browsing, and anything in your cart stays saved." : error === "pin" ? "That pincode is not open for delivery." : error === "details" ? "Add a name, mobile and address." : "Choose a rate and a size."}</p> : null}
+      {error ? <p className="text-sm text-bad">{error === "closed" ? t(lang, "flash_orders_closed") : error === "pin" ? t(lang, "custom_err_pin") : error === "details" ? t(lang, "custom_err_details") : t(lang, "custom_err_rate")}</p> : null}
       <div className="grid gap-2 sm:grid-cols-2">
-        <button name="intent" value="order" className="h-12 rounded-xl bg-amber font-semibold text-navy">Order this estimate (COD)</button>
-        <button name="intent" value="quote" className="h-12 rounded-xl border border-navy font-semibold text-navy">Request a quote</button>
+        <button name="intent" value="order" className="h-12 rounded-xl bg-amber font-semibold text-navy">{t(lang, "custom_order")}</button>
+        <button name="intent" value="quote" className="h-12 rounded-xl border border-navy font-semibold text-navy">{t(lang, "custom_quote")}</button>
       </div>
     </form>
   );

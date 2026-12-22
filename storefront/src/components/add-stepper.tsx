@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { addToCart, decrementCartByVariant, setCartQtyByVariant, updateCartItem } from "@/lib/actions/store";
 import { inrFromPaise, trackAddToCart } from "@/lib/analytics";
 import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
+import { useLang } from "@/components/language";
 
 export function AddStepper({
   variantId,
@@ -18,6 +19,7 @@ export function AddStepper({
   wide?: boolean;
   analytics?: { id: string; name: string; pricePaise: number; category?: string };
 }) {
+  const { t } = useLang();
   const [qty, setQty] = useState(initialQty);
   const [currentItemId, setCurrentItemId] = useState(itemId);
   const [pending, start] = useTransition();
@@ -109,9 +111,9 @@ export function AddStepper({
         disabled={pending}
         onClick={() => persist(1)}
         data-add-stepper="1"
-        className={`border-[1.5px] border-coral bg-[#FDF0EC] font-extrabold uppercase tracking-wide text-coral-dk hover:bg-coral hover:text-white disabled:opacity-60 ${wide ? "h-12 flex-1 rounded-xl text-base" : "min-h-11 min-w-[72px] rounded-[9px] px-3 text-[13px]"}`}
+        className={`border-[1.5px] border-coral bg-[#FDF0EC] font-semibold uppercase tracking-wide text-coral-dk hover:bg-coral hover:text-white disabled:opacity-60 ${wide ? "h-12 flex-1 rounded-xl text-base" : "min-h-11 min-w-[72px] rounded-[9px] px-3 text-[13px]"}`}
       >
-        Add
+        {t("add")}
       </button>
     );
   }
@@ -121,17 +123,17 @@ export function AddStepper({
       <button
         type="button"
         className="grid h-full w-8 place-items-center text-lg"
-        aria-label="Decrease quantity"
+        aria-label={t("qty_dec")}
         disabled={pending}
         onClick={() => persist(qty - 1)}
       >
         −
       </button>
-      <span className="text-sm font-extrabold">{qty}</span>
+      <span className="text-sm font-semibold">{qty}</span>
       <button
         type="button"
         className="grid h-full w-8 place-items-center text-lg"
-        aria-label="Increase quantity"
+        aria-label={t("qty_inc")}
         disabled={pending}
         onClick={() => persist(qty + 1)}
       >

@@ -102,6 +102,22 @@ function inWriteTx<T>(fn: () => T): T {
   return sqlite.transaction(fn).immediate();
 }
 
+const CANCELLED_ORDER_ERROR = "This order was cancelled.";
+
+function cancelledOrder(): { ok: false; error: string } {
+  return { ok: false, error: CANCELLED_ORDER_ERROR };
+}
+
+/** Close any still-open rider offer when commerce cancels the order. Leaves delivery_status as-is. */
+export function closePendingRiderOffers(orderId: number, now = nowIso()): void {
+  getSqlite()
+    .prepare(
+      `UPDATE rider_offers SET outcome = 'cancelled', reason = 'order cancelled', resolved_at = ?
+       WHERE order_id = ? AND outcome = 'pending'`,
+    )
+    .run(now, orderId);
+}
+
 type DispatchRule = {
   enabled: number;
   maxRadiusKm: number;
@@ -132,7 +148,7 @@ function riderActiveCount(riderId: number): number {
   const orders = (
     sqlite
       .prepare(
-        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
+        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status != 'cancelled' AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
       )
       .get(riderId) as { n: number }
   ).n;
@@ -181,6 +197,7 @@ export function assignRider(
   const assigned = inWriteTx(() => {
     const current = readOrder(orderId);
     if (!current) return { ok: false as const, error: "Order not found." };
+    if (current.status === "cancelled") return { ok: false as const, error: "This order is already finished." };
     if (extra?.onlyIfOpen && current.deliveryStatus && !["", "FAILED"].includes(current.deliveryStatus)) {
       return { ok: false as const, error: "This order already has a rider offer." };
     }
@@ -196,14 +213,14 @@ export function assignRider(
           .prepare(
             `UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ASSIGNED', failure_reason = '', warehouse_id = ?,
              assignment_mode = ?, assignment_attempt = ?, assignment_distance_km = ?, offered_at = ?, offer_expires_at = ?,
-             accepted_at = NULL, updated_at = ? WHERE id = ? AND (delivery_status = '' OR delivery_status = 'FAILED' OR delivery_status IS NULL)`,
+             accepted_at = NULL, updated_at = ? WHERE id = ? AND status != 'cancelled' AND (delivery_status = '' OR delivery_status = 'FAILED' OR delivery_status IS NULL)`,
           )
           .run(riderId, plan.warehouseId, mode, attempt, distanceKm, now, expires, now, orderId)
       : sqlite
           .prepare(
             `UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ASSIGNED', failure_reason = '', warehouse_id = ?,
              assignment_mode = ?, assignment_attempt = ?, assignment_distance_km = ?, offered_at = ?, offer_expires_at = ?,
-             accepted_at = NULL, updated_at = ? WHERE id = ?`,
+             accepted_at = NULL, updated_at = ? WHERE id = ? AND status != 'cancelled'`,
           )
           .run(riderId, plan.warehouseId, mode, attempt, distanceKm, now, expires, now, orderId);
     if (updated.changes !== 1) return { ok: false as const, error: "This order already has a rider offer." };
@@ -347,7 +364,7 @@ function closeOffer(
         ? sqlite
             .prepare(
               `UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL, updated_at = ?
-               WHERE id = ? AND delivery_status = 'ASSIGNED' AND assignment_mode = 'auto'
+               WHERE id = ? AND status != 'cancelled' AND delivery_status = 'ASSIGNED' AND assignment_mode = 'auto'
                  AND offer_expires_at IS NOT NULL AND offer_expires_at <= ?
                  AND (? IS NULL OR delivery_rider_id = ?)`,
             )
@@ -355,7 +372,7 @@ function closeOffer(
         : sqlite
             .prepare(
               `UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL, updated_at = ?
-               WHERE id = ? AND delivery_status = 'ASSIGNED' AND (? IS NULL OR delivery_rider_id = ?)`,
+               WHERE id = ? AND status != 'cancelled' AND delivery_status = 'ASSIGNED' AND (? IS NULL OR delivery_rider_id = ?)`,
             )
             .run(now, orderId, riderId, riderId);
     if (updated.changes !== 1) return false;
@@ -377,6 +394,7 @@ export function sweepExpiredOffers(now = nowIso()): void {
     .prepare(
       `SELECT id, delivery_rider_id as riderId FROM orders
        WHERE delivery_status = 'ASSIGNED' AND assignment_mode = 'auto'
+         AND status != 'cancelled'
          AND offer_expires_at IS NOT NULL AND offer_expires_at <= ?`,
     )
     .all(now) as { id: number; riderId: number | null }[];
@@ -391,6 +409,7 @@ export function rejectRiderOffer(
   if (reason !== "rejected" && reason !== "timeout") return { ok: false, error: "Reason must be rejected or timeout." };
   sweepExpiredOffers();
   const order = readOrder(orderId);
+  if (order?.status === "cancelled") return cancelledOrder();
   if (!order || order.riderId !== riderId || order.deliveryStatus !== "ASSIGNED") {
     return { ok: false, error: "This offer is no longer yours." };
   }
@@ -418,6 +437,7 @@ export function transitionDelivery(
   if (next === "ASSIGNED") return { ok: false, error: "Assignment is done from dispatch." };
   const order = readOrder(orderId);
   if (!order) return { ok: false, error: "Order not found." };
+  if (order.status === "cancelled") return cancelledOrder();
   if (order.riderId !== riderId) return { ok: false, error: "This order is not assigned to you." };
   const allowed = RIDER_NEXT[order.deliveryStatus] || [];
   if (!allowed.includes(next)) return { ok: false, error: "That status change is not available." };
@@ -429,11 +449,15 @@ export function transitionDelivery(
   const now = nowIso();
   if (next === "OUT_FOR_DELIVERY") {
     const otp = String(randomInt(1000, 10000));
-    sqlite
-      .prepare("UPDATE orders SET delivery_status = ?, pod_otp = ?, failure_reason = '', updated_at = ? WHERE id = ?")
-      .run(next, otp, now, orderId);
+    const moved = sqlite
+      .prepare("UPDATE orders SET delivery_status = ?, pod_otp = ?, failure_reason = '', updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ?")
+      .run(next, otp, now, orderId, riderId);
+    if (moved.changes !== 1) return readOrder(orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   } else if (next === "FAILED") {
-    sqlite.prepare("UPDATE orders SET delivery_status = ?, failure_reason = ?, updated_at = ? WHERE id = ?").run(next, reason, now, orderId);
+    const moved = sqlite
+      .prepare("UPDATE orders SET delivery_status = ?, failure_reason = ?, updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ?")
+      .run(next, reason, now, orderId, riderId);
+    if (moved.changes !== 1) return readOrder(orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   } else if (next === "ACCEPTED") {
     if (order.assignmentMode === "auto" && order.offerExpiresAt && order.offerExpiresAt <= now) {
       sweepExpiredOffers(now);
@@ -443,7 +467,7 @@ export function transitionDelivery(
       const moved = sqlite
         .prepare(
           `UPDATE orders SET delivery_status = ?, accepted_at = ?, offer_expires_at = NULL, updated_at = ?
-           WHERE id = ? AND delivery_rider_id = ? AND delivery_status = 'ASSIGNED'
+           WHERE id = ? AND delivery_rider_id = ? AND delivery_status = 'ASSIGNED' AND status != 'cancelled'
              AND (assignment_mode != 'auto' OR offer_expires_at IS NULL OR offer_expires_at > ?)`,
         )
         .run(next, now, now, orderId, riderId, now);
@@ -455,6 +479,7 @@ export function transitionDelivery(
     });
     if (!accepted) {
       const latest = readOrder(orderId);
+      if (latest?.status === "cancelled") return cancelledOrder();
       if (latest?.assignmentMode === "auto" && latest.offerExpiresAt && latest.offerExpiresAt <= nowIso()) {
         sweepExpiredOffers();
         return { ok: false, error: "This offer has expired." };
@@ -462,9 +487,15 @@ export function transitionDelivery(
       return { ok: false, error: "That status change is not available." };
     }
   } else if (next === "PICKED_UP" && input.pickupPhotoUrl) {
-    sqlite.prepare("UPDATE orders SET delivery_status = ?, pickup_photo_url = ?, updated_at = ? WHERE id = ?").run(next, input.pickupPhotoUrl, now, orderId);
+    const moved = sqlite
+      .prepare("UPDATE orders SET delivery_status = ?, pickup_photo_url = ?, updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ?")
+      .run(next, input.pickupPhotoUrl, now, orderId, riderId);
+    if (moved.changes !== 1) return readOrder(orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   } else {
-    sqlite.prepare("UPDATE orders SET delivery_status = ?, updated_at = ? WHERE id = ?").run(next, now, orderId);
+    const moved = sqlite
+      .prepare("UPDATE orders SET delivery_status = ?, updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ? AND delivery_status = ?")
+      .run(next, now, orderId, riderId, order.deliveryStatus);
+    if (moved.changes !== 1) return readOrder(orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   }
   addEvent(orderId, next, next === "FAILED" ? reason : "", input.actor, riderId);
   mirrorCommerce(orderId, next);
@@ -483,6 +514,7 @@ export async function completePod(input: {
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const order = readOrder(input.orderId);
   if (!order) return { ok: false, error: "Order not found." };
+  if (order.status === "cancelled") return cancelledOrder();
   if (order.riderId !== input.riderId) return { ok: false, error: "This order is not assigned to you." };
   if (order.deliveryStatus !== "OUT_FOR_DELIVERY") return { ok: false, error: "Start the drop before collecting proof of delivery." };
   const recipient = input.recipient.trim().slice(0, 80);
@@ -497,12 +529,16 @@ export async function completePod(input: {
     return { ok: false, error: error instanceof Error ? error.message : "Could not store the photo." };
   }
   const now = nowIso();
-  getSqlite()
+  const delivered = getSqlite()
     .prepare(
       `UPDATE orders SET delivery_status = 'DELIVERED', pod_photo_url = ?, pod_recipient = ?, pod_note = ?,
-       pod_verified_at = ?, failure_reason = '', updated_at = ? WHERE id = ?`,
+       pod_verified_at = ?, failure_reason = '', updated_at = ? WHERE id = ? AND status != 'cancelled'
+         AND delivery_rider_id = ? AND delivery_status = 'OUT_FOR_DELIVERY'`,
     )
-    .run(photoUrl, recipient, input.note.trim().slice(0, 300), now, now, input.orderId);
+    .run(photoUrl, recipient, input.note.trim().slice(0, 300), now, now, input.orderId, input.riderId);
+  if (delivered.changes !== 1) {
+    return readOrder(input.orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
+  }
   addEvent(input.orderId, "DELIVERED", `POD ${recipient}`, input.actor, input.riderId);
   mirrorCommerce(input.orderId, "DELIVERED");
   return { ok: true };
@@ -556,7 +592,7 @@ function refreshEtaForRider(riderId: number): number | null {
       `SELECT o.id, o.city_id as cityId, o.delivery_status as deliveryStatus, o.vehicle_class as vehicleClass,
               o.drop_lat as dropLat, o.drop_lon as dropLon, w.lat, w.lon
        FROM orders o LEFT JOIN warehouses w ON w.id = o.warehouse_id
-       WHERE o.delivery_rider_id = ? AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
+       WHERE o.delivery_rider_id = ? AND o.status != 'cancelled' AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
     )
     .all(riderId) as {
       id: number;
@@ -616,6 +652,7 @@ export type RiderJob = {
   id: number;
   number: string;
   deliveryStatus: string;
+  cancelled: boolean;
   customerName: string;
   phone: string;
   dropAddress: string;
@@ -639,6 +676,7 @@ function mapRiderJob(
     id: number;
     number: string;
     deliveryStatus: string;
+    status: string;
     customerName: string;
     phone: string;
     address: string;
@@ -665,6 +703,7 @@ function mapRiderJob(
     id: order.id,
     number: order.number,
     deliveryStatus: order.deliveryStatus,
+    cancelled: order.status === "cancelled",
     customerName: order.customerName,
     phone: order.phone,
     dropAddress: [order.address, order.area, order.landmark, order.pincode].filter(Boolean).join(", "),
@@ -683,7 +722,7 @@ function mapRiderJob(
   };
 }
 
-const RIDER_JOB_SQL = `SELECT o.id, o.number, o.delivery_status as deliveryStatus, o.guest_name as customerName, o.guest_phone as phone,
+const RIDER_JOB_SQL = `SELECT o.id, o.number, o.status, o.delivery_status as deliveryStatus, o.guest_name as customerName, o.guest_phone as phone,
               o.address_line as address, o.area, o.pincode, o.landmark, o.load_grams as loadGrams, o.vehicle_class as vehicleClass,
               o.eta_minutes as etaMinutes, o.failure_reason as failureReason, o.offer_expires_at as offerExpiresAt,
               o.drop_lat as dropLat, o.drop_lon as dropLon,
@@ -699,12 +738,14 @@ export function listRiderJobs(riderId: number): RiderJob[] {
     .prepare(
       `${RIDER_JOB_SQL}
        WHERE o.delivery_rider_id = ? AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED', 'DELIVERED')
+         AND NOT (o.status = 'cancelled' AND o.delivery_status = 'ASSIGNED')
        ORDER BY CASE o.delivery_status WHEN 'OUT_FOR_DELIVERY' THEN 0 WHEN 'PICKED_UP' THEN 1 WHEN 'AT_WAREHOUSE' THEN 2 WHEN 'ACCEPTED' THEN 3 WHEN 'ASSIGNED' THEN 4 ELSE 5 END, o.id DESC
        LIMIT 40`,
     )
     .all(riderId) as {
       id: number;
       number: string;
+      status: string;
       deliveryStatus: string;
       customerName: string;
       phone: string;
@@ -737,7 +778,9 @@ export function riderJob(riderId: number, orderId: number): RiderJob | null {
        WHERE o.id = ? AND o.delivery_rider_id = ?`,
     )
     .get(orderId, riderId) as Parameters<typeof mapRiderJob>[1] | undefined;
-  return order ? mapRiderJob(rider, order) : null;
+  if (!order) return null;
+  if (order.status === "cancelled" && order.deliveryStatus === "ASSIGNED") return null;
+  return mapRiderJob(rider, order);
 }
 
 export type TrackPayload = {

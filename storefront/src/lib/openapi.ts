@@ -324,11 +324,18 @@ export function openApiDocument() {
       "/rider/auth": { post: op("Rider phone + PIN. Returns a bearer token and sets a cookie. Dev mode can request an OTP with intent=otp.", { requestBody: { content: json } }) },
       "/rider/me": { get: op("Rider profile, including cityName and test (true when the rider is flagged for sandbox orders).", { security: bearer }) },
       "/rider/logout": { post: op("Revoke the rider session", { security: bearer }) },
-      "/rider/orders": { get: op("Assigned jobs with offerExpiresAt, pickup and drop coordinates", { security: bearer }) },
-      "/rider/orders/{id}": { get: op("One assigned job", { security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }] }) },
+      "/admin/alerts": {
+        get: op(
+          "Staff new-order alerts for the mobile app. Auth: existing admin Bearer login. Query sinceId and since (cursor). First call omits the cursor and returns currently waiting orders with bootstrap true so the client does not hoot. Each alert: id, orderId, orderNumber, city, citySlug, createdAt, isTest, active, itemCount, status. Also serverTime and cursor { sinceId, since }. Cheap to poll every 5 s. Cache-Control no-store. Scope follows the staff store/city; a store-scoped account never sees another city. Pressing stop on a device silences only that device. An alert becomes active false for everyone when the order is accepted, cancelled, or otherwise handled. No customer phone or address.",
+          { security: bearer },
+        ),
+      },
+      "/rider/alerts": { get: op("Rider hooter alerts. Same Bearer login as GET /rider/orders. Same JSON as GET /api/rider/alerts: serverTime, cursor, bootstrap, alerts with id, orderNumber, city, createdAt, isTest, active, itemCount, offerExpiresAt. A cancelled order is never active. The updated_at cursor path returns that order with active false so a ringing device stops on the next poll. No customer phone or address. Cache-Control no-store.", { security: bearer }) },
+      "/rider/orders": { get: op("Assigned jobs with offerExpiresAt, pickup and drop coordinates, and cancelled (additive). A cancelled order that is still ASSIGNED is hidden. If the rider already accepted or picked it up, it stays visible with cancelled true and no further rider step is allowed. Rider apps may poll this to detect a new ASSIGNED job. Stop on a device silences only that device; the offer ends for everyone on accept, reject, expiry, reassignment, or cancel.", { security: bearer }) },
+      "/rider/orders/{id}": { get: op("One assigned job. cancelled is additive. A cancelled ASSIGNED job returns not found.", { security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }] }) },
       "/rider/orders/{id}/reject": { post: op("Reject or time out an offer. Body { reason: rejected|timeout }. The next free rider is offered.", { security: bearer, requestBody: { content: json } }) },
-      "/rider/orders/{id}/status": { post: op("ASSIGNED, ACCEPTED, AT_WAREHOUSE, PICKED_UP, OUT_FOR_DELIVERY, or FAILED. PICKED_UP accepts optional photoBase64 and contentType.", { security: bearer, requestBody: { content: json } }) },
-      "/rider/orders/{id}/pod": { post: op("Proof of delivery photo, OTP, and recipient", { security: bearer }) },
+      "/rider/orders/{id}/status": { post: op("ASSIGNED, ACCEPTED, AT_WAREHOUSE, PICKED_UP, OUT_FOR_DELIVERY, or FAILED. PICKED_UP accepts optional photoBase64 and contentType. A cancelled order is refused with \"This order was cancelled.\"", { security: bearer, requestBody: { content: json } }) },
+      "/rider/orders/{id}/pod": { post: op("Proof of delivery photo, OTP, and recipient. A cancelled order is refused with \"This order was cancelled.\"", { security: bearer }) },
       "/rider/location": { post: op("GPS ping", { security: bearer, requestBody: { content: json } }) },
       "/rider/availability": {
         get: op("Shift, vehicle, city", { security: bearer }),

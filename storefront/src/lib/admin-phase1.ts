@@ -1,7 +1,7 @@
 import { getSqlite, nowIso } from "./db";
 import { setStoreInventory } from "./admin-stock";
 import { returnStock } from "./checkout";
-import { assignRider } from "./delivery";
+import { assignRider, closePendingRiderOffers } from "./delivery";
 import { istDay, parseRupees, startOfIstDay } from "./money";
 import { opsAfterOrderCancelled } from "./ops/reservations";
 import { gstFromInclusive } from "./pricing";
@@ -945,6 +945,7 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
       const now = nowIso();
       const updated = sqlite.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = ?`).run(trimmed, now, orderId, order.status);
       if (updated.changes !== 1) return { ok: false as const, error: "That order changed. Refresh and try again." };
+      closePendingRiderOffers(orderId, now);
       sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'cancelled', ?, ?, ?)`).run(orderId, trimmed, actor.slice(0, 120), now);
       try {
         opsAfterOrderCancelled(orderId, actor);

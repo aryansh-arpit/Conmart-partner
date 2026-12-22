@@ -6,6 +6,8 @@ import { showDemoCredentials } from "@/lib/demo-credentials";
 import { currentStaff } from "@/lib/auth";
 import { RiderDemoCredentials } from "@/components/rider-demo";
 import { RiderLocate } from "@/components/rider-tools";
+import { OrderHooter } from "@/components/order-hooter";
+import { riderReject } from "@/lib/actions/rider";
 import { bootstrap } from "@/lib/bootstrap";
 import { getSqlite } from "@/lib/db";
 import { listRiderJobs } from "@/lib/delivery";
@@ -30,7 +32,14 @@ export default async function RiderPage({ searchParams }: { searchParams: Promis
       <h1 className="display text-4xl">Rider</h1>
       {query.ok ? <p className="mt-2 text-sm">{query.ok}</p> : null}
       {query.error ? <p className="mt-2 text-sm text-bad">{query.error === "1" ? "Phone or PIN did not match." : query.error === "rate" ? "Too many attempts. Wait a few minutes." : query.error}</p> : null}
-      {rider ? <Home riderId={rider.id} dev={dev} /> : <Login />}
+      {rider ? (
+        <>
+          <OrderHooter kind="rider" pollUrl="/api/rider/alerts" openHref={() => "/rider"} />
+          <Home riderId={rider.id} dev={dev} />
+        </>
+      ) : (
+        <Login />
+      )}
       {staff?.role === "rider" ? <Legacy staffId={staff.id} name={staff.name} /> : null}
     </main>
   );
@@ -121,11 +130,20 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
           <p className="text-sm">Drop {job.customerName}: {job.dropAddress}</p>
           <a className="text-sm font-semibold text-navy" href={`tel:${job.phone}`}>{job.phone}</a>
           <ul className="text-sm">{job.items.map((item) => <li key={item.name}>{item.qty} × {item.name}</li>)}</ul>
+          {job.deliveryStatus === "ASSIGNED" && job.offerExpiresAt ? (
+            <p className="text-sm font-semibold">Offer expires {job.offerExpiresAt}</p>
+          ) : null}
           {nextStatus[job.deliveryStatus] ? (
             <form action={riderAdvance}>
               <input type="hidden" name="orderId" value={job.id} />
               <input type="hidden" name="status" value={nextStatus[job.deliveryStatus]} />
               <button className="h-12 w-full rounded-xl bg-coral text-base font-semibold text-white">{nextLabel[job.deliveryStatus]}</button>
+            </form>
+          ) : null}
+          {job.deliveryStatus === "ASSIGNED" ? (
+            <form action={riderReject}>
+              <input type="hidden" name="orderId" value={job.id} />
+              <button className="h-12 w-full rounded-xl border border-line text-base font-semibold">Reject</button>
             </form>
           ) : null}
           {job.deliveryStatus === "OUT_FOR_DELIVERY" ? (

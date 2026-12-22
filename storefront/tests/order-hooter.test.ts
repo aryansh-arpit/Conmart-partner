@@ -1,0 +1,260 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conmart-hooter-"));
+process.env.DATABASE_URL = `file:${path.join(dir, "store.db")}`;
+process.env.ENV = "development";
+process.env.ADMIN_PASSWORD = "test-admin-password";
+process.env.ADMIN_EMAIL = "owner@conmart.in";
+process.env.SECRET_KEY = "hooter-test-secret";
+process.env.OTP_DEV_MODE = "true";
+process.env.UPLOAD_DIR = path.join(dir, "uploads");
+delete process.env.PUSH_ENABLED;
+delete process.env.ACCEPT_ORDERS;
+
+const ready = (async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  bootstrap();
+  const db = await import("../src/lib/db/index");
+  const alerts = await import("../src/lib/order-alerts");
+  const hooter = await import("../src/lib/hooter-state");
+  const session = await import("../src/lib/ops/session");
+  const passwords = await import("../src/lib/passwords");
+  const { handleV1 } = await import("../src/lib/v1/router");
+  const { issueAdminToken } = await import("../src/lib/admin-api-auth");
+  const delivery = await import("../src/lib/delivery");
+  return { db, alerts, hooter, session, passwords, handleV1, issueAdminToken, delivery };
+})();
+
+function wavStats(file: string) {
+  const buf = fs.readFileSync(file);
+  assert.equal(buf.toString("ascii", 0, 4), "RIFF");
+  assert.equal(buf.readUInt16LE(22), 1, "mono");
+  assert.equal(buf.readUInt16LE(34), 16, "16-bit");
+  const rate = buf.readUInt32LE(24);
+  const dataSize = buf.readUInt32LE(40);
+  const samples = dataSize / 2;
+  let peak = 0;
+  let sumSq = 0;
+  let zc = 0;
+  let prev = 0;
+  for (let i = 0; i < samples; i += 1) {
+    const v = buf.readInt16LE(44 + i * 2) / 32767;
+    peak = Math.max(peak, Math.abs(v));
+    sumSq += v * v;
+    if (i > 0 && ((prev >= 0 && v < 0) || (prev < 0 && v >= 0))) zc += 1;
+    prev = v;
+  }
+  const first = buf.readInt16LE(44);
+  const last = buf.readInt16LE(44 + dataSize - 2);
+  return {
+    bytes: buf.length,
+    seconds: samples / rate,
+    peak,
+    rms: Math.sqrt(sumSq / samples),
+    zcr: zc / samples,
+    seam: Math.abs(first - last),
+  };
+}
+
+test("generated hooters are original loopable PCM and the rider file is louder and sharper", () => {
+  const warehouse = wavStats(path.join(process.cwd(), "public/sounds/hooter_order.wav"));
+  const rider = wavStats(path.join(process.cwd(), "public/sounds/hooter_rider.wav"));
+  assert.ok(warehouse.bytes < 300_000 && rider.bytes < 300_000);
+  assert.ok(warehouse.seconds > 1.5 && warehouse.seconds < 30);
+  assert.ok(rider.seconds > 1.5 && rider.seconds < 30);
+  assert.ok(warehouse.seam <= 2);
+  assert.ok(rider.seam <= 2);
+  assert.ok(rider.peak > 0.9);
+  assert.ok(rider.rms > warehouse.rms * 1.25);
+  assert.ok(rider.zcr > warehouse.zcr * 1.15);
+});
+
+test("first load does not sound, later new ids do, one tab holds the lock", async () => {
+  const { hooter } = await ready;
+  const first = hooter.applyAlertPoll(hooter.emptyHooterMemory(), [{ id: 4, active: true }]);
+  assert.equal(first.play, false);
+  assert.deepEqual(first.bannerIds, [4]);
+  const next = hooter.applyAlertPoll(first.memory, [
+    { id: 4, active: true },
+    { id: 9, active: true },
+  ]);
+  assert.equal(next.play, true);
+  assert.deepEqual(next.freshIds, [9]);
+  const silenced = hooter.silenceAlerts(next.memory, [9]);
+  const again = hooter.applyAlertPoll(silenced, [
+    { id: 4, active: true },
+    { id: 9, active: true },
+  ]);
+  assert.equal(again.play, false);
+  const now = 1_000;
+  const a = hooter.claimSoundTab(null, "tab-a", now);
+  assert.equal(a.leader, true);
+  const b = hooter.claimSoundTab(a.lock, "tab-b", now + 10);
+  assert.equal(b.leader, false);
+  const later = hooter.claimSoundTab(a.lock, "tab-b", now + 5000);
+  assert.equal(later.leader, true);
+  assert.equal(hooter.nextPollDelay(0, 4000), 4000);
+  assert.ok(hooter.nextPollDelay(3, 4000) > 4000);
+});
+
+test("staff alerts stay inside city and warehouse scope and hide phone and address", async () => {
+  const { db, alerts, passwords, handleV1, issueAdminToken, session } = await ready;
+  const sqlite = db.getSqlite();
+  const stamp = db.nowIso();
+  const lucknow = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const kanpur = sqlite.prepare("SELECT id FROM cities WHERE slug = 'kanpur'").get() as { id: number };
+  const lkoStore = sqlite.prepare("SELECT id FROM stores WHERE city_id = ? ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
+  const knpStoreId = Number(
+    sqlite.prepare("INSERT INTO stores (city_id, name, slug, enabled) VALUES (?, 'Kanpur Dark', 'knp-hooter', 1)").run(kanpur.id).lastInsertRowid,
+  );
+  const lkoWh = Number(
+    sqlite
+      .prepare("INSERT INTO ops_warehouses (city_id, code, name, address, active, store_id, stock_sync) VALUES (?, 'LKO-HOOT', 'LKO', '', 1, ?, 0)")
+      .run(lucknow.id, lkoStore.id).lastInsertRowid,
+  );
+  sqlite
+    .prepare("INSERT INTO ops_warehouses (city_id, code, name, address, active, store_id, stock_sync) VALUES (?, 'KNP-HOOT', 'KNP', '', 1, ?, 0)")
+    .run(kanpur.id, knpStoreId);
+  const variant = sqlite.prepare("SELECT id FROM variants WHERE enabled = 1 ORDER BY id LIMIT 1").get() as { id: number };
+
+  function insertOrder(number: string, cityId: number, storeId: number, testOrder = 0) {
+    const id = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO orders (number, public_token, guest_name, guest_phone, city_id, store_id, address_line, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, is_test, created_at, updated_at)
+           VALUES (?, ?, 'Asha', '919811100000', ?, ?, 'Site 12, Secret Road', '226001', 'placed', 'cod', 'pending', 10000, 10000, ?, ?, ?)`,
+        )
+        .run(number, `tok-${number}`, cityId, storeId, testOrder, stamp, stamp).lastInsertRowid,
+    );
+    sqlite.prepare("INSERT INTO order_items (order_id, variant_id, name, sku, qty, unit_paise) VALUES (?, ?, 'Cement', 'CEM', 3, 10000)").run(id, variant.id);
+    return id;
+  }
+
+  const oldId = insertOrder("CM-OLD-LKO", lucknow.id, lkoStore.id);
+  const boot = alerts.listStaffAlerts(alerts.staffAlertScopeForStore(lkoStore.id, true), null);
+  assert.equal(boot.bootstrap, true);
+  assert.ok(boot.alerts.some((row) => row.id === oldId && row.active && row.orderNumber === "CM-OLD-LKO"));
+  assert.equal(JSON.stringify(boot).includes("919811100000"), false);
+  assert.equal(JSON.stringify(boot).includes("Secret Road"), false);
+  assert.ok(boot.serverTime);
+  assert.ok(boot.cursor.sinceId >= oldId);
+
+  const knpId = insertOrder("CM-NEW-KNP", kanpur.id, knpStoreId);
+  const lkoNew = insertOrder("CM-NEW-LKO", lucknow.id, lkoStore.id, 1);
+  const scoped = alerts.listStaffAlerts(alerts.staffAlertScopeForStore(lkoStore.id, true), boot.cursor);
+  assert.equal(scoped.alerts.some((row) => row.id === knpId), false);
+  const fresh = scoped.alerts.find((row) => row.id === lkoNew);
+  assert.ok(fresh);
+  assert.equal(fresh?.isTest, true);
+  assert.equal(fresh?.city, "Lucknow");
+  assert.equal(fresh?.itemCount, 3);
+  assert.equal(fresh?.active, true);
+
+  const opsScope = alerts.staffAlertScopeForWarehouse(lkoWh);
+  const opsBoot = alerts.listStaffAlerts(opsScope, null);
+  assert.equal(opsBoot.alerts.some((row) => row.orderNumber === "CM-NEW-KNP"), false);
+  assert.ok(opsBoot.alerts.some((row) => row.id === lkoNew));
+
+  sqlite.prepare("UPDATE orders SET status = 'confirmed', updated_at = ? WHERE id = ?").run(db.nowIso(), lkoNew);
+  const afterAccept = alerts.listStaffAlerts(alerts.staffAlertScopeForStore(lkoStore.id, true), scoped.cursor);
+  const handled = afterAccept.alerts.find((row) => row.id === lkoNew);
+  assert.equal(handled?.active, false);
+
+  const managerId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO staff (name, email, phone, password_hash, role, store_id, active, commission_paise, created_at)
+         VALUES ('LKO Lead', 'lko-hooter@conmart.test', '919800011100', ?, 'store_manager', ?, 1, 0, ?)`,
+      )
+      .run(passwords.hashPassword("store-pass-1"), lkoStore.id, stamp).lastInsertRowid,
+  );
+  const token = issueAdminToken(managerId);
+  const unauth = await handleV1(new Request("http://127.0.0.1/api/v1/admin/alerts"), ["admin", "alerts"]);
+  assert.equal(unauth.status, 401);
+  const mobile = await handleV1(
+    new Request("http://127.0.0.1/api/v1/admin/alerts?sinceId=0", { headers: { authorization: `Bearer ${token}` } }),
+    ["admin", "alerts"],
+  );
+  assert.equal(mobile.status, 200);
+  assert.match(mobile.headers.get("cache-control") || "", /no-store/);
+  const body = (await mobile.json()) as { ok: boolean; data: { alerts: { orderNumber: string; city: string }[]; serverTime: string; cursor: { sinceId: number } } };
+  assert.equal(body.ok, true);
+  assert.ok(body.data.serverTime);
+  assert.equal(body.data.alerts.some((row) => row.orderNumber === "CM-NEW-KNP"), false);
+  assert.equal(JSON.stringify(body).includes("919811100000"), false);
+
+  const staffId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO ops_staff (code, name, role, pin_hash, active, failed_attempts, created_at) VALUES ('HT01', 'Hooter', 'picker', ?, 1, 0, ?)`,
+      )
+      .run(passwords.hashPassword("1111"), stamp).lastInsertRowid,
+  );
+  sqlite.prepare("INSERT INTO ops_staff_warehouses (staff_id, warehouse_id) VALUES (?, ?)").run(staffId, lkoWh);
+  const opsToken = session.issueOpsSession(staffId, lkoWh, 50_000);
+  const peeked = session.peekOpsSession(opsToken, 51_000);
+  assert.equal(peeked?.warehouseId, lkoWh);
+  const seen = sqlite.prepare("SELECT last_seen_at as seen FROM ops_sessions WHERE id = ?").get(opsToken) as { seen: string };
+  assert.equal(seen.seen, new Date(50_000).toISOString());
+  session.loadOpsSession(opsToken, 52_000);
+  const touched = sqlite.prepare("SELECT last_seen_at as seen FROM ops_sessions WHERE id = ?").get(opsToken) as { seen: string };
+  assert.equal(touched.seen, new Date(52_000).toISOString());
+});
+
+test("rider hooter stops on accept, expiry and reassignment", async () => {
+  const { db, alerts, delivery } = await ready;
+  const sqlite = db.getSqlite();
+  const stamp = db.nowIso();
+  const lucknow = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const store = sqlite.prepare("SELECT id FROM stores WHERE city_id = ? ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
+  const rider = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
+  const other = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000004'").get() as { id: number };
+  sqlite.prepare("UPDATE riders SET online = 1, active = 1 WHERE id IN (?, ?)").run(rider.id, other.id);
+  const variant = sqlite.prepare("SELECT id FROM variants WHERE enabled = 1 ORDER BY id LIMIT 1").get() as { id: number };
+
+  function place(number: string) {
+    const id = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO orders (number, public_token, guest_name, guest_phone, city_id, store_id, address_line, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
+           VALUES (?, ?, 'Asha', '919811100000', ?, ?, 'Site', '226001', 'confirmed', 'cod', 'pending', 10000, 10000, ?, ?)`,
+        )
+        .run(number, `tok-${number}`, lucknow.id, store.id, stamp, stamp).lastInsertRowid,
+    );
+    sqlite.prepare("INSERT INTO order_items (order_id, variant_id, name, sku, qty, unit_paise, weight_grams) VALUES (?, ?, 'Tape', 'TAPE', 1, 10000, 400)").run(id, variant.id);
+    return id;
+  }
+
+  const boot = alerts.listRiderAlerts(rider.id, null);
+  assert.equal(boot.bootstrap, true);
+  assert.equal(boot.alerts.filter((row) => row.active).length, 0);
+
+  const acceptId = place("CM-RIDER-ACC");
+  assert.equal(delivery.assignRider(acceptId, rider.id, "test", "auto").ok, true);
+  const assigned = alerts.listRiderAlerts(rider.id, boot.cursor);
+  const live = assigned.alerts.find((row) => row.id === acceptId);
+  assert.equal(live?.active, true);
+  assert.equal(JSON.stringify(assigned).includes("919811100000"), false);
+  assert.equal(delivery.transitionDelivery(acceptId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
+  const accepted = alerts.listRiderAlerts(rider.id, assigned.cursor);
+  assert.equal(accepted.alerts.find((row) => row.id === acceptId)?.active, false);
+
+  const expireId = place("CM-RIDER-EXP");
+  assert.equal(delivery.assignRider(expireId, rider.id, "test", "auto", { offerMs: 1 }).ok, true);
+  sqlite.prepare("UPDATE orders SET offer_expires_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), expireId);
+  delivery.sweepExpiredOffers();
+  const expired = alerts.listRiderAlerts(rider.id, assigned.cursor);
+  assert.equal(expired.alerts.find((row) => row.id === expireId)?.active ?? false, false);
+
+  const moveId = place("CM-RIDER-MOV");
+  assert.equal(delivery.assignRider(moveId, rider.id, "test", "manual").ok, true);
+  assert.equal(delivery.assignRider(moveId, other.id, "test", "manual").ok, true);
+  const moved = alerts.listRiderAlerts(rider.id, assigned.cursor);
+  assert.equal(moved.alerts.find((row) => row.id === moveId)?.active ?? false, false);
+  const otherLive = alerts.listRiderAlerts(other.id, null);
+  assert.equal(otherLive.alerts.find((row) => row.id === moveId)?.active, true);
+});

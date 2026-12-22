@@ -65,6 +65,7 @@ export function getDb(): DB {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const sqlite = new Database(file);
   sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("busy_timeout = 5000");
   sqlite.pragma("foreign_keys = ON");
   const db = drizzle(sqlite, { schema });
   // 0003_phase2 and 0004_push_tokens share timestamps with migrations a staging

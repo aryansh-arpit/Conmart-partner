@@ -3,6 +3,7 @@ import { otpDevMode } from "./auth";
 import { getSqlite, nowIso } from "./db";
 import { fillOrderDrop } from "./drop-point";
 import { canCarry, haversineKm, isVehicle, nearestFreeRider, saveOrderPlan } from "./fleet";
+import { rankAutoAssign } from "./phase23";
 import { cityEtaProfile, travelMinutes } from "./travel-eta";
 import { storeMedia } from "./media";
 import { scheduleOrderStatusPush, scheduleRiderAssignmentPush } from "./push";
@@ -73,22 +74,75 @@ type OrderRow = {
   deliveryStatus: string;
   riderId: number | null;
   warehouseId: number | null;
+  storeId: number | null;
   loadGrams: number;
   vehicleClass: string;
   podOtp: string;
   failureReason: string;
   isTest: number;
+  assignmentMode: string;
+  offerExpiresAt: string | null;
 };
 
 function readOrder(orderId: number): OrderRow | undefined {
   return getSqlite()
     .prepare(
       `SELECT id, number, city_id as cityId, status, delivery_status as deliveryStatus, delivery_rider_id as riderId,
-              warehouse_id as warehouseId, load_grams as loadGrams, vehicle_class as vehicleClass,
-              pod_otp as podOtp, failure_reason as failureReason, is_test as isTest
+              warehouse_id as warehouseId, store_id as storeId, load_grams as loadGrams, vehicle_class as vehicleClass,
+              pod_otp as podOtp, failure_reason as failureReason, is_test as isTest,
+              assignment_mode as assignmentMode, offer_expires_at as offerExpiresAt
        FROM orders WHERE id = ?`,
     )
     .get(orderId) as OrderRow | undefined;
+}
+
+function inWriteTx<T>(fn: () => T): T {
+  const sqlite = getSqlite();
+  if (sqlite.inTransaction) return fn();
+  return sqlite.transaction(fn).immediate();
+}
+
+type DispatchRule = {
+  enabled: number;
+  maxRadiusKm: number;
+  maxActiveOrders: number;
+  matchVehicle: number;
+  assignmentMode: string;
+  requestTimeoutSec: number;
+};
+
+/** Same city/store scope as `ruleFor` in phase23-data: store-specific row, else store 0. */
+function dispatchRuleFor(cityId: number, storeId: number): DispatchRule | null {
+  try {
+    const row = getSqlite()
+      .prepare(
+        `SELECT enabled, max_radius_km as maxRadiusKm, max_active_orders as maxActiveOrders,
+                match_vehicle as matchVehicle, assignment_mode as assignmentMode, request_timeout_sec as requestTimeoutSec
+         FROM auto_dispatch_rules WHERE city_id = ? AND store_id IN (?, 0) ORDER BY store_id DESC LIMIT 1`,
+      )
+      .get(cityId, storeId || 0) as DispatchRule | undefined;
+    return row || null;
+  } catch {
+    return null;
+  }
+}
+
+function riderActiveCount(riderId: number): number {
+  const sqlite = getSqlite();
+  const orders = (
+    sqlite
+      .prepare(
+        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
+      )
+      .get(riderId) as { n: number }
+  ).n;
+  let tasks = 0;
+  try {
+    tasks = (sqlite.prepare("SELECT COUNT(*) as n FROM delivery_tasks WHERE rider_id = ? AND status IN ('assigned', 'picked_up')").get(riderId) as { n: number }).n;
+  } catch {
+    tasks = 0;
+  }
+  return orders + tasks;
 }
 
 export function assignRider(
@@ -96,7 +150,7 @@ export function assignRider(
   riderId: number,
   actor: string,
   mode: "manual" | "auto",
-  extra?: { distanceKm?: number | null },
+  extra?: { distanceKm?: number | null; offerMs?: number; onlyIfOpen?: boolean },
 ): { ok: true; riderName: string } | { ok: false; error: string } {
   const plan = saveOrderPlan(orderId);
   if (!plan) return { ok: false, error: "Order not found." };
@@ -123,30 +177,49 @@ export function assignRider(
   }
   const sqlite = getSqlite();
   const now = nowIso();
-  const attemptRow = sqlite.prepare("SELECT COALESCE(MAX(attempt), 0) as n FROM rider_offers WHERE order_id = ?").get(orderId) as { n: number };
-  const attempt = attemptRow.n + 1;
-  const distanceKm = extra?.distanceKm ?? distanceForRider(riderId, plan.warehouseId);
-  const expires = mode === "auto" ? new Date(Date.now() + OFFER_MS).toISOString() : null;
-  sqlite
-    .prepare("UPDATE rider_offers SET outcome = 'reassigned', resolved_at = ? WHERE order_id = ? AND outcome = 'pending'")
-    .run(now, orderId);
-  sqlite
-    .prepare(
-      `UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ASSIGNED', failure_reason = '', warehouse_id = ?,
-       assignment_mode = ?, assignment_attempt = ?, assignment_distance_km = ?, offered_at = ?, offer_expires_at = ?,
-       accepted_at = NULL, updated_at = ? WHERE id = ?`,
-    )
-    .run(riderId, plan.warehouseId, mode, attempt, distanceKm, now, expires, now, orderId);
-  sqlite
-    .prepare(
-      `INSERT INTO rider_offers (order_id, rider_id, attempt, distance_km, mode, offered_at, expires_at, outcome, reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '')`,
-    )
-    .run(orderId, riderId, attempt, distanceKm, mode, now, expires);
-  const note = mode === "auto" ? `Auto-assigned ${rider.name}` : `Assigned ${rider.name}${rider.online ? "" : " (offline)"}`;
-  addEvent(orderId, "ASSIGNED", note, actor, riderId);
+  const offerMs = extra?.offerMs && extra.offerMs > 0 ? extra.offerMs : OFFER_MS;
+  const assigned = inWriteTx(() => {
+    const current = readOrder(orderId);
+    if (!current) return { ok: false as const, error: "Order not found." };
+    if (extra?.onlyIfOpen && current.deliveryStatus && !["", "FAILED"].includes(current.deliveryStatus)) {
+      return { ok: false as const, error: "This order already has a rider offer." };
+    }
+    const attemptRow = sqlite.prepare("SELECT COALESCE(MAX(attempt), 0) as n FROM rider_offers WHERE order_id = ?").get(orderId) as { n: number };
+    const attempt = attemptRow.n + 1;
+    const distanceKm = extra?.distanceKm ?? distanceForRider(riderId, plan.warehouseId);
+    const expires = mode === "auto" ? new Date(Date.now() + offerMs).toISOString() : null;
+    sqlite
+      .prepare("UPDATE rider_offers SET outcome = 'reassigned', resolved_at = ? WHERE order_id = ? AND outcome = 'pending'")
+      .run(now, orderId);
+    const updated = extra?.onlyIfOpen
+      ? sqlite
+          .prepare(
+            `UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ASSIGNED', failure_reason = '', warehouse_id = ?,
+             assignment_mode = ?, assignment_attempt = ?, assignment_distance_km = ?, offered_at = ?, offer_expires_at = ?,
+             accepted_at = NULL, updated_at = ? WHERE id = ? AND (delivery_status = '' OR delivery_status = 'FAILED' OR delivery_status IS NULL)`,
+          )
+          .run(riderId, plan.warehouseId, mode, attempt, distanceKm, now, expires, now, orderId)
+      : sqlite
+          .prepare(
+            `UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ASSIGNED', failure_reason = '', warehouse_id = ?,
+             assignment_mode = ?, assignment_attempt = ?, assignment_distance_km = ?, offered_at = ?, offer_expires_at = ?,
+             accepted_at = NULL, updated_at = ? WHERE id = ?`,
+          )
+          .run(riderId, plan.warehouseId, mode, attempt, distanceKm, now, expires, now, orderId);
+    if (updated.changes !== 1) return { ok: false as const, error: "This order already has a rider offer." };
+    sqlite
+      .prepare(
+        `INSERT INTO rider_offers (order_id, rider_id, attempt, distance_km, mode, offered_at, expires_at, outcome, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '')`,
+      )
+      .run(orderId, riderId, attempt, distanceKm, mode, now, expires);
+    const note = mode === "auto" ? `Auto-assigned ${rider.name}` : `Assigned ${rider.name}${rider.online ? "" : " (offline)"}`;
+    addEvent(orderId, "ASSIGNED", note, actor, riderId);
+    return { ok: true as const, riderName: rider.name };
+  });
+  if (!assigned.ok) return assigned;
   scheduleRiderAssignmentPush(orderId, riderId);
-  return { ok: true, riderName: rider.name };
+  return assigned;
 }
 
 function distanceForRider(riderId: number, warehouseId: number | null): number | null {
@@ -195,27 +268,108 @@ export function offerNextRider(orderId: number, actor: string): { ok: true; ride
     addEvent(orderId, "UNASSIGNED", "No online free rider with a fitting vehicle.", actor, null);
     return { ok: false, error: "No online rider in this city has enough load capacity." };
   }
-  const assigned = assignRider(orderId, rider.id, actor, "auto", { distanceKm: rider.distanceKm });
+  const assigned = assignRider(orderId, rider.id, actor, "auto", { distanceKm: rider.distanceKm, onlyIfOpen: true });
   if (!assigned.ok) return assigned;
   return { ok: true, riderId: rider.id, riderName: assigned.riderName };
 }
 
-function closeOffer(orderId: number, riderId: number | null, reason: "rejected" | "timeout", actor: string) {
-  const now = nowIso();
-  const sqlite = getSqlite();
-  if (riderId) {
-    sqlite
-      .prepare("UPDATE rider_offers SET outcome = ?, reason = ?, resolved_at = ? WHERE order_id = ? AND rider_id = ? AND outcome = 'pending'")
-      .run(reason, reason, now, orderId, riderId);
+function offerNextByRule(orderId: number, actor: string, rule: DispatchRule): { ok: true; riderId: number; riderName: string } | { ok: false; error: string } {
+  const plan = saveOrderPlan(orderId);
+  if (!plan) return { ok: false, error: "Order not found." };
+  const order = readOrder(orderId);
+  if (!order) return { ok: false, error: "Order not found." };
+  if (order.status === "cancelled" || order.status === "delivered" || order.deliveryStatus === "DELIVERED") {
+    return { ok: false, error: "This order is already finished." };
   }
-  sqlite
+  if (order.deliveryStatus && !["", "FAILED"].includes(order.deliveryStatus)) {
+    return { ok: false, error: "This order already has a rider offer." };
+  }
+  const sqlite = getSqlite();
+  const pickup = plan.warehouseId
+    ? (sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(plan.warehouseId) as { lat: number | null; lon: number | null } | undefined)
+    : undefined;
+  const exclude = excludedRiders(orderId);
+  const riders = sqlite
     .prepare(
-      `UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL, updated_at = ?
-       WHERE id = ? AND delivery_status = 'ASSIGNED'`,
+      `SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon, is_test as isTest
+       FROM riders WHERE city_id = ? AND active = 1`,
     )
-    .run(now, orderId);
-  addEvent(orderId, reason === "timeout" ? "OFFER_TIMEOUT" : "OFFER_REJECTED", reason, actor, riderId);
-  offerNextRider(orderId, actor);
+    .all(order.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; lat: number | null; lon: number | null; isTest: number }[];
+  const choice = rankAutoAssign({
+    loadKg: plan.kg,
+    pickup: pickup?.lat != null && pickup.lon != null ? { lat: pickup.lat, lon: pickup.lon } : null,
+    maxRadiusKm: rule.maxRadiusKm,
+    maxActiveOrders: rule.maxActiveOrders,
+    matchVehicle: Boolean(rule.matchVehicle),
+    riders: riders
+      .filter((rider) => Boolean(rider.isTest) === Boolean(order.isTest) && !exclude.has(rider.id))
+      .map((rider) => ({
+        id: rider.id,
+        online: Boolean(rider.online),
+        active: Boolean(rider.active),
+        vehicleType: rider.vehicleType,
+        maxLoadKg: rider.maxLoadKg,
+        lat: rider.lat,
+        lon: rider.lon,
+        activeOrders: riderActiveCount(rider.id),
+      })),
+  });
+  if (!choice) {
+    addEvent(orderId, "UNASSIGNED", "No online rider matched the radius, load, and capacity rules.", actor, null);
+    return { ok: false, error: "No online rider matched the radius, load, and capacity rules." };
+  }
+  const mode = rule.assignmentMode === "send_request" ? "auto" : "manual";
+  const offerMs = Math.max(15, rule.requestTimeoutSec || 45) * 1000;
+  const assigned = assignRider(orderId, choice.id, actor, mode, { distanceKm: choice.distanceKm, offerMs, onlyIfOpen: true });
+  if (!assigned.ok) return assigned;
+  return { ok: true, riderId: choice.id, riderName: assigned.riderName };
+}
+
+function reofferAfterClose(orderId: number, actor: string) {
+  const order = readOrder(orderId);
+  if (!order) return;
+  const rule = dispatchRuleFor(order.cityId, order.storeId || 0);
+  if (rule?.enabled) offerNextByRule(orderId, actor, rule);
+  else offerNextRider(orderId, actor);
+}
+
+function closeOffer(
+  orderId: number,
+  riderId: number | null,
+  reason: "rejected" | "timeout",
+  actor: string,
+  now = nowIso(),
+): boolean {
+  const closed = inWriteTx(() => {
+    const sqlite = getSqlite();
+    const updated =
+      reason === "timeout"
+        ? sqlite
+            .prepare(
+              `UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL, updated_at = ?
+               WHERE id = ? AND delivery_status = 'ASSIGNED' AND assignment_mode = 'auto'
+                 AND offer_expires_at IS NOT NULL AND offer_expires_at <= ?
+                 AND (? IS NULL OR delivery_rider_id = ?)`,
+            )
+            .run(now, orderId, now, riderId, riderId)
+        : sqlite
+            .prepare(
+              `UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL, updated_at = ?
+               WHERE id = ? AND delivery_status = 'ASSIGNED' AND (? IS NULL OR delivery_rider_id = ?)`,
+            )
+            .run(now, orderId, riderId, riderId);
+    if (updated.changes !== 1) return false;
+    if (riderId) {
+      sqlite
+        .prepare("UPDATE rider_offers SET outcome = ?, reason = ?, resolved_at = ? WHERE order_id = ? AND rider_id = ? AND outcome = 'pending'")
+        .run(reason, reason, now, orderId, riderId);
+    }
+    addEvent(orderId, reason === "timeout" ? "OFFER_TIMEOUT" : "OFFER_REJECTED", reason, actor, riderId);
+    return true;
+  });
+  if (!closed) return false;
+  reofferAfterClose(orderId, actor);
+  return true;
 }
 
 export function sweepExpiredOffers(now = nowIso()): void {
@@ -226,7 +380,7 @@ export function sweepExpiredOffers(now = nowIso()): void {
          AND offer_expires_at IS NOT NULL AND offer_expires_at <= ?`,
     )
     .all(now) as { id: number; riderId: number | null }[];
-  for (const row of due) closeOffer(row.id, row.riderId, "timeout", "system");
+  for (const row of due) closeOffer(row.id, row.riderId, "timeout", "system", now);
 }
 
 export function rejectRiderOffer(
@@ -240,7 +394,9 @@ export function rejectRiderOffer(
   if (!order || order.riderId !== riderId || order.deliveryStatus !== "ASSIGNED") {
     return { ok: false, error: "This offer is no longer yours." };
   }
-  closeOffer(orderId, riderId, reason, `rider:${riderId}`);
+  if (!closeOffer(orderId, riderId, reason, `rider:${riderId}`)) {
+    return { ok: false, error: "This offer is no longer yours." };
+  }
   return { ok: true };
 }
 
@@ -279,12 +435,32 @@ export function transitionDelivery(
   } else if (next === "FAILED") {
     sqlite.prepare("UPDATE orders SET delivery_status = ?, failure_reason = ?, updated_at = ? WHERE id = ?").run(next, reason, now, orderId);
   } else if (next === "ACCEPTED") {
-    sqlite
-      .prepare("UPDATE orders SET delivery_status = ?, accepted_at = ?, offer_expires_at = NULL, updated_at = ? WHERE id = ?")
-      .run(next, now, now, orderId);
-    sqlite
-      .prepare("UPDATE rider_offers SET outcome = 'accepted', resolved_at = ? WHERE order_id = ? AND rider_id = ? AND outcome = 'pending'")
-      .run(now, orderId, riderId);
+    if (order.assignmentMode === "auto" && order.offerExpiresAt && order.offerExpiresAt <= now) {
+      sweepExpiredOffers(now);
+      return { ok: false, error: "This offer has expired." };
+    }
+    const accepted = inWriteTx(() => {
+      const moved = sqlite
+        .prepare(
+          `UPDATE orders SET delivery_status = ?, accepted_at = ?, offer_expires_at = NULL, updated_at = ?
+           WHERE id = ? AND delivery_rider_id = ? AND delivery_status = 'ASSIGNED'
+             AND (assignment_mode != 'auto' OR offer_expires_at IS NULL OR offer_expires_at > ?)`,
+        )
+        .run(next, now, now, orderId, riderId, now);
+      if (moved.changes !== 1) return false;
+      sqlite
+        .prepare("UPDATE rider_offers SET outcome = 'accepted', resolved_at = ? WHERE order_id = ? AND rider_id = ? AND outcome = 'pending'")
+        .run(now, orderId, riderId);
+      return true;
+    });
+    if (!accepted) {
+      const latest = readOrder(orderId);
+      if (latest?.assignmentMode === "auto" && latest.offerExpiresAt && latest.offerExpiresAt <= nowIso()) {
+        sweepExpiredOffers();
+        return { ok: false, error: "This offer has expired." };
+      }
+      return { ok: false, error: "That status change is not available." };
+    }
   } else if (next === "PICKED_UP" && input.pickupPhotoUrl) {
     sqlite.prepare("UPDATE orders SET delivery_status = ?, pickup_photo_url = ?, updated_at = ? WHERE id = ?").run(next, input.pickupPhotoUrl, now, orderId);
   } else {

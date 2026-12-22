@@ -15,6 +15,7 @@ import {
   type HooterMemory,
   type TabLock,
 } from "@/lib/hooter-state";
+import { HOOTER_TEXT } from "@/lib/hooter-text";
 
 export type HooterKind = "warehouse" | "desk" | "rider";
 
@@ -59,36 +60,6 @@ const SOUND_MS: Record<HooterKind, number> = {
 };
 
 const BANNER_PREVIEW = 3;
-
-export const HOOTER_TEXT = {
-  locked: "Hooter band hai",
-  muted: "Hooter mute hai",
-  sounding: "Hooter chal raha hai",
-  ready: "Hooter taiyaar hai",
-  unlock: "Hooter chalu karein",
-  on: "Hooter on",
-  off: "Hooter off",
-  mute: "Mute",
-  unmute: "Unmute",
-  test: "Test",
-  notice: "Notice on",
-  menu: "Aur",
-  newOrder: "Naya order aaya",
-  newJob: "Naya job assign hua",
-  item: "item",
-  offer: "Offer",
-  open: "Order kholo",
-  stop: "Awaaz band karein",
-  ack: "Theek hai",
-  more: "aur order",
-  testTag: "TEST",
-  titleOrder: "Naya order · Hooter",
-  titleJob: "Naya job · Rider",
-  noticeOrder: "Naya order aaya",
-  noticeJob: "Naya delivery job",
-  noticeBody: "Hooter baj raha hai. App kholo.",
-  cancelled: "Order cancel ho gaya",
-};
 
 function storageKey(kind: HooterKind, name: string) {
   return `conmart-hooter:${kind}:${name}`;

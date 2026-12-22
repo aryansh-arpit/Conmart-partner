@@ -148,7 +148,7 @@ function riderActiveCount(riderId: number): number {
   const orders = (
     sqlite
       .prepare(
-        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
+        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status != 'cancelled' AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
       )
       .get(riderId) as { n: number }
   ).n;
@@ -592,7 +592,7 @@ function refreshEtaForRider(riderId: number): number | null {
       `SELECT o.id, o.city_id as cityId, o.delivery_status as deliveryStatus, o.vehicle_class as vehicleClass,
               o.drop_lat as dropLat, o.drop_lon as dropLon, w.lat, w.lon
        FROM orders o LEFT JOIN warehouses w ON w.id = o.warehouse_id
-       WHERE o.delivery_rider_id = ? AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
+       WHERE o.delivery_rider_id = ? AND o.status != 'cancelled' AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
     )
     .all(riderId) as {
       id: number;

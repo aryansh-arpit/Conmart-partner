@@ -715,7 +715,7 @@ function riderList(user: AdminPrincipal, url: URL) {
   const riders = rows.map((rider) => {
     const assigned = sqlite
       .prepare(
-        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
+        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status != 'cancelled' AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
       )
       .get(rider.id) as { n: number };
     const entries = sqlite.prepare(`SELECT kind, amount_paise as amountPaise FROM rider_cod_entries WHERE rider_id = ?`).all(rider.id) as {

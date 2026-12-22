@@ -1,17 +1,17 @@
 import { cookies } from "next/headers";
-import { riderAdvance, riderPinLogin, riderPinLogout, riderPod, riderShift } from "@/lib/actions/rider";
+import { riderPinLogin, riderPinLogout, riderShift } from "@/lib/actions/rider";
 import { riderStatus } from "@/lib/actions/admin";
 import { otpDevMode } from "@/lib/auth";
 import { showDemoCredentials } from "@/lib/demo-credentials";
 import { currentStaff } from "@/lib/auth";
 import { RiderDemoCredentials } from "@/components/rider-demo";
+import { RiderAssignedJobs } from "@/components/rider-jobs";
 import { RiderLocate } from "@/components/rider-tools";
-import { HOOTER_TEXT, OrderHooter } from "@/components/order-hooter";
-import { riderReject } from "@/lib/actions/rider";
+import { OrderHooter } from "@/components/order-hooter";
 import { bootstrap } from "@/lib/bootstrap";
 import { getSqlite } from "@/lib/db";
 import { listRiderJobs } from "@/lib/delivery";
-import { VEHICLE_LABELS, VEHICLES, formatKg } from "@/lib/fleet";
+import { VEHICLE_LABELS, VEHICLES } from "@/lib/fleet";
 import { riderFromToken } from "@/lib/rider-auth";
 import { formatInr } from "@/lib/money";
 
@@ -81,9 +81,7 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
   };
   const cities = sqlite.prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
   const warehouses = sqlite.prepare("SELECT id, name, city_id as cityId FROM warehouses WHERE active = 1 ORDER BY name").all() as { id: number; name: string; cityId: number }[];
-  const jobs = listRiderJobs(riderId).filter((job) => ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY"].includes(job.deliveryStatus));
-  const nextStatus: Record<string, string> = { ASSIGNED: "ACCEPTED", ACCEPTED: "AT_WAREHOUSE", AT_WAREHOUSE: "PICKED_UP", PICKED_UP: "OUT_FOR_DELIVERY" };
-  const nextLabel: Record<string, string> = { ASSIGNED: "Accept", ACCEPTED: "At warehouse", AT_WAREHOUSE: "Picked up", PICKED_UP: "Out for delivery" };
+  const jobs = listRiderJobs(riderId);
   return (
     <div className="mt-4 space-y-4">
       <div className="flex items-center justify-between">
@@ -119,60 +117,7 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
       </form>
       <RiderLocate dev={dev} lat={rider.lat ?? 0} lon={rider.lon ?? 0} />
       {rider.ping ? <p className="text-xs text-steel">Last ping {rider.ping}</p> : null}
-      <h2 className="text-lg font-extrabold">Assigned orders</h2>
-      {!jobs.length ? <p className="text-sm text-steel">No active drops.</p> : null}
-      {jobs.map((job) => (
-        <article key={job.id} className="space-y-2 rounded-2xl border border-line bg-white p-3">
-          <p className="font-semibold">{job.number}</p>
-          {job.cancelled ? <p className="text-sm font-medium text-coral">{HOOTER_TEXT.cancelled}</p> : null}
-          <p className="text-sm">{job.deliveryStatus.replaceAll("_", " ")} · {formatKg(job.loadGrams)} · needs {job.vehicleClass.replaceAll("_", " ")}</p>
-          <p className={`text-sm font-semibold ${job.fits ? "text-navy" : "text-coral"}`}>{job.fits ? "Fits your vehicle" : "Over your vehicle capacity"}</p>
-          <p className="text-sm">Pickup {job.pickupName}: {job.pickupAddress}</p>
-          <p className="text-sm">Drop {job.customerName}: {job.dropAddress}</p>
-          <a className="text-sm font-semibold text-navy" href={`tel:${job.phone}`}>{job.phone}</a>
-          <ul className="text-sm">{job.items.map((item) => <li key={item.name}>{item.qty} × {item.name}</li>)}</ul>
-          {job.cancelled ? null : job.deliveryStatus === "ASSIGNED" && job.offerExpiresAt ? (
-            <p className="text-sm font-semibold">Offer expires {job.offerExpiresAt}</p>
-          ) : null}
-          {!job.cancelled && nextStatus[job.deliveryStatus] ? (
-            <form action={riderAdvance}>
-              <input type="hidden" name="orderId" value={job.id} />
-              <input type="hidden" name="status" value={nextStatus[job.deliveryStatus]} />
-              <button className="h-12 w-full rounded-xl bg-coral text-base font-semibold text-white">{nextLabel[job.deliveryStatus]}</button>
-            </form>
-          ) : null}
-          {!job.cancelled && job.deliveryStatus === "ASSIGNED" ? (
-            <form action={riderReject}>
-              <input type="hidden" name="orderId" value={job.id} />
-              <button className="h-12 w-full rounded-xl border border-line text-base font-semibold">Reject</button>
-            </form>
-          ) : null}
-          {!job.cancelled && job.deliveryStatus === "OUT_FOR_DELIVERY" ? (
-            <form action={riderPod} className="space-y-2">
-              <input type="hidden" name="orderId" value={job.id} />
-              <input name="photo" type="file" accept="image/*" capture="environment" required className="text-sm" />
-              <input name="otp" inputMode="numeric" placeholder="4-digit delivery OTP" required className={inputClass} />
-              <input name="recipient" placeholder="Recipient name" required className={inputClass} />
-              <input name="note" placeholder="Note (optional)" className={inputClass} />
-              <button className="h-12 w-full rounded-xl bg-navy text-base font-semibold text-white">Confirm delivery</button>
-            </form>
-          ) : null}
-          {!job.cancelled && job.deliveryStatus !== "DELIVERED" ? (
-            <form action={riderAdvance} className="space-y-2">
-              <input type="hidden" name="orderId" value={job.id} />
-              <input type="hidden" name="status" value="FAILED" />
-              <select name="reason" className={inputClass} defaultValue="Customer unavailable">
-                <option>Customer unavailable</option>
-                <option>Wrong address</option>
-                <option>Vehicle breakdown</option>
-                <option>Refused delivery</option>
-                <option>Damaged goods</option>
-              </select>
-              <button className="h-12 w-full rounded-xl border border-line text-base font-semibold">Mark failed</button>
-            </form>
-          ) : null}
-        </article>
-      ))}
+      <RiderAssignedJobs jobs={jobs} />
     </div>
   );
 }

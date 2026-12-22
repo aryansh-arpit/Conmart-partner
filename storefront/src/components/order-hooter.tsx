@@ -100,7 +100,7 @@ export function OrderHooter({
 }: {
   kind: HooterKind;
   pollUrl: string;
-  openHref: (orderId: number) => string;
+  openHref: string;
 }) {
   const router = useRouter();
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -108,6 +108,10 @@ export function OrderHooter({
   const cursorRef = useRef<{ sinceId: number; since: string } | null>(null);
   const soundingRef = useRef(false);
   const pendingPlay = useRef(false);
+  const lockedRef = useRef(true);
+  const mutedRef = useRef(false);
+  const pollRef = useRef<() => Promise<void>>(async () => undefined);
+  const unlockRef = useRef<(playTest: boolean) => Promise<boolean>>(async () => false);
   const stopTimer = useRef<number>(0);
   const titleRef = useRef("");
   const wakeRef = useRef<WakeLockSentinel | null>(null);
@@ -156,18 +160,20 @@ export function OrderHooter({
     const audio = audioRef.current;
     if (!audio) return false;
     try {
-      audio.muted = true;
-      await audio.play();
-      audio.pause();
-      audio.currentTime = 0;
-      audio.muted = false;
+      if (!soundingRef.current) {
+        audio.muted = true;
+        await audio.play();
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+      }
+      lockedRef.current = false;
       setLocked(false);
       localStorage.setItem(storageKey(kind, "unlocked"), "1");
       if (pendingPlay.current) {
         pendingPlay.current = false;
         void startSound();
-      }
-      if (playTest) {
+      } else if (playTest && !soundingRef.current) {
         audio.loop = false;
         await audio.play();
         window.setTimeout(() => {
@@ -179,15 +185,17 @@ export function OrderHooter({
         }, 700);
       }
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return !lockedRef.current;
+      lockedRef.current = true;
       setLocked(true);
       return false;
     }
   }, [kind]);
 
   const startSound = useCallback(async () => {
-    if (muted) return;
-    if (locked) {
+    if (mutedRef.current) return;
+    if (lockedRef.current) {
       pendingPlay.current = true;
       return;
     }
@@ -247,6 +255,7 @@ export function OrderHooter({
     }
   }, [bannerIds, kind, locked, me, muted, persist, stopSound]);
 
+  const activeKey = useRef("");
   const poll = useCallback(async () => {
     if (stopped401.current) return;
     const cursor = cursorRef.current;
@@ -283,17 +292,36 @@ export function OrderHooter({
     const live = applied.activeIds.filter((id) => !memoryRef.current.silencedIds.includes(id));
     if (applied.play) void startSound();
     else if (soundingRef.current && live.length === 0) stopSound();
-    if (kind === "rider") router.refresh();
+    const nextKey = applied.activeIds.join(",");
+    if (activeKey.current && activeKey.current !== nextKey) router.refresh();
+    activeKey.current = nextKey;
   }, [kind, persist, pollUrl, router, startSound, stopSound]);
+  pollRef.current = poll;
+  unlockRef.current = unlockAudio;
 
   useEffect(() => {
     memoryRef.current = readMemory(kind);
-    setMuted(readMute(kind));
+    mutedRef.current = readMute(kind);
+    setMuted(mutedRef.current);
+    lockedRef.current = true;
     setLocked(true);
     const audio = new Audio(SOUND[kind]);
     audio.preload = "auto";
     audio.loop = true;
     audioRef.current = audio;
+    if (localStorage.getItem(storageKey(kind, "unlocked")) === "1") {
+      audio.muted = true;
+      void audio.play().then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+        lockedRef.current = false;
+        setLocked(false);
+      }).catch(() => {
+        lockedRef.current = true;
+        setLocked(true);
+      });
+    }
     const channel = "BroadcastChannel" in window ? new BroadcastChannel(`conmart-hooter-${kind}`) : null;
     channelRef.current = channel;
     channel?.addEventListener("message", (event: MessageEvent<{ type: string; memory?: HooterMemory }>) => {
@@ -303,7 +331,7 @@ export function OrderHooter({
       if (event.data?.type === "silence") stopSound();
     });
     const unlockOnce = () => {
-      void unlockAudio(false);
+      void unlockRef.current(false);
     };
     window.addEventListener("pointerdown", unlockOnce, { once: true });
     window.addEventListener("keydown", unlockOnce, { once: true });
@@ -313,7 +341,7 @@ export function OrderHooter({
       if (!navigator.onLine) {
         failuresRef.current += 1;
       } else {
-        await poll();
+        await pollRef.current();
       }
       const delay = nextPollDelay(failuresRef.current, POLL_MS[kind]);
       timer = window.setTimeout(() => void loop(), delay);
@@ -346,9 +374,16 @@ export function OrderHooter({
       channel?.close();
       stopSound();
     };
-  }, [kind, me, poll, stopSound, unlockAudio]);
+  }, [kind, me, stopSound]);
 
   const visible = alerts.filter((alert) => bannerIds.includes(alert.id) && alert.active);
+  useEffect(() => {
+    const previous = document.body.style.paddingTop;
+    document.body.style.paddingTop = visible.length ? "220px" : previous;
+    return () => {
+      document.body.style.paddingTop = previous;
+    };
+  }, [visible.length]);
   const soundLabel = locked ? "Hooter band hai" : muted ? "Hooter mute hai" : sounding && leader ? "Hooter chal raha hai" : "Hooter taiyaar hai";
 
   return (
@@ -367,6 +402,7 @@ export function OrderHooter({
             const next = !muted;
             setMuted(next);
             localStorage.setItem(storageKey(kind, "mute"), next ? "1" : "0");
+            mutedRef.current = next;
             if (next) stopSound();
           }}
         >
@@ -398,7 +434,7 @@ export function OrderHooter({
                   {remain != null ? <p className="text-base font-bold">Offer {remain}s</p> : null}
                   <a
                     className="mt-2 inline-flex h-12 items-center rounded-xl bg-navy px-4 font-semibold text-white"
-                    href={openHref(alert.orderId)}
+                    href={openHref}
                     onClick={() => {
                       persist(silenceAlerts(memoryRef.current, [alert.id]));
                       stopSound();

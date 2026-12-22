@@ -34,7 +34,7 @@ export default async function RiderPage({ searchParams }: { searchParams: Promis
       {query.error ? <p className="mt-2 text-sm text-bad">{query.error === "1" ? "Phone or PIN did not match." : query.error === "rate" ? "Too many attempts. Wait a few minutes." : query.error}</p> : null}
       {rider ? (
         <>
-          <OrderHooter kind="rider" pollUrl="/api/rider/alerts" openHref={() => "/rider"} />
+          <OrderHooter kind="rider" pollUrl="/api/rider/alerts" openHref="/rider" />
           <Home riderId={rider.id} dev={dev} />
         </>
       ) : (

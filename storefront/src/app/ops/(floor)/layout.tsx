@@ -11,7 +11,7 @@ export default async function OpsFloorLayout({ children }: { children: React.Rea
     <>
       <OpsHeader session={session} />
       <IdleLogout />
-      <OrderHooter kind="warehouse" pollUrl="/api/ops/alerts" openHref={() => "/ops/orders"} />
+      <OrderHooter kind="warehouse" pollUrl="/api/ops/alerts" openHref="/ops/orders" />
       {children}
     </>
   );

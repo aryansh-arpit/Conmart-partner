@@ -11,7 +11,7 @@ export default async function DeskLayout({ children }: { children: React.ReactNo
   const show = Boolean(user && (staffCan(user, "ops") || staffCan(user, "orders.accept")));
   return (
     <>
-      {show ? <OrderHooter kind="desk" pollUrl="/api/desk/alerts" openHref={() => "/desk"} /> : null}
+      {show ? <OrderHooter kind="desk" pollUrl="/api/desk/alerts" openHref="/desk" /> : null}
       {children}
     </>
   );

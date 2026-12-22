@@ -68,7 +68,7 @@ export function TrustAndCalculators({ city, lang, whatsapp }: { city: CityProfil
         <div className="mt-3 grid grid-cols-2 gap-2" data-calculator-tabs>
           {(["cement", "paint"] as const).map((key) => (
             <button key={key} type="button" onClick={() => setTab(tab === key ? null : key)} className={`min-h-10 rounded-[10px] border text-sm font-medium ${tab === key ? "border-coral bg-coral text-white" : "border-line bg-white"}`}>
-              {key[0].toUpperCase() + key.slice(1)}
+              {live.t(key === "cement" ? "calc_cement" : "calc_paint")}
             </button>
           ))}
         </div>

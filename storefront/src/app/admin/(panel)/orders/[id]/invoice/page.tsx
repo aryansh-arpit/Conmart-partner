@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Tx } from "@/components/language";
 import { PrintButton } from "@/components/ops/print-button";
 import { loadInvoice } from "@/lib/admin-phase1";
 import { requireStaff } from "@/lib/auth";
+import { t } from "@/lib/i18n";
+import { readStaffLang } from "@/lib/lang-cookie";
 import { formatInr, formatWhen } from "@/lib/money";
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ slip?: string }> }) {
   await requireStaff("orders.read");
   const { id } = await params;
   const query = await searchParams;
+  const lang = await readStaffLang("admin");
   const slip = query.slip === "1";
   const loaded = loadInvoice(Number(id));
   if (!loaded) notFound();
@@ -16,29 +20,29 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   return (
     <article className="mx-auto max-w-3xl bg-white p-4 text-sm sm:p-6">
       <div className="no-print mb-4 flex flex-wrap gap-2">
-        <PrintButton label={slip ? "Print packing slip" : "Print"} />
-        <a href={`/admin/orders/${order.id}/invoice/pdf${slip ? "?slip=1" : ""}`} className="inline-flex min-h-12 items-center rounded-xl bg-navy px-4 text-sm font-semibold text-white">Download PDF</a>
-        <Link href={slip ? `/admin/orders/${order.id}/invoice` : `/admin/orders/${order.id}/invoice?slip=1`} className="inline-flex min-h-12 items-center rounded-xl border border-line px-4 font-semibold">{slip ? "Tax invoice" : "Packing slip"}</Link>
-        <Link href={`/admin/orders/${order.id}`} className="inline-flex min-h-12 items-center px-2 font-semibold text-navy">Order</Link>
+        <PrintButton label={slip ? t(lang, "admin_print_slip") : t(lang, "admin_print")} />
+        <a href={`/admin/orders/${order.id}/invoice/pdf${slip ? "?slip=1" : ""}`} className="inline-flex min-h-12 items-center rounded-xl bg-navy px-4 text-sm font-medium text-white"><Tx k="admin_download_pdf" /></a>
+        <Link href={slip ? `/admin/orders/${order.id}/invoice` : `/admin/orders/${order.id}/invoice?slip=1`} className="inline-flex min-h-12 items-center rounded-xl border border-line px-4 font-medium">{slip ? <Tx k="admin_tax_invoice" /> : <Tx k="admin_packing_slip" />}</Link>
+        <Link href={`/admin/orders/${order.id}`} className="inline-flex min-h-12 items-center px-2 font-medium text-navy"><Tx k="admin_order" /></Link>
       </div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="display text-3xl sm:text-4xl">{settings.legal_name || "Conmart"}</h1>
+          <h1 className="display text-3xl font-semibold sm:text-4xl">{settings.legal_name || "Conmart"}</h1>
           <p>{settings.address}</p>
-          <p>GSTIN {settings.gstin || "Not set"} · {settings.state_name} ({settings.state_code})</p>
+          <p>GSTIN {settings.gstin || t(lang, "admin_gstin_not_set")} · {settings.state_name} ({settings.state_code})</p>
           <p>{settings.phone} · {settings.email}</p>
         </div>
         <div className="text-left sm:text-right">
-          <p className="font-semibold">{slip ? "Packing slip" : "Tax invoice"}</p>
+          <p className="font-semibold">{slip ? t(lang, "admin_packing_slip") : t(lang, "admin_tax_invoice")}</p>
           <p>{order.invoiceNumber}</p>
-          <p>Order {order.number}{order.isTest ? " · TEST" : ""}</p>
+          <p><Tx k="admin_order" /> {order.number}{order.isTest ? " · TEST" : ""}</p>
           <p>{formatWhen(order.issuedAt || order.createdAt)}</p>
-          <p>Place of supply: {order.cityName}</p>
-          {!slip ? <p>{invoice.intraState ? "Intra-state · CGST + SGST" : "Inter-state · IGST"}</p> : null}
+          <p>{t(lang, "admin_place_supply", { city: order.cityName })}</p>
+          {!slip ? <p>{invoice.intraState ? t(lang, "admin_intra") : t(lang, "admin_inter")}</p> : null}
         </div>
       </div>
       <div className="mt-4">
-        <p className="font-semibold">{slip ? "Deliver to" : "Bill to"}</p>
+        <p className="font-semibold">{slip ? t(lang, "admin_deliver_to") : t(lang, "admin_bill_to")}</p>
         <p>{order.guestName}</p>
         <p>{order.addressLine}, {order.area} {order.landmark} {order.pincode}</p>
         <p>{order.guestPhone}{order.gstin ? ` · GSTIN ${order.gstin}` : ""}</p>
@@ -47,8 +51,8 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         <table className="w-full min-w-[36rem] border-collapse">
           <thead>
             <tr className="border-b border-line text-left">
-              <th className="py-2">Item</th><th>HSN</th><th>Qty</th>
-              {slip ? null : <><th>Rate</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th><th className="text-right">Amount</th></>}
+              <th className="py-2 font-medium"><Tx k="admin_item" /></th><th className="font-medium">HSN</th><th className="font-medium"><Tx k="qty" /></th>
+              {slip ? null : <><th className="font-medium"><Tx k="admin_rate" /></th><th className="font-medium"><Tx k="admin_taxable" /></th><th className="font-medium"><Tx k="admin_cgst" /></th><th className="font-medium"><Tx k="admin_sgst" /></th><th className="font-medium"><Tx k="admin_igst" /></th><th className="text-right font-medium"><Tx k="admin_amount" /></th></>}
             </tr>
           </thead>
           <tbody>
@@ -74,16 +78,16 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       </div>
       {slip ? null : (
         <div className="ml-auto mt-3 w-full max-w-xs space-y-1">
-          <p className="flex justify-between"><span>Taxable value</span><span>{formatInr(invoice.taxablePaise)}</span></p>
-          <p className="flex justify-between"><span>CGST</span><span>{formatInr(invoice.cgstPaise)}</span></p>
-          <p className="flex justify-between"><span>SGST</span><span>{formatInr(invoice.sgstPaise)}</span></p>
-          <p className="flex justify-between"><span>IGST</span><span>{formatInr(invoice.igstPaise)}</span></p>
-          <p className="flex justify-between"><span>Discount</span><span>{formatInr(invoice.discountPaise)}</span></p>
-          <p className="flex justify-between font-semibold"><span>Grand total</span><span>{formatInr(invoice.grandPaise)}</span></p>
+          <p className="flex justify-between"><span><Tx k="admin_taxable_value" /></span><span>{formatInr(invoice.taxablePaise)}</span></p>
+          <p className="flex justify-between"><span><Tx k="admin_cgst" /></span><span>{formatInr(invoice.cgstPaise)}</span></p>
+          <p className="flex justify-between"><span><Tx k="admin_sgst" /></span><span>{formatInr(invoice.sgstPaise)}</span></p>
+          <p className="flex justify-between"><span><Tx k="admin_igst" /></span><span>{formatInr(invoice.igstPaise)}</span></p>
+          <p className="flex justify-between"><span><Tx k="discount" /></span><span>{formatInr(invoice.discountPaise)}</span></p>
+          <p className="flex justify-between font-semibold"><span><Tx k="admin_grand_total" /></span><span>{formatInr(invoice.grandPaise)}</span></p>
           <p className="pt-2 text-xs">{invoice.words}</p>
         </div>
       )}
-      <p className="mt-4 text-xs text-steel">Prices are GST-inclusive. Confirm the legal name, GSTIN, and state code in Settings before handing this to a customer.</p>
+      <p className="mt-4 text-xs text-steel"><Tx k="admin_invoice_note" /></p>
     </article>
   );
 }

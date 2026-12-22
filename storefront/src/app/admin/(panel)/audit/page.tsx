@@ -1,11 +1,15 @@
 import Link from "next/link";
+import { Tx } from "@/components/language";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
+import { t } from "@/lib/i18n";
+import { readStaffLang } from "@/lib/lang-cookie";
 import { formatWhen } from "@/lib/money";
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ q?: string; actor?: string; action?: string; from?: string; to?: string }> }) {
   await requireStaff("audit.read");
   const query = await searchParams;
+  const lang = await readStaffLang("admin");
   const q = query.q || "";
   const actor = query.actor || "";
   const action = query.action || "";
@@ -31,22 +35,22 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="display text-4xl">Audit log</h1>
-        <div className="flex gap-3 text-sm">
-          <Link className="underline" href={`/admin/audit/export?${params}&format=csv`}>CSV</Link>
-          <Link className="underline" href={`/admin/audit/export?${params}&format=xlsx`}>Excel</Link>
+        <h1 className="display text-4xl font-semibold"><Tx k="admin_audit" /></h1>
+        <div className="flex gap-3 text-sm font-medium">
+          <Link className="underline" href={`/admin/audit/export?${params}&format=csv`}><Tx k="admin_csv" /></Link>
+          <Link className="underline" href={`/admin/audit/export?${params}&format=xlsx`}><Tx k="admin_excel" /></Link>
         </div>
       </div>
       <form className="grid gap-2 md:grid-cols-5">
-        <input name="q" defaultValue={q} placeholder="Search" className="h-11 rounded-lg border border-line px-2" />
-        <select name="actor" defaultValue={actor} className="h-11 rounded-lg border border-line px-2"><option value="">Any actor</option>{actors.map((row) => <option key={row.email}>{row.email}</option>)}</select>
-        <select name="action" defaultValue={action} className="h-11 rounded-lg border border-line px-2"><option value="">Any action</option>{actions.map((row) => <option key={row.action}>{row.action}</option>)}</select>
+        <input name="q" defaultValue={q} placeholder={t(lang, "admin_search")} className="h-11 rounded-lg border border-line px-2" />
+        <select name="actor" defaultValue={actor} className="h-11 rounded-lg border border-line px-2"><option value="">{t(lang, "admin_any_actor")}</option>{actors.map((row) => <option key={row.email}>{row.email}</option>)}</select>
+        <select name="action" defaultValue={action} className="h-11 rounded-lg border border-line px-2"><option value="">{t(lang, "admin_any_action")}</option>{actions.map((row) => <option key={row.action}>{row.action}</option>)}</select>
         <input type="date" name="from" defaultValue={from} className="h-11 rounded-lg border border-line px-2" />
         <input type="date" name="to" defaultValue={to} className="h-11 rounded-lg border border-line px-2" />
-        <button className="h-11 rounded-lg bg-navy text-sm text-white">Filter</button>
+        <button className="h-11 rounded-lg bg-navy text-sm font-medium text-white"><Tx k="admin_filter" /></button>
       </form>
       <ul className="space-y-1 text-sm">
-        {rows.map((row) => <li key={row.createdAt + row.action + row.entityId + row.detail}>{formatWhen(row.createdAt)} · {row.email || "system"} · {row.action} · {row.entity} {row.entityId} · {row.detail}</li>)}
+        {rows.map((row) => <li key={row.createdAt + row.action + row.entityId + row.detail}>{formatWhen(row.createdAt)} · {row.email || t(lang, "admin_system")} · {row.action} · {row.entity} {row.entityId} · {row.detail}</li>)}
       </ul>
     </div>
   );

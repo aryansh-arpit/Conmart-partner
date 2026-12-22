@@ -1,9 +1,13 @@
+import { Tx } from "@/components/language";
+import { adminFlash } from "@/components/admin-ui";
 import { beginTotp, confirmTotp, disableTotp, saveSettings } from "@/lib/actions/admin";
 import { savePayments } from "@/lib/actions/phase23";
 import { acceptOrdersLockedOff } from "@/lib/accept-orders";
 import { razorpayEnabled, requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { listPaymentToggles } from "@/lib/phase23-data";
+import { t, type MessageKey } from "@/lib/i18n";
+import { readStaffLang } from "@/lib/lang-cookie";
 import { allSettings } from "@/lib/settings";
 import { decryptSecret } from "@/lib/totp";
 
@@ -19,9 +23,29 @@ function pendingTotpSetupKey(staffId: number): string {
   }
 }
 
+const FIELD_KEYS: Record<string, MessageKey> = {
+  store_name: "admin_set_store_name",
+  legal_name: "admin_set_legal_name",
+  tagline: "admin_set_tagline",
+  phone: "admin_set_phone",
+  email: "admin_set_email",
+  whatsapp: "admin_set_whatsapp",
+  address: "admin_set_address",
+  gstin: "admin_set_gstin",
+  state_name: "admin_set_state_name",
+  state_code: "admin_set_state_code",
+  delivery_timing: "admin_set_delivery_timing",
+  theme_navy: "admin_set_theme_navy",
+  theme_amber: "admin_set_theme_amber",
+  logo_url: "admin_set_logo_url",
+  default_gst_bps: "admin_set_default_gst",
+  delivery_gst_bps: "admin_set_delivery_gst",
+};
+
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const user = await requireStaff("settings.manage");
   const { ok, error } = await searchParams;
+  const lang = await readStaffLang("admin");
   const totp = pendingTotpSetupKey(user.id);
   const settings = allSettings();
   const cities = getSqlite().prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
@@ -31,56 +55,56 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <div>
     <form action={saveSettings} className="max-w-xl space-y-2">
-      <h1 className="display text-4xl">Settings</h1>
-      {ok ? <p className="text-sm">{ok}</p> : null}
+      <h1 className="display text-4xl font-semibold"><Tx k="admin_settings" /></h1>
+      {ok ? <p className="text-sm">{adminFlash(lang, ok)}</p> : null}
       {fields.map((key) => (
-        <label key={key} className="block text-sm font-semibold">{key.replaceAll("_", " ")}
+        <label key={key} className="block text-sm font-medium"><Tx k={FIELD_KEYS[key]} />
           <input name={key} defaultValue={settings[key]} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
         </label>
       ))}
-      <label className="flex gap-2 text-sm"><input type="checkbox" name="prices_include_gst" defaultChecked={settings.prices_include_gst === "true"} /> Prices include GST</label>
-      <label className="flex gap-2 text-sm"><input type="checkbox" name="accept_outside_hours" defaultChecked={settings.accept_outside_hours === "true"} /> Accept orders outside store hours</label>
-      <label className="flex gap-2 text-sm"><input type="checkbox" name="accept_orders" defaultChecked={settings.accept_orders === "true"} disabled={acceptOrdersLockedOff()} /> Accept customer orders</label>
-      <p className="text-sm text-steel">This stays off until you turn it on. Checkout and the apps will not place orders while it is off. Nothing is texted or emailed from this switch.</p>
-      {acceptOrdersLockedOff() ? <p className="text-sm text-bad">ACCEPT_ORDERS=false on the server keeps checkout closed.</p> : null}
-      <label className="flex gap-2 text-sm"><input type="checkbox" name="maintenance_mode" defaultChecked={settings.maintenance_mode === "true"} /> Maintenance mode</label>
-      <label className="block text-sm font-semibold">Maintenance message
+      <label className="flex gap-2 text-sm font-medium"><input type="checkbox" name="prices_include_gst" defaultChecked={settings.prices_include_gst === "true"} /> <Tx k="admin_prices_gst" /></label>
+      <label className="flex gap-2 text-sm font-medium"><input type="checkbox" name="accept_outside_hours" defaultChecked={settings.accept_outside_hours === "true"} /> <Tx k="admin_accept_outside" /></label>
+      <label className="flex gap-2 text-sm font-medium"><input type="checkbox" name="accept_orders" defaultChecked={settings.accept_orders === "true"} disabled={acceptOrdersLockedOff()} /> <Tx k="admin_accept_customer" /></label>
+      <p className="text-sm text-steel"><Tx k="admin_accept_help" /></p>
+      {acceptOrdersLockedOff() ? <p className="text-sm text-bad"><Tx k="admin_accept_locked" /></p> : null}
+      <label className="flex gap-2 text-sm font-medium"><input type="checkbox" name="maintenance_mode" defaultChecked={settings.maintenance_mode === "true"} /> <Tx k="admin_maint_mode" /></label>
+      <label className="block text-sm font-medium"><Tx k="admin_maint_msg" />
         <textarea name="maintenance_message" defaultValue={settings.maintenance_message || ""} className="mt-1 min-h-20 w-full rounded-lg border border-line p-2 font-normal" />
       </label>
-      <p className="text-sm text-steel">Maintenance stays off until you turn it on. Admin, warehouse, store desk, and the health check stay open.</p>
-      <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save settings</button>
+      <p className="text-sm text-steel"><Tx k="admin_maint_help" /></p>
+      <button className="h-11 rounded-lg bg-amber px-4 font-medium text-navy"><Tx k="admin_save_settings" /></button>
     </form>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
-      <h2 className="font-semibold">Payments</h2>
-      <p className="text-sm">Online (Razorpay): <span className={`rounded-full px-2 py-1 text-xs font-semibold ${razorpayEnabled() ? "bg-navy text-white" : "bg-paper"}`}>{razorpayEnabled() ? "Configured" : "Not configured"}</span></p>
-      <p className="text-xs text-steel">Keys stay in server environment variables. This page never shows them. A city row overrides the site-wide row.</p>
-      {[{ id: 0, name: "Whole site" }, ...cities].map((city) => {
+      <h2 className="font-semibold"><Tx k="admin_nav_payments" /></h2>
+      <p className="text-sm"><Tx k="admin_pay_online" /> <span className={`rounded-full px-2 py-1 text-xs font-medium ${razorpayEnabled() ? "bg-navy text-white" : "bg-paper"}`}>{razorpayEnabled() ? t(lang, "admin_configured") : t(lang, "admin_not_configured")}</span></p>
+      <p className="text-xs text-steel"><Tx k="admin_keys_help" /></p>
+      {[{ id: 0, name: t(lang, "admin_whole_site") }, ...cities].map((city) => {
         const row = toggleFor(city.id);
         return (
           <form key={city.id} action={savePayments} className="grid gap-2 border-t border-line pt-3 md:grid-cols-4">
             <input type="hidden" name="cityId" value={city.id} />
             <p className="text-sm font-semibold">{city.name}</p>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="cod" defaultChecked={row ? Boolean(row.cod) : true} /> COD</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="online" defaultChecked={row ? Boolean(row.online) : true} /> Online</label>
-            <button className="h-11 rounded-lg bg-navy text-sm text-white">Save</button>
+            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="cod" defaultChecked={row ? Boolean(row.cod) : true} /> <Tx k="admin_cod" /></label>
+            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="online" defaultChecked={row ? Boolean(row.online) : true} /> <Tx k="admin_online" /></label>
+            <button className="h-11 rounded-lg bg-navy text-sm font-medium text-white"><Tx k="admin_save" /></button>
           </form>
         );
       })}
     </section>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
-      <h2 className="font-semibold">Owner two-factor authentication</h2>
-      <p className="text-sm text-steel">Optional. After it is on, this login also needs a 6-digit code from an authenticator app. Add the key manually. The issuer is Conmart.</p>
-      {error === "2fa" ? <p className="text-sm text-bad">The code or password did not match.</p> : null}
-      {totp ? <p className="break-all rounded-lg bg-paper p-3 font-mono text-sm">Setup key: {totp}</p> : null}
-      <form action={beginTotp}><button className="h-11 rounded-lg border border-line px-3 text-sm">Generate a new key</button></form>
+      <h2 className="font-semibold"><Tx k="admin_2fa_owner" /></h2>
+      <p className="text-sm text-steel"><Tx k="admin_2fa_help_set" /></p>
+      {error === "2fa" ? <p className="text-sm text-bad">{adminFlash(lang, error)}</p> : null}
+      {totp ? <p className="break-all rounded-lg bg-paper p-3 font-mono text-sm">{t(lang, "admin_setup_key", { key: totp })}</p> : null}
+      <form action={beginTotp}><button className="h-11 rounded-lg border border-line px-3 text-sm font-medium"><Tx k="admin_gen_key" /></button></form>
       <form action={confirmTotp} className="flex gap-2">
-        <input name="code" inputMode="numeric" placeholder="Code from the app" className="h-11 flex-1 rounded-lg border border-line px-3" />
-        <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Turn on</button>
+        <input name="code" inputMode="numeric" placeholder={t(lang, "admin_code_app")} className="h-11 flex-1 rounded-lg border border-line px-3" />
+        <button className="h-11 rounded-lg bg-navy px-3 text-sm font-medium text-white"><Tx k="admin_turn_on" /></button>
       </form>
       <form action={disableTotp} className="grid gap-2">
-        <input name="password" type="password" placeholder="Password" className="h-11 rounded-lg border border-line px-3" />
-        <input name="code" inputMode="numeric" placeholder="Current code" className="h-11 rounded-lg border border-line px-3" />
-        <button className="h-11 rounded-lg border border-bad px-3 text-sm text-bad">Turn off</button>
+        <input name="password" type="password" placeholder={t(lang, "admin_password")} className="h-11 rounded-lg border border-line px-3" />
+        <input name="code" inputMode="numeric" placeholder={t(lang, "admin_current_code")} className="h-11 rounded-lg border border-line px-3" />
+        <button className="h-11 rounded-lg border border-bad px-3 text-sm font-medium text-bad"><Tx k="admin_turn_off" /></button>
       </form>
     </section>
     </div>

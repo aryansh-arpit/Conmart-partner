@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { Tx, useLang } from "@/components/language";
 
 export type CategoryItem = {
   id: number;
@@ -88,16 +89,17 @@ function parentIdsWithChildren(rows: CategoryItem[]): number[] {
   return [...ids];
 }
 
-function SubmitButton({ label }: { label: string }) {
+function SubmitButton({ label }: { label: "admin_save" | "admin_add" }) {
   const { pending } = useFormStatus();
   return (
-    <button className="h-11 flex-1 rounded-lg bg-navy text-sm font-semibold text-white disabled:opacity-60" disabled={pending}>
-      {pending ? "Saving…" : label}
+    <button className="h-11 flex-1 rounded-lg bg-navy text-sm font-medium text-white disabled:opacity-60" disabled={pending}>
+      {pending ? <Tx k="admin_saving" /> : <Tx k={label} />}
     </button>
   );
 }
 
 export function CategoryEditor({ categories, draft, action, onClose }: { categories: CategoryItem[]; draft: CategoryDraft; action: SaveAction; onClose: () => void }) {
+  const { t } = useLang();
   const nameRef = useRef<HTMLInputElement>(null);
   const category = draft.mode === "edit" ? draft.category : undefined;
   const parentValue = draft.mode === "edit" ? category?.parentId ?? "" : draft.parentId ?? "";
@@ -132,22 +134,22 @@ export function CategoryEditor({ categories, draft, action, onClose }: { categor
       >
         <form key={category ? `edit-${category.id}` : `add-${parentValue}`} action={action} autoComplete="off" className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <h2 id="category-editor-title" className="text-xl font-extrabold">{category ? "Edit category" : parentName ? "Add sub-category" : "Add category"}</h2>
-            {category ? <p className="mt-1 text-sm text-steel">{category.name}</p> : parentName ? <p className="mt-1 text-sm text-steel">Under {parentName}</p> : null}
+            <h2 id="category-editor-title" className="text-xl font-semibold">{category ? <Tx k="admin_edit_category" /> : parentName ? <Tx k="admin_add_subcat" /> : <Tx k="admin_add_category" />}</h2>
+            {category ? <p className="mt-1 text-sm text-steel">{category.name}</p> : parentName ? <p className="mt-1 text-sm text-steel">{t("admin_under", { name: parentName })}</p> : null}
           </div>
           {category ? <input type="hidden" name="id" value={category.id} /> : null}
-          <label className="grid gap-1 text-sm font-semibold">
-            Name
+          <label className="grid gap-1 text-sm font-medium">
+            <Tx k="name" />
             <input ref={nameRef} name="name" required defaultValue={category?.name || ""} className={field} />
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            Slug
-            <input name="slug" defaultValue={category?.slug || ""} placeholder="Optional" className={field} />
+          <label className="grid gap-1 text-sm font-medium">
+            <Tx k="admin_slug" />
+            <input name="slug" defaultValue={category?.slug || ""} placeholder={t("admin_optional")} className={field} />
           </label>
-          <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
-            Parent
+          <label className="grid gap-1 text-sm font-medium sm:col-span-2">
+            <Tx k="admin_parent" />
             <select name="parent_id" defaultValue={String(parentValue)} className={field}>
-              <option value="">No parent</option>
+              <option value="">{t("admin_no_parent")}</option>
               {options.map((row) => (
                 <option key={row.id} value={row.id}>
                   {"— ".repeat(row.depth)}
@@ -156,40 +158,40 @@ export function CategoryEditor({ categories, draft, action, onClose }: { categor
               ))}
             </select>
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            Sort
+          <label className="grid gap-1 text-sm font-medium">
+            <Tx k="admin_sort" />
             <input name="sort" type="number" defaultValue={category?.sort ?? 0} className={field} />
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            GST %
+          <label className="grid gap-1 text-sm font-medium">
+            <Tx k="admin_gst_pct" />
             <input name="gst_rate" type="number" step="0.01" defaultValue={category ? category.gst / 100 : 18} className={field} />
           </label>
-          <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
-            Description
+          <label className="grid gap-1 text-sm font-medium sm:col-span-2">
+            <Tx k="admin_description" />
             <textarea name="description" defaultValue={category?.description || ""} rows={3} className="w-full rounded-lg border border-line px-3 py-2 text-base" />
           </label>
-          <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
-            Image URL
+          <label className="grid gap-1 text-sm font-medium sm:col-span-2">
+            <Tx k="admin_image_url" />
             <input name="image_url" defaultValue={category?.imageUrl || ""} placeholder="https:// or /uploads/" className={field} />
           </label>
-          <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
-            Image file
+          <label className="grid gap-1 text-sm font-medium sm:col-span-2">
+            <Tx k="admin_image_file" />
             <input name="file" type="file" accept="image/jpeg,image/png,image/webp" className="text-sm" />
           </label>
           {category?.imageUrl ? <img src={category.imageUrl} alt="" className="h-16 w-16 rounded-lg object-cover" /> : null}
-          <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" name="enabled" defaultChecked={category ? Boolean(category.enabled) : true} /> Enabled
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" name="enabled" defaultChecked={category ? Boolean(category.enabled) : true} /> <Tx k="admin_enabled" />
           </label>
           {category ? (
-            <label className="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" name="apply_gst" /> Apply GST to products
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" name="apply_gst" /> <Tx k="admin_apply_gst" />
             </label>
           ) : null}
           <div className="flex gap-2 sm:col-span-2">
-            <button type="button" className="h-11 flex-1 rounded-lg border border-line text-sm font-semibold" onClick={onClose}>
-              Cancel
+            <button type="button" className="h-11 flex-1 rounded-lg border border-line text-sm font-medium" onClick={onClose}>
+              <Tx k="admin_cancel" />
             </button>
-            <SubmitButton label={category ? "Save" : "Add"} />
+            <SubmitButton label={category ? "admin_save" : "admin_add"} />
           </div>
         </form>
       </div>
@@ -210,6 +212,7 @@ function CategoryBranch({
   onEdit: (category: CategoryItem) => void;
   onAdd: (parentId: number) => void;
 }) {
+  const { t } = useLang();
   const hasKids = node.children.length > 0;
   const open = hasKids && openIds.has(node.id);
   return (
@@ -217,7 +220,7 @@ function CategoryBranch({
       <tr>
         <td>
           {hasKids ? (
-            <button type="button" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.name}`} onClick={() => onToggle(node.id)}>
+            <button type="button" aria-expanded={open} aria-label={open ? t("admin_collapse_name", { name: node.name }) : t("admin_expand_name", { name: node.name })} onClick={() => onToggle(node.id)}>
               {open ? "▾" : "▸"}
             </button>
           ) : null}
@@ -225,20 +228,20 @@ function CategoryBranch({
         <td style={node.depth ? { paddingLeft: 8 + node.depth * 16 } : undefined}>
           {node.imageUrl ? <img src={node.imageUrl} alt="" width={36} height={36} loading="lazy" /> : <span className="cm-ph">{node.name.slice(0, 1).toUpperCase()}</span>}
           {node.name}
-          {hasKids ? <span className="cm-sub">{` ${node.children.length} sub`}</span> : null}
+          {hasKids ? <span className="cm-sub">{` ${t("admin_n_sub", { n: node.children.length })}`}</span> : null}
         </td>
         <td>{node.productCount}</td>
         <td>{gstLabel(node.gst)}</td>
         <td>{node.sort}</td>
         <td>
-          <span className={node.enabled ? "cm-cat-on" : "cm-cat-off"}>{node.enabled ? "On" : "Off"}</span>
+          <span className={node.enabled ? "cm-cat-on" : "cm-cat-off"}>{node.enabled ? t("admin_on") : t("admin_off")}</span>
         </td>
         <td>
           <button type="button" onClick={() => onEdit(node)}>
-            Edit
+            <Tx k="admin_edit" />
           </button>
           <button type="button" onClick={() => onAdd(node.id)}>
-            Add sub
+            <Tx k="admin_add_sub" />
           </button>
         </td>
       </tr>
@@ -248,6 +251,7 @@ function CategoryBranch({
 }
 
 export function CategoryManager({ categories, action }: { categories: CategoryItem[]; action: SaveAction }) {
+  const { t } = useLang();
   const tree = useMemo(() => buildTree(categories), [categories]);
   const groupIds = useMemo(() => parentIdsWithChildren(categories), [categories]);
   const [openIds, setOpenIds] = useState<Set<number>>(() => new Set());
@@ -294,31 +298,31 @@ export function CategoryManager({ categories, action }: { categories: CategoryIt
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search categories"
-          aria-label="Search categories"
+          placeholder={t("admin_search_cats")}
+          aria-label={t("admin_search_cats")}
           className="h-11 min-w-[12rem] flex-1 rounded-lg border border-line bg-white px-3 text-base"
         />
-        <button type="button" className="h-11 rounded-lg border border-line bg-white px-3 text-sm font-semibold" onClick={() => setOpenIds(new Set(groupIds))}>
-          Expand
+        <button type="button" className="h-11 rounded-lg border border-line bg-white px-3 text-sm font-medium" onClick={() => setOpenIds(new Set(groupIds))}>
+          <Tx k="admin_expand" />
         </button>
-        <button type="button" className="h-11 rounded-lg border border-line bg-white px-3 text-sm font-semibold" onClick={() => setOpenIds(new Set())}>
-          Collapse
+        <button type="button" className="h-11 rounded-lg border border-line bg-white px-3 text-sm font-medium" onClick={() => setOpenIds(new Set())}>
+          <Tx k="admin_collapse" />
         </button>
-        <button type="button" className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white" onClick={() => setDraft({ mode: "add", parentId: null })}>
-          Add category
+        <button type="button" className="h-11 rounded-lg bg-navy px-3 text-sm font-medium text-white" onClick={() => setDraft({ mode: "add", parentId: null })}>
+          <Tx k="admin_add_category" />
         </button>
       </div>
-      <p className="text-sm text-steel">{needle ? `${matches.length} of ${categories.length} categories` : `${categories.length} categories`}</p>
+      <p className="text-sm text-steel">{needle ? t("admin_n_of_cats", { n: matches.length, total: categories.length }) : t("admin_n_cats", { n: categories.length })}</p>
       <div className="cm-cat-scroll">
         <table className="cm-cats">
           <thead>
             <tr>
               <th />
-              <th>Category</th>
-              <th>Products</th>
-              <th>GST</th>
-              <th>Sort</th>
-              <th>Status</th>
+              <th><Tx k="admin_category" /></th>
+              <th><Tx k="admin_nav_products" /></th>
+              <th><Tx k="admin_gst" /></th>
+              <th><Tx k="admin_sort" /></th>
+              <th><Tx k="admin_status" /></th>
               <th />
             </tr>
           </thead>
@@ -337,14 +341,14 @@ export function CategoryManager({ categories, action }: { categories: CategoryIt
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7}>No categories match.</td>
+                  <td colSpan={7}><Tx k="admin_no_cat_match" /></td>
                 </tr>
               )
             ) : tree.length ? (
               tree.map((node) => <CategoryBranch key={node.id} node={node} openIds={openIds} onToggle={toggle} onEdit={(category) => setDraft({ mode: "edit", category })} onAdd={onAdd} />)
             ) : (
               <tr>
-                <td colSpan={7}>No categories yet.</td>
+                <td colSpan={7}><Tx k="admin_no_cats" /></td>
               </tr>
             )}
           </tbody>

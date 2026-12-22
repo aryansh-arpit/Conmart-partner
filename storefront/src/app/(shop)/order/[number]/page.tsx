@@ -4,10 +4,32 @@ import { PurchaseSignals } from "@/components/commerce-events";
 import { currentCustomer, currentStaff } from "@/lib/auth";
 import { getDb, getSqlite } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
-import { t } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
+import { displayStatus } from "@/lib/i18n/status";
 import { formatInr, formatWhen } from "@/lib/money";
 import { displayPhone } from "@/lib/phone";
 import { shopContext } from "@/lib/shop-context";
+
+function orderStatusLabel(lang: Lang, status: string) {
+  return displayStatus(lang, status);
+}
+
+function paymentMethodLabel(lang: Lang, method: string) {
+  if (method === "cod") return t(lang, "pay_cod");
+  if (method === "razorpay") return t(lang, "pay_razorpay");
+  if (method === "khata") return t(lang, "pay_khata");
+  return method.toUpperCase();
+}
+
+function paymentStatusLabel(lang: Lang, status: string) {
+  if (status === "pending") return t(lang, "pay_pending");
+  if (status === "paid") return t(lang, "pay_paid");
+  if (status === "failed") return t(lang, "pay_failed");
+  if (status === "refunded") return t(lang, "pay_refunded");
+  if (status === "partially_refunded") return t(lang, "pay_partial");
+  if (status === "credit") return t(lang, "pay_credit");
+  return status.replaceAll("_", " ");
+}
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string }> }) {
   const { number } = await params;
@@ -42,16 +64,16 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       />
       <p className="text-sm font-semibold text-ok">{t(shop.lang, "order_thanks")}</p>
       <h1 className="display text-4xl">{order.number}</h1>
-      <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {order.status.replaceAll("_", " ")} · {order.paymentMethod.toUpperCase()} · {order.paymentStatus}</p>
+      <p className="text-sm text-steel">{formatWhen(order.createdAt, shop.lang)} · {orderStatusLabel(shop.lang, order.status)} · {paymentMethodLabel(shop.lang, order.paymentMethod)} · {paymentStatusLabel(shop.lang, order.paymentStatus)}</p>
       <p>{order.guestName} · {displayPhone(order.guestPhone)}</p>
       <p>{order.addressLine}, {order.area} {order.pincode}</p>
-      <a className="inline-flex h-12 items-center font-semibold text-navy" href={`/orders/${order.id}/track?t=${order.publicToken}`}>Track this delivery</a>
+      <a className="inline-flex h-12 items-center font-semibold text-navy" href={`/orders/${order.id}/track?t=${order.publicToken}`}>{t(shop.lang, "track_delivery")}</a>
       <ul className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm">
         {items.map((item) => (
           <li key={item.id} className="flex justify-between gap-3">
             <span>
               {item.qty} × {item.name}
-              {item.shadeCode ? <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: item.shadeHex || "#E8E6E1" }} />Shade: {item.shadeCode} {item.shadeName}</span> : null}
+              {item.shadeCode ? <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: item.shadeHex || "#E8E6E1" }} />{t(shop.lang, "cart_shade")} {item.shadeCode} {item.shadeName}</span> : null}
             </span>
             <span>{formatInr(item.unitPaise * item.qty)}</span>
           </li>

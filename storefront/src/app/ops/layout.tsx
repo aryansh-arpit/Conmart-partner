@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { StaffLanguage } from "@/components/staff-lang";
 import { bootstrap } from "@/lib/bootstrap";
 
 export const dynamic = "force-dynamic";
@@ -10,5 +11,9 @@ export const metadata: Metadata = {
 
 export default function OpsLayout({ children }: { children: React.ReactNode }) {
   bootstrap();
-  return <div className="ops-kiosk min-h-dvh bg-[#fffdf8] text-lg text-[#141414]">{children}</div>;
+  return (
+    <StaffLanguage area="ops">
+      <div className="ops-kiosk min-h-dvh bg-paper text-base text-ink">{children}</div>
+    </StaffLanguage>
+  );
 }

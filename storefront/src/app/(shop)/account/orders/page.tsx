@@ -5,6 +5,12 @@ import { t } from "@/lib/i18n";
 import { formatInr, formatWhen } from "@/lib/money";
 import { getSqlite } from "@/lib/db";
 import { shopContext } from "@/lib/shop-context";
+import type { Lang } from "@/lib/i18n";
+import { displayStatus } from "@/lib/i18n/status";
+
+function orderStatusLabel(lang: Lang, status: string) {
+  return displayStatus(lang, status);
+}
 
 export default async function OrdersPage() {
   const shop = await shopContext();
@@ -24,12 +30,12 @@ export default async function OrdersPage() {
         <h1 className="display text-4xl">{t(shop.lang, "my_orders")}</h1>
         <form action={logout}><button className="text-sm font-semibold">{t(shop.lang, "logout")}</button></form>
       </div>
-      <p className="text-sm text-steel">{shop.customer.name || "Customer"} · {shop.customer.phone}</p>
+      <p className="text-sm text-steel">{shop.customer.name || t(shop.lang, "customer")} · {shop.customer.phone}</p>
       {!rows.length ? <p>{t(shop.lang, "empty_orders")}</p> : null}
       {rows.map((order) => (
         <Link key={order.number} href={`/order/${order.number}?t=${order.token}`} className="block rounded-2xl border border-line bg-white p-3">
           <p className="font-semibold">{order.number}</p>
-          <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {order.status.replaceAll("_", " ")} · {formatInr(order.totalPaise)}</p>
+          <p className="text-sm text-steel">{formatWhen(order.createdAt, shop.lang)} · {orderStatusLabel(shop.lang, order.status)} · {formatInr(order.totalPaise)}</p>
         </Link>
       ))}
     </div>

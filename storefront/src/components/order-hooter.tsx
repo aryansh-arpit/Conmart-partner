@@ -15,7 +15,8 @@ import {
   type HooterMemory,
   type TabLock,
 } from "@/lib/hooter-state";
-import { HOOTER_TEXT } from "@/lib/hooter-text";
+import { hooterCopy } from "@/lib/hooter-text";
+import { useLang } from "@/components/language";
 
 export type HooterKind = "warehouse" | "desk" | "rider";
 
@@ -112,6 +113,10 @@ export function OrderHooter({
   openHref: string;
 }) {
   const router = useRouter();
+  const { lang } = useLang();
+  const copy = hooterCopy(lang);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const memoryRef = useRef<HooterMemory>(emptyHooterMemory());
   const cursorRef = useRef<{ sinceId: number; since: string } | null>(null);
@@ -193,7 +198,7 @@ export function OrderHooter({
       lockedRef.current = false;
       setLocked(false);
       if (!titleRef.current) titleRef.current = document.title;
-      document.title = kind === "rider" ? HOOTER_TEXT.titleJob : HOOTER_TEXT.titleOrder;
+      document.title = kind === "rider" ? copyRef.current.titleJob : copyRef.current.titleOrder;
       if (kind === "rider") {
         try {
           navigator.vibrate?.([500, 180, 500, 180, 800]);
@@ -203,8 +208,8 @@ export function OrderHooter({
       }
       if (document.hidden && Notification.permission === "granted") {
         try {
-          new Notification(kind === "rider" ? HOOTER_TEXT.noticeJob : HOOTER_TEXT.noticeOrder, {
-            body: HOOTER_TEXT.noticeBody,
+          new Notification(kind === "rider" ? copyRef.current.noticeJob : copyRef.current.noticeOrder, {
+            body: copyRef.current.noticeBody,
             tag: `conmart-hooter-${kind}`,
           });
         } catch {
@@ -382,8 +387,8 @@ export function OrderHooter({
     .sort((a, b) => b.id - a.id);
   const preview = visible.slice(0, BANNER_PREVIEW);
   const extra = Math.max(0, visible.length - preview.length);
-  const soundLabel = locked ? HOOTER_TEXT.locked : muted ? HOOTER_TEXT.muted : sounding && leader ? HOOTER_TEXT.sounding : HOOTER_TEXT.ready;
-  const powerLabel = locked ? HOOTER_TEXT.unlock : muted ? HOOTER_TEXT.on : HOOTER_TEXT.off;
+  const soundLabel = locked ? copy.locked : muted ? copy.muted : sounding && leader ? copy.sounding : copy.ready;
+  const powerLabel = locked ? copy.unlock : muted ? copy.on : copy.off;
 
   return (
     <div
@@ -419,7 +424,7 @@ export function OrderHooter({
           type="button"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-card font-medium text-ink"
           aria-expanded={menuOpen}
-          aria-label={HOOTER_TEXT.menu}
+          aria-label={copy.menu}
           data-hooter-menu="1"
           onClick={() => setMenuOpen((open) => !open)}
         >
@@ -428,11 +433,11 @@ export function OrderHooter({
         {menuOpen ? (
           <div className="absolute right-2 top-full z-10 mt-1 flex min-w-36 flex-col gap-1 rounded-xl border border-line bg-card p-2 shadow-sm" data-hooter-menu-panel="1">
             <button type="button" className="h-11 rounded-lg px-3 text-left font-medium text-ink" onClick={() => void unlockAudio(true)}>
-              {HOOTER_TEXT.test}
+              {copy.test}
             </button>
             {typeof Notification !== "undefined" && Notification.permission === "default" ? (
               <button type="button" className="h-11 rounded-lg px-3 text-left font-medium text-ink" onClick={() => void Notification.requestPermission()}>
-                {HOOTER_TEXT.notice}
+                {copy.notice}
               </button>
             ) : null}
           </div>
@@ -443,7 +448,7 @@ export function OrderHooter({
           className="mx-auto flex max-h-[min(62dvh,28rem)] w-full max-w-3xl flex-col rounded-xl border border-line border-l-4 border-l-coral bg-card p-3 shadow-sm"
           data-hooter-banner="1"
         >
-          <p className="shrink-0 text-base font-semibold text-ink">{kind === "rider" ? HOOTER_TEXT.newJob : HOOTER_TEXT.newOrder}</p>
+          <p className="shrink-0 text-base font-semibold text-ink">{kind === "rider" ? copy.newJob : copy.newOrder}</p>
           <ul className="mt-2 min-h-0 flex-1 space-y-2 overflow-y-auto" data-hooter-list="1">
             {preview.map((alert) => {
               const remain = alert.offerExpiresAt ? Math.max(0, Math.ceil((Date.parse(alert.offerExpiresAt) - now) / 1000)) : null;
@@ -453,17 +458,17 @@ export function OrderHooter({
                     {alert.orderNumber}
                     {alert.isTest ? (
                       <span className="ml-2 inline-flex rounded border border-line bg-card px-1.5 py-0.5 align-middle text-[11px] font-medium text-steel">
-                        {HOOTER_TEXT.testTag}
+                        {copy.testTag}
                       </span>
                     ) : null}
                     <span className="ml-2 text-sm font-normal text-steel">
-                      {alert.itemCount} {HOOTER_TEXT.item}
+                      {alert.itemCount} {copy.item}
                     </span>
                   </p>
                   <p className="text-sm font-normal text-steel">{alert.city}</p>
                   {remain != null ? (
                     <p className="text-sm font-medium text-ink">
-                      {HOOTER_TEXT.offer} {remain}s
+                      {copy.offer} {remain}s
                     </p>
                   ) : null}
                   <a
@@ -474,7 +479,7 @@ export function OrderHooter({
                       stopSound();
                     }}
                   >
-                    {HOOTER_TEXT.open}
+                    {copy.open}
                   </a>
                 </li>
               );
@@ -482,7 +487,7 @@ export function OrderHooter({
           </ul>
           {extra ? (
             <p className="mt-2 shrink-0 text-sm font-normal text-steel" data-hooter-more="1">
-              +{extra} {HOOTER_TEXT.more}
+              +{extra} {copy.more}
             </p>
           ) : null}
           {sounding ? (
@@ -496,7 +501,7 @@ export function OrderHooter({
                 stopSound();
               }}
             >
-              {HOOTER_TEXT.stop}
+              {copy.stop}
             </button>
           ) : (
             <button
@@ -504,7 +509,7 @@ export function OrderHooter({
               className="mt-3 h-11 w-full shrink-0 rounded-xl border border-line bg-card font-medium text-ink"
               onClick={() => persist(ackAlerts(memoryRef.current, visible.map((alert) => alert.id)))}
             >
-              {HOOTER_TEXT.ack}
+              {copy.ack}
             </button>
           )}
         </div>

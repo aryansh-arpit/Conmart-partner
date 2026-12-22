@@ -145,6 +145,6 @@ test("optional shade picker tells shoppers White is the default and still offers
       onSelect: () => undefined,
     }),
   );
-  assert.match(required, /Select a shade first/);
+  assert.match(required, /Pick a shade first/);
   assert.equal(/Default: White \(optional\)/.test(required), false);
 });

@@ -30,12 +30,12 @@ test("clear cart control markup includes accessible labels and a trash button", 
   assert.match(html, /aria-label="Clear cart"/);
   assert.match(html, /title="Clear cart"/);
   const button = source("src/components/clear-cart.tsx");
-  assert.match(button, /aria-label="Clear cart"/);
-  assert.match(button, /title="Clear cart"/);
+  assert.match(button, /aria-label=\{t\("cart_clear"\)\}/);
+  assert.match(button, /title=\{t\("cart_clear"\)\}/);
   assert.match(button, /shouldShowClearCart\(count\)/);
   assert.match(button, /stopPropagation/);
-  assert.match(button, /Cart cleared/);
-  assert.match(button, />\s*Undo\s*</);
+  assert.match(button, /cart_cleared/);
+  assert.match(button, /cart_undo/);
   assert.match(button, /CART_CLEAR_TOAST_MS/);
 });
 
@@ -46,7 +46,7 @@ test("header, floating PDP cart bar, and cart page render the clear cart control
   assert.match(chrome, /ClearCartButton/);
   assert.match(chrome, /href="\/cart"/);
   assert.match(pdp, /ClearCartButton/);
-  assert.match(pdp, /View Cart/);
+  assert.match(pdp, /pdp_view_cart/);
   assert.match(cartPage, /CartPageHeading/);
 });
 

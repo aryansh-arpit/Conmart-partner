@@ -8,6 +8,7 @@ import { prepareCheckout } from "@/lib/checkout";
 import { getSqlite } from "@/lib/db";
 import { paymentFlags } from "@/lib/phase23-read";
 import { t } from "@/lib/i18n";
+import { translateFlash } from "@/lib/i18n/flash";
 import { formatInr } from "@/lib/money";
 import { shopContext } from "@/lib/shop-context";
 
@@ -30,7 +31,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       <div className="mx-auto max-w-md space-y-3">
         <CheckoutSignals valuePaise={valuePaise} items={checkoutItems} />
         <h1 className="display text-4xl">{t(shop.lang, "checkout_title")}</h1>
-        <p className="text-sm text-steel">Order place karne ke liye mobile number se login karein.</p>
+        <p className="text-sm text-steel">{t(shop.lang, "checkout_login")}</p>
         <CustomerLogin next={next} />
       </div>
     );
@@ -43,13 +44,13 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         {slots.length ? (
           <form className="mb-3 flex flex-wrap items-end gap-2" method="get">
             {coupon ? <input type="hidden" name="coupon" value={coupon} /> : null}
-            <label className="text-sm font-semibold">Delivery slot
+            <label className="text-sm font-semibold">{t(shop.lang, "delivery_slot")}
               <select name="slot" defaultValue={slot} className="mt-1 h-11 rounded-lg border border-line px-2 font-normal">
-                <option value="">Standard</option>
+                <option value="">{t(shop.lang, "slot_standard")}</option>
                 {slots.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.start}–{item.end}{item.fee ? ` · +${formatInr(item.fee)}` : ""}</option>)}
               </select>
             </label>
-            <button className="h-11 rounded-lg border border-line px-3 text-sm font-semibold">Update fee</button>
+            <button className="h-11 rounded-lg border border-line px-3 text-sm font-semibold">{t(shop.lang, "update_fee")}</button>
           </form>
         ) : null}
         <CheckoutForm
@@ -83,14 +84,14 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           slotId={slot}
           pincode={shop.pin?.status === "ok" ? shop.pin.code : ""}
           ordersOpen={ordersAccepted()}
-          closedMessage={ORDERS_CLOSED_MESSAGE}
+          closedMessage={translateFlash(shop.lang, ORDERS_CLOSED_MESSAGE)}
         />
       </div>
       <aside className="order-1 h-fit space-y-2 rounded-2xl border border-line bg-white p-4 md:order-2">
         {shop.lines.map((line) => (
           <div key={line.itemId} className="text-sm">
             <p className="flex justify-between gap-3"><span>{line.qty} × {line.name}</span><span>{formatInr(line.unitPaise * line.qty)}</span></p>
-            {line.shadeCode ? <p className="flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />Shade: {line.shadeCode} {line.shadeName}</p> : line.shadePicker ? <p className="text-[12.5px] text-steel">Default: White{line.shadeRequired ? "" : " (optional)"}</p> : null}
+            {line.shadeCode ? <p className="flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />{t(shop.lang, "cart_shade")} {line.shadeCode} {line.shadeName}</p> : line.shadePicker ? <p className="text-[12.5px] text-steel">{line.shadeRequired ? t(shop.lang, "shade_select") : t(shop.lang, "shade_default")}</p> : null}
           </div>
         ))}
         {preview.ok ? (
@@ -98,9 +99,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
             <MoneyRow label={t(shop.lang, "delivery")} value={formatInr(preview.quote.deliveryPaise)} />
             <MoneyRow label={t(shop.lang, "discount")} value={formatInr(preview.quote.discountPaise)} />
             <MoneyRow label={t(shop.lang, "total")} value={formatInr(preview.quote.totalPaise)} />
-            <p className="text-xs text-steel">{t(shop.lang, "tax_note")} GST {formatInr(preview.quote.taxPaise)} included.</p>
+            <p className="text-xs text-steel">{t(shop.lang, "tax_note")} {t(shop.lang, "gst_included", { amount: formatInr(preview.quote.taxPaise) })}</p>
           </>
-        ) : <p className="text-sm text-bad">{preview.error || "Add a serviceable pincode and at least one item."}</p>}
+        ) : <p className="text-sm text-bad">{preview.error ? translateFlash(shop.lang, preview.error) : t(shop.lang, "checkout_need_pin")}</p>}
       </aside>
     </div>
   );

@@ -1,3 +1,6 @@
+import { t, type Lang } from "../i18n";
+import type { MessageKey } from "../i18n/en";
+
 export class OpsError extends Error {
   code: string;
 
@@ -8,101 +11,60 @@ export class OpsError extends Error {
   }
 }
 
-export function opsErrorText(code: string | undefined): string {
-  switch (code) {
-    case "bad_pin":
-      return "PIN galat hai.";
-    case "locked":
-      return "Bahut galat koshish. 15 minute baad try karo.";
-    case "inactive":
-      return "Yeh staff ID band hai.";
-    case "no_warehouse":
-      return "Is ID par koi warehouse nahi hai.";
-    case "rate":
-      return "Thodi der ruk ke try karo.";
-    case "not_allowed":
-      return "Yeh kaam aapke role mein nahi hai.";
-    case "warehouse":
-      return "Yeh doosre warehouse ka record hai.";
-    case "status":
-      return "Yeh GRN ab change nahi ho sakta.";
-    case "empty":
-      return "Pehle ek line add karo.";
-    case "qty":
-      return "Quantity number mein daalo.";
-    case "supplier":
-      return "Supplier chuno, aur PO usi supplier ka ho.";
-    case "location":
-      return "Location is warehouse ki nahi hai.";
-    case "reason":
-      return "Reject ka reason likho.";
-    case "scan":
-      return "Barcode nahi mila.";
-    case "missing":
-      return "Record nahi mila.";
-    case "photo":
-      return "Photo JPG, PNG ya WEBP honi chahiye, 4 MB se chhoti.";
-    case "idle":
-      return "Screen band thi. Dubara PIN daalo.";
-    case "code_taken":
-      return "Yeh code pehle se hai.";
-    case "pin_mismatch":
-      return "Dono PIN same nahi hain.";
-    case "pin_format":
-      return "PIN 4 se 6 digit ka hona chahiye.";
-    case "last_manager":
-      return "Aakhri manager ko hata nahi sakte.";
-    case "self":
-      return "Apna ID band nahi kar sakte.";
-    case "name":
-      return "Naam likho.";
-    case "code":
-      return "Code 2 se 16 letters, numbers, ya dash.";
-    case "city":
-      return "City chuno.";
-    case "no_store":
-      return "Is warehouse se koi store linked nahi hai. Manager admin mein store link kare.";
-    case "store_taken":
-      return "Yeh store pehle se doosre warehouse se linked hai.";
-    case "no_orders":
-      return "Pehle kam se kam ek order chuno.";
-    case "order_status":
-      return "Yeh order ab is step ke liye ready nahi hai.";
-    case "unpaid":
-      return "Online payment abhi pending hai. Paid hone ke baad pick karo.";
-    case "bin":
-      return "Yeh bin is warehouse mein nahi mila.";
-    case "bin_stock":
-      return "Is bin mein itna stock system mein nahi hai. Doosra bin scan karo ya short mark karo.";
-    case "product_mismatch":
-      return "Galat item scan hua. Sahi item uthao.";
-    case "scan_needed":
-      return "Pehle bin aur item scan karo, ya haath se confirm tick karo.";
-    case "short_reason":
-      return "Short ka reason chuno.";
-    case "not_picked":
-      return "Sab lines pick ya short honi chahiye.";
-    case "nothing_picked":
-      return "Is order mein kuch bhi pick nahi hua. Supervisor se baat karo.";
-    case "short_ack":
-      return "Short items dekh ke tick karo.";
-    case "weight":
-      return "Weight kg mein sahi daalo.";
-    case "driver":
-      return "Driver ka naam likho.";
-    case "phone":
-      return "Phone 10 digit ka daalo.";
-    case "vehicle":
-      return "Gaadi number sahi daalo.";
-    case "same_warehouse":
-      return "Doosra warehouse chuno.";
-    case "available":
-      return "Itna stock free nahi hai (kuch orders ke liye reserved hai).";
-    case "variance_reason":
-      return "Kam maal aaya hai to reason likho.";
-    case "negative":
-      return "Stock kam pad raha hai. Location check karo.";
-    default:
-      return code ? "Kuch gadbad hai. Phir try karo." : "";
-  }
+const OPS_ERROR_KEYS: Record<string, MessageKey> = {
+  bad_pin: "ops_err_bad_pin",
+  locked: "ops_err_locked",
+  inactive: "ops_err_inactive",
+  no_warehouse: "ops_err_no_warehouse",
+  rate: "ops_err_rate",
+  not_allowed: "ops_err_not_allowed",
+  warehouse: "ops_err_warehouse",
+  status: "ops_err_status",
+  empty: "ops_err_empty",
+  qty: "ops_err_qty",
+  supplier: "ops_err_supplier",
+  location: "ops_err_location",
+  reason: "ops_err_reason",
+  scan: "ops_err_scan",
+  missing: "ops_err_missing",
+  photo: "ops_err_photo",
+  idle: "ops_err_idle",
+  code_taken: "ops_err_code_taken",
+  pin_mismatch: "ops_err_pin_mismatch",
+  pin_format: "ops_err_pin_format",
+  last_manager: "ops_err_last_manager",
+  self: "ops_err_self",
+  name: "ops_err_name",
+  code: "ops_err_code",
+  city: "ops_err_city",
+  no_store: "ops_err_no_store",
+  store_taken: "ops_err_store_taken",
+  no_orders: "ops_err_no_orders",
+  order_status: "ops_err_order_status",
+  unpaid: "ops_err_unpaid",
+  bin: "ops_err_bin",
+  bin_stock: "ops_err_bin_stock",
+  product_mismatch: "ops_err_product_mismatch",
+  scan_needed: "ops_err_scan_needed",
+  short_reason: "ops_err_short_reason",
+  not_picked: "ops_err_not_picked",
+  nothing_picked: "ops_err_nothing_picked",
+  short_ack: "ops_err_short_ack",
+  weight: "ops_err_weight",
+  driver: "ops_err_driver",
+  phone: "ops_err_phone",
+  vehicle: "ops_err_vehicle",
+  same_warehouse: "ops_err_same_warehouse",
+  available: "ops_err_available",
+  variance_reason: "ops_err_variance_reason",
+  negative: "ops_err_negative",
+  failed: "ops_err_failed",
+};
+
+/** Default stays Hinglish so existing ops screens keep today's wording until a language cookie is set. */
+export function opsErrorText(code: string | undefined, lang: Lang = "hinglish"): string {
+  if (!code) return "";
+  const key = OPS_ERROR_KEYS[code];
+  if (key) return t(lang, key);
+  return t(lang, "ops_err_failed");
 }

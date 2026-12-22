@@ -1,11 +1,14 @@
 "use client";
 
+import { useLang } from "@/components/language";
+
 /** Toggles every checkbox with the given name inside the closest form. */
-export function SelectAll({ name, label = "Sab chuno" }: { name: string; label?: string }) {
+export function SelectAll({ name, label }: { name: string; label?: string }) {
+  const { t } = useLang();
   return (
     <button
       type="button"
-      className="inline-flex min-h-14 items-center rounded-2xl border-2 border-black bg-white px-4 text-xl font-bold"
+      className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 text-base font-medium"
       onClick={(event) => {
         const form = event.currentTarget.closest("form");
         if (!form) return;
@@ -14,7 +17,7 @@ export function SelectAll({ name, label = "Sab chuno" }: { name: string; label?:
         for (const box of boxes) box.checked = next;
       }}
     >
-      {label}
+      {label || t("ops_select_all")}
     </button>
   );
 }

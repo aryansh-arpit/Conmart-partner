@@ -504,9 +504,11 @@ test("rendered rider jobs show the cancelled text after accept and cancel", asyn
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
   assert.equal(phase.cancelOrderRecord(orderId, "owner@conmart.in", "Customer changed the site").ok, true);
   const jobs = delivery.listRiderJobs(rider.id).filter((job) => job.id === orderId);
-  const html = renderToStaticMarkup(createElement(RiderAssignedJobs, { jobs }));
+  const html = renderToStaticMarkup(createElement(RiderAssignedJobs, { jobs, lang: "hinglish" }));
   assert.match(html, /CM-CAN-SHOW/);
   assert.match(html, new RegExp(HOOTER_TEXT.cancelled));
+  const hindi = renderToStaticMarkup(createElement(RiderAssignedJobs, { jobs, lang: "hi" }));
+  assert.match(hindi, /ऑर्डर रद्द हो गया/);
   assert.equal(html.includes(">Accept<"), false);
   assert.equal(html.includes("At warehouse"), false);
   assert.equal(html.includes("Mark failed"), false);

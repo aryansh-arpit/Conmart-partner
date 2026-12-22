@@ -6,6 +6,7 @@ import { StorefrontImage } from "@/components/storefront-image";
 import { formatInr } from "@/lib/money";
 import { findGroupMember, groupOptionAvailable, groupSiblingHrefs, type ProductGroupView } from "@/lib/product-group-view";
 import { visualSwatch } from "@/lib/pdp-variants";
+import { useLang } from "@/components/language";
 
 function axisKind(axis: string): "pill" | "finish" | "colour" | "light" {
   const key = axis.toLowerCase();
@@ -16,6 +17,7 @@ function axisKind(axis: string): "pill" | "finish" | "colour" | "light" {
 }
 
 export function ProductGroupSelector({ group, currentProductId }: { group: ProductGroupView; currentProductId: number }) {
+  const { t } = useLang();
   const router = useRouter();
   const current = group.members.find((member) => member.productId === currentProductId) || group.members[0];
   const [query, setQuery] = useState("");
@@ -53,13 +55,13 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
         return (
           <section key={axis}>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-extrabold">
+              <p className="text-sm font-semibold">
                 {axis}: <span className="font-semibold text-navy">{pendingValue || selected[axis] || values[0]}</span>
-                {pendingValue ? <span className="ml-2 text-[11px] font-semibold text-steel">Updating…</span> : null}
+                {pendingValue ? <span className="ml-2 text-[11px] font-semibold text-steel">{t("updating")}</span> : null}
               </p>
               {kind === "colour" && values.length > 12 ? (
                 <button type="button" className="text-xs font-semibold text-navy" onClick={() => setSheet(axis)}>
-                  Search shades
+                  {t("shade_search")}
                 </button>
               ) : null}
             </div>
@@ -100,7 +102,7 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
                     <span>
                       <span className="block">{value}</span>
                       {member && kind !== "pill" ? <span className="block text-[11px] font-medium text-steel">{formatInr(member.pricePaise)}</span> : null}
-                      {waiting ? <span className="block text-[11px] font-medium text-navy">Loading…</span> : out ? <span className="block text-[11px] text-steel">Out of stock</span> : null}
+                      {waiting ? <span className="block text-[11px] font-medium text-navy">{t("loading")}</span> : out ? <span className="block text-[11px] text-steel">{t("out_of_stock")}</span> : null}
                     </span>
                   </button>
                 );
@@ -108,9 +110,9 @@ export function ProductGroupSelector({ group, currentProductId }: { group: Produ
             </div>
             {sheet === axis ? (
               <div className="mt-2 rounded-[12px] border border-line bg-white p-3">
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search shade name or code" className="h-11 w-full rounded-lg border border-line px-3" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("shade_search_ph")} className="h-11 w-full rounded-lg border border-line px-3" />
                 <button type="button" className="mt-2 text-sm font-semibold text-navy" onClick={() => setSheet(null)}>
-                  Close
+                  {t("nav_close")}
                 </button>
               </div>
             ) : null}

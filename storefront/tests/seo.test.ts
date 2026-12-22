@@ -412,7 +412,8 @@ test("homepage calculator hides TMT and tile tabs", () => {
 
 test("homepage source renders one Lucknow h1 and category alts", () => {
   const page = fs.readFileSync(path.join(process.cwd(), "src/app/(shop)/page.tsx"), "utf8");
-  assert.match(page, /<h1[^>]*>Construction Materials Delivered to Your Site in Lucknow<\/h1>/);
+  assert.match(page, /<h1[^>]*>Construction Materials Delivered to Your Site in Lucknow<\/h1>|<Tx k="home_h1" \/>/);
+  assert.equal(HOME_TITLE.includes("Lucknow"), true);
   assert.match(page, /alt=\{category\.name\}/);
   assert.match(page, /websiteJsonLd/);
   const layout = fs.readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");

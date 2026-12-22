@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { AnalyticsRoot } from "@/components/analytics";
 import { IntentCapture } from "@/components/commerce-events";
+import { HtmlLang, LanguageProvider } from "@/components/language";
 import { ShopChrome, type PinSummary } from "@/components/shop-chrome";
+import { ShopFooter } from "@/components/shop-footer";
 import { analyticsIdsFromEnv } from "@/lib/analytics";
 import { cityProfile } from "@/lib/city-ui";
 import { shopContext } from "@/lib/shop-context";
@@ -15,7 +16,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
     return (
       <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-4 py-10">
         <p className="display text-4xl text-navy">Conmart</p>
-        <h1 className="mt-2 text-2xl font-extrabold">We'll be back soon</h1>
+        <h1 className="mt-2 text-2xl font-semibold">We'll be back soon</h1>
         <p className="mt-3 text-sm leading-6">{maintenance.message}</p>
       </main>
     );
@@ -28,39 +29,20 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
     : null;
   const analyticsIds = analyticsIdsFromEnv();
   return (
-    <>
+    <LanguageProvider lang={shop.lang} scope="shop">
+    <HtmlLang lang={shop.lang} />
     <ShopChrome
       city={city}
       pin={pin}
       count={shop.count}
       loggedIn={Boolean(shop.customer)}
       categories={shop.categories.map((category) => ({ slug: category.slug, name: category.name }))}
-      footer={
-        <footer className="cm-foot border-t border-line text-sm text-steel">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-lg font-extrabold text-ink">Conmart</p>
-              <p>Genuine brands · GST invoice · Site delivery</p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Link href="/policies/privacy">Privacy</Link>
-              <Link href="/policies/terms">Terms</Link>
-              <Link href="/policies/refunds">Refunds</Link>
-              <Link href="/policies/shipping">Delivery</Link>
-              <Link href="/policies/about">About</Link>
-              <Link href="/policies/contact">Contact</Link>
-              <Link href="/image-credits">Image credits</Link>
-              <a href={`tel:${shop.settings.phone}`}>Contact</a>
-            </div>
-          </div>
-          <p className="mt-4 border-t border-line pt-3">© {new Date().getFullYear()} Conmart — Material, considered. {city.name}.</p>
-        </footer>
-      }
+      footer={<ShopFooter phone={shop.settings.phone} cityName={city.name} year={new Date().getFullYear()} />}
     >
       {children}
     </ShopChrome>
     <IntentCapture />
     <AnalyticsRoot ids={analyticsIds} />
-    </>
+    </LanguageProvider>
   );
 }

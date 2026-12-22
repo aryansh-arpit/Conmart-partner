@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Tx } from "@/components/language";
 import { ProductCard } from "@/components/product-card";
 import type { ListingItem } from "@/lib/listing";
 
@@ -11,7 +12,7 @@ export function HomeShelf({
   layout = "shelf",
   testId,
 }: {
-  title: string;
+  title: React.ReactNode;
   href: string;
   products: ListingItem[];
   cart: Map<number, { qty: number; itemId: number }>;
@@ -23,8 +24,8 @@ export function HomeShelf({
   return (
     <section className="mt-5" data-home-shelf={testId}>
       <div className="mb-3 flex items-end justify-between gap-3">
-        <h2 className="text-lg font-extrabold md:text-xl">{title}</h2>
-        <Link href={href} className="shrink-0 text-sm font-bold text-coral-dk">View all →</Link>
+        <h2 className="text-lg font-semibold md:text-xl">{title}</h2>
+        <Link href={href} className="shrink-0 text-sm font-medium text-coral-dk"><Tx k="view_all" /></Link>
       </div>
       <div className={layout === "grid" ? "cm-product-grid" : "cm-home-shelf"}>
         {products.map((product, index) => (

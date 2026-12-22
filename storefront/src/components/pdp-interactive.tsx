@@ -22,6 +22,7 @@ import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
 import { ShadePicker, type SelectedShade } from "@/components/shade-picker";
 import type { ShadeCard } from "@/lib/paint-shades";
+import { useLang } from "@/components/language";
 
 export type PdpCartLine = { variantId: number; itemId: number; qty: number; unitPaise: number; shadeCode?: string };
 
@@ -70,6 +71,7 @@ export function PdpInteractive({
   productUrl: string;
   children?: ReactNode;
 }) {
+  const { t } = useLang();
   const custom = listing === "custom";
   const axes = useMemo(() => groupVariantAxes(variants), [variants]);
   const gallery = useMemo(
@@ -119,28 +121,28 @@ export function PdpInteractive({
         <PdpGallery images={gallery} alt={name} index={imageIndex} onIndexChange={setImageIndex} />
         <div>
           <Link href={categorySlug ? `/c/${categorySlug}` : "/"} className="text-sm font-semibold text-navy">
-            ← {categoryName || "Shop"}
+            {categoryName ? <>← {categoryName}</> : t("pdp_shop")}
           </Link>
           <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
-            <h1 className="text-[22px] font-extrabold leading-tight md:text-4xl">{name}</h1>
+            <h1 className="text-[22px] font-semibold leading-tight md:text-4xl">{name}</h1>
             {wa ? (
               <a href={wa} className="text-sm font-semibold text-navy" data-pdp-whatsapp-title>
-                Ask on WhatsApp
+                {t("pdp_whatsapp")}
               </a>
             ) : null}
           </div>
           {variant && !custom ? (
             <div className="mt-2" data-pdp-price={variant.pricePaise} data-pdp-sku={variant.sku} data-pdp-stock={variant.qty} data-pdp-variant={variant.id}>
-              <p className="flex flex-wrap items-baseline gap-2 text-xl font-extrabold">
+              <p className="flex flex-wrap items-baseline gap-2 text-xl font-semibold">
                 {variant.comparePaise && variant.comparePaise > variant.pricePaise ? (
                   <span className="text-sm font-medium text-[#9A9E9B] line-through">{formatInr(variant.comparePaise)}</span>
                 ) : null}
                 <span>{formatInr(shadePrice)}</span>
-                {savings > 0 ? <span className="rounded-md bg-navy px-1.5 py-0.5 text-[11px] font-extrabold text-white">{savings}% OFF</span> : null}
-                <span className="text-[12px] font-semibold text-steel">Incl. of all GST</span>
+                {savings > 0 ? <span className="rounded-md bg-navy px-1.5 py-0.5 text-[11px] font-semibold text-white">{t("pct_off", { n: savings })}</span> : null}
+                <span className="text-[12px] font-semibold text-steel">{t("pdp_gst")}</span>
               </p>
               <p className="mt-1 text-[12.5px] text-steel">
-                SKU {variant.sku || "—"} · {variant.qty > 0 ? `In stock (${variant.qty})` : "Out of Stock"}
+                {t("pdp_sku")} {variant.sku || "—"} · {variant.qty > 0 ? t("pdp_in_stock_n", { n: variant.qty }) : t("out_of_stock_badge")}
               </p>
             </div>
           ) : null}
@@ -160,7 +162,7 @@ export function PdpInteractive({
           qty={line?.qty || 0}
           pricePaise={shadePrice}
           cartTotalPaise={cartTotalPaise}
-          summary={shade ? `${shade.shadeCode} ${shade.shadeName}` : shadePicker && !shadeRequired ? "Default: White (optional)" : optionSummary}
+          summary={shade ? `${shade.shadeCode} ${shade.shadeName}` : shadePicker && !shadeRequired ? t("shade_default") : optionSummary}
           outOfStock={variant.qty <= 0}
           shade={shade}
           needsShade={needsShade}

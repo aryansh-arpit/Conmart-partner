@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLang } from "@/components/language";
+import type { MessageKey } from "@/lib/i18n";
 
 type Line = {
   id: number;
@@ -19,7 +21,15 @@ type Reason = { code: string; label: string };
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "Del"];
 
+const SHORT_KEY: Record<string, MessageKey> = {
+  not_found: "ops_short_not_found",
+  damaged: "ops_short_damaged",
+  less_qty: "ops_short_less",
+  other: "ops_short_other",
+};
+
 export function PickScanner({ line, reasons, action }: { line: Line; reasons: Reason[]; action: (formData: FormData) => void | Promise<void> }) {
+  const { t } = useLang();
   const binRef = useRef<HTMLInputElement>(null);
   const itemRef = useRef<HTMLInputElement>(null);
   const [bin, setBin] = useState("");
@@ -28,7 +38,7 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
   const [manual, setManual] = useState(false);
   const [qty, setQty] = useState(String(line.qtyRequired));
   const [reason, setReason] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState<"checking" | "ok" | "bad" | "net" | "">("");
 
   const binOk = bin ? bin.toUpperCase() === line.locationCode.toUpperCase() : null;
   const qtyNum = Number(qty) || 0;
@@ -42,7 +52,7 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
   async function checkItem(code: string) {
     setItem(code);
     setItemOk(null);
-    setNote("Item check ho raha hai…");
+    setNote("checking");
     try {
       const response = await fetch(`/api/ops/scan?code=${encodeURIComponent(code)}`, { headers: { accept: "application/json" } });
       if (response.status === 401) {
@@ -52,10 +62,10 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
       const data = (await response.json()) as { ok?: boolean; productId?: number; variantId?: number | null };
       const match = Boolean(data.ok && (data.variantId === line.variantId || (data.variantId == null && data.productId === line.productId)));
       setItemOk(match);
-      setNote(match ? "Sahi item." : "Galat item. Dobara scan karo.");
+      setNote(match ? "ok" : "bad");
       if (!match) setItem("");
     } catch {
-      setNote("Network nahi mila. Dobara scan karo.");
+      setNote("net");
       setItem("");
     }
   }
@@ -70,9 +80,10 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
   }
 
   const ready = qtyNum > 0 && (manual || (bin && itemOk)) && (!short || reason);
+  const noteText = note === "checking" ? t("ops_checking_item") : note === "ok" ? t("ops_item_ok") : note === "bad" ? t("ops_item_bad") : note === "net" ? t("ops_no_net") : "";
 
   return (
-    <form action={action} className="space-y-3 rounded-2xl border-2 border-black bg-white p-3">
+    <form action={action} className="space-y-3 rounded-xl border border-line bg-white p-3">
       <input type="hidden" name="lineId" value={line.id} />
       <input type="hidden" name="pickListId" value={line.pickListId} />
       <input type="hidden" name="binCode" value={bin} />
@@ -81,28 +92,28 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
       <input type="hidden" name="qty" value={qtyNum} />
       <input type="hidden" name="shortReason" value={short ? reason : ""} />
       <div className="grid grid-cols-[auto_1fr] items-center gap-3">
-        <div className="rounded-2xl bg-[#0c3d3b] px-4 py-3 text-center text-white">
-          <p className="text-base font-bold leading-none">BIN</p>
-          <p className="text-4xl font-extrabold leading-tight">{line.locationCode || "?"}</p>
+        <div className="rounded-xl bg-navy px-4 py-3 text-center text-white">
+          <p className="text-base font-medium leading-none">{t("ops_bin")}</p>
+          <p className="text-4xl font-semibold leading-tight">{line.locationCode || "?"}</p>
         </div>
         <div>
-          <p className="text-2xl font-extrabold leading-tight">{line.productName}</p>
-          <p className="text-lg font-semibold">
-            {line.sku || line.variantName} · uthao <span className="text-2xl font-extrabold">{line.qtyRequired}</span> {line.unit}
+          <p className="text-xl font-semibold leading-tight">{line.productName}</p>
+          <p className="text-base">
+            {line.sku || line.variantName} · {t("ops_pick_qty", { n: line.qtyRequired })} {line.unit}
           </p>
         </div>
       </div>
-      {!line.locationCode ? <p className="text-lg font-bold text-[#9d2c1a]">System mein bin nahi mila. Jis bin se uthao woh scan karo.</p> : null}
+      {!line.locationCode ? <p className="text-base font-medium text-bad">{t("ops_no_sys_bin")}</p> : null}
 
-      <label className="block text-lg font-bold">
-        1. Bin scan {binOk === true ? "✓" : binOk === false ? "· alag bin (system check karega)" : ""}
+      <label className="block text-base font-medium">
+        {t("ops_scan_bin")} {binOk === true ? "✓" : binOk === false ? `· ${t("ops_other_bin")}` : ""}
         <input
           ref={binRef}
-          aria-label="Bin scan"
+          aria-label={t("ops_scan_bin")}
           defaultValue=""
           autoCapitalize="characters"
           autoComplete="off"
-          className="ops-wedge mt-1 h-14 w-full rounded-2xl border-2 border-black px-4 text-2xl font-bold uppercase"
+          className="ops-wedge mt-1 h-11 w-full rounded-xl border border-line px-4 text-base font-medium uppercase"
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
@@ -113,14 +124,14 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
           }}
         />
       </label>
-      <label className="block text-lg font-bold">
-        2. Item barcode {itemOk === true ? "✓" : ""}
+      <label className="block text-base font-medium">
+        {t("ops_scan_item")} {itemOk === true ? "✓" : ""}
         <input
           ref={itemRef}
-          aria-label="Item scan"
+          aria-label={t("ops_scan_item")}
           autoComplete="off"
           autoCapitalize="off"
-          className="ops-wedge mt-1 h-14 w-full rounded-2xl border-2 border-black px-4 text-2xl font-bold"
+          className="ops-wedge mt-1 h-11 w-full rounded-xl border border-line px-4 text-base font-medium"
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
@@ -129,28 +140,28 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
           }}
         />
       </label>
-      {note ? <p className={`text-lg font-bold ${itemOk === false ? "text-[#9d2c1a]" : ""}`}>{note}</p> : null}
-      <label className="flex min-h-14 items-center gap-3 text-lg font-bold">
+      {noteText ? <p className={`text-base font-medium ${itemOk === false ? "text-bad" : ""}`}>{noteText}</p> : null}
+      <label className="flex min-h-11 items-center gap-3 text-base font-medium">
         <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)} className="h-7 w-7" />
-        Barcode nahi hai — maine sahi bin aur item dekh liya
+        {t("ops_hand_ok")}
       </label>
 
       <div>
-        <p className="text-lg font-bold">3. Kitna uthaya</p>
-        <p className="text-5xl font-extrabold">
-          {qtyNum} <span className="text-2xl">/ {line.qtyRequired}</span>
+        <p className="text-base font-medium">{t("ops_how_many")}</p>
+        <p className="text-4xl font-semibold">
+          {qtyNum} <span className="text-xl">/ {line.qtyRequired}</span>
         </p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {KEYS.map((key) => (
-            <button key={key} type="button" onClick={() => press(key)} className="h-14 rounded-2xl border-2 border-black bg-white text-2xl font-extrabold">
-              {key}
+            <button key={key} type="button" onClick={() => press(key)} className="h-11 rounded-xl border border-line bg-white text-xl font-semibold">
+              {key === "C" ? t("ops_key_clear") : key === "Del" ? t("ops_key_del") : key}
             </button>
           ))}
         </div>
       </div>
       {short ? (
         <fieldset className="space-y-2">
-          <legend className="text-lg font-bold">Kam kyun hai?</legend>
+          <legend className="text-base font-medium">{t("ops_why_short")}</legend>
           <div className="grid grid-cols-2 gap-2">
             {reasons.map((item) => (
               <button
@@ -158,16 +169,16 @@ export function PickScanner({ line, reasons, action }: { line: Line; reasons: Re
                 type="button"
                 aria-pressed={reason === item.code}
                 onClick={() => setReason(item.code)}
-                className={`min-h-14 rounded-2xl border-2 px-2 text-lg font-bold ${reason === item.code ? "border-[#0c3d3b] bg-[#e7f3f2]" : "border-black bg-white"}`}
+                className={`min-h-11 rounded-xl border px-2 text-base font-medium ${reason === item.code ? "border-navy bg-[#e7f3f2]" : "border-line bg-white"}`}
               >
-                {item.label}
+                {SHORT_KEY[item.code] ? t(SHORT_KEY[item.code]) : item.label}
               </button>
             ))}
           </div>
         </fieldset>
       ) : null}
-      <button disabled={!ready} className="inline-flex h-16 w-full items-center justify-center rounded-2xl border-2 border-[#0c3d3b] bg-[#0c3d3b] text-2xl font-bold text-white disabled:opacity-40">
-        {short ? "Short confirm" : "Pick confirm"}
+      <button disabled={!ready} className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-navy bg-navy text-base font-medium text-white disabled:opacity-40">
+        {short ? t("ops_short_confirm") : t("ops_pick_confirm")}
       </button>
     </form>
   );

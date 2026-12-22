@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useLang } from "@/components/language";
 import { keepSearchFocus, useMobileSearch } from "@/components/mobile-search-mode";
 import { ProductCard } from "@/components/product-card";
 import { SearchCategoryChips } from "@/components/search-category-chips";
@@ -31,6 +32,7 @@ function cardsFromSuggest(products: SuggestProduct[]): ListingCard[] {
 }
 
 export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: boolean; citySlug: string; onOpenChange?: (open: boolean) => void }) {
+  const { t } = useLang();
   const router = useRouter();
   const pathname = usePathname();
   const searchUi = useMobileSearch();
@@ -40,7 +42,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
   const blurTimer = useRef(0);
   const listId = useId();
   const [value, setValue] = useState("");
-  const [placeholder, setPlaceholder] = useState("Search for cement");
+  const [placeholder, setPlaceholder] = useState(() => t("search_for", { word: "cement" }));
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [session, setSession] = useState(false);
@@ -59,14 +61,14 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     let deleting = false;
     let timer = 0;
     const tick = () => {
-      const full = `Search for ${WORDS[word]}`;
+      const full = t("search_for", { word: WORDS[word] });
       count = deleting ? count - 1 : count + 1;
-      setPlaceholder(full.slice(0, Math.max(11, count)));
+      setPlaceholder(full.slice(0, Math.max(1, count)));
       let delay = deleting ? 45 : 90;
       if (!deleting && count >= full.length) {
         delay = 1400;
         deleting = true;
-      } else if (deleting && count <= 11) {
+      } else if (deleting && count <= 1) {
         deleting = false;
         word = (word + 1) % WORDS.length;
         delay = 300;
@@ -75,7 +77,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     };
     timer = window.setTimeout(tick, 400);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -198,7 +200,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
     <div ref={root} className={`relative z-50 ${compact ? "" : "min-w-0 flex-1"}`} data-global-search={compact ? "compact" : "desktop"}>
       <form action={categorySlug ? `/c/${categorySlug}` : "/search"} className={`flex items-center bg-paper ${compact ? "h-12 rounded-xl border border-line" : "h-[46px] rounded-xl border-[1.5px] border-line focus-within:border-coral focus-within:shadow-[0_0_0_4px_rgba(228,91,60,.12)]"} ${pinned ? "rounded-none border-x-0 border-t-0 bg-white" : ""}`}>
         {pinned ? (
-          <button type="button" aria-label={searchPage ? "Back" : "Close search"} className="grid h-11 w-11 shrink-0 place-items-center text-xl font-semibold text-navy" onPointerDown={keepSearchFocus} onClick={exitSearch}>
+          <button type="button" aria-label={searchPage ? t("nav_back") : t("search_close")} className="grid h-11 w-11 shrink-0 place-items-center text-xl font-semibold text-navy" onPointerDown={keepSearchFocus} onClick={exitSearch}>
             {"<"}
           </button>
         ) : null}
@@ -211,7 +213,7 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
           aria-controls={listId}
           aria-autocomplete="list"
           autoComplete="off"
-          aria-label="Search"
+          aria-label={t("nav_search")}
           placeholder={placeholder}
           data-global-search-input={compact ? "1" : undefined}
           onChange={(event) => setValue(event.target.value)}
@@ -231,11 +233,11 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
           className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-[#8C918D]"
         />
         {compact && value ? (
-          <button type="button" aria-label="Clear search" className="grid h-11 w-11 place-items-center text-xl text-steel" onPointerDown={keepSearchFocus} onClick={() => { setValue(""); setOpen(false); inputRef.current?.focus(); }}>
+          <button type="button" aria-label={t("search_clear")} className="grid h-11 w-11 place-items-center text-xl text-steel" onPointerDown={keepSearchFocus} onClick={() => { setValue(""); setOpen(false); inputRef.current?.focus(); }}>
             ×
           </button>
-        ) : compact && !pinned ? <a href="/search" aria-label="Filter" className="grid h-11 w-11 place-items-center text-steel">☰</a> : null}
-        {pinned ? null : <button aria-label="Search" className="grid h-11 w-11 place-items-center text-steel">⌕</button>}
+        ) : compact && !pinned ? <a href="/search" aria-label={t("nav_filter")} className="grid h-11 w-11 place-items-center text-steel">☰</a> : null}
+        {pinned ? null : <button aria-label={t("search_button")} className="grid h-11 w-11 place-items-center text-steel">⌕</button>}
       </form>
       {showMobileResults ? (
         <div id={listId} role="listbox" data-mobile-search-results="global" className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto bg-paper px-3 pb-6 pt-2" style={{ top: "calc(52px + env(safe-area-inset-top, 0px))" }}>
@@ -249,10 +251,10 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
               ))}
             </div>
           ) : (
-            <p className="px-1 py-2 text-sm text-steel">No matches for “{value.trim()}”.</p>
+            <p className="px-1 py-2 text-sm text-steel">{t("search_no_matches", { q: value.trim() })}</p>
           )}
-          <button type="button" role="option" aria-selected={active === options.length - 1} onPointerDown={keepSearchFocus} onClick={() => go(categorySlug ? `/c/${categorySlug}?q=${encodeURIComponent(value.trim())}` : `/search?q=${encodeURIComponent(value.trim())}`)} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl bg-white px-3 text-sm font-bold text-coral-dk">
-            See all results for “{value.trim()}”
+          <button type="button" role="option" aria-selected={active === options.length - 1} onPointerDown={keepSearchFocus} onClick={() => go(categorySlug ? `/c/${categorySlug}?q=${encodeURIComponent(value.trim())}` : `/search?q=${encodeURIComponent(value.trim())}`)} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl bg-white px-3 text-sm font-medium text-coral-dk">
+            {t("search_see_all", { q: value.trim() })}
           </button>
         </div>
       ) : open && !pinned ? (
@@ -273,25 +275,25 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
             return (
               <button key={product.id} type="button" role="option" aria-selected={active === optionIndex} onMouseEnter={() => setActive(optionIndex)} onClick={() => go(`/p/${product.slug}`)} className={`flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left ${active === optionIndex ? "bg-[#FDF0EC]" : ""} ${outOfStock ? "opacity-60" : ""}`}>
                 {product.image ? (
-                  <Image src={product.image} alt={product.title || "Product"} width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
+                  <Image src={product.image} alt={product.title || t("product_fallback")} width={44} height={44} className="h-11 w-11 rounded-lg object-contain" />
                 ) : (
-                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-paper text-xs font-bold text-navy">C</span>
+                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-paper text-xs font-medium text-navy">C</span>
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{product.title}</span>
                   <span className="block truncate text-xs text-steel">{product.brand || product.categoryName}</span>
                 </span>
                 <span className="shrink-0 text-right">
-                  {outOfStock ? <span className="mb-0.5 block text-[10px] font-extrabold uppercase tracking-wide text-steel">Out of stock</span> : null}
-                  <span className="block text-sm font-extrabold">{formatInr(product.pricePaise)}</span>
+                  {outOfStock ? <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-steel">{t("out_of_stock")}</span> : null}
+                  <span className="block text-sm font-semibold">{formatInr(product.pricePaise)}</span>
                   {discount ? <span className="block text-xs text-[#9A9E9B] line-through">{formatInr(product.comparePaise || 0)}</span> : null}
                 </span>
               </button>
             );
           })}
-          {!data.categories.length && !data.products.length ? <p className="px-3 py-2 text-sm text-steel">No matches for “{value.trim()}”.</p> : null}
-          <button type="button" role="option" aria-selected={active === options.length - 1} onMouseEnter={() => setActive(options.length - 1)} onClick={() => go(categorySlug ? `/c/${categorySlug}?q=${encodeURIComponent(value.trim())}` : `/search?q=${encodeURIComponent(value.trim())}`)} className={`mt-1 flex min-h-11 w-full items-center px-3 text-left text-sm font-bold text-coral-dk ${active === options.length - 1 ? "bg-[#FDF0EC]" : ""}`}>
-            See all results for “{value.trim()}”
+          {!data.categories.length && !data.products.length ? <p className="px-3 py-2 text-sm text-steel">{t("search_no_matches", { q: value.trim() })}</p> : null}
+          <button type="button" role="option" aria-selected={active === options.length - 1} onMouseEnter={() => setActive(options.length - 1)} onClick={() => go(categorySlug ? `/c/${categorySlug}?q=${encodeURIComponent(value.trim())}` : `/search?q=${encodeURIComponent(value.trim())}`)} className={`mt-1 flex min-h-11 w-full items-center px-3 text-left text-sm font-medium text-coral-dk ${active === options.length - 1 ? "bg-[#FDF0EC]" : ""}`}>
+            {t("search_see_all", { q: value.trim() })}
           </button>
         </div>
       ) : null}

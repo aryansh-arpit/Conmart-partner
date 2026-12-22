@@ -9,6 +9,7 @@ import {
   type VariantOptionMap,
 } from "@/lib/pdp-variants";
 import { storefrontImageSrc } from "@/lib/storefront-image";
+import { useLang } from "@/components/language";
 
 function SwatchMark({ value, axis, imageUrl }: { value: string; axis: VariantAxis; imageUrl?: string | null }) {
   const swatch = visualSwatch(value, axis.kind, imageUrl);
@@ -64,6 +65,7 @@ export function VariantSelector({
   selected: VariantOptionMap;
   onSelect: (axis: string, value: string) => void;
 }) {
+  const { t } = useLang();
   if (!axes.length) return null;
   return (
     <div className="mt-4 space-y-4" data-pdp-variants={axes.map((axis) => axis.label).join(",")}>
@@ -71,7 +73,7 @@ export function VariantSelector({
         const chosen = selected[axis.key] || axis.values[0];
         return (
           <section key={axis.key}>
-            <p className="text-sm font-extrabold">
+            <p className="text-sm font-semibold">
               {axis.label}: <span className="font-semibold text-navy">{chosen}</span>
             </p>
             <div className="mt-2 flex flex-wrap gap-2" role="listbox" aria-label={axis.label}>
@@ -87,7 +89,7 @@ export function VariantSelector({
                     type="button"
                     role="option"
                     aria-selected={active}
-                    aria-label={`${axis.label} ${value}${out ? ", out of stock" : ""}`}
+                    aria-label={`${axis.label} ${value}${out ? t("variant_oos") : ""}`}
                     data-variant-option={value}
                     data-variant-axis={axis.label}
                     data-out-of-stock={out ? "1" : "0"}

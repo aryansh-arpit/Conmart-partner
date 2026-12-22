@@ -29,7 +29,7 @@ export function SearchCategoryChips({
         const className = `inline-flex h-[34px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-semibold leading-none ${selected ? "border-navy bg-[#E7F2F1] text-navy" : "border-line bg-white text-navy"}`;
         const body = (
           <>
-            <span aria-hidden className="grid h-4 w-4 place-items-center rounded-full bg-[#E7F2F1] text-[9px] font-extrabold text-navy">
+            <span aria-hidden className="grid h-4 w-4 place-items-center rounded-full bg-[#E7F2F1] text-[9px] font-semibold text-navy">
               {category.name.slice(0, 1)}
             </span>
             <span className="whitespace-nowrap">{category.name}</span>

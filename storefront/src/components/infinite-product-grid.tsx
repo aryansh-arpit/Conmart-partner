@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ProductCard } from "@/components/product-card";
+import { useLang } from "@/components/language";
 import {
   INFINITE_SCROLL_ROOT_MARGIN,
   acceptFetchedPage,
@@ -25,6 +26,7 @@ export function InfiniteProductGrid({
   total: number;
   feedHref: string;
 }) {
+  const { t } = useLang();
   const initial = applyListingReset(initialProducts, total);
   const [feed, setFeed] = useState(feedHref);
   const [products, setProducts] = useState(initial.items);
@@ -148,12 +150,12 @@ export function InfiniteProductGrid({
       {phase !== "done" ? <div ref={sentinelRef} className="h-px w-full" aria-hidden /> : null}
       {phase === "loading" || phase === "error" ? (
         <div className="flex justify-center py-2" role="status" aria-live="polite">
-          {phase === "loading" ? <p className="text-xs text-steel">Loading more products</p> : null}
+          {phase === "loading" ? <p className="text-xs text-steel">{t("load_more")}</p> : null}
           {phase === "error" ? (
             <div className="flex flex-col items-center gap-2">
-              <p className="text-xs text-steel">Could not load more products.</p>
+              <p className="text-xs text-steel">{t("load_more_fail")}</p>
               <button type="button" onClick={() => void loadNext()} className="h-11 rounded-xl border border-line bg-white px-4 text-sm font-semibold text-navy">
-                Retry
+                {t("retry")}
               </button>
             </div>
           ) : null}

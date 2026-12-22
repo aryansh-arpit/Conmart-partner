@@ -19,6 +19,10 @@ export function proxy(request: NextRequest) {
   if ((process.env.ENV || "development") === "production") {
     response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
+  const path = request.nextUrl.pathname;
+  if (!path.startsWith("/api") && !path.startsWith("/_next")) {
+    response.headers.append("Vary", "Cookie");
+  }
   return response;
 }
 

@@ -13,6 +13,7 @@ import {
   shouldShowClearCart,
   type CartSnapshotLine,
 } from "@/lib/cart-clear";
+import { useLang } from "@/components/language";
 
 type CartClearContextValue = {
   count: number;
@@ -42,6 +43,7 @@ function TrashIcon() {
 }
 
 export function ClearCartButton({ className = "" }: { className?: string }) {
+  const { t } = useLang();
   const { count, clearing, clearCart } = useCartClear();
   if (!shouldShowClearCart(count)) return null;
   const onClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -53,8 +55,8 @@ export function ClearCartButton({ className = "" }: { className?: string }) {
     <button
       type="button"
       data-testid="clear-cart"
-      aria-label="Clear cart"
-      title="Clear cart"
+      aria-label={t("cart_clear")}
+      title={t("cart_clear")}
       disabled={clearing}
       onClick={onClick}
       className={`grid h-11 w-11 shrink-0 place-items-center rounded-[10px] text-steel transition-colors hover:bg-[#FDF0EC] hover:text-bad active:bg-[#FDF0EC] active:text-bad disabled:opacity-50 touch-manipulation ${className}`}
@@ -70,7 +72,7 @@ export function CartPageHeading({ title }: { title: string }) {
     <div className="flex min-w-0 items-center gap-2">
       <h1 className="display min-w-0 truncate text-4xl">{title}</h1>
       {count > 0 ? (
-        <span data-testid="cart-heading-count" className="grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-navy px-2 text-sm font-bold text-white">
+        <span data-testid="cart-heading-count" className="grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-navy px-2 text-sm font-medium text-white">
           {count}
         </span>
       ) : null}
@@ -80,6 +82,7 @@ export function CartPageHeading({ title }: { title: string }) {
 }
 
 function CartClearedToast({ onUndo }: { onUndo: () => void }) {
+  const { t } = useLang();
   return (
     <div
       role="status"
@@ -87,14 +90,14 @@ function CartClearedToast({ onUndo }: { onUndo: () => void }) {
       data-testid="cart-cleared-toast"
       className="no-print fixed inset-x-3 z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 shadow-[0_10px_30px_rgba(20,32,28,.16)] bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:inset-x-auto md:left-1/2 md:right-auto md:bottom-6 md:-translate-x-1/2"
     >
-      <p className="min-w-0 flex-1 text-sm font-semibold text-ink">Cart cleared</p>
+      <p className="min-w-0 flex-1 text-sm font-semibold text-ink">{t("cart_cleared")}</p>
       <button
         type="button"
         data-testid="cart-cleared-undo"
         onClick={onUndo}
-        className="h-11 shrink-0 rounded-[10px] bg-navy px-4 text-sm font-extrabold text-white touch-manipulation"
+        className="h-11 shrink-0 rounded-[10px] bg-navy px-4 text-sm font-semibold text-white touch-manipulation"
       >
-        Undo
+        {t("cart_undo")}
       </button>
     </div>
   );

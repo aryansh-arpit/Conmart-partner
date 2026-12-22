@@ -1,3 +1,5 @@
+import { t, type Lang } from "../i18n";
+
 export const OPS_ROLES = ["receiver", "picker", "packer", "dispatcher", "supervisor", "manager"] as const;
 export type OpsRole = (typeof OPS_ROLES)[number];
 
@@ -33,7 +35,18 @@ export function opsCan(role: OpsRole, perm: OpsPerm): boolean {
   return MATRIX[role].includes(perm);
 }
 
-export function roleLabel(role: OpsRole): string {
+export function roleLabel(role: OpsRole, lang?: Lang): string {
+  if (lang) {
+    const keys = {
+      receiver: "ops_role_receiver",
+      picker: "ops_role_picker",
+      packer: "ops_role_packer",
+      dispatcher: "ops_role_dispatcher",
+      supervisor: "ops_role_supervisor",
+      manager: "ops_role_manager",
+    } as const;
+    return t(lang, keys[role]);
+  }
   switch (role) {
     case "receiver":
       return "Receiver";

@@ -125,8 +125,8 @@ test("boot does not call autoGroupProducts and still seeds the paint catalog", a
   const adminPage = fs.readFileSync(path.join(process.cwd(), "src/app/admin/(panel)/products/page.tsx"), "utf8");
   assert.equal(importSource.includes("autoGroupProducts()"), true);
   assert.equal(adminAction.includes("autoGroupProducts"), true);
-  assert.equal(adminPage.includes("Preview Auto-Group"), true);
-  assert.equal(adminPage.includes("Auto-Group Products"), true);
+  assert.equal(adminPage.includes("admin_preview_group"), true);
+  assert.equal(adminPage.includes("admin_auto_group"), true);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conmart-autogroup-boot-"));
   process.env.DATABASE_URL = `file:${path.join(dir, "store.db")}`;

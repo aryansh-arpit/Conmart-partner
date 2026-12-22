@@ -108,7 +108,7 @@ test("ops login does not prefill a staff code", () => {
   const source = fs.readFileSync(path.join(process.cwd(), "src/components/ops/pin-login.tsx"), "utf8");
   assert.equal(source.includes("staff[0]"), false);
   assert.match(source, /useState\(""\)/);
-  assert.match(source, /placeholder="Staff code"/);
+  assert.match(source, /placeholder=\{t\("ops_staff_code"\)\}/);
 });
 
 test("2FA setup secret is not passed in the URL", () => {

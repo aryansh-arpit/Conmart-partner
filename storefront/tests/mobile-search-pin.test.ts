@@ -22,16 +22,16 @@ test("mobile search pins below 768px and leaves desktop header markup in place",
   assert.match(chrome, /hidden min-w-0 flex-1 md:block"><LiveSearch citySlug=\{city.slug\}/);
   assert.match(chrome, /md:hidden"><LiveSearch compact/);
 
-  assert.match(live, /aria-label=\{searchPage \? "Back" : "Close search"\}/);
-  assert.match(live, /aria-label="Clear search"/);
+  assert.match(live, /aria-label=\{searchPage \? t\("nav_back"\) : t\("search_close"\)\}/);
+  assert.match(live, /search_clear/);
   assert.match(live, /data-mobile-search-results="global"/);
   assert.match(live, /data-mobile-search-cards="1"/);
   assert.match(live, /keepSearchFocus/);
   assert.match(live, /listingCardsFromIndex/);
   assert.match(live, /\/api\/search\/suggest/);
 
-  assert.match(category, /aria-label="Exit category search"/);
-  assert.match(category, /aria-label="Clear search"/);
+  assert.match(category, /search_close|nav_back|exit_cat/);
+  assert.match(category, /search_clear/);
   assert.match(category, /keepSearchFocus/);
   assert.match(category, /conmart:category-q/);
   assert.match(category, /listingCardsFromIndex/);

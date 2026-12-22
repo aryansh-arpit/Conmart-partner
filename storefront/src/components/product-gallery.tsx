@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { StorefrontImage } from "@/components/storefront-image";
+import { useLang } from "@/components/language";
 import { clampGalleryIndex, nextGalleryIndex, type GalleryImage } from "@/lib/pdp-gallery";
 
 export function ProductGallery({
@@ -15,6 +16,7 @@ export function ProductGallery({
   index: number;
   onIndexChange: (index: number) => void;
 }) {
+  const { t } = useLang();
   const [lightbox, setLightbox] = useState(false);
   const startX = useRef<number | null>(null);
   const labelId = useId();
@@ -51,7 +53,7 @@ export function ProductGallery({
 
   if (!current) {
     return (
-      <div className="cm-card grid aspect-square place-items-center text-6xl font-extrabold text-navy/20" data-pdp-gallery="empty">
+      <div className="cm-card grid aspect-square place-items-center text-6xl font-semibold text-navy/20" data-pdp-gallery="empty">
         C
       </div>
     );
@@ -65,7 +67,7 @@ export function ProductGallery({
           <button
             key={image.url}
             type="button"
-            aria-label={`View image ${imageIndex + 1} of ${images.length}`}
+            aria-label={t("pdp_view_image", { n: imageIndex + 1, total: images.length })}
             aria-pressed={selected}
             onClick={() => onIndexChange(imageIndex)}
             className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-[10px] border bg-white p-1 md:h-[72px] md:w-[72px] ${
@@ -93,7 +95,7 @@ export function ProductGallery({
           onPointerUp={(event) => swipeEnd(event.clientX)}
         >
           <span id={labelId} className="sr-only">
-            Open larger view of {alt}
+            {t("pdp_open_larger", { name: alt })}
           </span>
           <StorefrontImage
             src={current.url}
@@ -107,21 +109,21 @@ export function ProductGallery({
         </button>
         {many ? (
           <>
-            <p className="absolute right-3 top-3 rounded-full bg-ink/80 px-2 py-1 text-[11px] font-extrabold text-white" data-pdp-counter>
+            <p className="absolute right-3 top-3 rounded-full bg-ink/80 px-2 py-1 text-[11px] font-semibold text-white" data-pdp-counter>
               {active + 1} / {images.length}
             </p>
             <button
               type="button"
-              aria-label="Previous image"
-              className="absolute left-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-extrabold text-navy shadow-sm md:grid"
+              aria-label={t("pdp_prev_image")}
+              className="absolute left-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-semibold text-navy shadow-sm md:grid"
               onClick={() => onIndexChange(nextGalleryIndex(active, images.length, -1))}
             >
               ‹
             </button>
             <button
               type="button"
-              aria-label="Next image"
-              className="absolute right-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-extrabold text-navy shadow-sm md:grid"
+              aria-label={t("pdp_next_image")}
+              className="absolute right-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-semibold text-navy shadow-sm md:grid"
               onClick={() => onIndexChange(nextGalleryIndex(active, images.length, 1))}
             >
               ›
@@ -136,7 +138,7 @@ export function ProductGallery({
             <button
               key={`dot-${image.url}`}
               type="button"
-              aria-label={`Go to image ${imageIndex + 1}`}
+              aria-label={t("pdp_go_image", { n: imageIndex + 1 })}
               onClick={() => onIndexChange(imageIndex)}
               className={`h-2 w-2 rounded-full ${imageIndex === active ? "bg-navy" : "bg-line"}`}
             />
@@ -148,15 +150,15 @@ export function ProductGallery({
           className="fixed inset-0 z-50 flex flex-col bg-[#101413]/95 p-3 text-white"
           role="dialog"
           aria-modal="true"
-          aria-label="Product image zoom"
+          aria-label={t("pdp_image_zoom")}
           data-pdp-lightbox="open"
         >
           <div className="flex items-center justify-between gap-3 pb-3">
-            <p className="text-sm font-extrabold">
+            <p className="text-sm font-semibold">
               {active + 1} / {images.length}
             </p>
-            <button type="button" className="h-10 rounded-full bg-white/10 px-4 text-sm font-extrabold" onClick={() => setLightbox(false)}>
-              Close
+            <button type="button" className="h-10 rounded-full bg-white/10 px-4 text-sm font-semibold" onClick={() => setLightbox(false)}>
+              {t("nav_close")}
             </button>
           </div>
           <div
@@ -167,7 +169,7 @@ export function ProductGallery({
             {many ? (
               <button
                 type="button"
-                aria-label="Previous image"
+                aria-label={t("pdp_prev_image")}
                 className="absolute left-1 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-2xl"
                 onClick={() => onIndexChange(nextGalleryIndex(active, images.length, -1))}
               >
@@ -178,7 +180,7 @@ export function ProductGallery({
             {many ? (
               <button
                 type="button"
-                aria-label="Next image"
+                aria-label={t("pdp_next_image")}
                 className="absolute right-1 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-2xl"
                 onClick={() => onIndexChange(nextGalleryIndex(active, images.length, 1))}
               >
@@ -192,7 +194,7 @@ export function ProductGallery({
                 <button
                   key={`zoom-${image.url}`}
                   type="button"
-                  aria-label={`View image ${imageIndex + 1} of ${images.length}`}
+                  aria-label={t("pdp_view_image", { n: imageIndex + 1, total: images.length })}
                   onClick={() => onIndexChange(imageIndex)}
                   className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border bg-white p-1 ${
                     imageIndex === active ? "border-white ring-2 ring-white" : "border-white/30"

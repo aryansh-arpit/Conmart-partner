@@ -9,6 +9,9 @@ import { CART_COUNT_EVENT } from "@/lib/cart-clear";
 import { formatInr } from "@/lib/money";
 import type { ShadeCard } from "@/lib/paint-shades";
 import type { VoiceOrderItem, VoiceOrderMatch, VoiceOrderStatus } from "@/lib/voice-order";
+import { useLang } from "@/components/language";
+import { translateFlash } from "@/lib/i18n/flash";
+import type { MessageKey } from "@/lib/i18n";
 
 type ReviewItem = VoiceOrderItem & {
   selected: VoiceOrderMatch | null;
@@ -36,11 +39,11 @@ const EXAMPLES = [
 const COMPRESS_OVER_BYTES = 1.8 * 1024 * 1024;
 const MAX_EDGE = 1600;
 
-function statusLabel(status: VoiceOrderStatus): string {
-  if (status === "matched") return "Matched";
-  if (status === "needs_shade") return "Pick Shade";
-  if (status === "out_of_stock") return "Out of Stock";
-  return "Not Found";
+function statusKey(status: VoiceOrderStatus): MessageKey {
+  if (status === "matched") return "list_matched";
+  if (status === "needs_shade") return "list_pick_shade";
+  if (status === "out_of_stock") return "out_of_stock_badge";
+  return "list_not_found";
 }
 
 function statusClass(status: VoiceOrderStatus): string {
@@ -114,13 +117,14 @@ export function ListOrderTrigger({
   fab?: boolean;
   onClick: () => void;
 }) {
+  const { t } = useLang();
   if (fab) {
     return (
       <button
         type="button"
         data-testid="list-order-trigger"
-        aria-label="Parcha"
-        title="Parcha"
+        aria-label={t("nav_parcha")}
+        title={t("nav_parcha")}
         onClick={onClick}
         className="cm-parcha-fab grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#0f6b68] to-[#0a5250] text-white shadow-[0_10px_22px_rgba(15,107,104,.42)] touch-manipulation"
       >
@@ -133,8 +137,8 @@ export function ListOrderTrigger({
       <button
         type="button"
         data-testid="list-order-trigger"
-        aria-label="Parcha"
-        title="Parcha"
+        aria-label={t("nav_parcha")}
+        title={t("nav_parcha")}
         onClick={onClick}
         className="grid h-12 w-12 shrink-0 place-items-center rounded-[12px] border border-navy/20 bg-[#E7F2F1] text-navy touch-manipulation"
       >
@@ -146,12 +150,12 @@ export function ListOrderTrigger({
     <button
       type="button"
       data-testid="list-order-trigger"
-      aria-label="Parcha"
+      aria-label={t("nav_parcha")}
       onClick={onClick}
-      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] border border-navy/20 bg-[#E7F2F1] px-3 text-sm font-extrabold text-navy touch-manipulation"
+      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] border border-navy/20 bg-[#E7F2F1] px-3 text-sm font-semibold text-navy touch-manipulation"
     >
       <CameraGlyph />
-      <span>Parcha</span>
+      <span>{t("nav_parcha")}</span>
     </button>
   );
 }
@@ -165,6 +169,7 @@ export function ListOrderSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const { t, lang } = useLang();
   const router = useRouter();
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -202,7 +207,7 @@ export function ListOrderSheet({
   async function matchText(note: string) {
     const cleaned = note.trim();
     if (!cleaned) {
-      setError("Paper list likhein, ya sample chip dabayein.");
+      setError(t("list_need_text"));
       return;
     }
     setPending(true);
@@ -215,13 +220,13 @@ export function ListOrderSheet({
       });
       const payload = (await response.json()) as { ok: boolean; data?: { items: VoiceOrderItem[] }; error?: { message?: string } };
       if (!payload.ok || !payload.data) {
-        setError(payload.error?.message || "Could not match that list.");
+        setError(payload.error?.message ? translateFlash(lang, payload.error.message) : t("list_match_fail"));
         return;
       }
       setOcrNote("");
       applyItems(payload.data.items);
     } catch {
-      setError("Could not match that list. Try again.");
+      setError(t("list_match_retry"));
     } finally {
       setPending(false);
     }
@@ -241,22 +246,22 @@ export function ListOrderSheet({
       const response = await fetch("/api/v1/list-order/scan", { method: "POST", body: form });
       const payload = (await response.json()) as { ok: boolean; data?: ScanPayload; error?: { message?: string } };
       if (!payload.ok || !payload.data) {
-        setError(payload.error?.message || "Could not scan that paper list.");
+        setError(payload.error?.message ? translateFlash(lang, payload.error.message) : t("list_scan_fail"));
         return;
       }
       setText(payload.data.extractedText || "");
       if (payload.data.ocrStatus !== "ok") {
-        setOcrNote(payload.data.ocrError || "Could not read that paper list. Type the items and tap Re-match List.");
+        setOcrNote(payload.data.ocrError || t("list_ocr_fail"));
         applyItems([]);
         return;
       }
       if (payload.data.extractedText) applyItems(payload.data.items);
       else {
-        setOcrNote("Parcha padh nahi paye. List type karke Re-match List dabayein.");
+        setOcrNote(t("list_ocr_empty"));
         applyItems([]);
       }
     } catch {
-      setError("Could not scan that paper list. Try again.");
+      setError(t("list_scan_retry"));
     } finally {
       setScanning(false);
     }
@@ -293,7 +298,7 @@ export function ListOrderSheet({
 
   async function punch() {
     if (!ready.length) {
-      setError("Pick a shade or swap out-of-stock items before adding to cart.");
+      setError(t("list_need_ready"));
       return;
     }
     setPunching(true);
@@ -329,7 +334,7 @@ export function ListOrderSheet({
           /* keep matched candidates */
         }
         let placed = false;
-        let lastError = "Could not add every item.";
+        let lastError = t("list_add_fail");
         for (const match of candidates) {
           if (match.stock < item.quantity) continue;
           if (match.name && !fallbackNameOk(item.cleanedQuery, match.name) && match.productId === 0) continue;
@@ -345,7 +350,7 @@ export function ListOrderSheet({
             placed = true;
             break;
           }
-          lastError = resultAdd.error || lastError;
+          lastError = resultAdd.error ? translateFlash(lang, resultAdd.error) : lastError;
         }
         if (!placed) {
           setError(lastError);
@@ -361,7 +366,7 @@ export function ListOrderSheet({
       onClose();
       router.push("/cart");
     } catch {
-      setError("Could not add those items to the cart.");
+      setError(t("list_cart_fail"));
     } finally {
       setPunching(false);
     }
@@ -371,17 +376,17 @@ export function ListOrderSheet({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 md:items-center" data-testid="list-order-sheet">
-      <button type="button" aria-label="Close Parcha" className="absolute inset-0" onClick={onClose} />
+      <button type="button" aria-label={t("list_close")} className="absolute inset-0" onClick={onClose} />
       <section className="relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[22px] bg-paper shadow-2xl md:rounded-[22px]">
         <header className="flex items-center gap-3 bg-gradient-to-r from-navy to-navy-2 px-4 py-3 text-white">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-white/15">
             <CameraGlyph />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-base font-extrabold">Upload Parcha</p>
-            <p className="truncate text-xs text-white/80">Paper list snap karo — seedha cart mein</p>
+            <p className="text-base font-semibold">{t("list_upload_title")}</p>
+            <p className="truncate text-xs text-white/80">{t("list_upload_sub")}</p>
           </div>
-          <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center text-xl" aria-label="Close">
+          <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center text-xl" aria-label={t("nav_close")}>
             ×
           </button>
         </header>
@@ -392,17 +397,17 @@ export function ListOrderSheet({
               type="button"
               data-testid="list-order-take-photo"
               onClick={() => cameraRef.current?.click()}
-              className="h-12 rounded-[12px] bg-coral text-sm font-extrabold text-white"
+              className="h-12 rounded-[12px] bg-coral-dk text-sm font-semibold text-white"
             >
-              Take Photo
+              {t("list_take_photo")}
             </button>
             <button
               type="button"
               data-testid="list-order-upload"
               onClick={() => uploadRef.current?.click()}
-              className="h-12 rounded-[12px] bg-navy text-sm font-extrabold text-white"
+              className="h-12 rounded-[12px] bg-navy text-sm font-semibold text-white"
             >
-              Upload Photo
+              {t("list_upload")}
             </button>
             <input
               ref={cameraRef}
@@ -437,21 +442,21 @@ export function ListOrderSheet({
             <img
               data-testid="list-order-preview"
               src={preview}
-              alt="Uploaded paper list"
+              alt={t("list_preview_alt")}
               className="max-h-24 w-full rounded-xl border border-line bg-white object-contain"
             />
           ) : null}
 
           {scanning ? (
             <p data-testid="list-order-scanning" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-navy">
-              Parcha padha ja raha hai…
+              {t("list_scanning")}
             </p>
           ) : null}
 
           {ocrNote ? <p className="rounded-xl border border-coral/30 bg-[#FDF0EC] px-3 py-2 text-sm font-semibold text-coral-dk">{ocrNote}</p> : null}
 
           <label className="block">
-            <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-steel">Extracted list</span>
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-steel">{t("list_extracted")}</span>
             <textarea
               data-testid="list-order-text"
               value={text}
@@ -485,9 +490,9 @@ export function ListOrderSheet({
             data-testid="list-order-rematch"
             disabled={pending || scanning}
             onClick={() => void matchText(text)}
-            className="h-11 w-full rounded-[12px] bg-navy text-sm font-extrabold text-white disabled:opacity-60"
+            className="h-11 w-full rounded-[12px] bg-navy text-sm font-semibold text-white disabled:opacity-60"
           >
-            {pending ? "Matching…" : "Re-match List"}
+            {pending ? t("list_matching") : t("list_rematch")}
           </button>
 
           {error ? <p className="text-sm font-semibold text-coral-dk">{error}</p> : null}
@@ -507,36 +512,36 @@ export function ListOrderSheet({
                       {match?.imageUrl ? (
                         // Absolute API image URLs are not always in next/image remotePatterns.
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={match.imageUrl} alt={match.name || "Product"} width={56} height={56} className="h-14 w-14 rounded-lg object-contain" />
+                        <img src={match.imageUrl} alt={match.name || t("product_fallback")} width={56} height={56} className="h-14 w-14 rounded-lg object-contain" />
                       ) : (
-                        <span className="grid h-14 w-14 place-items-center rounded-lg bg-paper text-sm font-bold text-navy">C</span>
+                        <span className="grid h-14 w-14 place-items-center rounded-lg bg-paper text-sm font-medium text-navy">C</span>
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-extrabold leading-tight">{match?.name || item.cleanedQuery}</p>
-                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${statusClass(item.status)}`}>
-                            {statusLabel(item.status)}
+                          <p className="text-sm font-semibold leading-tight">{match?.name || item.cleanedQuery}</p>
+                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusClass(item.status)}`}>
+                            {t(statusKey(item.status))}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-steel">{item.rawPhrase}</p>
                         {match ? (
-                          <p className="mt-1 text-sm font-extrabold">
+                          <p className="mt-1 text-sm font-semibold">
                             {formatInr(match.pricePaise)} × {item.quantity}
                             {item.unitHint ? ` ${item.unitHint}` : ""}
                           </p>
                         ) : (
-                          <p className="mt-1 text-sm text-steel">No catalog match yet. Swap or edit the list.</p>
+                          <p className="mt-1 text-sm text-steel">{t("list_no_match")}</p>
                         )}
                       </div>
                     </div>
 
                     {match && item.status !== "not_found" ? (
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <div className="flex items-center overflow-hidden rounded-[9px] bg-coral text-white">
+                        <div className="flex items-center overflow-hidden rounded-[9px] bg-coral-dk text-white">
                           <button
                             type="button"
                             className="grid h-10 w-9 place-items-center text-lg"
-                            aria-label="Decrease quantity"
+                            aria-label={t("qty_dec")}
                             onClick={() =>
                               setItems((rows) =>
                                 rows.map((row, rowIndex) => (rowIndex === index ? { ...row, quantity: Math.max(1, row.quantity - 1) } : row)),
@@ -545,11 +550,11 @@ export function ListOrderSheet({
                           >
                             −
                           </button>
-                          <span className="min-w-8 text-center text-sm font-extrabold">{item.quantity}</span>
+                          <span className="min-w-8 text-center text-sm font-semibold">{item.quantity}</span>
                           <button
                             type="button"
                             className="grid h-10 w-9 place-items-center text-lg"
-                            aria-label="Increase quantity"
+                            aria-label={t("qty_inc")}
                             onClick={() =>
                               setItems((rows) =>
                                 rows.map((row, rowIndex) => (rowIndex === index ? { ...row, quantity: Math.min(999, row.quantity + 1) } : row)),
@@ -561,25 +566,25 @@ export function ListOrderSheet({
                         </div>
                         <button
                           type="button"
-                          className="text-xs font-bold text-steel"
+                          className="text-xs font-medium text-steel"
                           onClick={() => setItems((rows) => rows.map((row, rowIndex) => (rowIndex === index ? { ...row, removed: true } : row)))}
                         >
-                          Remove
+                          {t("remove")}
                         </button>
                       </div>
                     ) : (
                       <button
                         type="button"
-                        className="mt-2 text-xs font-bold text-steel"
+                        className="mt-2 text-xs font-medium text-steel"
                         onClick={() => setItems((rows) => rows.map((row, rowIndex) => (rowIndex === index ? { ...row, removed: true } : row)))}
                       >
-                        Remove
+                        {t("remove")}
                       </button>
                     )}
 
                     {item.alternatives.length ? (
-                      <label className="mt-3 block text-xs font-bold text-steel">
-                        Swap in 1 tap
+                      <label className="mt-3 block text-xs font-medium text-steel">
+                        {t("list_swap")}
                         <select
                           data-testid="list-order-swap"
                           className="mt-1 h-10 w-full rounded-[10px] border border-line bg-white px-2 text-sm text-ink"
@@ -623,8 +628,8 @@ export function ListOrderSheet({
                             }
                           />
                         ) : (
-                          <button type="button" className="mt-1 text-sm font-extrabold text-coral-dk" onClick={() => void loadShades(index)}>
-                            {match.shadeRequired ? "Pick a shade" : "Optional: pick a shade"}
+                          <button type="button" className="mt-1 text-sm font-semibold text-coral-dk" onClick={() => void loadShades(index)}>
+                            {match.shadeRequired ? t("list_pick_shade_btn") : t("list_optional_shade")}
                           </button>
                         )}
                       </div>
@@ -643,13 +648,13 @@ export function ListOrderSheet({
               data-testid="list-order-add-all"
               disabled={punching || !ready.length}
               onClick={() => void punch()}
-              className="h-12 w-full rounded-[12px] bg-coral text-sm font-extrabold text-white disabled:opacity-60"
+              className="h-12 w-full rounded-[12px] bg-coral-dk text-sm font-semibold text-white disabled:opacity-60"
             >
-              {punching ? "Adding…" : "Add All to Cart & Open Cart"}
+              {punching ? t("list_adding") : t("list_add_all")}
             </button>
             {ready.length ? (
               <p className="mt-1 text-center text-xs font-semibold text-steel">
-                {ready.length} ready · {formatInr(estimate)}
+                {t("list_ready", { n: ready.length, price: formatInr(estimate) })}
               </p>
             ) : null}
           </footer>

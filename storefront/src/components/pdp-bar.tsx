@@ -10,6 +10,7 @@ import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type 
 import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
 import type { SelectedShade } from "@/components/shade-picker";
+import { useLang } from "@/components/language";
 
 export function PdpBuyBar({
   variantId,
@@ -42,6 +43,7 @@ export function PdpBuyBar({
   shade?: SelectedShade | null;
   needsShade?: boolean;
 }) {
+  const { t } = useLang();
   const [pending, start] = useTransition();
   const [localQty, setLocalQty] = useState(qty);
   const [cleared, setCleared] = useState(false);
@@ -76,24 +78,24 @@ export function PdpBuyBar({
   }, [variantId]);
   const inCart = localQty >= 1;
   const total = cleared ? 0 : cartTotalPaise + (qty < 1 && localQty >= 1 ? pricePaise : 0);
-  const wa = whatsappHref(whatsapp || "", `${productName || "Product"} ${productUrl || ""}`.trim());
+  const wa = whatsappHref(whatsapp || "", `${productName || t("product_fallback")} ${productUrl || ""}`.trim());
   return (
     <div className="cm-pdp-bar no-print fixed inset-x-3 z-30 md:inset-x-auto md:left-1/2 md:w-full md:max-w-3xl md:-translate-x-1/2" data-pdp-buybar>
       <div className="flex items-center gap-1.5 rounded-2xl border border-line bg-white p-2 shadow-[0_8px_24px_rgba(20,32,28,.12)] md:gap-2">
         <div className="min-w-0 flex-1 px-1">
-          <p className="truncate text-[12px] font-semibold text-steel">{summary || "Selected option"}</p>
-          <p className="truncate text-sm font-extrabold">{formatInr(pricePaise)}</p>
+          <p className="truncate text-[12px] font-semibold text-steel">{summary || t("pdp_selected")}</p>
+          <p className="truncate text-sm font-semibold">{formatInr(pricePaise)}</p>
         </div>
         {wa ? (
-          <a href={wa} className="hidden h-12 min-w-12 place-items-center rounded-xl border border-line px-3 text-xs font-extrabold text-navy md:grid" data-pdp-whatsapp>
-            WhatsApp
+          <a href={wa} className="hidden h-12 min-w-12 place-items-center rounded-xl border border-line px-3 text-xs font-semibold text-navy md:grid" data-pdp-whatsapp>
+            {t("pdp_whatsapp_short")}
           </a>
         ) : null}
         {outOfStock ? (
-          <p className="rounded-xl bg-[#f3f4f2] px-3 py-3 text-center text-xs font-extrabold text-steel">Currently out of stock</p>
+          <p className="rounded-xl bg-[#f3f4f2] px-3 py-3 text-center text-xs font-semibold text-steel">{t("pdp_oos_now")}</p>
         ) : needsShade ? (
-          <button type="button" disabled className="h-12 min-h-11 rounded-xl bg-coral px-4 text-sm font-extrabold text-white opacity-60" data-add-disabled-shade>
-            Pehle shade chunein
+          <button type="button" disabled className="h-12 min-h-11 rounded-xl bg-coral-dk px-4 text-sm font-semibold text-white opacity-60" data-add-disabled-shade>
+            {t("pdp_pick_shade")}
           </button>
         ) : inCart ? (
           <>
@@ -101,10 +103,10 @@ export function PdpBuyBar({
               variantId={variantId}
               itemId={itemId}
               initialQty={localQty}
-              analytics={productId ? { id: String(productId), name: productName || "Product", pricePaise, category: categoryName } : undefined}
+              analytics={productId ? { id: String(productId), name: productName || t("product_fallback"), pricePaise, category: categoryName } : undefined}
             />
-            <Link href="/cart" className="flex h-12 min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-coral px-2.5 text-center text-[13px] font-extrabold text-white md:px-3 md:text-sm">
-              View Cart · {formatInr(total)}
+            <Link href="/cart" className="flex h-12 min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-coral-dk px-2.5 text-center text-[13px] font-semibold text-white md:px-3 md:text-sm">
+              {t("pdp_view_cart", { price: formatInr(total) })}
             </Link>
           </>
         ) : (
@@ -122,7 +124,7 @@ export function PdpBuyBar({
                 if (productId) {
                   trackAddToCart({
                     id: String(productId),
-                    name: productName || "Product",
+                    name: productName || t("product_fallback"),
                     category: categoryName,
                     quantity: 1,
                     value: inrFromPaise(pricePaise),
@@ -130,9 +132,9 @@ export function PdpBuyBar({
                 }
               });
             }}
-            className="h-12 min-h-11 rounded-xl bg-coral px-4 text-sm font-extrabold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] disabled:opacity-60"
+            className="h-12 min-h-11 rounded-xl bg-coral-dk px-4 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] disabled:opacity-60"
           >
-            Add · {formatInr(pricePaise)}
+            {t("pdp_add_price", { price: formatInr(pricePaise) })}
           </button>
         )}
         <ClearCartButton />

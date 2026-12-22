@@ -93,3 +93,13 @@ test("growth shelves rank before slicing and stay a single scrolling row", () =>
   const home = fs.readFileSync(path.join(process.cwd(), "src/app/(shop)/page.tsx"), "utf8");
   assert.match(home, /<h1 className="mt-1 text-\[15px\] font-extrabold leading-5 text-navy md:text-2xl">Construction Materials Delivered to Your Site in Lucknow<\/h1>/);
 });
+
+test("out-of-stock compact shelf cards hide the discount badge so it cannot overlap Out of Stock", () => {
+  const css = fs.readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+  const card = fs.readFileSync(path.join(process.cwd(), "src/components/product-card.tsx"), "utf8");
+  assert.match(css, /\.cm-growth-shelf \[data-out-of-stock="1"\] \[data-product-photo\] > span\.left-0\.top-0 \{\s*display: none;/);
+  assert.match(card, /\{discount\}% OFF/);
+  assert.match(card, /Out of Stock/);
+  assert.match(card, /absolute left-0 top-0/);
+  assert.match(card, /absolute right-0 top-0/);
+});

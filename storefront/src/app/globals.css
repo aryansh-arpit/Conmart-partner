@@ -205,6 +205,16 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 .cm-growth-shelf [data-add-stepper] button {
   width: 28px;
 }
+.cm-growth-shelf [data-product-photo] > span {
+  max-width: calc(100% - 2px);
+  padding: 2px 4px;
+  font-size: 9px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+.cm-growth-shelf [data-out-of-stock="1"] [data-product-photo] > span.left-0.top-0 {
+  display: none;
+}
 @media (min-width: 768px) {
   .cm-growth-shelf { gap: 10px; }
   .cm-growth-shelf > * {

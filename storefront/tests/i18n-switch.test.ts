@@ -89,7 +89,12 @@ test("display helpers translate notes, banners, and Hindi dates without changing
   assert.equal(displayRelatedReason("hi", "More from this category"), "इस श्रेणी से और");
   assert.equal(displayRelatedReason("en", "To protect the work from damp"), "To protect the work from damp");
   assert.equal(displaySeededBanner("hi", "GST invoice on every order."), "हर ऑर्डर पर GST बिल।");
+  assert.equal(displaySeededBanner("hi", "For contractors who need the bill with the material."), "उन ठेकेदारों के लिए जिन्हें माल के साथ बिल चाहिए।");
+  assert.equal(displaySeededBanner("hinglish", "Plumbing, electrical, paint, tools. Check your pincode first."), "Plumbing, electrical, paint, tools. Pehle pincode check karein.");
   assert.equal(displaySeededBanner("hi", "Admin typed this"), "Admin typed this");
+  assert.equal(t("hi", "cod"), "डिलीवरी पर नकद (COD)");
+  assert.equal(t("hi", "delivery_badge"), "60 मिनट में डिलीवरी");
+  assert.equal(t("hinglish", "help_reply_pin").includes("andaazan delivery time"), true);
   assert.equal(t("en", "delivery_in", { time: "60 minutes" }), "Delivery in 60 minutes");
   assert.equal(t("hi", "delivery_short"), "60 मिनट");
   assert.equal(t("hinglish", "delivery_short"), "60 min");

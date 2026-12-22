@@ -1892,6 +1892,13 @@ export const en = {
   ops_st_submitted: "submitted",
   ops_st_approved: "approved",
   ops_st_rejected: "rejected",
+  banner_seed_contractors: "For contractors who need the bill with the material.",
+  banner_seed_site: "Plumbing, electrical, paint, tools. Check your pincode first.",
+  pdp_view_image: "View image {n} of {total}",
+  pdp_prev_image: "Previous image",
+  pdp_next_image: "Next image",
+  pdp_go_image: "Go to image {n}",
+  pdp_image_zoom: "Product image zoom",
 } as const;
 
 export type MessageKey = keyof typeof en;

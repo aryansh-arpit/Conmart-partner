@@ -10,11 +10,18 @@ import { listDeliveryRiders, orderTimeline } from "@/lib/admin-phase1";
 import { requireStaff } from "@/lib/auth";
 import { getDb, getSqlite } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
-import { t } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
 import { readStaffLang } from "@/lib/lang-cookie";
 import { formatInr, formatWhen } from "@/lib/money";
 import { allowedTargets, can, type OrderStatus } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
+
+function paymentMethodLabel(lang: Lang, method: string) {
+  if (method === "cod") return t(lang, "pay_cod");
+  if (method === "razorpay") return t(lang, "pay_razorpay");
+  if (method === "khata") return t(lang, "pay_khata");
+  return method.toUpperCase();
+}
 
 export default async function OrderDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const user = await requireStaff("orders.read");
@@ -51,7 +58,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         <p>{order.addressLine}</p>
         <p>{order.area} {order.landmark} {order.pincode}</p>
         {order.gstin ? <p>GSTIN {order.gstin}</p> : null}
-        <p className="mt-2">{t(lang, "admin_payment_line", { method: order.paymentMethod, status: adminPayStatus(lang, order.paymentStatus) })}{order.couponCode ? ` · ${order.couponCode}` : ""}</p>
+        <p className="mt-2">{t(lang, "admin_payment_line", { method: paymentMethodLabel(lang, order.paymentMethod), status: adminPayStatus(lang, order.paymentStatus) })}{order.couponCode ? ` · ${order.couponCode}` : ""}</p>
         <p>{t(lang, "admin_money_line", { sub: formatInr(order.subtotalPaise), disc: formatInr(order.discountPaise), del: formatInr(order.deliveryPaise) })}</p>
         <p className="font-semibold">{t(lang, "admin_total_gst", { total: formatInr(order.totalPaise), gst: formatInr(order.taxPaise) })}{order.refundPaise ? ` · ${t(lang, "admin_refunded_amt", { amount: formatInr(order.refundPaise) })}` : ""}</p>
         {delivery.name ? <p>{t(lang, "admin_delivery_partner", { name: delivery.name })}</p> : null}

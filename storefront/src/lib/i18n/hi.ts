@@ -40,7 +40,7 @@ export const hi: Record<MessageKey, string> = {
   pincode_listed: "{city} लिस्ट में है, वहाँ डिलीवरी अभी चालू नहीं।",
   pincode_delivering: "{pin} · {city} पर डिलीवरी है। लगभग {timing}.",
   pincode_radius: "{city} में {km} km तक डिलीवरी",
-  pincode_delivering_to: "{pin} पर डिलीवरी · {badge}",
+  pincode_delivering_to: "{pin} · {badge}",
 
   notice_clear: "पिनकोड से उपलब्धता जाँचें • {city} में {km} km तक डिलीवरी",
   notice_rain: "बारिश से डिलीवरी में 15–30 मिनट लग सकते हैं",
@@ -49,7 +49,7 @@ export const hi: Record<MessageKey, string> = {
   notice_dismiss: "सूचना हटाएँ",
   delivery_in: "{time} में डिलीवरी",
   delivery_rain: "75–90 मिनट में डिलीवरी",
-  delivery_badge: "60 मिनट डिलीवरी",
+  delivery_badge: "60 मिनट में डिलीवरी",
   delivery_badge_rain: "75–90 मिनट डिलीवरी",
 
   hero_kicker: "साइट पर, टाइम पर।",
@@ -189,7 +189,7 @@ export const hi: Record<MessageKey, string> = {
   notes: "राइडर के लिए नोट",
   coupon: "कूपन",
   payment: "भुगतान",
-  cod: "कैश ऑन डिलीवरी",
+  cod: "डिलीवरी पर नकद (COD)",
   razorpay: "ऑनलाइन भुगतान",
   khata: "खाता (उधार)",
   place_order: "ऑर्डर करें",
@@ -1893,4 +1893,11 @@ export const hi: Record<MessageKey, string> = {
   ops_st_submitted: "जमा",
   ops_st_approved: "मंज़ूर",
   ops_st_rejected: "नामंज़ूर",
+  banner_seed_contractors: "उन ठेकेदारों के लिए जिन्हें माल के साथ बिल चाहिए।",
+  banner_seed_site: "प्लंबिंग, इलेक्ट्रिकल, पेंट, औज़ार। पहले पिनकोड जाँचें।",
+  pdp_view_image: "{total} में से तस्वीर {n} देखें",
+  pdp_prev_image: "पिछली तस्वीर",
+  pdp_next_image: "अगली तस्वीर",
+  pdp_go_image: "तस्वीर {n} पर जाएँ",
+  pdp_image_zoom: "प्रोडक्ट तस्वीर बड़ी करें",
 };

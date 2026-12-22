@@ -42,7 +42,7 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-left">
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral-dk"}`}>⌖</span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
-          {pin?.status === "ok" ? t("pincode_delivering_to", { pin: pin.code, badge: city.badge }) : t("pincode_card_check")}
+          {pin?.status === "ok" ? t("pincode_delivering_to", { pin: pin.code, badge: rainBadge(t, false, city.badge) }) : t("pincode_card_check")}
         </span>
         <span className="shrink-0 text-[12px] font-medium text-navy">{open ? t("pincode_hide") : pin?.status === "ok" ? t("pincode_change") : t("pincode_check")}</span>
       </button>
@@ -61,7 +61,13 @@ export function DeliveryPill({ city }: { city: CityProfile }) {
   const weather = useWeather();
   const { t } = useLang();
   const rain = weather === "rain";
-  return <span className="rounded-full bg-[#E7F2F1] px-2 py-1 text-xs font-medium text-navy">{rain ? t("delivery_badge_rain") : city.badge}</span>;
+  return <span className="rounded-full bg-[#E7F2F1] px-2 py-1 text-xs font-medium text-navy">{rainBadge(t, rain, city.badge)}</span>;
+}
+
+function rainBadge(t: (key: "delivery_badge" | "delivery_badge_rain") => string, rain: boolean, badge: string) {
+  if (rain) return t("delivery_badge_rain");
+  if (badge === "60-min delivery") return t("delivery_badge");
+  return badge;
 }
 
 function AccountGlyph() {
@@ -198,11 +204,11 @@ function ShopChromeInner({
         ) : null}
         <SearchIndexPreload citySlug={city.slug} />
         <header className={`cm-header no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen || mobileMode !== "idle" ? "z-50" : "z-30"}`}>
-          <div className="cm-header-row cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
-            <button type="button" aria-label={t("nav_menu")} onClick={() => setMenu((value) => !value)} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg">☰</button>
+          <div className="cm-header-row cm-page flex items-center gap-1 py-2 md:gap-3 md:py-2.5">
+            <button type="button" aria-label={t("nav_menu")} onClick={() => setMenu((value) => !value)} className="grid h-10 w-9 shrink-0 place-items-center rounded-lg md:w-10">☰</button>
             <Link href="/" className="shrink-0">
               <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
-              <span className="block h-10 w-[88px] overflow-hidden md:hidden">
+              <span className="block h-10 w-[76px] overflow-hidden md:hidden">
                 <Image src="/images/logo-mobile.webp" alt="Conmart" width={176} height={56} priority className="h-10 w-auto max-w-none object-left" />
               </span>
             </Link>
@@ -211,7 +217,7 @@ function ShopChromeInner({
               {pin?.status === "ok" ? <p className="text-[12.5px] text-steel">📍 {pin.code}</p> : null}
             </div>
             <div className="min-w-0 flex-1 md:hidden">
-              <p className="truncate text-sm font-semibold leading-tight">{deliveryShort}</p>
+              <p className="whitespace-nowrap text-[13px] font-semibold leading-tight max-[349px]:hidden" data-delivery-short="1">{deliveryShort}</p>
               {pin?.status === "ok" ? <p className="truncate text-xs text-steel">📍 {pin.code}</p> : null}
             </div>
             <HeaderAccount compact />

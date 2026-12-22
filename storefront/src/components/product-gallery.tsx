@@ -67,7 +67,7 @@ export function ProductGallery({
           <button
             key={image.url}
             type="button"
-            aria-label={`View image ${imageIndex + 1} of ${images.length}`}
+            aria-label={t("pdp_view_image", { n: imageIndex + 1, total: images.length })}
             aria-pressed={selected}
             onClick={() => onIndexChange(imageIndex)}
             className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-[10px] border bg-white p-1 md:h-[72px] md:w-[72px] ${
@@ -114,7 +114,7 @@ export function ProductGallery({
             </p>
             <button
               type="button"
-              aria-label="Previous image"
+              aria-label={t("pdp_prev_image")}
               className="absolute left-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-semibold text-navy shadow-sm md:grid"
               onClick={() => onIndexChange(nextGalleryIndex(active, images.length, -1))}
             >
@@ -122,7 +122,7 @@ export function ProductGallery({
             </button>
             <button
               type="button"
-              aria-label="Next image"
+              aria-label={t("pdp_next_image")}
               className="absolute right-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-semibold text-navy shadow-sm md:grid"
               onClick={() => onIndexChange(nextGalleryIndex(active, images.length, 1))}
             >
@@ -138,7 +138,7 @@ export function ProductGallery({
             <button
               key={`dot-${image.url}`}
               type="button"
-              aria-label={`Go to image ${imageIndex + 1}`}
+              aria-label={t("pdp_go_image", { n: imageIndex + 1 })}
               onClick={() => onIndexChange(imageIndex)}
               className={`h-2 w-2 rounded-full ${imageIndex === active ? "bg-navy" : "bg-line"}`}
             />
@@ -150,7 +150,7 @@ export function ProductGallery({
           className="fixed inset-0 z-50 flex flex-col bg-[#101413]/95 p-3 text-white"
           role="dialog"
           aria-modal="true"
-          aria-label="Product image zoom"
+          aria-label={t("pdp_image_zoom")}
           data-pdp-lightbox="open"
         >
           <div className="flex items-center justify-between gap-3 pb-3">
@@ -158,7 +158,7 @@ export function ProductGallery({
               {active + 1} / {images.length}
             </p>
             <button type="button" className="h-10 rounded-full bg-white/10 px-4 text-sm font-semibold" onClick={() => setLightbox(false)}>
-              Close
+              {t("nav_close")}
             </button>
           </div>
           <div
@@ -169,7 +169,7 @@ export function ProductGallery({
             {many ? (
               <button
                 type="button"
-                aria-label="Previous image"
+                aria-label={t("pdp_prev_image")}
                 className="absolute left-1 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-2xl"
                 onClick={() => onIndexChange(nextGalleryIndex(active, images.length, -1))}
               >
@@ -180,7 +180,7 @@ export function ProductGallery({
             {many ? (
               <button
                 type="button"
-                aria-label="Next image"
+                aria-label={t("pdp_next_image")}
                 className="absolute right-1 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-2xl"
                 onClick={() => onIndexChange(nextGalleryIndex(active, images.length, 1))}
               >
@@ -194,7 +194,7 @@ export function ProductGallery({
                 <button
                   key={`zoom-${image.url}`}
                   type="button"
-                  aria-label={`View image ${imageIndex + 1} of ${images.length}`}
+                  aria-label={t("pdp_view_image", { n: imageIndex + 1, total: images.length })}
                   onClick={() => onIndexChange(imageIndex)}
                   className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border bg-white p-1 ${
                     imageIndex === active ? "border-white ring-2 ring-white" : "border-white/30"

@@ -97,9 +97,11 @@ const SEEDED_BANNERS: Record<string, MessageKey> = {
   "Cement, steel, sand, bricks, tiles. ETA depends on your pincode.": "banner_seed_materials",
   "GST invoice on every order.": "banner_seed_gst",
   "One cart for the whole site.": "banner_seed_cart",
+  "For contractors who need the bill with the material.": "banner_seed_contractors",
+  "Plumbing, electrical, paint, tools. Check your pincode first.": "banner_seed_site",
 };
 
-/** Translate only the four seeded default banner lines. Any other text stays as typed. */
+/** Translate only the seeded default banner lines. Any other text stays as typed. */
 export function displaySeededBanner(lang: Lang, text: string): string {
   const key = SEEDED_BANNERS[text];
   return key ? t(lang, key) : text;

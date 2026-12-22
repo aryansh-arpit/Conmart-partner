@@ -40,7 +40,7 @@ export const hinglish: Record<MessageKey, string> = {
   pincode_listed: "{city} list mein hai, wahan delivery abhi on nahi.",
   pincode_delivering: "{pin} · {city} par delivery hai. Lagbhag {timing}.",
   pincode_radius: "{city} mein {km} km tak delivery",
-  pincode_delivering_to: "{pin} par delivery · {badge}",
+  pincode_delivering_to: "{pin} · {badge}",
 
   notice_clear: "Pincode se availability check karein • {city} mein {km} km tak delivery",
   notice_rain: "Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain",
@@ -49,7 +49,7 @@ export const hinglish: Record<MessageKey, string> = {
   notice_dismiss: "Notice hataayein",
   delivery_in: "{time} mein delivery",
   delivery_rain: "75–90 min mein delivery",
-  delivery_badge: "60-min delivery",
+  delivery_badge: "60 min mein delivery",
   delivery_badge_rain: "75–90 min delivery",
 
   hero_kicker: "Site par, time par.",
@@ -255,7 +255,7 @@ export const hinglish: Record<MessageKey, string> = {
   help_chip_cancel: "Order cancel karein",
   help_chip_bulk: "Bulk / contractor order",
   help_rain_eta: "{city} mein baarish 15–30 minute jod sakti hai. Lagbhag 75–90 minute.",
-  help_reply_pin: "Upar pincode checker mein pincode daalein. Wahan dikha time us pin ka lagbhag time hai.",
+  help_reply_pin: "Upar pincode checker mein pincode daalein. Wahan dikha time us pin ka andaazan delivery time hai.",
   help_reply_track: "Orders dekhne ke liye Account kholen.",
   help_reply_return: "Toota ya galat saman usi din bata sakte hain. Refund note Refunds page par hai.",
   help_reply_pay: "Cash on delivery available hai. Online payment tabhi dikhta hai jab on ho.",
@@ -1893,4 +1893,11 @@ export const hinglish: Record<MessageKey, string> = {
   ops_st_submitted: "submitted",
   ops_st_approved: "approved",
   ops_st_rejected: "rejected",
+  banner_seed_contractors: "Un contractors ke liye jinhe maal ke saath bill chahiye.",
+  banner_seed_site: "Plumbing, electrical, paint, tools. Pehle pincode check karein.",
+  pdp_view_image: "{total} mein se image {n} dekhein",
+  pdp_prev_image: "Pichhli image",
+  pdp_next_image: "Agli image",
+  pdp_go_image: "Image {n} par jayein",
+  pdp_image_zoom: "Product image zoom",
 };

@@ -61,6 +61,17 @@ export function CartView({
   notice?: string;
 }) {
   const { t } = useLang();
+  const copy = {
+    empty: t("cart_empty"),
+    qty: t("qty"),
+    subtotal: t("subtotal"),
+    discount: t("discount"),
+    delivery: t("delivery"),
+    total: t("total"),
+    taxNote: t("tax_note"),
+    proceed: t("proceed"),
+  };
+  void labels;
   const [lines, setLines] = useState(serverLines);
   const [error, setError] = useState("");
   const router = useRouter();
@@ -212,7 +223,7 @@ export function CartView({
 
   return (
     <>
-      {!lines.length ? <p>{labels.empty}</p> : null}
+      {!lines.length ? <p>{copy.empty}</p> : null}
       <div className="space-y-3">
         {lines.map((line) => {
           const max = maxQtyFor(line.stock);
@@ -234,7 +245,7 @@ export function CartView({
                 ) : null}
                 <p className="text-sm">{formatInr(line.unitPaise)}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <div className="inline-flex items-center rounded-xl border border-line bg-white" role="group" aria-label={labels.qty}>
+                  <div className="inline-flex items-center rounded-xl border border-line bg-white" role="group" aria-label={copy.qty}>
                     <button
                       type="button"
                       data-testid="qty-minus"
@@ -275,13 +286,13 @@ export function CartView({
       {lines.length ? (
         <>
           <aside className="space-y-2 rounded-2xl border border-line bg-white p-4" data-testid="cart-summary" aria-busy={!serverTotalsFresh}>
-            <MoneyRow label={labels.subtotal} value={formatInr(totals.subtotalPaise)} />
+            <MoneyRow label={copy.subtotal} value={formatInr(totals.subtotalPaise)} />
             {serverTotalsFresh && preview.ok ? (
               <>
-                <MoneyRow label={labels.discount} value={formatInr(preview.discountPaise)} />
-                <MoneyRow label={labels.delivery} value={formatInr(preview.deliveryPaise)} />
-                <MoneyRow label={labels.total} value={formatInr(preview.totalPaise)} />
-                <p className="text-xs text-steel">{labels.taxNote}</p>
+                <MoneyRow label={copy.discount} value={formatInr(preview.discountPaise)} />
+                <MoneyRow label={copy.delivery} value={formatInr(preview.deliveryPaise)} />
+                <MoneyRow label={copy.total} value={formatInr(preview.totalPaise)} />
+                <p className="text-xs text-steel">{copy.taxNote}</p>
               </>
             ) : !min.below && (syncing || timers.current.size > 0 || preview.ok) ? (
               <p className="text-xs text-steel">{t("cart_updating")}</p>
@@ -308,7 +319,7 @@ export function CartView({
           {showServerError ? <p className="text-sm text-bad">{preview.ok ? "" : preview.error}</p> : null}
           {error ? <p className="text-sm text-bad" role="alert">{error}</p> : null}
           {notice ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{notice}</p> : null}
-          <ProceedCheckout href={checkoutHref} label={labels.proceed} disabled={min.below} disabledHint={t("cart_min_block")} />
+          <ProceedCheckout href={checkoutHref} label={copy.proceed} disabled={min.below} disabledHint={t("cart_min_block")} />
         </>
       ) : null}
     </>

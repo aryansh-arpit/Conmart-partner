@@ -58,7 +58,7 @@ export function ShopHeader({
             placeholder={t(lang, "pincode_placeholder")}
             className="h-11 w-32 rounded-lg bg-white px-3 text-base text-ink"
           />
-          <button className="h-11 rounded-lg bg-amber px-3 text-sm font-semibold text-navy">{t(lang, "pincode_check")}</button>
+          <button className="h-11 rounded-lg bg-coral-dk px-3 text-sm font-semibold text-white">{t(lang, "pincode_check")}</button>
           <p className="min-w-0 flex-1 text-xs leading-snug text-white/90">
             {pinMessage(lang, pin, timing, city)}
           </p>

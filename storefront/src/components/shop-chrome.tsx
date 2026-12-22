@@ -40,7 +40,7 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
   return (
     <section className="cm-pin">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-left">
-        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
+        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral-dk"}`}>⌖</span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
           {pin?.status === "ok" ? t("pincode_delivering_to", { pin: pin.code, badge: city.badge }) : t("pincode_card_check")}
         </span>
@@ -49,7 +49,7 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
       {open ? (
         <form action={checkPincode} className="mt-2 flex flex-wrap items-center gap-2 rounded-[12px] border border-line bg-white px-3 py-2">
           <input name="pincode" inputMode="numeric" maxLength={6} defaultValue={pin?.code || ""} placeholder={t("pincode_enter")} className="h-10 min-w-[160px] flex-1 rounded-[10px] border border-line bg-white px-3 text-base" />
-          <button className="h-10 rounded-[10px] bg-coral px-4 text-sm font-medium text-white">{t("pincode_check")}</button>
+          <button className="h-10 rounded-[10px] bg-coral-dk px-4 text-sm font-medium text-white">{t("pincode_check")}</button>
           {pin && pin.status !== "ok" ? <p className="w-full text-sm text-coral-dk">{message}</p> : pin?.status === "ok" ? <p className="w-full text-[12.5px] text-navy">{message}</p> : <p className="w-full text-[12.5px] text-steel">{t("pincode_radius", { city: city.name, km: city.radiusKm })}</p>}
         </form>
       ) : null}
@@ -196,7 +196,7 @@ function ShopChromeInner({
         <SearchIndexPreload citySlug={city.slug} />
         <header className={`cm-header no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen || mobileMode !== "idle" ? "z-50" : "z-30"}`}>
           <div className="cm-header-row cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
-            <button type="button" aria-label={t("nav_menu")} onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
+            <button type="button" aria-label={t("nav_menu")} onClick={() => setMenu((value) => !value)} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg">☰</button>
             <Link href="/" className="shrink-0">
               <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
               <span className="block h-10 w-[88px] overflow-hidden md:hidden">
@@ -214,7 +214,7 @@ function ShopChromeInner({
             <HeaderAccount compact />
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
               <ClearCartButton />
-              <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-medium text-white">
+              <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral-dk text-xs font-medium text-white">
                 {t("nav_cart")}
                 {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
               </Link>
@@ -227,7 +227,7 @@ function ShopChromeInner({
             <HeaderAccount />
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
               <ClearCartButton />
-              <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-medium text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
+              <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral-dk px-4 text-sm font-medium text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
                 {t("nav_cart")}
                 {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
               </Link>
@@ -235,7 +235,7 @@ function ShopChromeInner({
           </div>
           <div className="cm-header-search cm-page pb-2 md:hidden"><LiveSearch compact citySlug={city.slug} onOpenChange={setSearchOpen} /></div>
           {menu ? (
-            <nav className="cm-page hidden max-h-64 overflow-auto border-t border-line bg-white py-3 md:block">
+            <nav className="cm-page max-h-64 overflow-auto border-t border-line bg-white py-3" data-shop-menu="1">
               <div className="mb-3"><LanguageSwitch /></div>
               <div className="flex flex-wrap gap-2">
                 {categories.map((category) => (
@@ -439,7 +439,7 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
       <div ref={threadRef} className="flex-1 space-y-2 overflow-auto p-3">
         {messages.map((message, index) => (
           <div key={index} className={message.from === "me" ? "ml-auto max-w-[96%]" : "w-full min-w-0 max-w-full"}>
-            <p className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${message.from === "me" ? "bg-coral text-white" : "bg-white"}`}>{message.text}</p>
+            <p className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${message.from === "me" ? "bg-coral-dk text-white" : "bg-white"}`}>{message.text}</p>
             {message.products?.length ? (
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1" data-chat-products="1">
                 {message.products.slice(0, 10).map((product) => (
@@ -469,7 +469,7 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
       </div>
       <form className="flex gap-2 border-t border-line p-2" onSubmit={(event) => { event.preventDefault(); if (!text.trim() || pending) return; void reply(text.trim()); setText(""); }}>
         <input value={text} onChange={(event) => setText(event.target.value)} placeholder={t("help_placeholder")} className="h-11 flex-1 rounded-full border border-line bg-white px-3" />
-        <button disabled={pending} className="grid h-11 w-11 place-items-center rounded-full bg-coral font-medium text-white">↑</button>
+        <button disabled={pending} className="grid h-11 w-11 place-items-center rounded-full bg-coral-dk font-medium text-white">↑</button>
       </form>
     </section>
   );

@@ -397,7 +397,7 @@ export function ListOrderSheet({
               type="button"
               data-testid="list-order-take-photo"
               onClick={() => cameraRef.current?.click()}
-              className="h-12 rounded-[12px] bg-coral text-sm font-semibold text-white"
+              className="h-12 rounded-[12px] bg-coral-dk text-sm font-semibold text-white"
             >
               {t("list_take_photo")}
             </button>
@@ -537,7 +537,7 @@ export function ListOrderSheet({
 
                     {match && item.status !== "not_found" ? (
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <div className="flex items-center overflow-hidden rounded-[9px] bg-coral text-white">
+                        <div className="flex items-center overflow-hidden rounded-[9px] bg-coral-dk text-white">
                           <button
                             type="button"
                             className="grid h-10 w-9 place-items-center text-lg"
@@ -648,7 +648,7 @@ export function ListOrderSheet({
               data-testid="list-order-add-all"
               disabled={punching || !ready.length}
               onClick={() => void punch()}
-              className="h-12 w-full rounded-[12px] bg-coral text-sm font-semibold text-white disabled:opacity-60"
+              className="h-12 w-full rounded-[12px] bg-coral-dk text-sm font-semibold text-white disabled:opacity-60"
             >
               {punching ? t("list_adding") : t("list_add_all")}
             </button>

@@ -109,7 +109,7 @@ export default async function BannersPage({ searchParams }: { searchParams: Prom
           <label className="text-sm font-medium"><input type="checkbox" name="allCities" defaultChecked /> <Tx k="admin_all_cities_chk" /></label>
           <input type="hidden" name="active" value="on" />
           <input type="hidden" name="platform" value="both" />
-          <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_banner" /></button>
+          <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_banner" /></button>
         </form>
       </section>
       <section className="space-y-3">

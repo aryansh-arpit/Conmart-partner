@@ -34,7 +34,7 @@ export function ImportDrop({ stores, cityId }: { stores: { id: number; name: str
         <p className="mt-1 text-steel">{name || t("admin_or_choose_file")}</p>
         <input ref={input} name="file" type="file" required accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="mx-auto mt-3 block text-sm" onChange={(event) => setName(event.target.files?.[0]?.name || "")} />
       </div>
-      <button className="h-11 rounded-lg bg-amber px-4 font-medium text-navy"><Tx k="admin_preview_import" /></button>
+      <button className="h-11 rounded-lg bg-coral-dk px-4 font-medium text-white"><Tx k="admin_preview_import" /></button>
     </form>
   );
 }

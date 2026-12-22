@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { t } from "../src/lib/i18n";
+import { displayEventNote, displayStatus } from "../src/lib/i18n/status";
+import { translateFlash } from "../src/lib/i18n/flash";
+import { hooterCopy, HOOTER_TEXT } from "../src/lib/hooter-text";
+import { answerChatQuestion } from "../src/lib/chat-search";
+
+test("language switch writes the cookie and refreshes server-rendered text", () => {
+  const language = fs.readFileSync(path.join(process.cwd(), "src/components/language.tsx"), "utf8");
+  assert.match(language, /document\.cookie/);
+  assert.match(language, /router\.refresh\(\)/);
+  assert.equal(language.includes("router.push"), false);
+  const checkout = fs.readFileSync(path.join(process.cwd(), "src/components/checkout-form.tsx"), "utf8");
+  assert.match(checkout, /defaultValue=\{defaults\.name\}/);
+  assert.match(checkout, /t\("checkout_title"\)|t\("name"\)/);
+  assert.equal(checkout.includes("key={lang}"), false);
+  const shop = fs.readFileSync(path.join(process.cwd(), "src/components/shop-chrome.tsx"), "utf8");
+  assert.match(shop, /data-shop-menu/);
+  assert.match(shop, /LanguageSwitch/);
+  assert.equal(shop.includes('className="cm-page hidden max-h-64'), false);
+});
+
+test("status codes and timeline notes translate at display time", () => {
+  assert.equal(displayStatus("en", "placed"), "Placed");
+  assert.equal(displayStatus("hi", "placed"), "नया ऑर्डर");
+  assert.equal(displayStatus("hinglish", "placed"), "Naya order");
+  assert.equal(displayStatus("hi", "ASSIGNED"), t("hi", "status_assigned"));
+  assert.equal(displayStatus("hi", "AT_WAREHOUSE"), t("hi", "status_at_warehouse"));
+  assert.equal(displayStatus("hinglish", "OUT_FOR_DELIVERY"), t("hinglish", "status_ofd"));
+  assert.equal(displayStatus("hi", "UNASSIGNED"), t("hi", "status_unassigned"));
+  assert.equal(displayEventNote("hi", "Accepted at store"), t("hi", "note_accepted_store"));
+  assert.equal(displayEventNote("hinglish", "No online free rider with a fitting vehicle."), t("hinglish", "note_no_free_rider"));
+  assert.equal(translateFlash("hi", "No online rider matched the radius, load, and capacity rules."), t("hi", "note_no_radius_rider"));
+  assert.equal(displayStatus("en", "ASSIGNED"), "Assigned");
+});
+
+test("hooter copy follows the staff language and keeps Hinglish source text", () => {
+  assert.equal(Object.keys(HOOTER_TEXT).length, 27);
+  assert.equal(HOOTER_TEXT.cancelled, "Order cancel ho gaya");
+  assert.deepEqual(hooterCopy("hinglish"), { ...HOOTER_TEXT });
+  assert.equal(hooterCopy("en").cancelled, "This order was cancelled");
+  assert.equal(hooterCopy("hi").newOrder, "नया ऑर्डर आया");
+  const riderJobs = fs.readFileSync(path.join(process.cwd(), "src/components/rider-jobs.tsx"), "utf8");
+  assert.equal(riderJobs.includes("use client"), false);
+  assert.equal(riderJobs.includes('from "@/components/language"'), false);
+  assert.match(riderJobs, /hooter_cancelled/);
+  const hooter = fs.readFileSync(path.join(process.cwd(), "src/components/order-hooter.tsx"), "utf8");
+  assert.match(hooter, /hooterCopy/);
+  assert.match(hooter, /useLang/);
+});
+
+test("language help answers in the language of the question", () => {
+  const english = answerChatQuestion("How do I change the language?");
+  assert.match(english.reply, /menu at the top/);
+  assert.match(english.reply, /footer/);
+  const hindi = answerChatQuestion("भाषा कैसे बदलें?");
+  assert.match(hindi.reply, /मेनू/);
+  assert.match(hindi.reply, /फ़ुटर/);
+  const hinglish = answerChatQuestion("bhasha kaise badle");
+  assert.match(hinglish.reply, /menu kholo/);
+  assert.match(hinglish.reply, /footer/);
+});
+
+test("language pages stay private and are not given language URLs", () => {
+  const proxy = fs.readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");
+  assert.match(proxy, /Vary/);
+  const layout = fs.readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
+  assert.match(layout, /<html lang="en"/);
+});
+
+test("coral buttons keep at least 4.5:1 contrast", () => {
+  const files = [
+    "src/app/admin/(panel)/orders/[id]/page.tsx",
+    "src/components/admin-import.tsx",
+    "src/components/checkout-form.tsx",
+  ];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(process.cwd(), file), "utf8");
+    assert.equal(text.includes("bg-amber"), false, file);
+    assert.equal(/bg-coral[^-]/.test(text), false, file);
+    assert.equal(text.includes("bg-coral-dk") && text.includes("text-navy") && text.includes("bg-coral-dk") && /bg-coral-dk[^"]*text-navy/.test(text), false, file);
+  }
+});

@@ -58,7 +58,7 @@ export default async function CityPage({ params, searchParams }: { params: Promi
           </div>
         ))}
       </fieldset>
-      <button className="h-11 rounded-lg bg-amber px-4 font-medium text-navy"><Tx k="admin_save_city" /></button>
+      <button className="h-11 rounded-lg bg-coral-dk px-4 font-medium text-white"><Tx k="admin_save_city" /></button>
     </form>
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -103,7 +103,7 @@ export default async function CityPage({ params, searchParams }: { params: Promi
         <input name="distance" placeholder={t(lang, "admin_km")} defaultValue="6" className={field} />
         <input name="eta" placeholder={t(lang, "admin_eta_min")} className={field} />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="enabled" defaultChecked /> <Tx k="admin_on" /></label>
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_pincode" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_pincode" /></button>
       </form>
       <form action={importPincodes} className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="cityId" value={String(city.id)} />
@@ -134,7 +134,7 @@ export default async function CityPage({ params, searchParams }: { params: Promi
         <input name="max" placeholder={t(lang, "admin_max")} className={field} />
         <input name="fee" placeholder={t(lang, "admin_amount_rs")} required className={field} />
         <input type="hidden" name="enabled" value="on" />
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_slab" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_slab" /></button>
       </form>
       {slabs.map((slab) => (
         <form key={`del-${slab.id}`} action={removeSlab}><input type="hidden" name="cityId" value={String(city.id)} /><input type="hidden" name="id" value={slab.id} /><button className="text-sm font-medium underline">{t(lang, "admin_remove_slab", { basis: basisLabel(slab.basis) })}</button></form>
@@ -161,7 +161,7 @@ export default async function CityPage({ params, searchParams }: { params: Promi
         <input name="end" placeholder="12:00" defaultValue="12:00" className={field} />
         <input name="fee" placeholder={t(lang, "admin_extra_rs")} defaultValue="0" className={field} />
         <input type="hidden" name="enabled" value="on" />
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_slot" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_slot" /></button>
       </form>
       {slots.map((slot) => <form key={`slot-${slot.id}`} action={removeSlot}><input type="hidden" name="cityId" value={String(city.id)} /><input type="hidden" name="id" value={slot.id} /><button className="text-sm font-medium underline">{t(lang, "admin_remove_named", { name: slot.name })}</button></form>)}
     </section>

@@ -5,20 +5,13 @@ import { currentCustomer, currentStaff } from "@/lib/auth";
 import { getDb, getSqlite } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
 import { t, type Lang } from "@/lib/i18n";
+import { displayStatus } from "@/lib/i18n/status";
 import { formatInr, formatWhen } from "@/lib/money";
 import { displayPhone } from "@/lib/phone";
 import { shopContext } from "@/lib/shop-context";
 
 function orderStatusLabel(lang: Lang, status: string) {
-  if (status === "placed") return t(lang, "status_placed");
-  if (status === "confirmed") return t(lang, "status_confirmed");
-  if (status === "packing") return t(lang, "status_packing");
-  if (status === "out_for_delivery") return t(lang, "status_ofd");
-  if (status === "delivered") return t(lang, "status_delivered");
-  if (status === "cancelled") return t(lang, "status_cancelled");
-  if (status === "quote") return t(lang, "status_quote");
-  if (status === "draft") return t(lang, "status_draft");
-  return status.replaceAll("_", " ");
+  return displayStatus(lang, status);
 }
 
 function paymentMethodLabel(lang: Lang, method: string) {

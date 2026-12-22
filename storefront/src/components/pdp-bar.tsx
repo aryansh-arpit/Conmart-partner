@@ -94,7 +94,7 @@ export function PdpBuyBar({
         {outOfStock ? (
           <p className="rounded-xl bg-[#f3f4f2] px-3 py-3 text-center text-xs font-semibold text-steel">{t("pdp_oos_now")}</p>
         ) : needsShade ? (
-          <button type="button" disabled className="h-12 min-h-11 rounded-xl bg-coral px-4 text-sm font-semibold text-white opacity-60" data-add-disabled-shade>
+          <button type="button" disabled className="h-12 min-h-11 rounded-xl bg-coral-dk px-4 text-sm font-semibold text-white opacity-60" data-add-disabled-shade>
             {t("pdp_pick_shade")}
           </button>
         ) : inCart ? (
@@ -105,7 +105,7 @@ export function PdpBuyBar({
               initialQty={localQty}
               analytics={productId ? { id: String(productId), name: productName || t("product_fallback"), pricePaise, category: categoryName } : undefined}
             />
-            <Link href="/cart" className="flex h-12 min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-coral px-2.5 text-center text-[13px] font-semibold text-white md:px-3 md:text-sm">
+            <Link href="/cart" className="flex h-12 min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-coral-dk px-2.5 text-center text-[13px] font-semibold text-white md:px-3 md:text-sm">
               {t("pdp_view_cart", { price: formatInr(total) })}
             </Link>
           </>
@@ -132,7 +132,7 @@ export function PdpBuyBar({
                 }
               });
             }}
-            className="h-12 min-h-11 rounded-xl bg-coral px-4 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] disabled:opacity-60"
+            className="h-12 min-h-11 rounded-xl bg-coral-dk px-4 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] disabled:opacity-60"
           >
             {t("pdp_add_price", { price: formatInr(pricePaise) })}
           </button>

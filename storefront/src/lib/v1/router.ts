@@ -12,6 +12,7 @@ import {
   completePod,
   isDeliveryStatus,
   listRiderJobs,
+  sweepExpiredOffers,
   recordRiderLocation,
   rejectRiderOffer,
   riderJob,
@@ -56,6 +57,7 @@ import { buildGoogleRss, buildMetaCsv, FEED_CACHE_CONTROL, loadCatalogFeedItems 
 import { chatAbsoluteImageUrl } from "../product-image";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
+import { alertsJson, listRiderAlerts, readAlertCursor } from "../order-alerts";
 
 function apiOk(data: unknown, status = 200) {
   return NextResponse.json({ ok: true, data }, { status });
@@ -622,6 +624,10 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         return apiOk({ rider: loadRider(rider.id) });
       }
       if (key === "GET rider/orders") return apiOk({ orders: listRiderJobs(rider.id) });
+      if (key === "GET rider/alerts") {
+        sweepExpiredOffers();
+        return alertsJson(listRiderAlerts(rider.id, readAlertCursor(url)));
+      }
       if (method === "GET" && parts[1] === "orders" && parts[2] && !parts[3]) {
         const job = riderJob(rider.id, num(parts[2]));
         if (!job) return apiError("not_found", "That job is not assigned to you.", 404);

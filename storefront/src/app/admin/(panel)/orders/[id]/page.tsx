@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Tx } from "@/components/language";
 import { TestTag } from "@/components/test-tag";
-import { adminDeliveryStatus, adminFlash, adminOrderStatus, adminPayStatus, adminVehicle } from "@/components/admin-ui";
+import { adminDeliveryStatus, adminEventNote, adminFlash, adminOrderStatus, adminPayStatus, adminVehicle } from "@/components/admin-ui";
 import { eq } from "drizzle-orm";
 import { refundOrder, setOrderStatus } from "@/lib/actions/admin";
 import { assignOrderRider, saveOrderAddress, saveOrderNote } from "@/lib/actions/admin-phase1";
@@ -75,7 +75,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
           <input type="hidden" name="id" value={order.id} />
           <select name="status" className="h-11 rounded-lg border border-line px-2 text-base">{targets.map((status) => <option key={status} value={status}>{adminOrderStatus(lang, status)}</option>)}</select>
           <input name="note" placeholder={t(lang, "admin_note")} className="h-11 min-w-40 flex-1 rounded-lg border border-line px-3 text-base" />
-          <button className="h-11 rounded-lg bg-amber px-3 font-medium text-navy"><Tx k="admin_update_status" /></button>
+          <button className="h-11 rounded-lg bg-coral-dk px-3 font-medium text-white"><Tx k="admin_update_status" /></button>
         </form>
       ) : null}
       {can(user.role, "orders.assign") ? (
@@ -123,7 +123,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
       <section className="rounded-2xl border border-line bg-white p-4">
         <h2 className="font-semibold"><Tx k="admin_timeline" /></h2>
         <ol className="mt-2 space-y-1 text-sm text-steel">
-          {events.map((event, index) => <li key={`${event.at}-${event.status}-${index}`}>{formatWhen(event.at)} · {adminOrderStatus(lang, event.status)} · {event.actor} {event.note}</li>)}
+          {events.map((event, index) => <li key={`${event.at}-${event.status}-${index}`}>{formatWhen(event.at)} · {adminOrderStatus(lang, event.status)} · {event.actor} {adminEventNote(lang, event.note)}</li>)}
         </ol>
       </section>
     </div>

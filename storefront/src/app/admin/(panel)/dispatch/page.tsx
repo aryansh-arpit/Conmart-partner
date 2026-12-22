@@ -1,6 +1,6 @@
 import { Tx } from "@/components/language";
 import { TestTag } from "@/components/test-tag";
-import { adminDeliveryStatus, adminFlash, adminOrderStatus, adminVehicle } from "@/components/admin-ui";
+import { adminDeliveryStatus, adminEventNote, adminFlash, adminOrderStatus, adminVehicle } from "@/components/admin-ui";
 import { dispatchAssign, pushSyncPing } from "@/lib/actions/phase2";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
@@ -70,10 +70,10 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
               <form action={dispatchAssign}>
                 <input type="hidden" name="orderId" value={String(order.id)} />
                 <input type="hidden" name="mode" value="auto" />
-                <button className="h-11 rounded-lg bg-amber px-3 text-sm font-medium text-navy"><Tx k="admin_smart_assign" /></button>
+                <button className="h-11 rounded-lg bg-coral-dk px-3 text-sm font-medium text-white"><Tx k="admin_smart_assign" /></button>
               </form>
             </div>
-            {events.length ? <ol className="text-xs text-steel">{events.map((event) => <li key={`${event.status}${event.at}`}>{formatWhen(event.at)} · {adminDeliveryStatus(lang, event.status) || event.status} · {event.note}</li>)}</ol> : null}
+            {events.length ? <ol className="text-xs text-steel">{events.map((event) => <li key={`${event.status}${event.at}`}>{formatWhen(event.at)} · {adminDeliveryStatus(lang, event.status) || event.status} · {adminEventNote(lang, event.note)}</li>)}</ol> : null}
             {order.podOtp ? <p className="text-sm">{t(lang, "admin_otp_not_sent", { otp: String(order.podOtp) })}</p> : null}
             {order.podRecipient ? <p className="text-sm">{t(lang, "admin_pod", { name: String(order.podRecipient) })}</p> : null}
             {order.podPhoto ? <img src={String(order.podPhoto)} alt={t(lang, "admin_pod_alt")} className="max-h-40 rounded-xl" /> : null}

@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { otpDevMode } from "../auth";
-import { transitionDelivery } from "../delivery";
+import { rejectRiderOffer, transitionDelivery } from "../delivery";
 import { completePod } from "../delivery";
 import { loginRider, logoutRider, riderFromToken } from "../rider-auth";
 import { setRiderShift } from "../delivery";
@@ -50,6 +50,15 @@ export async function riderShift(formData: FormData) {
     warehouseId: Number(formData.get("warehouseId") || 0) || null,
   });
   if (!saved.ok) redirect(`/rider?error=${encodeURIComponent(saved.error)}`);
+  redirect("/rider");
+}
+
+export async function riderReject(formData: FormData) {
+  await assertSameOrigin();
+  const rider = await sessionRider();
+  if (!rider) redirect("/rider");
+  const rejected = rejectRiderOffer(Number(formData.get("orderId") || 0), rider.id, "rejected");
+  if (!rejected.ok) redirect(`/rider?error=${encodeURIComponent(rejected.error)}`);
   redirect("/rider");
 }
 

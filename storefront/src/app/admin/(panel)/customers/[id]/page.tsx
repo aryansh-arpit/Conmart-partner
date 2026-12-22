@@ -40,7 +40,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <input name="limit" defaultValue={Number(customer.khata_limit_paise) / 100} placeholder={t(lang, "admin_khata_limit")} className={field} />
           <input name="adjust" placeholder={t(lang, "admin_khata_adjust")} className={field} />
           <input name="adjust_note" placeholder={t(lang, "admin_adjust_note")} className={field} />
-          <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_save_customer" /></button>
+          <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_save_customer" /></button>
         </form>
       ) : null}
       {write ? (

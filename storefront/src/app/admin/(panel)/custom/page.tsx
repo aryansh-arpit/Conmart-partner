@@ -33,7 +33,7 @@ export default async function CustomRatesPage({ searchParams }: { searchParams: 
             ))}
             <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="enabled" defaultChecked={config.formulaEnabled} /> <Tx k="admin_formula_on" /></label>
             <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="confirmed" defaultChecked={config.confirmed} /> <Tx k="admin_arpit_ok" /></label>
-            <button className="h-11 rounded-lg bg-amber px-3 font-medium text-navy"><Tx k="admin_save_rates" /></button>
+            <button className="h-11 rounded-lg bg-coral-dk px-3 font-medium text-white"><Tx k="admin_save_rates" /></button>
           </form>
         );
       })}

@@ -72,7 +72,7 @@ export default async function RidersPage({ searchParams }: { searchParams: Promi
         <input name="maxLoadKg" placeholder={t(lang, "admin_max_kg")} defaultValue="30" className={field} />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="active" defaultChecked /> <Tx k="admin_active" /></label>
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="test" /> <Tx k="admin_test_rider" /></label>
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_partner" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_partner" /></button>
       </form>
       <h2 className="pt-4 text-xl font-semibold"><Tx k="admin_staff_riders" /></h2>
       {staffRiders.map((rider) => {
@@ -95,7 +95,7 @@ export default async function RidersPage({ searchParams }: { searchParams: Promi
               <input type="hidden" name="riderId" value={String(rider.id)} />
               <input name="amount" placeholder={t(lang, "admin_payout_rs")} className={field} />
               <input name="note" placeholder={t(lang, "admin_utr_note")} className={`flex-1 ${field}`} />
-              <button className="h-11 rounded-lg bg-amber px-3 font-medium text-navy"><Tx k="admin_pay" /></button>
+              <button className="h-11 rounded-lg bg-coral-dk px-3 font-medium text-white"><Tx k="admin_pay" /></button>
             </form>
           </div>
         );
@@ -106,7 +106,7 @@ export default async function RidersPage({ searchParams }: { searchParams: Promi
         <input name="phone" placeholder={t(lang, "phone")} className={field} />
         <input name="password" type="password" required placeholder={t(lang, "admin_password_8")} className={field} />
         <input name="commission" placeholder={t(lang, "admin_per_delivered")} className={field} />
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_staff_rider" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_staff_rider" /></button>
       </form>
     </div>
   );

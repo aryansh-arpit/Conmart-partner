@@ -35,7 +35,7 @@ export default async function NewProductPage() {
       </select>
       <input name="stock_qty" defaultValue="0" aria-label={t(lang, "admin_open_qty")} className="h-11 w-full rounded-lg border border-line px-3 text-base" />
       <label className="flex gap-2 text-sm font-medium"><input type="checkbox" name="enabled" defaultChecked /> <Tx k="admin_enabled" /></label>
-      <button className="h-11 rounded-lg bg-amber px-4 font-medium text-navy"><Tx k="admin_save" /></button>
+      <button className="h-11 rounded-lg bg-coral-dk px-4 font-medium text-white"><Tx k="admin_save" /></button>
     </form>
   );
 }

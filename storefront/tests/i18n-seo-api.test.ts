@@ -38,6 +38,7 @@ test("default website SEO metadata stays English with no language URLs", () => {
 test("language switch is client-side and does not add routes", () => {
   const language = fs.readFileSync(path.join(process.cwd(), "src/components/language.tsx"), "utf8");
   assert.match(language, /document\.cookie/);
+  assert.match(language, /router\.refresh\(\)/);
   assert.match(language, /data-lang-switch/);
   assert.equal(language.includes("router.push"), false);
   assert.equal(language.includes("redirect("), false);

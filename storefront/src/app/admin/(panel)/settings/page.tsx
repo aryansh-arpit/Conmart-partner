@@ -72,7 +72,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <textarea name="maintenance_message" defaultValue={settings.maintenance_message || ""} className="mt-1 min-h-20 w-full rounded-lg border border-line p-2 font-normal" />
       </label>
       <p className="text-sm text-steel"><Tx k="admin_maint_help" /></p>
-      <button className="h-11 rounded-lg bg-amber px-4 font-medium text-navy"><Tx k="admin_save_settings" /></button>
+      <button className="h-11 rounded-lg bg-coral-dk px-4 font-medium text-white"><Tx k="admin_save_settings" /></button>
     </form>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
       <h2 className="font-semibold"><Tx k="admin_nav_payments" /></h2>

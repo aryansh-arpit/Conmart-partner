@@ -57,7 +57,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
       <Chart lang={lang} title="admin_sales" series={data.trend.map((point) => point.sales)} labels={data.trend.map((point) => point.day)} format={formatInr} />
       <Chart lang={lang} title="admin_orders" series={data.trend.map((point) => point.orders)} labels={data.trend.map((point) => point.day)} format={(value) => String(value)} />
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-3 lg:grid-cols-3">
         <Rank lang={lang} title="admin_top_products" rows={data.topProducts.map((row) => ({ label: row.name, value: formatInr(row.sales), hint: t(lang, "admin_sold", { n: row.qty }) }))} />
         <Rank lang={lang} title="admin_top_categories" rows={data.topCategories.map((row) => ({ label: row.name, value: formatInr(row.sales), hint: t(lang, "admin_sold", { n: row.qty }) }))} />
         <Rank lang={lang} title="admin_cities_rank" rows={data.cities.map((row) => ({ label: row.name, value: formatInr(row.sales), hint: t(lang, "admin_n_orders", { n: row.orders }) }))} />
@@ -77,7 +77,7 @@ function Card({ lang, label, value, change, href, hint }: { lang: Lang; label: M
     <>
       <p className="text-xs text-steel"><Tx k={label} /></p>
       <p className="mt-1 text-xl font-semibold">{value}</p>
-      {change !== undefined ? <p className="text-xs text-steel">{changeText(lang, change)} <Tx k="admin_vs_prev" /></p> : null}
+      {change !== undefined ? <p className="text-xs text-steel">{change == null ? changeText(lang, change) : <>{changeText(lang, change)} <Tx k="admin_vs_prev" /></>}</p> : null}
       {hint ? <p className="mt-1 text-xs text-steel">{hint}</p> : null}
     </>
   );
@@ -100,10 +100,9 @@ function Chart({ lang, title, series, labels, format }: { lang: Lang; title: Mes
           const barHeight = Math.max(2, Math.round(((height - 28) * value) / max));
           const x = index * (bar + gap);
           return (
-            <g key={`${labels[index]}-${index}`}>
+            <g key={`${labels[index]}-${index}`} aria-label={`${labels[index]} ${format(value)}`}>
               <rect x={x} y={height - 22 - barHeight} width={bar} height={barHeight} rx="2" fill="#0f6b68" />
               {series.length <= 16 ? <text x={x + bar / 2} y={height - 6} textAnchor="middle" fontSize="9" fill="#6e726f">{labels[index]}</text> : null}
-              <title>{labels[index]} {format(value)}</title>
             </g>
           );
         })}
@@ -115,15 +114,15 @@ function Chart({ lang, title, series, labels, format }: { lang: Lang; title: Mes
 function Rank({ lang, title, rows }: { lang: Lang; title: MessageKey; rows: { label: string; value: string; hint: string }[] }) {
   const max = Math.max(...rows.map((row) => Number(row.value.replace(/[^\d.]/g, "")) || 0), 1);
   return (
-    <section className="rounded-2xl border border-line bg-white p-3">
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-white p-3">
       <h2 className="mb-2 font-semibold"><Tx k={title} /></h2>
       {!rows.length ? <p className="text-sm text-steel"><Tx k="admin_no_sales" /></p> : null}
       <ul className="space-y-2">
         {rows.map((row) => (
-          <li key={row.label}>
-            <div className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="truncate font-semibold">{row.label}</span>
-              <span>{row.value}</span>
+          <li key={row.label} className="min-w-0">
+            <div className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
+              <span className="min-w-0 truncate font-semibold">{row.label}</span>
+              <span className="shrink-0">{row.value}</span>
             </div>
             <p className="text-xs text-steel">{row.hint}</p>
             <div className="mt-1 h-1.5 rounded-full bg-paper">

@@ -47,7 +47,7 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
         <input name="address" placeholder={t(lang, "admin_address")} className="h-11 rounded-lg border border-line px-2" />
         <input type="hidden" name="enabled" value="on" />
         <input type="hidden" name="dark" value="on" />
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_store" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_store" /></button>
       </form>
     </div>
   );

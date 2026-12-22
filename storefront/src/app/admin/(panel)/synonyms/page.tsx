@@ -51,7 +51,7 @@ export default async function SynonymsPage({ searchParams }: { searchParams: Pro
         <form action={saveCustomSynonymAction} className="mt-3 grid gap-2">
           <input type="hidden" name="id" value="" />
           <textarea name="terms" required placeholder={t(lang, "admin_syn_ph")} className="min-h-20 rounded-lg border border-line p-2" />
-          <button className="h-11 w-fit rounded-lg bg-amber px-4 font-medium text-navy"><Tx k="admin_save_syn" /></button>
+          <button className="h-11 w-fit rounded-lg bg-coral-dk px-4 font-medium text-white"><Tx k="admin_save_syn" /></button>
         </form>
       </section>
 

@@ -62,7 +62,7 @@ export function revokeOpsSession(token: string): void {
   getDb().delete(opsSessions).where(eq(opsSessions.id, token)).run();
 }
 
-export function loadOpsSession(token: string, now = Date.now()): OpsPrincipal | null {
+function readOpsPrincipal(token: string, now: number, touch: boolean): OpsPrincipal | null {
   if (!token) return null;
   const db = getDb();
   const session = db.select().from(opsSessions).where(eq(opsSessions.id, token)).get();
@@ -93,7 +93,7 @@ export function loadOpsSession(token: string, now = Date.now()): OpsPrincipal | 
     db.delete(opsSessions).where(eq(opsSessions.id, token)).run();
     return null;
   }
-  db.update(opsSessions).set({ lastSeenAt: new Date(now).toISOString() }).where(eq(opsSessions.id, token)).run();
+  if (touch) db.update(opsSessions).set({ lastSeenAt: new Date(now).toISOString() }).where(eq(opsSessions.id, token)).run();
   return {
     sessionId: session.id,
     staffId: staff.id,
@@ -105,6 +105,15 @@ export function loadOpsSession(token: string, now = Date.now()): OpsPrincipal | 
     warehouseCode: warehouse.code,
     warehouseIds,
   };
+}
+
+export function loadOpsSession(token: string, now = Date.now()): OpsPrincipal | null {
+  return readOpsPrincipal(token, now, true);
+}
+
+/** Same checks as loadOpsSession, but polling must not extend the idle logout clock. */
+export function peekOpsSession(token: string, now = Date.now()): OpsPrincipal | null {
+  return readOpsPrincipal(token, now, false);
 }
 
 export async function setOpsCookie(token: string): Promise<void> {
@@ -121,6 +130,12 @@ export async function currentOps(): Promise<OpsPrincipal | null> {
   const jar = await cookies();
   const token = jar.get(OPS_COOKIE)?.value || "";
   return loadOpsSession(token);
+}
+
+export async function peekOps(): Promise<OpsPrincipal | null> {
+  const jar = await cookies();
+  const token = jar.get(OPS_COOKIE)?.value || "";
+  return peekOpsSession(token);
 }
 
 export async function requireOps(perm?: OpsPerm): Promise<OpsPrincipal> {

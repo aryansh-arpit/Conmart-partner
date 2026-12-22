@@ -6,17 +6,10 @@ import { formatInr, formatWhen } from "@/lib/money";
 import { getSqlite } from "@/lib/db";
 import { shopContext } from "@/lib/shop-context";
 import type { Lang } from "@/lib/i18n";
+import { displayStatus } from "@/lib/i18n/status";
 
 function orderStatusLabel(lang: Lang, status: string) {
-  if (status === "placed") return t(lang, "status_placed");
-  if (status === "confirmed") return t(lang, "status_confirmed");
-  if (status === "packing") return t(lang, "status_packing");
-  if (status === "out_for_delivery") return t(lang, "status_ofd");
-  if (status === "delivered") return t(lang, "status_delivered");
-  if (status === "cancelled") return t(lang, "status_cancelled");
-  if (status === "quote") return t(lang, "status_quote");
-  if (status === "draft") return t(lang, "status_draft");
-  return status.replaceAll("_", " ");
+  return displayStatus(lang, status);
 }
 
 export default async function OrdersPage() {

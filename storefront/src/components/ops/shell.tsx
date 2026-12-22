@@ -20,7 +20,7 @@ export function OpsHeader({ session }: { session: OpsPrincipal }) {
         <div className="ml-auto">
           <LanguageSwitch compact />
         </div>
-        <nav aria-label={t("ops_menu")} className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 pb-1 *:shrink-0 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+        <nav aria-label={t("ops_menu")} data-ops-nav="1" className="relative -mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 pb-2 *:shrink-0 [scrollbar-width:thin] sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           <TapLink href="/ops">{t("ops_home")}</TapLink>
           {opsCan(session.role, "receive") ? <TapLink href="/ops/receive">{t("ops_receive")}</TapLink> : null}
           {opsCan(session.role, "pick") || opsCan(session.role, "picklist") ? <TapLink href="/ops/pick">{t("ops_pick")}</TapLink> : null}
@@ -35,6 +35,7 @@ export function OpsHeader({ session }: { session: OpsPrincipal }) {
             <button className={tapClass("danger")}>{t("ops_logout")}</button>
           </form>
         </nav>
+        <p className="w-full text-xs text-steel sm:hidden">{t("ops_nav_scroll")}</p>
       </div>
     </header>
   );

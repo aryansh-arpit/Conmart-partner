@@ -61,13 +61,13 @@ export function TrustAndCalculators({ city, lang, whatsapp }: { city: CityProfil
             <p className="text-[12.5px] text-navy">{text.sub}</p>
           </div>
           <div className="flex rounded-full border border-line bg-white p-0.5 text-xs font-medium">
-            <button type="button" onClick={() => setUnit("ft")} className={`rounded-full px-2 py-1 ${unit === "ft" ? "bg-coral text-white" : ""}`}>ft</button>
-            <button type="button" onClick={() => setUnit("m")} className={`rounded-full px-2 py-1 ${unit === "m" ? "bg-coral text-white" : ""}`}>m</button>
+            <button type="button" onClick={() => setUnit("ft")} className={`rounded-full px-2 py-1 ${unit === "ft" ? "bg-coral-dk text-white" : ""}`}>ft</button>
+            <button type="button" onClick={() => setUnit("m")} className={`rounded-full px-2 py-1 ${unit === "m" ? "bg-coral-dk text-white" : ""}`}>m</button>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2" data-calculator-tabs>
           {(["cement", "paint"] as const).map((key) => (
-            <button key={key} type="button" onClick={() => setTab(tab === key ? null : key)} className={`min-h-10 rounded-[10px] border text-sm font-medium ${tab === key ? "border-coral bg-coral text-white" : "border-line bg-white"}`}>
+            <button key={key} type="button" onClick={() => setTab(tab === key ? null : key)} className={`min-h-10 rounded-[10px] border text-sm font-medium ${tab === key ? "border-coral bg-coral-dk text-white" : "border-line bg-white"}`}>
               {live.t(key === "cement" ? "calc_cement" : "calc_paint")}
             </button>
           ))}
@@ -107,11 +107,11 @@ function Result({ title, lines, cta }: { title: string; lines: string[]; cta: Re
 
 function Cta({ city, kind, label, whatsapp, lang }: { city: CityProfile; kind: keyof CityProfile["stocked"]; label: string; whatsapp: string; lang: Lang }) {
   if (city.stocked[kind]) {
-    return <Link href={`/search?q=${encodeURIComponent(city.search[kind])}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral font-semibold text-white">{COPY[lang].see} {label}</Link>;
+    return <Link href={`/search?q=${encodeURIComponent(city.search[kind])}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral-dk font-semibold text-white">{COPY[lang].see} {label}</Link>;
   }
   if (!whatsapp) return <p className="text-sm text-steel">This material is quoted for {city.name}. Add a WhatsApp number in settings to request it.</p>;
   const text = encodeURIComponent(`Conmart ${city.name}: please quote ${label}.`);
-  return <a href={`https://wa.me/${whatsapp}?text=${text}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral font-semibold text-white">{COPY[lang].quote}</a>;
+  return <a href={`https://wa.me/${whatsapp}?text=${text}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral-dk font-semibold text-white">{COPY[lang].quote}</a>;
 }
 
 function CementForm({ unit, city, lang, whatsapp }: { unit: "ft" | "m"; city: CityProfile; lang: Lang; whatsapp: string }) {

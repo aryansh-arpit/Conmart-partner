@@ -98,7 +98,7 @@ export async function CustomBuilder({
       </label>
       {error ? <p className="text-sm text-bad">{error === "closed" ? t(lang, "flash_orders_closed") : error === "pin" ? t(lang, "custom_err_pin") : error === "details" ? t(lang, "custom_err_details") : t(lang, "custom_err_rate")}</p> : null}
       <div className="grid gap-2 sm:grid-cols-2">
-        <button name="intent" value="order" className="h-12 rounded-xl bg-amber font-semibold text-navy">{t(lang, "custom_order")}</button>
+        <button name="intent" value="order" className="h-12 rounded-xl bg-coral-dk font-semibold text-white">{t(lang, "custom_order")}</button>
         <button name="intent" value="quote" className="h-12 rounded-xl border border-navy font-semibold text-navy">{t(lang, "custom_quote")}</button>
       </div>
     </form>

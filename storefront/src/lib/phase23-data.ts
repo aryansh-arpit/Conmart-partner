@@ -313,7 +313,7 @@ export function saveAutoRule(input: {
 
 function activeCount(riderId: number): number {
   const sqlite = getSqlite();
-  const orders = (sqlite.prepare(`SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status IN ${ACTIVE_DELIVERY}`).get(riderId) as { n: number }).n;
+  const orders = (sqlite.prepare(`SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status != 'cancelled' AND delivery_status IN ${ACTIVE_DELIVERY}`).get(riderId) as { n: number }).n;
   const tasks = (sqlite.prepare("SELECT COUNT(*) as n FROM delivery_tasks WHERE rider_id = ? AND status IN ('assigned', 'picked_up')").get(riderId) as { n: number }).n;
   return orders + tasks;
 }

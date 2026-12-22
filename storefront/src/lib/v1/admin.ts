@@ -34,6 +34,7 @@ import {
   savePaymentToggle,
 } from "../phase23-data";
 import { loadSlabs, maintenanceState, staffCan } from "../phase23-read";
+import { alertsJson, listStaffAlerts, readAlertCursor, staffAlertScopeForAdmin } from "../order-alerts";
 import { hashPin, saveRiderRecord } from "../rider-auth";
 import { allSettings, setSetting } from "../settings";
 import { autoGroupProducts, autoGroupSummary } from "../catalog/auto-group";
@@ -194,6 +195,7 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
 
   if (!user) return fail("unauthorized", "Sign in required.", 401);
 
+  if (method === "GET" && head === "alerts" && parts.length === 1) return staffAlerts(user, url);
   if (method === "GET" && head === "dashboard" && parts.length === 1) return dashboard(user, url);
   if (method === "GET" && head === "reports" && parts.length === 1) return reports(user, url);
   if (head === "orders" && parts.length === 1 && method === "GET") return orderList(user, url);
@@ -223,6 +225,19 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "warehouses" && parts.length === 1 && method === "POST") return warehouseCreate(user, await readJson(request));
 
   return fail("not_found", "That API path does not exist.", 404);
+}
+
+function staffAlerts(user: AdminPrincipal, url: URL) {
+  const gate = staffCan(user, "orders.read") || staffCan(user, "ops") || staffCan(user, "orders.accept") ? user : guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  const scope = resolveScope(url);
+  if (scopeError(scope)) return fail("city", scope.error, scope.status);
+  if (gate.storeId && scope.storeId && scope.storeId !== gate.storeId) return fail("forbidden", "That store is outside your account.", 403);
+  const data = listStaffAlerts(
+    staffAlertScopeForAdmin({ staffStoreId: gate.storeId, cityId: scope.cityId, storeId: scope.storeId }),
+    readAlertCursor(url),
+  );
+  return alertsJson(data);
 }
 
 function dashboard(user: AdminPrincipal, url: URL) {
@@ -700,7 +715,7 @@ function riderList(user: AdminPrincipal, url: URL) {
   const riders = rows.map((rider) => {
     const assigned = sqlite
       .prepare(
-        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
+        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status != 'cancelled' AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
       )
       .get(rider.id) as { n: number };
     const entries = sqlite.prepare(`SELECT kind, amount_paise as amountPaise FROM rider_cod_entries WHERE rider_id = ?`).all(rider.id) as {

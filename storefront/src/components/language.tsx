@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { htmlLang, LANGS, LANG_SHORT, t as translate, type Lang, type MessageKey } from "@/lib/i18n";
 import { SHOP_LANG_COOKIE, STAFF_LANG_COOKIE } from "@/lib/i18n/langs";
 
@@ -32,6 +33,7 @@ export function LanguageProvider({
   scope: Scope;
   children: ReactNode;
 }) {
+  const router = useRouter();
   const [lang, setLangState] = useState<Lang>(initial);
   useEffect(() => {
     setLangState(initial);
@@ -44,8 +46,9 @@ export function LanguageProvider({
       writeLangCookie(scope, next);
       setLangState(next);
       document.documentElement.lang = htmlLang(next);
+      router.refresh();
     },
-    [scope],
+    [router, scope],
   );
   const value = useMemo<LangContextValue>(
     () => ({

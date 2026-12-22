@@ -365,7 +365,7 @@ export function VoiceOrderSheet({
               type="button"
               data-testid="voice-order-mic"
               onClick={startListening}
-              className={`relative grid h-20 w-20 place-items-center rounded-full text-white shadow-[0_8px_20px_rgba(228,91,60,.32)] ${listening ? "bg-coral-dk" : "bg-coral"}`}
+              className={`relative grid h-20 w-20 place-items-center rounded-full text-white shadow-[0_8px_20px_rgba(228,91,60,.32)] ${listening ? "bg-navy" : "bg-coral-dk"}`}
             >
               {listening ? <span className="cm-voice-pulse" aria-hidden /> : null}
               <MicGlyph className="h-8 w-8" />
@@ -464,7 +464,7 @@ export function VoiceOrderSheet({
 
                     {match && item.status !== "not_found" ? (
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <div className="flex items-center overflow-hidden rounded-[9px] bg-coral text-white">
+                        <div className="flex items-center overflow-hidden rounded-[9px] bg-coral-dk text-white">
                           <button
                             type="button"
                             className="grid h-10 w-9 place-items-center text-lg"
@@ -592,7 +592,7 @@ export function VoiceOrderSheet({
               data-testid="voice-order-add-all"
               disabled={punching || !ready.length}
               onClick={() => void punch(true)}
-              className="h-12 w-full rounded-[12px] bg-coral text-sm font-semibold text-white disabled:opacity-60"
+              className="h-12 w-full rounded-[12px] bg-coral-dk text-sm font-semibold text-white disabled:opacity-60"
             >
               {punching ? t("list_adding") : `${t("list_add_all")} · ${ready.length} · ${formatInr(estimate)}`}
             </button>

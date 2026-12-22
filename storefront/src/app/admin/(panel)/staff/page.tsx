@@ -63,7 +63,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
         <input name="email" type="email" required placeholder={t(lang, "admin_email")} className="h-11 rounded-lg border border-line px-2" />
         <select name="role" className="h-11 rounded-lg border border-line px-2">{ROLES.filter((role) => role !== "owner").map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select>
         <input name="password" type="password" required placeholder={t(lang, "admin_password")} className="h-11 rounded-lg border border-line px-2" />
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_staff" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_staff" /></button>
       </form>
       <section className="space-y-3">
         <h2 className="text-xl font-semibold"><Tx k="admin_permissions" /></h2>

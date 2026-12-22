@@ -8,6 +8,7 @@ import { requireOps } from "@/lib/ops/session";
 import { formatInr, formatWhen } from "@/lib/money";
 import { readStaffLang } from "@/lib/lang-cookie";
 import { t } from "@/lib/i18n";
+import { displayStatus } from "@/lib/i18n/status";
 import { translateFlash } from "@/lib/i18n/flash";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ export default async function DispatchDetailPage({ params, searchParams }: { par
             <span>
               <span className="block text-xl font-semibold">{row.orderNumber}<TestTag on={row.isTest} /></span>
               <span className="block text-base">
-                {row.name} · {row.area || row.pincode} · {t(lang, "ops_packet_n", { n: row.packages })} · {row.status.replaceAll("_", " ")}
+                {row.name} · {row.area || row.pincode} · {t(lang, "ops_packet_n", { n: row.packages })} · {displayStatus(lang, row.status)}
               </span>
             </span>
             <span className="text-base font-semibold">

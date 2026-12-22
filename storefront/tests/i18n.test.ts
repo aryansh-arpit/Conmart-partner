@@ -46,6 +46,8 @@ test("server flash messages translate at display time", () => {
 test("language help questions are detected", () => {
   assert.equal(looksLikeLanguageQuestionForTest("How do I change the language?"), true);
   assert.equal(looksLikeLanguageQuestionForTest("bhasha kaise badle"), true);
+  assert.equal(t("hi", "status_placed"), "नया ऑर्डर");
+  assert.equal(t("hinglish", "hooter_cancelled"), "Order cancel ho gaya");
   assert.equal(looksLikeLanguageQuestionForTest("भाषा कैसे बदलें"), true);
   assert.equal(looksLikeLanguageQuestionForTest("cement 50kg"), false);
 });

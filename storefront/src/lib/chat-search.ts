@@ -76,6 +76,13 @@ export function looksLikeLanguageQuestionForTest(question: string): boolean {
   return looksLikeLanguageQuestion(question);
 }
 
+function languageQuestionLang(question: string): "en" | "hi" | "hinglish" {
+  if (/[\u0900-\u097f]/.test(question)) return "hi";
+  const folded = question.toLowerCase();
+  if (/\b(bhasha|kaise|badle|badlo|karein|karo|mein)\b/.test(folded)) return "hinglish";
+  return detectGuideLanguage(question);
+}
+
 function looksLikeLanguageQuestion(question: string): boolean {
   const raw = question.trim();
   if (!raw) return false;
@@ -232,7 +239,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
     return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
   }
   if (looksLikeLanguageQuestion(trimmed)) {
-    return { reply: t(detectGuideLanguage(trimmed), "chat_language_help"), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
+    return { reply: t(languageQuestionLang(trimmed), "chat_language_help"), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
   }
   if (!shadeQuestionWins(trimmed, history)) {
     const project = searchProjectGuideForChat(trimmed, citySlug);

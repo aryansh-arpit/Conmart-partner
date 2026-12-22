@@ -40,7 +40,7 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
               <input type="hidden" name="riderId" value={rider.id} />
               <input name="amount" placeholder={t(lang, "admin_cash_handed")} className={field} />
               <input name="note" placeholder={t(lang, "admin_note")} className={field} />
-              <button className="h-11 rounded-lg bg-amber px-3 font-medium text-navy"><Tx k="admin_record_handover" /></button>
+              <button className="h-11 rounded-lg bg-coral-dk px-3 font-medium text-white"><Tx k="admin_record_handover" /></button>
             </form>
             <form action={payPartner} className="flex flex-wrap gap-2">
               <input type="hidden" name="riderId" value={rider.id} />

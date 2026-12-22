@@ -251,7 +251,7 @@ export function ProductAnalyzerDesk({ importedIds }: { importedIds: number[] }) 
             </button>
           </div>
           <button
-            className="h-11 rounded-lg bg-amber px-4 text-sm font-medium text-navy"
+            className="h-11 rounded-lg bg-coral-dk px-4 text-sm font-medium text-white"
             disabled={busy}
             onClick={() => {
               if (!window.confirm(t("admin_approve_confirm"))) return;

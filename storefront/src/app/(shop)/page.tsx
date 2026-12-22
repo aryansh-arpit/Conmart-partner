@@ -87,7 +87,7 @@ export default async function HomePage() {
           <p className="text-xs font-medium uppercase tracking-wide text-white/80"><Tx k="home_made" /></p>
           <h2 className="mt-1 text-xl font-semibold"><Tx k="home_customize" /></h2>
           <p className="mt-1 text-sm text-white/90"><Tx k="home_customize_sub" /></p>
-          <span className="mt-3 inline-flex rounded-full bg-amber px-3 py-1 text-sm font-medium text-navy"><Tx k="home_customize_cta" /></span>
+          <span className="mt-3 inline-flex rounded-full bg-coral-dk px-3 py-1 text-sm font-medium text-white"><Tx k="home_customize_cta" /></span>
         </Link>
         <div className="rounded-[16px] border border-line bg-white p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-navy"><Tx k="home_why" /></p>

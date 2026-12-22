@@ -11,6 +11,7 @@ import { warehouseLink } from "@/lib/ops/reservations";
 import { formatInr, formatWhen } from "@/lib/money";
 import { readStaffLang } from "@/lib/lang-cookie";
 import { t } from "@/lib/i18n";
+import { displayStatus } from "@/lib/i18n/status";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
                     {row.name} · {row.area || row.pincode} · {row.paymentMethod.toUpperCase()} {formatInr(row.totalPaise)}
                   </span>
                   <span className="block text-base">
-                    {formatWhen(row.createdAt)} · {row.status}
+                    {formatWhen(row.createdAt)} · {displayStatus(lang, row.status)}
                     {row.payable ? "" : ` · ${t(lang, "ops_pay_pending")}`}
                   </span>
                 </span>

@@ -61,7 +61,7 @@ export default async function ImportPreviewPage({ searchParams }: { searchParams
       {run.status !== "committed" && valid > 0 ? (
         <form action={commitImportAction}>
           <input type="hidden" name="run" value={run.id} />
-          <button className="h-11 rounded-lg bg-amber px-4 font-medium text-navy">{t(lang, "admin_import_valid", { n: valid, store: run.store?.name || "" })}</button>
+          <button className="h-11 rounded-lg bg-coral-dk px-4 font-medium text-white">{t(lang, "admin_import_valid", { n: valid, store: run.store?.name || "" })}</button>
         </form>
       ) : null}
       {run.status === "committed" ? <p className="text-sm">{run.summary}</p> : null}

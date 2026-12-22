@@ -52,7 +52,7 @@ export default async function AutoDispatchPage({ searchParams }: { searchParams:
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="proofPickup" defaultChecked={Boolean(rule?.proofPickup)} /> <Tx k="admin_proof_pickup" /></label>
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="proofDelivery" defaultChecked={Boolean(rule?.proofDelivery)} /> <Tx k="admin_proof_delivery" /></label>
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="restrictPickup" defaultChecked={Boolean(rule?.restrictPickup)} /> <Tx k="admin_restrict_pickup" /></label>
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_save_rules" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_save_rules" /></button>
       </form>
       <section className="space-y-2">
         <h2 className="text-xl font-semibold"><Tx k="admin_live_fleet" /></h2>
@@ -81,7 +81,7 @@ export default async function AutoDispatchPage({ searchParams }: { searchParams:
           <article key={order.id} className="space-y-2 rounded-2xl border border-line bg-white p-3 text-sm">
             <p className="font-semibold"><Link className="underline" href={`/admin/orders/${order.id}`}>{order.number}</Link> · {order.city} · {adminOrderStatus(lang, order.status)} · {order.deliveryStatus ? adminDeliveryStatus(lang, order.deliveryStatus) : t(lang, "admin_unassigned")} · {formatInr(order.total)} · {formatKg(order.grams || 0)}</p>
             <div className="flex flex-wrap gap-2">
-              <form action={orderAutoAssign}><input type="hidden" name="orderId" value={order.id} /><input type="hidden" name="next" value={`/admin/auto-dispatch?city=${cityId}`} /><button className="h-11 rounded-lg bg-amber px-3 font-medium text-navy"><Tx k="admin_auto_assign" /></button></form>
+              <form action={orderAutoAssign}><input type="hidden" name="orderId" value={order.id} /><input type="hidden" name="next" value={`/admin/auto-dispatch?city=${cityId}`} /><button className="h-11 rounded-lg bg-coral-dk px-3 font-medium text-white"><Tx k="admin_auto_assign" /></button></form>
               <form action={orderAutoAssign} className="flex flex-wrap gap-2">
                 <input type="hidden" name="orderId" value={order.id} />
                 <input type="hidden" name="mode" value="manual" />
@@ -109,7 +109,7 @@ export default async function AutoDispatchPage({ searchParams }: { searchParams:
             <p>{t(lang, "admin_drop_line", { address: String(task.drop_address), contact: String(task.drop_contact), phone: String(task.drop_phone) })}</p>
             <p>{t(lang, "admin_task_meta", { qty: String(task.qty), items: String(task.items), value: formatInr(Number(task.value_paise || 0)), kg: String(task.load_kg), rider: String(task.rider_id || t(lang, "admin_none")) })}</p>
             <div className="flex flex-wrap gap-2">
-              <form action={taskAction}><input type="hidden" name="id" value={String(task.id)} /><input type="hidden" name="kind" value="auto" /><button className="h-11 rounded-lg bg-amber px-3 font-medium text-navy"><Tx k="admin_auto_assign" /></button></form>
+              <form action={taskAction}><input type="hidden" name="id" value={String(task.id)} /><input type="hidden" name="kind" value="auto" /><button className="h-11 rounded-lg bg-coral-dk px-3 font-medium text-white"><Tx k="admin_auto_assign" /></button></form>
               <form action={taskAction} className="flex flex-wrap gap-2">
                 <input type="hidden" name="id" value={String(task.id)} />
                 <input type="hidden" name="kind" value="manual" />
@@ -155,7 +155,7 @@ export default async function AutoDispatchPage({ searchParams }: { searchParams:
           <select name="warehouseId" className={field}><option value="">{t(lang, "admin_nav_warehouses")}</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select>
           <select name="assign" className={field}><option value="">{t(lang, "admin_leave_unassigned")}</option><option value="auto">{t(lang, "admin_auto_now")}</option><option value="manual">{t(lang, "admin_assign_selected")}</option></select>
           <select name="riderId" className={field}><option value="">{t(lang, "admin_rider")}</option>{riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}</option>)}</select>
-          <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_create_task" /></button>
+          <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_create_task" /></button>
         </form>
       </section>
       <section className="space-y-2">
@@ -186,7 +186,7 @@ export default async function AutoDispatchPage({ searchParams }: { searchParams:
           <input name="peakEnd" placeholder="21:00" className={field} />
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="perUnit" /> <Tx k="admin_per_km_chk" /></label>
           <input type="hidden" name="enabled" value="on" />
-          <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_incentive" /></button>
+          <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_incentive" /></button>
         </form>
       </section>
     </div>

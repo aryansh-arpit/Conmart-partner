@@ -61,7 +61,7 @@ export default async function WarehousesPage({ searchParams }: { searchParams: P
         <input name="lon" placeholder={t(lang, "admin_longitude")} className={field} />
         <input name="pincodes" placeholder={t(lang, "admin_covered_pins")} className={field} />
         <input name="zones" placeholder={t(lang, "admin_zones")} className={field} />
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_warehouse" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_warehouse" /></button>
       </form>
       <form action={adjustWarehouseStock} className="grid gap-2 rounded-2xl border border-line bg-white p-3 md:grid-cols-4">
         <h2 className="md:col-span-4 font-semibold"><Tx k="admin_set_wh_stock" /></h2>

@@ -4,36 +4,20 @@ import { trackingPayload } from "@/lib/delivery";
 import { currentCustomer, currentStaff } from "@/lib/auth";
 import { bootstrap } from "@/lib/bootstrap";
 import { t, type Lang } from "@/lib/i18n";
+import { displayEventNote, displayStatus, displayVehicle } from "@/lib/i18n/status";
 import { shopContext } from "@/lib/shop-context";
 
 export const dynamic = "force-dynamic";
 
 function statusLabel(lang: Lang, status: string) {
-  const key = status.toLowerCase().replaceAll(" ", "_");
-  if (key === "placed") return t(lang, "status_placed");
-  if (key === "confirmed") return t(lang, "status_confirmed");
-  if (key === "packing") return t(lang, "status_packing");
-  if (key === "out_for_delivery") return t(lang, "status_ofd");
-  if (key === "delivered") return t(lang, "status_delivered");
-  if (key === "cancelled") return t(lang, "status_cancelled");
-  if (key === "quote") return t(lang, "status_quote");
-  if (key === "draft") return t(lang, "status_draft");
-  if (key === "assigned") return t(lang, "status_assigned");
-  if (key === "accepted") return t(lang, "status_accepted");
-  if (key === "at_warehouse") return t(lang, "status_at_warehouse");
-  if (key === "picked_up") return t(lang, "status_picked_up");
-  if (key === "failed") return t(lang, "status_failed");
-  return status.replaceAll("_", " ");
+  return displayStatus(lang, status);
 }
 
 function vehicleLabel(lang: Lang, vehicleType: string) {
-  if (vehicleType === "bike") return t(lang, "vehicle_bike");
-  if (vehicleType === "e_rickshaw") return t(lang, "vehicle_erickshaw");
-  if (vehicleType === "loader") return t(lang, "vehicle_loader");
-  if (vehicleType === "tempo") return t(lang, "vehicle_tempo");
-  if (vehicleType === "tractor") return t(lang, "vehicle_tractor");
+  const labeled = displayVehicle(lang, vehicleType);
+  if (labeled !== vehicleType.replaceAll("_", " ")) return labeled;
   if (isVehicle(vehicleType)) return VEHICLE_LABELS[vehicleType];
-  return vehicleType.replaceAll("_", " ");
+  return labeled;
 }
 
 export default async function TrackPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; token?: string }> }) {
@@ -80,7 +64,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
         {track.timeline.map((event) => (
           <li key={`${event.status}-${event.at}`} className="rounded-2xl border border-line bg-white p-3">
             <p className="font-semibold">{statusLabel(shop.lang, event.status)}</p>
-            <p className="text-xs text-steel">{formatWhen(event.at)}{event.note ? ` · ${event.note}` : ""}</p>
+            <p className="text-xs text-steel">{formatWhen(event.at)}{event.note ? ` · ${displayEventNote(shop.lang, event.note)}` : ""}</p>
           </li>
         ))}
       </ol>

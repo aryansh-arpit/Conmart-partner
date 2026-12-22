@@ -46,7 +46,25 @@ export function CheckoutForm({
   ordersOpen?: boolean;
   closedMessage?: string;
 }) {
-  const { lang } = useLang();
+  const { lang, t } = useLang();
+  const copy = {
+    name: t("name"),
+    phone: t("phone"),
+    email: t("email"),
+    address: t("address"),
+    area: t("area"),
+    landmark: t("landmark"),
+    gstin: t("gstin"),
+    notes: t("notes"),
+    coupon: t("coupon"),
+    payment: t("payment"),
+    cod: t("cod"),
+    razorpay: t("razorpay"),
+    khata: t("khata"),
+    place: t("place_order"),
+    guest: t("guest_ok"),
+  };
+  void labels;
   const [state, action, pending] = useActionState(placeOrder, { error: "" });
   const opened = useRef("");
   useEffect(() => {
@@ -62,25 +80,25 @@ export function CheckoutForm({
     <form action={action} className="space-y-3">
       <input type="hidden" name="pincode" value={pincode} />
       {slotId ? <input type="hidden" name="slot" value={slotId} /> : null}
-      <Field label={labels.name} name="name" required defaultValue={defaults.name} autoComplete="name" />
-      <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="numeric" autoComplete="tel" readOnly />
-      <Field label={labels.email} name="email" defaultValue={defaults.email} autoComplete="email" />
-      <Field label={labels.address} name="address" required />
-      <Field label={labels.area} name="area" />
-      <Field label={labels.landmark} name="landmark" />
-      <Field label={labels.gstin} name="gstin" defaultValue={defaults.gstin} autoCapitalize="characters" />
-      <Field label={labels.notes} name="note" />
-      <Field label={labels.coupon} name="coupon" defaultValue={coupon} />
+      <Field label={copy.name} name="name" required defaultValue={defaults.name} autoComplete="name" />
+      <Field label={copy.phone} name="phone" required defaultValue={defaults.phone} inputMode="numeric" autoComplete="tel" readOnly />
+      <Field label={copy.email} name="email" defaultValue={defaults.email} autoComplete="email" />
+      <Field label={copy.address} name="address" required />
+      <Field label={copy.area} name="area" />
+      <Field label={copy.landmark} name="landmark" />
+      <Field label={copy.gstin} name="gstin" defaultValue={defaults.gstin} autoCapitalize="characters" />
+      <Field label={copy.notes} name="note" />
+      <Field label={copy.coupon} name="coupon" defaultValue={coupon} />
       <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
-        <legend className="px-1 text-sm font-semibold">{labels.payment}</legend>
-        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {labels.cod}</label> : null}
-        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> {labels.razorpay}</label> : null}
-        {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {labels.khata}</label> : null}
+        <legend className="px-1 text-sm font-semibold">{copy.payment}</legend>
+        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {copy.cod}</label> : null}
+        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> {copy.razorpay}</label> : null}
+        {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {copy.khata}</label> : null}
       </fieldset>
       {state.error ? <p className="text-sm text-bad">{translateFlash(lang, state.error)}</p> : null}
       {!ordersOpen ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{translateFlash(lang, closedMessage) || closedMessage}</p> : null}
-      <p className="text-xs text-steel">{labels.guest}</p>
-      <button disabled={pending || !ordersOpen} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
+      <p className="text-xs text-steel">{copy.guest}</p>
+      <button disabled={pending || !ordersOpen} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-coral-dk font-semibold text-white disabled:opacity-60">{copy.place}</button>
     </form>
   );
 }

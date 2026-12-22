@@ -336,7 +336,7 @@ export function CustomerLogin({ next, onAuthenticated }: { next: string; onAuthe
 
 export function ProceedCheckout({ href, label, disabled = false, disabledHint }: { href: string; label: string; disabled?: boolean; disabledHint?: string }) {
   const { loggedIn, openLogin } = useLogin();
-  const className = "flex h-12 w-full items-center justify-center rounded-xl bg-amber font-semibold text-navy";
+  const className = "flex h-12 w-full items-center justify-center rounded-xl bg-coral-dk font-semibold text-white";
   if (disabled) {
     return (
       <button

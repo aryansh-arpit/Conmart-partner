@@ -111,9 +111,29 @@ const FLASH: Record<string, MessageKey> = {
   "unlock": "ops_ok_saved",
   "pin": "ops_ok_saved",
   "location": "ops_ok_saved",
+  "This order is already finished.": "flash_order_finished",
+  "Unassign is only available before pickup. Mark the delivery failed first.": "flash_unassign_before_pickup",
+  "That rider is not active.": "flash_rider_inactive",
+  "Rider must be assigned in the same city as the order.": "flash_rider_city",
+  "Auto-assign only uses riders who are online.": "flash_auto_online",
+  "Test orders can only be assigned to a test rider.": "flash_test_rider",
+  "Live orders cannot be assigned to a test rider.": "flash_live_rider",
+  "This order already has a rider offer.": "flash_has_offer",
+  "No online rider in this city has enough load capacity.": "flash_no_load_rider",
+  "No online rider matched the radius, load, and capacity rules.": "note_no_radius_rider",
+  "No online free rider with a fitting vehicle.": "note_no_free_rider",
+  "This offer is no longer yours.": "flash_offer_gone",
+  "This offer has expired.": "flash_offer_expired",
+  "This order is not assigned to you.": "flash_not_your_order",
+  "Add a failure reason.": "flash_need_fail_reason",
+  "This order was cancelled.": "hooter_cancelled",
+  "status": "flash_bad_status",
+  "Add a photo": "flash_need_photo",
+  "Enter a 6-digit pincode we can check.": "flash_need_pin",
 };
 
 const COOLDOWN = /^Code abhi bheja hai\. (\d+) second baad dobara try karein\.$/;
+const LOAD_NEEDS = /^This load needs a (.+) \((.+)\)\. That rider cannot carry it\.$/;
 
 /** Translate a server-action or query-string message at display time. Unknown text stays as-is. */
 export function translateFlash(lang: Lang, message: string | undefined | null, vars?: Record<string, string | number>): string {
@@ -122,5 +142,10 @@ export function translateFlash(lang: Lang, message: string | undefined | null, v
   if (cooldown) return t(lang, "otp_cooldown", { n: cooldown[1] });
   const key = FLASH[message];
   if (key) return t(lang, key, vars);
+  const load = message.match(LOAD_NEEDS);
+  if (load) {
+    const vehicleKey = ({ bike: "vehicle_bike", e_rickshaw: "vehicle_erickshaw", loader: "vehicle_loader", tempo: "vehicle_tempo", tractor: "vehicle_tractor" } as Record<string, "vehicle_bike" | "vehicle_erickshaw" | "vehicle_loader" | "vehicle_tempo" | "vehicle_tractor">)[load[1]];
+    return t(lang, "flash_load_needs", { vehicle: vehicleKey ? t(lang, vehicleKey) : load[1].replaceAll("_", " "), load: load[2] });
+  }
   return message;
 }

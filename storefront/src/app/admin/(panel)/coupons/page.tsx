@@ -53,7 +53,7 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
           <input name="ends_at" type="datetime-local" className="h-11 rounded-lg border border-line px-2" />
           <input name="per_customer_limit" placeholder={t(lang, "admin_per_cust_limit")} className="h-11 rounded-lg border border-line px-2" />
           <input type="hidden" name="active" value="on" />
-          <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_coupon" /></button>
+          <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_coupon" /></button>
         </form>
       ) : null}
     </div>

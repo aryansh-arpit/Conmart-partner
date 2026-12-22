@@ -119,7 +119,7 @@ export function AdminFrame({
               <form action={setAcceptOrders}>
                 <input type="hidden" name="accept" value={accepting ? "false" : "true"} />
                 <input type="hidden" name="next" value={pathname} />
-                <button disabled={locked} className={`h-11 rounded-lg px-3 text-sm font-medium ${accepting ? "bg-navy text-white" : "bg-coral text-white"}`}>
+                <button disabled={locked} className={`h-11 rounded-lg px-3 text-sm font-medium ${accepting ? "bg-navy text-white" : "bg-coral-dk text-white"}`}>
                   {accepting ? t("admin_accept_on") : t("admin_accept_off")}
                 </button>
               </form>

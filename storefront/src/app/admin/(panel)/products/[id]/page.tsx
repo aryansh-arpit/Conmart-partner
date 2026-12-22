@@ -52,7 +52,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
           <select name="categoryId" defaultValue={String(selected?.id || "")} className="h-11 rounded-lg border border-line px-2 text-base">{categories.map((category) => <option key={category.id} value={category.id}>{category.parentId ? `– ${category.name}` : category.name}</option>)}</select>
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="enabled" defaultChecked={Boolean(product.enabled)} /> <Tx k="admin_enabled" /></label>
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="featured" defaultChecked={Boolean(product.featured)} /> <Tx k="admin_featured" /></label>
-          <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_save_product" /></button>
+          <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_save_product" /></button>
         </form>
       ) : null}
       <section>

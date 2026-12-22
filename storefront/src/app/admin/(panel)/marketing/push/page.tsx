@@ -42,7 +42,7 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
         <input name="targetValue" placeholder={t(lang, "admin_deep_link")} className={field} />
         <input name="testToken" placeholder={t(lang, "admin_test_token")} className={field} />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="dryRun" defaultChecked /> <Tx k="admin_dry_run" /></label>
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_log_campaign" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_log_campaign" /></button>
       </form>
       <section className="space-y-2">
         <h2 className="font-semibold"><Tx k="admin_history" /></h2>

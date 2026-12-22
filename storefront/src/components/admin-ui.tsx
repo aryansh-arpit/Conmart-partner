@@ -6,6 +6,7 @@ import type { StaffSession } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { translateFlash } from "@/lib/i18n/flash";
+import { displayEventNote, displayStatus } from "@/lib/i18n/status";
 import { readStaffLang } from "@/lib/lang-cookie";
 import { staffCan } from "@/lib/phase23-read";
 import { ADMIN_NAV } from "@/lib/permissions";
@@ -172,7 +173,11 @@ const FLASH_PATTERNS: { re: RegExp; key: MessageKey; vars: (match: RegExpMatchAr
 
 export function adminOrderStatus(lang: Lang, status: string): string {
   const key = ORDER_STATUS[status];
-  return key ? t(lang, key) : status.replaceAll("_", " ");
+  return key ? t(lang, key) : displayStatus(lang, status);
+}
+
+export function adminEventNote(lang: Lang, note: string): string {
+  return displayEventNote(lang, note);
 }
 
 export function adminPayStatus(lang: Lang, status: string): string {
@@ -183,7 +188,7 @@ export function adminPayStatus(lang: Lang, status: string): string {
 export function adminDeliveryStatus(lang: Lang, status: string): string {
   if (!status) return "";
   const key = DELIVERY_STATUS[status];
-  return key ? t(lang, key) : status.replaceAll("_", " ");
+  return key ? t(lang, key) : displayStatus(lang, status);
 }
 
 export function adminVehicle(lang: Lang, vehicle: string): string {

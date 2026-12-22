@@ -454,7 +454,13 @@ export const orders = sqliteTable(
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
-  (table) => [index("orders_status").on(table.status), index("orders_created").on(table.createdAt)],
+  (table) => [
+    index("orders_status").on(table.status),
+    index("orders_created").on(table.createdAt),
+    index("orders_store_status_id").on(table.storeId, table.status, table.id),
+    index("orders_city_status_id").on(table.cityId, table.status, table.id),
+    index("orders_updated_at").on(table.updatedAt),
+  ],
 );
 
 export const orderItems = sqliteTable("order_items", {

@@ -47,7 +47,7 @@ export default async function KaarigarPage({ searchParams }: { searchParams: Pro
             <input type="hidden" name="id" value={String(row.id)} />
             <input name="amount" placeholder={t(lang, "admin_payout_rs")} className={field} />
             <input name="note" placeholder={t(lang, "admin_note")} className={field} />
-            <button className="h-11 rounded-lg bg-amber px-3 font-medium text-navy"><Tx k="admin_record_payout" /></button>
+            <button className="h-11 rounded-lg bg-coral-dk px-3 font-medium text-white"><Tx k="admin_record_payout" /></button>
           </form>
         </article>
       ))}
@@ -59,7 +59,7 @@ export default async function KaarigarPage({ searchParams }: { searchParams: Pro
         <input name="discount" defaultValue="1.5" placeholder={t(lang, "admin_cust_disc")} className={field} />
         <input name="commission" defaultValue="1" placeholder={t(lang, "admin_commission")} className={field} />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="active" defaultChecked /> <Tx k="admin_active" /></label>
-        <button className="h-11 rounded-lg bg-amber font-medium text-navy"><Tx k="admin_add_partner_k" /></button>
+        <button className="h-11 rounded-lg bg-coral-dk font-medium text-white"><Tx k="admin_add_partner_k" /></button>
       </form>
     </div>
   );

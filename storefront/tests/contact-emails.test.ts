@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CONMART_EMAIL_LIST, CONMART_EMAILS } from "../src/lib/contact-emails";
+import { CONMART_EMAIL_LIST, CONMART_EMAILS, looksLikeConmartEmailQuestion } from "../src/lib/contact-emails";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conmart-contact-emails-"));
 process.env.DATABASE_URL = `file:${path.join(dir, "store.db")}`;
@@ -30,6 +30,31 @@ const EMAIL_QUESTIONS = [
   "Conmart ko email kaise karein?",
   "कॉनमार्ट का ईमेल क्या है?",
   "कॉनमार्ट को ईमेल कैसे करें?",
+];
+const EMAIL_DETECTOR_TRUE = [
+  "email",
+  "email id",
+  "email id kya hai",
+  "Conmart ka email kya hai",
+  "what is your email address",
+  "support email",
+  "how do I email Conmart",
+  "aapko mail kaise karein",
+  "Conmart ko mail kahan bhejein",
+  "ईमेल आईडी क्या है",
+  "आपका ईमेल क्या है",
+];
+const EMAIL_DETECTOR_FALSE = [
+  "invoice email pe bhejo",
+  "email me the price of cement",
+  "invoice on email",
+  "order confirmation email nahi aaya",
+  "cement ka rate mail karo",
+  "mail me the tile price list",
+  "login email change karna hai",
+  "ईमेल पर बिल भेजो",
+  "modular kitchen",
+  "enamel paint",
 ];
 
 function mailtoHrefs(html: string): string[] {
@@ -155,4 +180,61 @@ test("Ask Conmart AI answers email questions with support@ in English, Hinglish,
   const unrelated = await GET(new Request("http://127.0.0.1/api/chat?q=modular%20kitchen&city=lucknow"));
   const unrelatedBody = (await unrelated.json()) as { reply: string };
   assert.equal(unrelatedBody.reply.includes("support@conmart.in"), false);
+});
+
+test("email detector matches only asks for Conmart's address or how to email Conmart", () => {
+  for (const question of EMAIL_DETECTOR_TRUE) {
+    assert.equal(looksLikeConmartEmailQuestion(question), true, question);
+  }
+  for (const question of EMAIL_DETECTOR_FALSE) {
+    assert.equal(looksLikeConmartEmailQuestion(question), false, question);
+  }
+});
+
+test("non-address email and mail questions keep the normal chat flow", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  const { GET } = await import("../src/app/api/chat/route");
+  const { handleV1 } = await import("../src/lib/v1/router");
+  bootstrap();
+
+  for (const question of EMAIL_DETECTOR_FALSE) {
+    const web = await GET(new Request(`http://127.0.0.1/api/chat?q=${encodeURIComponent(question)}&city=lucknow`));
+    const webBody = (await web.json()) as { reply: string };
+    assert.equal(webBody.reply.includes("support@conmart.in"), false, question);
+
+    const mobile = await handleV1(
+      new Request("http://127.0.0.1/api/v1/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ q: question, city: "lucknow" }),
+      }),
+      ["chat"],
+    );
+    const mobileBody = (await mobile.json()) as { data: { reply: string } };
+    assert.equal(mobileBody.data.reply.includes("support@conmart.in"), false, question);
+  }
+
+  for (const question of EMAIL_DETECTOR_TRUE) {
+    const web = await GET(new Request(`http://127.0.0.1/api/chat?q=${encodeURIComponent(question)}&city=lucknow`));
+    const webBody = (await web.json()) as { reply: string };
+    assert.match(webBody.reply, /support@conmart\.in/, question);
+  }
+
+  const cementQuestion = "email me the price of cement";
+  const webCement = await GET(new Request(`http://127.0.0.1/api/chat?q=${encodeURIComponent(cementQuestion)}&city=lucknow`));
+  const webCementBody = (await webCement.json()) as { reply: string; products: { title: string }[] };
+  assert.ok(webCementBody.products.length > 0, "email me the price of cement should still return products on /api/chat");
+  assert.equal(webCementBody.reply.includes("support@conmart.in"), false);
+
+  const mobileCement = await handleV1(
+    new Request("http://127.0.0.1/api/v1/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ q: cementQuestion, city: "lucknow" }),
+    }),
+    ["chat"],
+  );
+  const mobileCementBody = (await mobileCement.json()) as { data: { reply: string; products: { title: string }[] } };
+  assert.ok(mobileCementBody.data.products.length > 0, "email me the price of cement should still return products on /api/v1/chat");
+  assert.equal(mobileCementBody.data.reply.includes("support@conmart.in"), false);
 });

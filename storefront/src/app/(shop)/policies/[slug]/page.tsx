@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ContactEmailBlock } from "@/components/contact-emails";
 import { loadCms } from "@/lib/phase23-read";
 import { resolveCms } from "@/lib/phase23";
 
@@ -85,6 +86,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ slug: s
     <article className="mx-auto max-w-2xl space-y-3">
       {page.fromDb ? null : <p className="text-xs font-semibold uppercase tracking-wide text-bad">Draft — Arpit to review</p>}
       <h1 className="display text-4xl text-navy">{page.title}</h1>
+      {slug === "contact" ? <ContactEmailBlock /> : null}
       {page.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 48)} className="text-sm leading-6">{paragraph}</p>)}
     </article>
   );

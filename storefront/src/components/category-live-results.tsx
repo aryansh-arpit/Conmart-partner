@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLang } from "@/components/language";
 import { InfiniteProductGrid } from "@/components/infinite-product-grid";
 import { listingFeedHref, listingRequestUrl, parseListingPayload, type ListingCard } from "@/lib/infinite-scroll";
 import type { ListingQuery } from "@/lib/listing";
@@ -21,6 +22,7 @@ export function CategoryLiveResults({
   initialProducts: ListingCard[];
   initialTotal: number;
 }) {
+  const { t } = useLang();
   const [q, setQ] = useState(query.q);
   const [products, setProducts] = useState(initialProducts);
   const [total, setTotal] = useState(initialTotal);
@@ -97,7 +99,7 @@ export function CategoryLiveResults({
     return () => controller.abort();
   }, [q, query, slug, citySlug]);
 
-  if (!products.length) return <p className="text-steel">{q ? `Nothing in this category matches “${q}”.` : "Nothing matches these filters."}</p>;
+  if (!products.length) return <p className="text-steel">{q ? t("cat_empty_q", { q }) : t("nothing_filters")}</p>;
   return (
     <div data-category-search-results={q ? "1" : undefined}>
       <InfiniteProductGrid key={gridKey} initialProducts={products} total={total} feedHref={feedHref} />

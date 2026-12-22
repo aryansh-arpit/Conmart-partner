@@ -2,11 +2,10 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { setLanguage } from "@/lib/actions/store";
+import { LanguageSwitch, useLang } from "@/components/language";
 import type { CityProfile } from "@/lib/city-ui";
 import { cementEstimate, paintEstimate, tileEstimate, tmtEstimate } from "@/lib/material-calc";
-
-type Lang = "en" | "hi";
+import type { Lang } from "@/lib/i18n";
 type Tab = "cement" | "tmt" | "tiles" | "paint" | null;
 
 const COPY = {
@@ -30,16 +29,27 @@ const COPY = {
     note: "अंदाज़ा है। इंजीनियर की ड्राइंग मान्य है।",
     how: "हिसाब कैसे लगा",
   },
+  hinglish: {
+    title: "Kitna saman chahiye?",
+    sub: "Free quantity calculators",
+    gst: "GST invoice",
+    delivery: (city: CityProfile) => `${city.name} mein ${city.radiusKm} km ke andar delivery`,
+    see: "Dekhein",
+    quote: "WhatsApp par rate poochein",
+    note: "Andaza hai. Engineer ki drawing manya hai.",
+    how: "Hisaab kaise laga",
+  },
 };
 
 export function TrustAndCalculators({ city, lang, whatsapp }: { city: CityProfile; lang: Lang; whatsapp: string }) {
   const [unit, setUnit] = useState<"ft" | "m">("ft");
   const [tab, setTab] = useState<Tab>(null);
-  const text = COPY[lang];
+  const live = useLang();
+  const text = COPY[live.lang] || COPY[lang];
   const realWhatsapp = /^\d{10,15}$/.test(whatsapp.replace(/\D/g, "")) ? whatsapp.replace(/\D/g, "") : "";
   return (
     <div className="mt-4 space-y-3">
-      <div className="cm-card flex flex-wrap items-center gap-3 px-3 py-2 text-[13px] font-bold">
+      <div className="cm-card flex flex-wrap items-center gap-3 px-3 py-2 text-[13px] font-medium">
         <span className="text-navy">✓ {text.gst}</span>
         <span className="text-navy">✓ {text.delivery(city)}</span>
         <LangToggle lang={lang} />
@@ -47,17 +57,17 @@ export function TrustAndCalculators({ city, lang, whatsapp }: { city: CityProfil
       <section className="cm-soft p-3 md:p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-extrabold">{text.title}</h2>
+            <h2 className="text-base font-semibold">{text.title}</h2>
             <p className="text-[12.5px] text-navy">{text.sub}</p>
           </div>
-          <div className="flex rounded-full border border-line bg-white p-0.5 text-xs font-bold">
+          <div className="flex rounded-full border border-line bg-white p-0.5 text-xs font-medium">
             <button type="button" onClick={() => setUnit("ft")} className={`rounded-full px-2 py-1 ${unit === "ft" ? "bg-coral text-white" : ""}`}>ft</button>
             <button type="button" onClick={() => setUnit("m")} className={`rounded-full px-2 py-1 ${unit === "m" ? "bg-coral text-white" : ""}`}>m</button>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2" data-calculator-tabs>
           {(["cement", "paint"] as const).map((key) => (
-            <button key={key} type="button" onClick={() => setTab(tab === key ? null : key)} className={`min-h-10 rounded-[10px] border text-sm font-bold ${tab === key ? "border-coral bg-coral text-white" : "border-line bg-white"}`}>
+            <button key={key} type="button" onClick={() => setTab(tab === key ? null : key)} className={`min-h-10 rounded-[10px] border text-sm font-medium ${tab === key ? "border-coral bg-coral text-white" : "border-line bg-white"}`}>
               {key[0].toUpperCase() + key.slice(1)}
             </button>
           ))}
@@ -71,21 +81,25 @@ export function TrustAndCalculators({ city, lang, whatsapp }: { city: CityProfil
   );
 }
 
-function LangToggle({ lang }: { lang: Lang }) {
+function LangToggle({ lang: _lang }: { lang: Lang }) {
   return (
-    <form action={setLanguage} className="ml-auto flex rounded-full border border-line bg-white p-0.5 text-xs font-extrabold">
-      <button name="lang" value="en" className={`rounded-full px-2 py-1 ${lang === "en" ? "bg-coral text-white" : ""}`}>EN</button>
-      <button name="lang" value="hi" className={`rounded-full px-2 py-1 ${lang === "hi" ? "bg-coral text-white" : ""}`}>हिं</button>
-    </form>
+    <div className="ml-auto">
+      <LanguageSwitch compact />
+    </div>
   );
+}
+
+function ResultNote() {
+  const { lang } = useLang();
+  return <p className="text-xs italic text-steel">{COPY[lang].note}</p>;
 }
 
 function Result({ title, lines, cta }: { title: string; lines: string[]; cta: ReactNode }) {
   return (
     <div className="mt-3 space-y-2">
-      <div className="rounded-[10px] bg-[#E7F2F1] px-3 py-2 text-lg font-extrabold text-navy">{title}</div>
+      <div className="rounded-[10px] bg-[#E7F2F1] px-3 py-2 text-lg font-semibold text-navy">{title}</div>
       <ul className="list-disc pl-5 text-sm">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
-      <p className="text-xs italic text-steel">{COPY.en.note}</p>
+      <ResultNote />
       {cta}
     </div>
   );
@@ -93,11 +107,11 @@ function Result({ title, lines, cta }: { title: string; lines: string[]; cta: Re
 
 function Cta({ city, kind, label, whatsapp, lang }: { city: CityProfile; kind: keyof CityProfile["stocked"]; label: string; whatsapp: string; lang: Lang }) {
   if (city.stocked[kind]) {
-    return <Link href={`/search?q=${encodeURIComponent(city.search[kind])}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral font-extrabold text-white">{COPY[lang].see} {label}</Link>;
+    return <Link href={`/search?q=${encodeURIComponent(city.search[kind])}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral font-semibold text-white">{COPY[lang].see} {label}</Link>;
   }
   if (!whatsapp) return <p className="text-sm text-steel">This material is quoted for {city.name}. Add a WhatsApp number in settings to request it.</p>;
   const text = encodeURIComponent(`Conmart ${city.name}: please quote ${label}.`);
-  return <a href={`https://wa.me/${whatsapp}?text=${text}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral font-extrabold text-white">{COPY[lang].quote}</a>;
+  return <a href={`https://wa.me/${whatsapp}?text=${text}`} className="flex h-11 items-center justify-center rounded-[10px] bg-coral font-semibold text-white">{COPY[lang].quote}</a>;
 }
 
 function CementForm({ unit, city, lang, whatsapp }: { unit: "ft" | "m"; city: CityProfile; lang: Lang; whatsapp: string }) {

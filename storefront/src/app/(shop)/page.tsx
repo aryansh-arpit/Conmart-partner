@@ -10,7 +10,7 @@ import { homePayload } from "@/lib/home-feed";
 import { loadHomeShelves } from "@/lib/home-shelf";
 import { cityProfile } from "@/lib/city-ui";
 import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata, websiteJsonLd } from "@/lib/seo";
-import { t } from "@/lib/i18n";
+import { Tx } from "@/components/language";
 import { shopContext } from "@/lib/shop-context";
 
 export const metadata: Metadata = pageMetadata({
@@ -18,13 +18,6 @@ export const metadata: Metadata = pageMetadata({
   description: HOME_DESCRIPTION,
   path: "/",
 });
-
-function spotlightTitle(lang: Parameters<typeof t>[0], title: string) {
-  if (title === "Paints & Finishes") return t(lang, "home_spot_paints");
-  if (title === "Hardware & Fittings") return t(lang, "home_spot_hardware");
-  if (title === "Plumbing & Sanitary") return t(lang, "home_spot_plumbing");
-  return title;
-}
 
 const TILE = [
   "bg-[linear-gradient(145deg,#FFF3EF,#FBE2DA)] text-[#B8422B]",
@@ -42,7 +35,7 @@ export default async function HomePage() {
   const home = loadHomeShelves(shop.cityId);
   return (
     <div className="pb-8">
-      <h1 className="mt-1 text-[15px] font-semibold leading-5 text-navy md:text-2xl">{t(shop.lang, "home_h1")}</h1>
+      <h1 className="mt-1 text-[15px] font-semibold leading-5 text-navy md:text-2xl"><Tx k="home_h1" /></h1>
       <JsonLd data={websiteJsonLd()} />
       <GrowthShelves citySlug={citySlug} cart={shop.lines.map((line) => ({ variantId: line.variantId, qty: line.qty, itemId: line.itemId }))} />
       {promos.banners.length ? (
@@ -53,8 +46,8 @@ export default async function HomePage() {
       <OffersStrip offers={promos.offers} />
       <section id="shop-categories" className="mt-4" data-home-categories="compact">
         <div className="mb-2 flex items-end justify-between gap-3">
-          <h2 className="text-lg font-semibold md:text-xl">{t(shop.lang, "shop_categories")}</h2>
-          <Link href="/categories" className="shrink-0 rounded-full border border-navy px-3 py-1 text-[13px] font-medium text-navy">{t(shop.lang, "all_categories")}</Link>
+          <h2 className="text-lg font-semibold md:text-xl"><Tx k="shop_categories" /></h2>
+          <Link href="/categories" className="shrink-0 rounded-full border border-navy px-3 py-1 text-[13px] font-medium text-navy"><Tx k="all_categories" /></Link>
         </div>
         <div className="cm-home-cats">
           {home.categories.map((category, index) => {
@@ -70,12 +63,12 @@ export default async function HomePage() {
           })}
         </div>
       </section>
-      <HomeShelf title={t(shop.lang, "home_deals")} href="/categories" products={home.deals} cart={cart} priority testId="deals" />
-      <HomeShelf title={t(shop.lang, "home_popular")} href="/categories" products={home.popular} cart={cart} layout="grid" testId="popular" />
+      <HomeShelf title={<Tx k="home_deals" />} href="/categories" products={home.deals} cart={cart} priority testId="deals" />
+      <HomeShelf title={<Tx k="home_popular" />} href="/categories" products={home.popular} cart={cart} layout="grid" testId="popular" />
       {home.brands.length ? (
         <section className="mt-5" data-home-brands="1">
           <div className="mb-3 flex items-end justify-between gap-3">
-            <h2 className="text-lg font-semibold md:text-xl">{t(shop.lang, "home_brands")}</h2>
+            <h2 className="text-lg font-semibold md:text-xl"><Tx k="home_brands" /></h2>
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {home.brands.map((brand) => (
@@ -87,27 +80,27 @@ export default async function HomePage() {
         </section>
       ) : null}
       {home.spotlights.map((spot) => (
-        <HomeShelf key={spot.slug} title={spotlightTitle(shop.lang, spot.title)} href={spot.href} products={spot.products} cart={cart} testId={`spot-${spot.slug}`} />
+        <HomeShelf key={spot.slug} title={spot.title === "Paints & Finishes" ? <Tx k="home_spot_paints" /> : spot.title === "Hardware & Fittings" ? <Tx k="home_spot_hardware" /> : spot.title === "Plumbing & Sanitary" ? <Tx k="home_spot_plumbing" /> : spot.title} href={spot.href} products={spot.products} cart={cart} testId={`spot-${spot.slug}`} />
       ))}
       <section className="mt-5 grid gap-3 md:grid-cols-2">
         <Link href={home.customizeHref} className="overflow-hidden rounded-[16px] bg-[linear-gradient(135deg,#0F6B68,#14302c)] p-4 text-white shadow-[0_6px_22px_rgba(20,32,28,.12)]">
-          <p className="text-xs font-medium uppercase tracking-wide text-white/80">{t(shop.lang, "home_made")}</p>
-          <h2 className="mt-1 text-xl font-semibold">{t(shop.lang, "home_customize")}</h2>
-          <p className="mt-1 text-sm text-white/90">{t(shop.lang, "home_customize_sub")}</p>
-          <span className="mt-3 inline-flex rounded-full bg-amber px-3 py-1 text-sm font-medium text-navy">{t(shop.lang, "home_customize_cta")}</span>
+          <p className="text-xs font-medium uppercase tracking-wide text-white/80"><Tx k="home_made" /></p>
+          <h2 className="mt-1 text-xl font-semibold"><Tx k="home_customize" /></h2>
+          <p className="mt-1 text-sm text-white/90"><Tx k="home_customize_sub" /></p>
+          <span className="mt-3 inline-flex rounded-full bg-amber px-3 py-1 text-sm font-medium text-navy"><Tx k="home_customize_cta" /></span>
         </Link>
         <div className="rounded-[16px] border border-line bg-white p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-navy">{t(shop.lang, "home_why")}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-navy"><Tx k="home_why" /></p>
           <ul className="mt-2 grid grid-cols-2 gap-2 text-[13px] font-medium text-ink">
-            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">{t(shop.lang, "home_why_delivery")}</li>
-            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">{t(shop.lang, "home_why_brands")}</li>
-            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">{t(shop.lang, "home_why_gst")}</li>
-            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">{t(shop.lang, "home_why_bulk")}</li>
+            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2"><Tx k="home_why_delivery" /></li>
+            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2"><Tx k="home_why_brands" /></li>
+            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2"><Tx k="home_why_gst" /></li>
+            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2"><Tx k="home_why_bulk" /></li>
           </ul>
         </div>
       </section>
       <TrustAndCalculators city={city} lang={shop.lang} whatsapp={shop.settings.whatsapp || ""} />
-      <p className="mt-4 text-center text-sm text-steel">{t(shop.lang, "home_trust_line")}</p>
+      <p className="mt-4 text-center text-sm text-steel"><Tx k="home_trust_line" /></p>
     </div>
   );
 }

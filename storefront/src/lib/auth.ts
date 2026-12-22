@@ -8,6 +8,7 @@ import { staffCan } from "./phase23-read";
 import { isRole, type Role } from "./permissions";
 import { randomId } from "./passwords";
 import { readSigned, signValue } from "./security";
+import { parseLang, type Lang } from "./i18n/langs";
 
 const STAFF_COOKIE = "cm_staff";
 const CUSTOMER_COOKIE = "cm_customer";
@@ -61,9 +62,9 @@ export async function cookieJar() {
   return cookies();
 }
 
-export async function readLang(): Promise<"en" | "hi"> {
+export async function readLang(): Promise<Lang> {
   const jar = await cookies();
-  return jar.get(LANG_COOKIE)?.value === "hi" ? "hi" : "en";
+  return parseLang(jar.get(LANG_COOKIE)?.value, "en");
 }
 
 export async function readPin(): Promise<string> {
@@ -76,9 +77,9 @@ export async function setPin(code: string) {
   jar.set(PIN_COOKIE, code, cookieOptions(60 * 60 * 24 * 180));
 }
 
-export async function setLang(lang: "en" | "hi") {
+export async function setLang(lang: Lang) {
   const jar = await cookies();
-  jar.set(LANG_COOKIE, lang, cookieOptions(60 * 60 * 24 * 365));
+  jar.set(LANG_COOKIE, parseLang(lang, "en"), { ...cookieOptions(60 * 60 * 24 * 365), httpOnly: false });
 }
 
 export async function cartId(): Promise<string | null> {

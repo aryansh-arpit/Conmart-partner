@@ -188,7 +188,7 @@ test("storefront grids scroll instead of paging, and the listing API keeps page 
   assert.match(browser, /initialProducts=\{cards\}/);
   assert.match(grid, /IntersectionObserver/);
   assert.match(grid, /INFINITE_SCROLL_ROOT_MARGIN/);
-  assert.match(grid, /\bRetry\b/);
+  assert.match(grid, /t\("retry"\)/);
 
   const { bootstrap } = await import("../src/lib/bootstrap");
   bootstrap();

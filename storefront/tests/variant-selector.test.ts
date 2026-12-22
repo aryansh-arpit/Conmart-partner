@@ -30,7 +30,7 @@ test("variant selector source prefetches sibling PDPs and marks option taps pend
   assert.match(source, /router\.prefetch/);
   assert.match(source, /groupSiblingHrefs/);
   assert.match(source, /data-option-pending/);
-  assert.match(source, /Updating…/);
+  assert.match(source, /t\("updating"\)/);
   assert.match(source, /startTransition/);
   assert.match(source, /router\.push\(`\/p\/\$\{match\.slug\}`\)/);
 });

@@ -62,13 +62,13 @@ test("homepage category strip is capped and skips the 18-item wall", () => {
   assert.equal(strip.length < 18, true);
   assert.equal(strip.some((row) => row.slug === "customize-your-stuff"), false);
   const page = fs.readFileSync(path.join(process.cwd(), "src/app/(shop)/page.tsx"), "utf8");
-  assert.match(page, /All Categories →/);
+  assert.match(page, /all_categories/);
   assert.match(page, /href="\/categories"/);
   assert.match(page, /data-home-categories="compact"/);
   assert.equal(page.includes("shop.categories.map"), false);
-  assert.match(page, /Top Deals & Offers/);
-  assert.match(page, /Popular & Bestselling Products/);
-  assert.match(page, /Shop by Top Brands/);
+  assert.match(page, /home_deals/);
+  assert.match(page, /home_popular/);
+  assert.match(page, /home_brands/);
 });
 
 async function freePort(): Promise<number> {

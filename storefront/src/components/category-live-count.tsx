@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLang } from "@/components/language";
 
 export function CategoryLiveCount({ initial }: { initial: number }) {
   const [count, setCount] = useState(initial);
@@ -15,5 +16,6 @@ export function CategoryLiveCount({ initial }: { initial: number }) {
     window.addEventListener("conmart:category-count", onCount);
     return () => window.removeEventListener("conmart:category-count", onCount);
   }, []);
-  return <p className="mt-1 text-xs text-steel">{count} products</p>;
+  const { t } = useLang();
+  return <p className="mt-1 text-xs text-steel">{t("products_count", { n: count })}</p>;
 }

@@ -5,7 +5,7 @@ export function ContactEmailBlock() {
     <div className="min-w-0 max-w-full" data-contact-emails="1">
       <a
         href={`mailto:${CONMART_EMAILS.support}`}
-        className="flex min-h-11 max-w-full items-center break-all text-2xl font-extrabold leading-tight text-navy"
+        className="flex min-h-11 max-w-full items-center break-all text-2xl font-semibold leading-tight text-navy"
       >
         {CONMART_EMAILS.support}
       </a>

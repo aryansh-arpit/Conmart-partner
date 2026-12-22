@@ -46,7 +46,8 @@ import { getSetting } from "../settings";
 import { opsAfterOrderPlaced } from "../ops/reservations";
 
 export async function setLanguage(formData: FormData) {
-  const lang = formData.get("lang") === "hi" ? "hi" : "en";
+  const raw = String(formData.get("lang") || "");
+  const lang = raw === "hi" || raw === "hinglish" ? raw : "en";
   await setLang(lang);
   revalidatePath("/", "layout");
 }

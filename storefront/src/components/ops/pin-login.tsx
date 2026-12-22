@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LanguageSwitch, useLang } from "@/components/language";
 import { loginOpsAction } from "@/lib/ops/actions";
 import { roleLabel, type OpsRole } from "@/lib/ops/roles";
 import { tapClass } from "./ui";
@@ -14,6 +15,7 @@ export function PinLogin({
   staff: { code: string; name: string; role: OpsRole }[];
   error: string;
 }) {
+  const { t, lang } = useLang();
   const [code, setCode] = useState("");
   const [pin, setPin] = useState("");
   const [localError, setLocalError] = useState("");
@@ -38,15 +40,18 @@ export function PinLogin({
       onSubmit={(event) => {
         if (pin.length < 4) {
           event.preventDefault();
-          setLocalError("4 digit PIN daalo.");
+          setLocalError(t("ops_pin_short"));
         }
       }}
     >
       <section className="space-y-3">
-        <h1 className="text-4xl font-extrabold tracking-tight">Ops login</h1>
-        <p className="text-xl">Naam chuno, PIN daalo.</p>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{t("ops_login")}</h1>
+          <LanguageSwitch compact />
+        </div>
+        <p className="text-base">{t("ops_login_help")}</p>
         {error || localError ? (
-          <p role="alert" className="rounded-2xl border-2 border-[#9d2c1a] bg-[#fff1ee] px-4 py-3 text-xl font-bold text-[#9d2c1a]">
+          <p role="alert" className="rounded-xl border border-bad bg-[#fff1ee] px-4 py-3 text-base font-medium text-bad">
             {localError || error}
           </p>
         ) : null}
@@ -59,43 +64,43 @@ export function PinLogin({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setCode(person.code)}
-                className={`min-h-14 rounded-2xl border-2 px-3 py-2 text-left ${selected ? "border-[#0c3d3b] bg-[#e7f3f2]" : "border-black bg-white"}`}
+                className={`min-h-14 rounded-xl border px-3 py-2 text-left ${selected ? "border-navy bg-[#e7f3f2]" : "border-line bg-white"}`}
               >
-                <span className="block text-xl font-bold">{person.name}</span>
-                <span className="text-lg">
-                  {roleLabel(person.role)} · {person.code}
+                <span className="block text-base font-medium">{person.name}</span>
+                <span className="text-base">
+                  {roleLabel(person.role, lang)} · {person.code}
                 </span>
               </button>
             );
           })}
         </div>
-        <label className="block text-lg font-bold">
-          Staff code
+        <label className="block text-base font-medium">
+          {t("ops_staff_code")}
           <input
             value={code}
             onChange={(event) => setCode(event.target.value.toUpperCase())}
             autoComplete="off"
             autoCapitalize="characters"
-            placeholder="Staff code"
-            className="mt-1 h-14 w-full rounded-2xl border-2 border-black bg-white px-4 text-2xl font-bold uppercase"
+            placeholder={t("ops_staff_code")}
+            className="mt-1 h-14 w-full rounded-xl border border-line bg-white px-4 text-base uppercase"
           />
         </label>
       </section>
       <section className="space-y-3">
         <input type="hidden" name="code" value={code} />
         <input type="hidden" name="pin" value={pin} />
-        <p className="flex h-16 items-center justify-center rounded-2xl border-2 border-black bg-white text-4xl font-extrabold tracking-[0.4em]" aria-live="polite">
+        <p className="flex h-16 items-center justify-center rounded-xl border border-line bg-white text-3xl font-semibold tracking-[0.4em]" aria-live="polite">
           {pin ? "●".repeat(pin.length) : "PIN"}
         </p>
         <div className="grid grid-cols-3 gap-3">
           {KEYS.map((key) => (
-            <button key={key} type="button" onClick={() => press(key)} className="h-16 rounded-2xl border-2 border-black bg-white text-3xl font-extrabold">
+            <button key={key} type="button" onClick={() => press(key)} className="h-16 rounded-xl border border-line bg-white text-2xl font-medium">
               {key}
             </button>
           ))}
         </div>
-        <button type="submit" className={tapClass("primary", "h-16 w-full text-2xl")}>
-          Login
+        <button type="submit" className={tapClass("primary", "h-14 w-full text-base")}>
+          {t("ops_login_btn")}
         </button>
       </section>
     </form>

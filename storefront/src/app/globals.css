@@ -18,10 +18,13 @@
 }
 
 html { color-scheme: light; }
-body { background: #f5f6f4; color: #252525; font-size: 14px; }
+body { background: #f5f6f4; color: #252525; font-size: 14px; font-weight: 400; }
 ::selection { background: #0f6b68; color: white; }
 
-.display { font-weight: 800; letter-spacing: -0.02em; }
+.display { font-weight: 600; letter-spacing: -0.02em; }
+html[lang="hi"] body { font-weight: 400; }
+html[lang="hi"] .font-semibold, html[lang="hi"] .display { font-weight: 500; }
+html[lang="hi"] .font-medium { font-weight: 400; }
 .cm-shop { scroll-padding-top: 7.5rem; }
 .cm-voice-fab { transform: translateZ(0); color: #fff; }
 .cm-voice-fab svg { stroke: #fff; }
@@ -274,7 +277,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 
 .prose-details p { margin: 0.55rem 0; line-height: 1.55; }
 .prose-details ul, .prose-details ol { margin: 0.4rem 0 0.4rem 1.1rem; }
-.prose-details h2, .prose-details h3 { margin-top: 0.8rem; font-weight: 700; }
+.prose-details h2, .prose-details h3 { margin-top: 0.8rem; font-weight: 600; }
 
 .cm-rain, .cm-rain * { pointer-events: none; }
 .cm-rain { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
@@ -302,7 +305,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   letter-spacing: .04em;
   text-transform: uppercase;
   color: #6e726f;
-  font-weight: 700;
+  font-weight: 500;
   padding: 10px 8px;
   background: #f7f8f7;
   border-bottom: 1px solid #e5e6e3;
@@ -322,10 +325,10 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   display: inline-grid;
   place-items: center;
   color: #0f6b68;
-  font-weight: 800;
+  font-weight: 600;
   font-size: 14px;
 }
-.cm-cats td:nth-child(2) { font-weight: 700; }
+.cm-cats td:nth-child(2) { font-weight: 500; }
 .cm-cats td:nth-child(1) { width: 36px; padding-right: 0; }
 .cm-cats button {
   height: 32px;
@@ -334,7 +337,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   background: #fff;
   padding: 0 10px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .cm-cats td:first-child button { width: 28px; padding: 0; border: 0; background: transparent; color: #6e726f; }
 .cm-cats button:hover { border-color: #0f6b68; color: #0f6b68; }
@@ -346,7 +349,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   display: inline-block;
   border-radius: 999px;
   padding: 0 6px;
-  font-weight: 700;
+  font-weight: 500;
   font-size: 11px;
   line-height: 18px;
 }
@@ -501,6 +504,7 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
   touch-action: manipulation;
 }
 .ops-kiosk :focus-visible {
-  outline: 3px solid #0c3d3b;
+  outline: 3px solid #0f6b68;
   outline-offset: 2px;
 }
+.ops-kiosk { font-size: 16px; }

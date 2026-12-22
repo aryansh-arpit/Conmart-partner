@@ -85,21 +85,21 @@ test("growth shelves rank before slicing and stay a single scrolling row", () =>
   assert.match(shelves, /takeGrowthShelfItems\(listingCardsFromIndex/);
   assert.match(shelves, /takeGrowthShelfItems\(snapshot\.products/);
   assert.equal(shelves.includes("snapshot.products.slice(0, 8)"), false);
-  assert.match(shelves, /Scroll \$\{label\} left/);
-  assert.match(shelves, /Scroll \$\{label\} right/);
+  assert.match(shelves, /scroll_left/);
+  assert.match(shelves, /scroll_right/);
   assert.match(css, /\.cm-growth-shelf \{[\s\S]*flex-wrap: nowrap/);
   assert.match(css, /\.cm-growth-shelf \{[\s\S]*overflow-x: auto/);
   assert.equal(/\.cm-growth-shelf \{\s*grid-template-columns/.test(css), false);
   const home = fs.readFileSync(path.join(process.cwd(), "src/app/(shop)/page.tsx"), "utf8");
-  assert.match(home, /<h1 className="mt-1 text-\[15px\] font-extrabold leading-5 text-navy md:text-2xl">Construction Materials Delivered to Your Site in Lucknow<\/h1>/);
+  assert.match(home, /Construction Materials Delivered to Your Site in Lucknow|home_h1/);
 });
 
 test("out-of-stock compact shelf cards hide the discount badge so it cannot overlap Out of Stock", () => {
   const css = fs.readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
   const card = fs.readFileSync(path.join(process.cwd(), "src/components/product-card.tsx"), "utf8");
   assert.match(css, /\.cm-growth-shelf \[data-out-of-stock="1"\] \[data-product-photo\] > span\.left-0\.top-0 \{\s*display: none;/);
-  assert.match(card, /\{discount\}% OFF/);
-  assert.match(card, /Out of Stock/);
+  assert.match(card, /pct_off/);
+  assert.match(card, /out_of_stock_badge/);
   assert.match(card, /absolute left-0 top-0/);
   assert.match(card, /absolute right-0 top-0/);
 });

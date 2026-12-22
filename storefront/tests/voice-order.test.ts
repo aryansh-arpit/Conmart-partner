@@ -220,7 +220,7 @@ test("Tap-to-Order stays hidden unless NEXT_PUBLIC_ENABLE_VOICE_ORDER is 1", () 
   assert.match(chrome, /VOICE_ORDER_ENABLED \? <div className="hidden md:block"><VoiceOrderTrigger/);
   assert.match(chrome, /VOICE_ORDER_ENABLED \? <VoiceOrderSheet/);
   assert.match(chrome, /ListOrderTrigger fab/);
-  assert.match(chrome, />Parcha</);
+  assert.match(chrome, /nav_parcha/);
   assert.equal(chrome.includes("VoiceOrderTrigger fab"), false);
   assert.equal(process.env.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1", false);
 });

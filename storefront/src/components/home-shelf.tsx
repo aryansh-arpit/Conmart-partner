@@ -12,7 +12,7 @@ export function HomeShelf({
   layout = "shelf",
   testId,
 }: {
-  title: string;
+  title: React.ReactNode;
   href: string;
   products: ListingItem[];
   cart: Map<number, { qty: number; itemId: number }>;

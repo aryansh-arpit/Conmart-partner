@@ -1,4 +1,6 @@
 import { conmartEmailReply, looksLikeConmartEmailQuestion } from "./contact-emails";
+import { detectGuideLanguage } from "./chat-projects";
+import { t } from "./i18n";
 import { searchProjectGuideForChat } from "./chat-projects";
 import { catalogSearchPrompt, stripFillerWords } from "./search-synonyms";
 import { suggestCatalog, type SuggestProduct } from "./search-suggest";
@@ -69,6 +71,23 @@ export type ChatAnswerOptions = {
   history?: ChatTurn[];
   messages?: ChatTurn[];
 };
+
+export function looksLikeLanguageQuestionForTest(question: string): boolean {
+  return looksLikeLanguageQuestion(question);
+}
+
+function looksLikeLanguageQuestion(question: string): boolean {
+  const raw = question.trim();
+  if (!raw) return false;
+  if (/भाषा|लैंग्वेज|language/.test(raw) && /बदल|change|switch|कैसे|kaise|how/.test(raw.toLowerCase() + raw)) return true;
+  const folded = raw.toLowerCase();
+  if (/\b(change|switch|set)\b.*\b(language|lang|bhasha)\b/.test(folded)) return true;
+  if (/\b(language|lang|bhasha)\b.*\b(change|switch|kaise|how)\b/.test(folded)) return true;
+  if (/\bhow (do i|to|can i) (change|switch) (the )?(language|lang)\b/.test(folded)) return true;
+  if (/\bbhasha (kaise|badle|change)\b/.test(folded)) return true;
+  if (/भाषा\s*(कैसे|बदल)/.test(raw)) return true;
+  return false;
+}
 
 function looksLikeSupportQuestion(question: string): boolean {
   return SUPPORT_REPLIES.some((row) => row.test.test(question));
@@ -212,6 +231,9 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   if (looksLikeConmartEmailQuestion(trimmed)) {
     return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
   }
+  if (looksLikeLanguageQuestion(trimmed)) {
+    return { reply: t(detectGuideLanguage(trimmed), "chat_language_help"), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
+  }
   if (!shadeQuestionWins(trimmed, history)) {
     const project = searchProjectGuideForChat(trimmed, citySlug);
     if (project) return withCleanReply(project);
@@ -241,7 +263,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
-  if (looksLikeConmartEmailQuestion(question.trim())) return result;
+  if (looksLikeConmartEmailQuestion(question.trim()) || looksLikeLanguageQuestion(question.trim())) return result;
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;

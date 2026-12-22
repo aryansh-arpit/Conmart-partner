@@ -51,7 +51,7 @@ export function ProductGallery({
 
   if (!current) {
     return (
-      <div className="cm-card grid aspect-square place-items-center text-6xl font-extrabold text-navy/20" data-pdp-gallery="empty">
+      <div className="cm-card grid aspect-square place-items-center text-6xl font-semibold text-navy/20" data-pdp-gallery="empty">
         C
       </div>
     );
@@ -107,13 +107,13 @@ export function ProductGallery({
         </button>
         {many ? (
           <>
-            <p className="absolute right-3 top-3 rounded-full bg-ink/80 px-2 py-1 text-[11px] font-extrabold text-white" data-pdp-counter>
+            <p className="absolute right-3 top-3 rounded-full bg-ink/80 px-2 py-1 text-[11px] font-semibold text-white" data-pdp-counter>
               {active + 1} / {images.length}
             </p>
             <button
               type="button"
               aria-label="Previous image"
-              className="absolute left-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-extrabold text-navy shadow-sm md:grid"
+              className="absolute left-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-semibold text-navy shadow-sm md:grid"
               onClick={() => onIndexChange(nextGalleryIndex(active, images.length, -1))}
             >
               ‹
@@ -121,7 +121,7 @@ export function ProductGallery({
             <button
               type="button"
               aria-label="Next image"
-              className="absolute right-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-extrabold text-navy shadow-sm md:grid"
+              className="absolute right-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-white/95 text-lg font-semibold text-navy shadow-sm md:grid"
               onClick={() => onIndexChange(nextGalleryIndex(active, images.length, 1))}
             >
               ›
@@ -152,10 +152,10 @@ export function ProductGallery({
           data-pdp-lightbox="open"
         >
           <div className="flex items-center justify-between gap-3 pb-3">
-            <p className="text-sm font-extrabold">
+            <p className="text-sm font-semibold">
               {active + 1} / {images.length}
             </p>
-            <button type="button" className="h-10 rounded-full bg-white/10 px-4 text-sm font-extrabold" onClick={() => setLightbox(false)}>
+            <button type="button" className="h-10 rounded-full bg-white/10 px-4 text-sm font-semibold" onClick={() => setLightbox(false)}>
               Close
             </button>
           </div>

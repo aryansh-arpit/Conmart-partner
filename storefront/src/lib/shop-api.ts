@@ -14,6 +14,7 @@ import { gstFromInclusive } from "./pricing";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
 import { getSetting } from "./settings";
+import { scheduleStaffHooterStart } from "./fcm-hooter";
 
 export function storeConfig() {
   const acceptOrders = ordersAccepted();
@@ -226,6 +227,7 @@ export function placeCustomApiOrder(input: {
   } catch (error) {
     console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
   }
+  if (input.intent !== "quote") scheduleStaffHooterStart(orderId);
   return { ok: true, orderId, number, token };
 }
 

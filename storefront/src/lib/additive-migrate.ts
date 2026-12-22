@@ -111,6 +111,26 @@ const TABLES = [
     available INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (product_id, shade_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS fcm_push_tokens (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    token text NOT NULL UNIQUE,
+    app text NOT NULL,
+    platform text NOT NULL,
+    transport text NOT NULL,
+    device_id text NOT NULL,
+    staff_id integer,
+    rider_id integer,
+    store_id integer NOT NULL DEFAULT 0,
+    city_id integer NOT NULL DEFAULT 0,
+    hooter_capable integer NOT NULL DEFAULT 1,
+    channels text NOT NULL DEFAULT '[]',
+    app_version text NOT NULL DEFAULT '',
+    created_at text NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS fcm_push_tokens_app_device ON fcm_push_tokens (app, device_id)`,
+  `CREATE INDEX IF NOT EXISTS fcm_push_tokens_staff ON fcm_push_tokens (staff_id)`,
+  `CREATE INDEX IF NOT EXISTS fcm_push_tokens_rider ON fcm_push_tokens (rider_id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -136,6 +156,12 @@ export function ensureAdditive(sqlite: Database.Database): void {
     } else if (tableExists(sqlite, "cities")) {
       sqlite.exec(TABLES[0]);
       sqlite.exec(TABLES[1]);
+    }
+    if (tableExists(sqlite, "staff") && tableExists(sqlite, "riders")) {
+      sqlite.exec(TABLES[8]);
+      sqlite.exec(TABLES[9]);
+      sqlite.exec(TABLES[10]);
+      sqlite.exec(TABLES[11]);
     }
     if (tableExists(sqlite, "products")) {
       sqlite.exec(TABLES[4]);

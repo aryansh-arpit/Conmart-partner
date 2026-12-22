@@ -61,7 +61,10 @@ function enqueue(task: () => Promise<void>): void {
 
 /** Tests await this. Request handlers must not. */
 export function flushPushes(): Promise<void> {
-  return chain.catch(() => undefined);
+  return chain
+    .catch(() => undefined)
+    .then(() => import("./fcm-hooter").then((mod) => mod.flushHooterPushes()))
+    .catch(() => undefined);
 }
 
 export function pushEnabled(): boolean {
@@ -312,6 +315,8 @@ export async function deliverRiderAssignmentPush(orderId: number, riderId: numbe
     console.info(`[push] allowlist skipped rider ${riderId}`);
     return [];
   }
+  const { riderUsesFcmHooter } = await import("./fcm-hooter");
+  if (riderUsesFcmHooter(riderId)) return [];
   const tokens = tokensFor("rider", riderId);
   if (tokens.length === 0) return [];
   const messages: PushMessage[] = tokens.map((token) => ({

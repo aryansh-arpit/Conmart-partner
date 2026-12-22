@@ -324,6 +324,20 @@ export function openApiDocument() {
       "/rider/auth": { post: op("Rider phone + PIN. Returns a bearer token and sets a cookie. Dev mode can request an OTP with intent=otp.", { requestBody: { content: json } }) },
       "/rider/me": { get: op("Rider profile, including cityName and test (true when the rider is flagged for sandbox orders).", { security: bearer }) },
       "/rider/logout": { post: op("Revoke the rider session", { security: bearer }) },
+      "/admin/push-tokens": {
+        post: op(
+          "Register an Admin Android FCM hooter device. Auth: admin Bearer. Body: token, optional previousToken, transport=fcm, platform=android, app=admin, deviceId (UUID), hooterCapable=true, channels including staff_hooter, appVersion. Upsert key is (account, deviceId, app); token is unique. previousToken is replaced. A phone that signs in as another staff account moves to that account. Store and city scope are taken from the staff login, the same scope as GET /admin/alerts, never from the phone. Logout, session expiry, and deactivation keep the row; sending skips inactive staff and accounts with no unexpired staff session. Apps should DELETE on logout so a signed-out phone stops ringing while another device on the same account stays registered.",
+          { security: bearer, requestBody: { content: json } },
+        ),
+        delete: op("Remove an Admin FCM token. Body is { token, deviceId }. The row must belong to the signed-in staff account.", { security: bearer, requestBody: { content: json } }),
+      },
+      "/rider/push-tokens": {
+        post: op(
+          "Register a Rider Android FCM hooter device. Auth: rider Bearer. Body: token, optional previousToken, transport=fcm, platform=android, app=rider, deviceId (UUID), hooterCapable=true, channels including rider_hooter, appVersion. Upsert key is (account, deviceId, app); token is unique. A phone that signs in as another rider moves to that account. Logout, 14-day session expiry, and deactivation keep the row; sending skips inactive riders and accounts with no unexpired rider session. A rider with an FCM hooter registration does not also receive the Expo rider_assignment push. Apps should DELETE on logout.",
+          { security: bearer, requestBody: { content: json } },
+        ),
+        delete: op("Remove a Rider FCM token. Body is { token, deviceId }. The row must belong to the signed-in rider.", { security: bearer, requestBody: { content: json } }),
+      },
       "/admin/alerts": {
         get: op(
           "Staff new-order alerts for the mobile app. Auth: existing admin Bearer login. Query sinceId and since (cursor). First call omits the cursor and returns currently waiting orders with bootstrap true so the client does not hoot. Each alert: id, orderId, orderNumber, city, citySlug, createdAt, isTest, active, itemCount, status. Also serverTime and cursor { sinceId, since }. Cheap to poll every 5 s. Cache-Control no-store. Scope follows the staff store/city; a store-scoped account never sees another city. Pressing stop on a device silences only that device. An alert becomes active false for everyone when the order is accepted, cancelled, or otherwise handled. No customer phone or address.",

@@ -1,5 +1,6 @@
 import { getSqlite, nowIso } from "../db";
 import { runAutoDispatch } from "../phase23-data";
+import { scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
 import { opsAudit } from "./audit";
 import { lookupBarcode } from "./catalog";
 import { OpsError } from "./errors";
@@ -72,6 +73,7 @@ function confirmIfPlaced(order: OrderHead, note: string, actor: string, stamp: s
   getSqlite().prepare(`UPDATE orders SET status = 'confirmed', updated_at = ? WHERE id = ? AND status = 'placed'`).run(stamp, order.id);
   orderEvent(order.id, "confirmed", note, actor, stamp);
   order.status = "confirmed";
+  scheduleStaffHooterStopIfPlaced(order.id, "placed", "confirmed");
   try {
     runAutoDispatch(order.id, actor);
   } catch (error) {

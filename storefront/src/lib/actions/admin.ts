@@ -36,6 +36,7 @@ import {
 import { audit, notifyOrder } from "../notify";
 import { offerNextRider } from "../delivery";
 import { scheduleOrderStatusPush } from "../push";
+import { scheduleStaffHooterStop, scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
 import { lowestCustomEstimate } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { parseRupees, rupeesToPaise } from "../money";
@@ -168,6 +169,7 @@ export async function setOrderStatus(formData: FormData) {
     await notifyOrder(id);
     go(`/admin/orders/${id}`, "Order cancelled");
   }
+  const previousStatus = order.status;
   getDb()
     .update(orders)
     .set({
@@ -181,6 +183,7 @@ export async function setOrderStatus(formData: FormData) {
   getDb().insert(orderEvents).values({ orderId: id, status, note, actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.status", "order", String(id), `${order.status} -> ${status}`);
   scheduleOrderStatusPush(id, status);
+  scheduleStaffHooterStopIfPlaced(id, previousStatus, status);
   if (status === "confirmed") offerToNearestRider(id, user.email);
   await notifyOrder(id);
   go(`/admin/orders/${id}`, "Status updated");
@@ -860,6 +863,7 @@ export async function acceptOrder(formData: FormData) {
   getDb().insert(orderEvents).values({ orderId: id, status: "confirmed", note: "Accepted at store", actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.accept", "order", String(id), order.number);
   scheduleOrderStatusPush(id, "confirmed");
+  scheduleStaffHooterStopIfPlaced(id, "placed", "confirmed", true);
   const { ruleFor, runAutoDispatch } = await import("../phase23-data");
   if (ruleFor(order.cityId, order.storeId || 0)?.enabled) runAutoDispatch(id, user.email);
   else offerToNearestRider(id, user.email);

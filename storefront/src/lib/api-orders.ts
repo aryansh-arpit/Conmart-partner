@@ -14,6 +14,7 @@ import { quote } from "./pricing";
 import { lookupPin } from "./read";
 import { intSetting } from "./settings";
 import { resolveShadeChoice } from "./paint-shades";
+import { scheduleStaffHooterStart } from "./fcm-hooter";
 
 export type ApiPayment = "cod" | "razorpay" | "upi" | "khata";
 
@@ -241,6 +242,7 @@ export async function createApiOrder(
   } catch (error) {
     return { ok: false, code: "stock", error: error instanceof Error ? error.message : "Could not place the order." };
   }
+  scheduleStaffHooterStart(orderId);
   if (input.dropLat != null && input.dropLon != null) setExplicitDrop(orderId, input.dropLat, input.dropLon);
   try {
     saveOrderPlan(orderId);

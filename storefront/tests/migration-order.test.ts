@@ -61,7 +61,7 @@ test("a database that already has 0005 and 0006 still applies 0007 and 0008", as
   assert.equal(columns("orders").has("drop_lat"), true);
   assert.equal(columns("orders").has("offer_expires_at"), true);
   assert.equal(columns("cities").has("eta_config"), true);
-  for (const table of ["push_tokens", "riders", "warehouses", "rider_offers", "custom_requests", "ops_warehouses", "ops_reservations"]) {
+  for (const table of ["push_tokens", "fcm_push_tokens", "riders", "warehouses", "rider_offers", "custom_requests", "ops_warehouses", "ops_reservations"]) {
     assert.equal(Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)), true, table);
   }
   assert.equal(columns("ops_warehouses").has("store_id"), true);

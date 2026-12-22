@@ -28,6 +28,7 @@ import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
 import { checkoutSchema } from "../validate";
+import { scheduleStaffHooterStart } from "../fcm-hooter";
 import {
   cartItems,
   carts,
@@ -329,6 +330,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };
   }
+  scheduleStaffHooterStart(orderId);
   try {
     saveOrderPlan(orderId);
     const { runAutoDispatch } = await import("../phase23-data");
@@ -521,6 +523,7 @@ export async function placeCustomOrder(formData: FormData) {
   } catch (error) {
     console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
   }
+  if (intent !== "quote") scheduleStaffHooterStart(orderId);
   await notifyOrder(orderId);
   redirect(`/order/${number}?t=${token}`);
 }

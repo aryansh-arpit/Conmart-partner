@@ -294,13 +294,15 @@ test("expo push tokens, status payloads, and device cleanup", async () => {
 
     const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string }).otp;
     calls.length = 0;
+    const sharp = (await import("sharp")).default;
+    const podJpeg = await sharp({ create: { width: 12, height: 12, channels: 3, background: { r: 30, g: 90, b: 40 } } }).jpeg().toBuffer();
     const pod = await delivery.completePod({
       orderId,
       riderId: rider.id,
       otp,
       recipient: "Asha",
       note: "",
-      photo: { bytes: Buffer.from("photo"), contentType: "image/jpeg", filename: "pod.jpg" },
+      photo: { bytes: podJpeg, contentType: "image/jpeg", filename: "pod.jpg" },
       actor: "test",
     });
     assert.equal(pod.ok, true);

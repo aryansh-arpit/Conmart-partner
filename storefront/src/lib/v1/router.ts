@@ -23,6 +23,17 @@ import {
 import { healthPayload } from "../health";
 import { homePayload } from "../home-feed";
 import { storePickupPhoto } from "../media";
+import {
+  POD_BODY_MAX_BYTES,
+  assertPodBodySize,
+  assertPodImageSize,
+  decodePodBase64,
+  isPodPhotoError,
+  podErrorLang,
+  podPhotoMessage,
+  podPhotoMessages,
+  PodPhotoError,
+} from "../pod-photo";
 import { openApiDocument } from "../openapi";
 import { acceptPartnerSync, type SyncKind } from "../partner-sync";
 import { cartLines, categoryChildren, categoryNode, listRootCategories, lookupPin, productBySlug, productCardTotal, productCards, type CatalogSort, type CartLine, type ProductCard } from "../read";
@@ -88,6 +99,15 @@ function apiOk(data: unknown, status = 200) {
 
 function apiError(code: string, message: string, status = 400) {
   return NextResponse.json({ ok: false, error: { code, message } }, { status });
+}
+
+async function apiPodPhotoError(request: Request, error: PodPhotoError) {
+  const lang = await podErrorLang(request);
+  const messages = podPhotoMessages(error.code);
+  return NextResponse.json(
+    { ok: false, error: { code: error.code, message: podPhotoMessage(error.code, lang), messages } },
+    { status: error.status },
+  );
 }
 
 function apiValidation(error: string, fieldErrors: Record<string, string>) {
@@ -903,10 +923,21 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         return apiOk({ status, pickupPhotoUrl: absoluteImageUrl(pickupPhotoUrl) });
       }
       if (method === "POST" && parts[1] === "orders" && parts[3] === "pod") {
-        const pod = await readPod(request);
-        const saved = await completePod({ orderId: num(parts[2]), riderId: rider.id, ...pod, actor: `rider:${rider.id}` });
-        if (!saved.ok) return apiError("invalid", saved.error, 400);
-        return apiOk({ status: "DELIVERED" });
+        try {
+          const pod = await readPod(request);
+          const saved = await completePod({ orderId: num(parts[2]), riderId: rider.id, ...pod, actor: `rider:${rider.id}` });
+          if (!saved.ok) {
+            if (saved.code === "POD_PHOTO_TOO_LARGE" || saved.code === "POD_PHOTO_INVALID") {
+              return apiPodPhotoError(request, new PodPhotoError(saved.code));
+            }
+            return apiError("invalid", saved.error, 400);
+          }
+          return apiOk({ status: "DELIVERED" });
+        } catch (error) {
+          if (isPodPhotoError(error)) return apiPodPhotoError(request, error);
+          if (error instanceof Error && error.message === "too_large") return apiPodPhotoError(request, new PodPhotoError("POD_PHOTO_TOO_LARGE"));
+          throw error;
+        }
       }
     }
 
@@ -1039,10 +1070,20 @@ async function saveDevice(
 }
 
 async function readPod(request: Request): Promise<{ otp: string; recipient: string; note: string; photo: { bytes: Buffer; contentType: string; filename: string } }> {
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(declared) && declared > 0) assertPodBodySize(declared);
   const type = request.headers.get("content-type") || "";
   if (type.includes("application/json")) {
-    const body = await readJson(request);
-    const bytes = Buffer.from(String(body.photoBase64 || ""), "base64");
+    let body: Record<string, unknown>;
+    try {
+      body = await readJson(request, POD_BODY_MAX_BYTES);
+    } catch (error) {
+      if (error instanceof Error && error.message === "too_large") throw new PodPhotoError("POD_PHOTO_TOO_LARGE");
+      throw error;
+    }
+    const bytes = decodePodBase64(String(body.photoBase64 || ""));
+    if (!bytes.length) throw new PodPhotoError("POD_PHOTO_INVALID");
+    assertPodImageSize(bytes.length);
     return {
       otp: String(body.otp || ""),
       recipient: String(body.recipient || ""),
@@ -1052,11 +1093,15 @@ async function readPod(request: Request): Promise<{ otp: string; recipient: stri
   }
   const form = await request.formData();
   const file = form.get("photo");
-  if (!(file instanceof File)) throw new Error("Add a delivery photo.");
+  if (!(file instanceof File)) throw new PodPhotoError("POD_PHOTO_INVALID");
+  if (file.size > POD_BODY_MAX_BYTES) throw new PodPhotoError("POD_PHOTO_TOO_LARGE");
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (!bytes.length) throw new PodPhotoError("POD_PHOTO_INVALID");
+  assertPodImageSize(bytes.length);
   return {
     otp: String(form.get("otp") || ""),
     recipient: String(form.get("recipient") || ""),
     note: String(form.get("note") || ""),
-    photo: { bytes: Buffer.from(await file.arrayBuffer()), contentType: file.type || "image/jpeg", filename: file.name || "pod.jpg" },
+    photo: { bytes, contentType: file.type || "image/jpeg", filename: file.name || "pod.jpg" },
   };
 }

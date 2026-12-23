@@ -8,6 +8,7 @@ import { canCarry, haversineKm, isVehicle, nearestFreeRider, orderCementBags, re
 import { rankAutoAssign } from "./phase23";
 import { cityEtaProfile, travelMinutes } from "./travel-eta";
 import { storeMedia } from "./media";
+import { isPodPhotoError, podPhotoMessage, preparePodPhoto } from "./pod-photo";
 import { scheduleRiderAssignmentPush } from "./push";
 import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop, scheduleStaffHooterStopIfAssigned } from "./fcm-hooter";
 import { loadRider } from "./rider-auth";
@@ -566,7 +567,7 @@ export async function completePod(input: {
   note: string;
   photo: { bytes: Buffer; contentType: string; filename: string };
   actor: string;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true } | { ok: false; error: string; code?: string }> {
   const order = readOrder(input.orderId);
   if (!order) return { ok: false, error: "Order not found." };
   if (order.status === "cancelled") return cancelledOrder();
@@ -578,9 +579,11 @@ export async function completePod(input: {
   if (!codesMatch(otp, order.podOtp)) return { ok: false, error: "That delivery OTP does not match." };
   let photoUrl = "";
   try {
-    const stored = await storeMedia({ bytes: input.photo.bytes, contentType: input.photo.contentType, folder: "pod", filename: input.photo.filename });
+    const prepared = await preparePodPhoto(input.photo.bytes, input.photo.contentType);
+    const stored = await storeMedia({ bytes: prepared.bytes, contentType: prepared.contentType, folder: "pod", filename: prepared.filename });
     photoUrl = stored.url;
   } catch (error) {
+    if (isPodPhotoError(error)) return { ok: false, error: podPhotoMessage(error.code, "en"), code: error.code };
     return { ok: false, error: error instanceof Error ? error.message : "Could not store the photo." };
   }
   const now = nowIso();

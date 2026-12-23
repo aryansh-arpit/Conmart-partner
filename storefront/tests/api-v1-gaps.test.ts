@@ -300,13 +300,15 @@ test("sandbox orders are marked, excluded, and delivered by a test rider", async
   assert.equal(transitionDelivery(orderId, riders[0].id, "PICKED_UP", { actor: "sandbox" }).ok, true);
   assert.equal(transitionDelivery(orderId, riders[0].id, "OUT_FOR_DELIVERY", { actor: "sandbox" }).ok, true);
   const otp = sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string };
+  const sharp = (await import("sharp")).default;
+  const podJpeg = await sharp({ create: { width: 12, height: 12, channels: 3, background: { r: 30, g: 90, b: 40 } } }).jpeg().toBuffer();
   const delivered = await completePod({
     orderId,
     riderId: riders[0].id,
     otp: otp.otp,
     recipient: "Test site",
     note: "",
-    photo: { bytes: Buffer.from("pod-photo"), contentType: "image/jpeg", filename: "pod.jpg" },
+    photo: { bytes: podJpeg, contentType: "image/jpeg", filename: "pod.jpg" },
     actor: "sandbox",
   });
   assert.equal(delivered.ok, true, delivered.ok ? "" : delivered.error);

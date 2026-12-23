@@ -2,7 +2,12 @@ export type HooterAlert = {
   id: number;
   active: boolean;
   createdAt?: string;
+  kind?: string;
+  ringAt?: string;
+  ringEveryMinutes?: number;
 };
+
+export const UNASSIGNED_RING_PULSE_MS = 60 * 1000;
 
 export type HooterMemory = {
   bootstrapped: boolean;
@@ -27,6 +32,16 @@ export function alertShouldRing(
 ): boolean {
   if (!alert.active || opts.silenced.has(alert.id)) return false;
   if (opts.rider) return true;
+  if (alert.kind === "unassigned") {
+    const anchor = Date.parse(alert.ringAt || alert.createdAt || "");
+    if (!Number.isFinite(anchor)) return false;
+    const age = opts.now - anchor;
+    if (age < 0) return true;
+    if (age <= RING_WINDOW_MS) return true;
+    const everyMin = Number(alert.ringEveryMinutes);
+    const period = (Number.isFinite(everyMin) && everyMin > 0 ? everyMin : 10) * 60 * 1000;
+    return age % period < UNASSIGNED_RING_PULSE_MS;
+  }
   const created = Date.parse(alert.createdAt || "");
   if (!Number.isFinite(created)) return false;
   return opts.now - created <= RING_WINDOW_MS;

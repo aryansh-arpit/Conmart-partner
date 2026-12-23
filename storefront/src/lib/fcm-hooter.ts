@@ -1,6 +1,7 @@
 import { getSqlite, nowIso } from "./db";
 import { fcmSendReady, sendFcmData } from "./fcm";
 import { forgetFcmToken, riderHasFcmHooter } from "./fcm-tokens";
+import { intSetting } from "./settings";
 
 export type RiderStopReason = "accepted" | "rejected" | "expired" | "reassigned" | "cancelled";
 export type StaffStopReason = "accepted" | "confirmed" | "cancelled" | "handled";
@@ -26,6 +27,7 @@ type OrderHooterRow = {
 type DeviceRow = { token: string; staffId: number | null; riderId: number | null; storeId: number; cityId: number };
 
 let chain: Promise<void> = Promise.resolve();
+const lastStaffHooterAt = new Map<number, number>();
 
 function enqueue(task: () => Promise<void>): void {
   chain = chain
@@ -54,6 +56,18 @@ function loadOrder(orderId: number): OrderHooterRow | undefined {
 
 function assignedAtOf(order: OrderHooterRow): string {
   return order.offeredAt || order.updatedAt || order.createdAt;
+}
+
+/** Desk/admin staff alerts stay open for placed orders and confirmed/packing orders with no rider. */
+export function staffHooterStillOpen(order: { status: string; riderId: number | null }): boolean {
+  if (order.status === "placed") return true;
+  if ((order.status === "confirmed" || order.status === "packing") && !(order.riderId && order.riderId > 0)) return true;
+  return false;
+}
+
+function unassignedRingMs(): number {
+  const minutes = intSetting("unassigned_alert_ring_minutes", 10);
+  return (minutes > 0 && minutes <= 180 ? minutes : 10) * 60 * 1000;
 }
 
 export function riderAlertId(orderId: number, attempt: number): string {
@@ -232,9 +246,10 @@ export async function deliverRiderHooterStop(orderId: number, riderId: number, r
 export async function deliverStaffHooterStart(orderId: number): Promise<Record<string, string> | null> {
   if (!fcmSendReady()) return null;
   const order = loadOrder(orderId);
-  if (!order || order.status !== "placed") return null;
+  if (!order || !staffHooterStillOpen(order)) return null;
   const payload = buildStaffStartPayload(order, nowIso());
   await sendTo(staffDevicesFor(order), payload);
+  lastStaffHooterAt.set(orderId, Date.now());
   return payload.data;
 }
 
@@ -242,9 +257,10 @@ export async function deliverStaffHooterStop(orderId: number, reason: StaffStopR
   if (!fcmSendReady()) return null;
   const order = loadOrder(orderId);
   if (!order) return null;
-  if (order.status === "placed") return null;
+  if (staffHooterStillOpen(order) && reason !== "cancelled") return null;
   const payload = buildStaffStopPayload(order, reason, nowIso());
   await sendTo(staffDevicesFor(order), payload);
+  lastStaffHooterAt.delete(orderId);
   return payload.data;
 }
 
@@ -281,17 +297,54 @@ export function scheduleStaffHooterStop(orderId: number, reason: StaffStopReason
 }
 
 export function scheduleStaffHooterStopIfPlaced(orderId: number, previousStatus: string, nextStatus: string, deskAccept = false): void {
-  if (previousStatus !== "placed") return;
-  if (nextStatus === "placed") return;
   if (nextStatus === "cancelled") {
     scheduleStaffHooterStop(orderId, "cancelled");
     return;
   }
+  if (nextStatus === "delivered") {
+    scheduleStaffHooterStop(orderId, "handled");
+    return;
+  }
+  if (previousStatus !== "placed") return;
+  if (nextStatus === "placed") return;
+  const order = loadOrder(orderId);
+  if (order && staffHooterStillOpen(order)) return;
   if (nextStatus === "confirmed") {
     scheduleStaffHooterStop(orderId, deskAccept ? "accepted" : "confirmed");
     return;
   }
   scheduleStaffHooterStop(orderId, "handled");
+}
+
+export function scheduleStaffHooterStopIfAssigned(orderId: number): void {
+  const order = loadOrder(orderId);
+  if (!order || staffHooterStillOpen(order)) return;
+  scheduleStaffHooterStop(orderId, "handled");
+}
+
+export function scheduleStaffHooterStartIfUnassigned(orderId: number): void {
+  const order = loadOrder(orderId);
+  if (!order || !staffHooterStillOpen(order)) return;
+  scheduleStaffHooterStart(orderId);
+}
+
+/** Re-send staff hooter starts for unassigned confirmed/packing orders on the ringEveryMinutes cadence. */
+export function sweepUnassignedStaffHooters(now = Date.now()): void {
+  if (!fcmSendReady()) return;
+  const rows = getSqlite()
+    .prepare(
+      `SELECT id FROM orders
+       WHERE status IN ('confirmed', 'packing')
+         AND (delivery_rider_id IS NULL OR delivery_rider_id = 0)
+         AND status NOT IN ('cancelled', 'delivered')`,
+    )
+    .all() as { id: number }[];
+  const every = unassignedRingMs();
+  for (const row of rows) {
+    const last = lastStaffHooterAt.get(row.id) || 0;
+    if (now - last < every) continue;
+    scheduleStaffHooterStart(row.id);
+  }
 }
 
 export function riderUsesFcmHooter(riderId: number): boolean {

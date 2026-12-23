@@ -1,4 +1,5 @@
 import { sweepExpiredOffers } from "./delivery";
+import { sweepUnassignedStaffHooters } from "./fcm-hooter";
 import { sweepTaskOffers } from "./phase23-data";
 
 const SWEEP_MS = 12_000;
@@ -25,6 +26,7 @@ function inBuildRuntime(): boolean {
 export function runOfferSweepTick(): void {
   sweepExpiredOffers();
   sweepTaskOffers();
+  sweepUnassignedStaffHooters();
 }
 
 /**

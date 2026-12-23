@@ -357,10 +357,21 @@ test("payloads, triggers, retries, UNREGISTERED, and flag off", async () => {
     calls.length = 0;
     hooter.scheduleStaffHooterStop(startOrder, "accepted");
     await hooter.flushHooterPushes();
+    assert.equal(fcmSends().map(messageOf).some((message) => message.data.type === "staff_hooter_stop"), false);
+    sqlite.prepare("UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ASSIGNED', updated_at = ? WHERE id = ?").run(rider.id, db.nowIso(), startOrder);
+    calls.length = 0;
+    hooter.scheduleStaffHooterStop(startOrder, "accepted");
+    await hooter.flushHooterPushes();
     const staffStop = fcmSends().map(messageOf).find((message) => message.data.type === "staff_hooter_stop");
     assert.equal(staffStop?.data.alertId, staffStart?.data.alertId);
     assert.equal(staffStop?.data.reason, "accepted");
     assert.equal(staffStop?.android.ttl, "300s");
+
+    const unassignedId = place("CM-UNASSIGNED", "confirmed");
+    calls.length = 0;
+    hooter.scheduleStaffHooterStart(unassignedId);
+    await hooter.flushHooterPushes();
+    assert.equal(fcmSends().map(messageOf).some((message) => message.data.type === "staff_hooter_start" && message.data.orderId === String(unassignedId)), true);
 
     const manualId = place("CM10002", "confirmed");
     calls.length = 0;

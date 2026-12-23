@@ -4,6 +4,15 @@ import { answerChatQuestionLive, CHAT_SYSTEM_PROMPT, latestChatQuestion, readCha
 import { clientIp, rateLimit } from "@/lib/security";
 import { lookupPin } from "@/lib/read";
 import { requestLang } from "@/lib/api-lang";
+import { customerFromToken } from "@/lib/customer-api";
+
+function customerIdFromRequest(request: Request): number | null {
+  const header = request.headers.get("authorization") || "";
+  const bearer = header.match(/^Bearer\s+(\S+)/i)?.[1] || "";
+  const cookie = (request.headers.get("cookie") || "").match(/(?:^|;\s*)cm_customer=([^;]+)/);
+  const token = bearer || (cookie ? decodeURIComponent(cookie[1]) : "");
+  return customerFromToken(token)?.id ?? null;
+}
 
 function pinEta(request: Request): { etaTiming: string; etaPin: string } {
   const cookie = request.headers.get("cookie") || "";
@@ -33,7 +42,7 @@ export async function POST(request: Request) {
   const cityName = String(body.cityName || "Lucknow").slice(0, 40);
   const rain = body.rain === true;
   const history = readChatTurns(body.messages || body.history);
-  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history, lang: await requestLang(request), ...pinEta(request) });
+  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history, lang: await requestLang(request), customerId: customerIdFromRequest(request), ...pinEta(request) });
   return NextResponse.json({
     ok: true,
     reply: result.reply,
@@ -51,7 +60,7 @@ export async function GET(request: Request) {
   const q = url.searchParams.get("q") || "";
   const city = (url.searchParams.get("city") || "lucknow").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
   bootstrap();
-  const result = await answerChatQuestionLive(q, { citySlug: city, lang: await requestLang(request), ...pinEta(request) });
+  const result = await answerChatQuestionLive(q, { citySlug: city, lang: await requestLang(request), customerId: customerIdFromRequest(request), ...pinEta(request) });
   return NextResponse.json({
     ok: true,
     reply: result.reply,

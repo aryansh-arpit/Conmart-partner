@@ -60,6 +60,12 @@ import { handleAdminApi } from "./admin";
 import { alertsJson, listRiderAlerts, readAlertCursor } from "../order-alerts";
 import { normalizeFcmToken, parseDeviceId, parseRegisterBody, removeFcmToken, saveFcmToken } from "../fcm-tokens";
 import { requestLang } from "../api-lang";
+import {
+  guestTrackLookup,
+  listActiveOrders,
+  trackDetailForCustomer,
+  trackDetailForToken,
+} from "../order-tracking";
 import { pinNotServiceableMessage, validateAddressBody, validateCheckoutFields, validateProfilePatch, validateQuotePin } from "../checkout-validate";
 import {
   createAddress,
@@ -384,6 +390,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const cookiePin = (request.headers.get("cookie") || "").match(/(?:^|;\s*)cm_pin=([^;]+)/);
       const pinRaw = String(body.pincode || url.searchParams.get("pincode") || (cookiePin ? decodeURIComponent(cookiePin[1]) : ""));
       const judged = pinRaw ? lookupPin(pinRaw) : null;
+      const chatCustomer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const result = await answerChatQuestionLive(q, {
         citySlug: city.slug,
         cityName: city.name,
@@ -392,6 +399,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         lang: await requestLang(request),
         etaTiming: judged?.status === "ok" ? judged.timing : "",
         etaPin: judged?.status === "ok" ? judged.code : "",
+        customerId: chatCustomer?.id ?? null,
       });
       return apiOk({
         reply: result.reply,
@@ -589,10 +597,48 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       });
     }
 
-    if (key === "GET orders") {
+    if (key === "GET orders" || key === "GET me/orders") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
       return apiOk({ orders: listCustomerOrders(customer.id).map((order) => ({ ...order, trackPath: `/orders/${order.id}/track?t=${order.token}` })) });
+    }
+    if (key === "GET me/orders/active") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      const lang = await requestLang(request);
+      const response = apiOk({ orders: listActiveOrders(customer.id, lang), pollSeconds: 25 });
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+    if (method === "GET" && parts[0] === "me" && parts[1] === "orders" && parts[2] && parts[2] !== "active") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      const lang = await requestLang(request);
+      const detail = trackDetailForCustomer(num(parts[2]), customer.id, lang);
+      if (!detail) return apiError("not_found", "We could not find that delivery.", 404);
+      const response = apiOk(detail);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+    if (method === "GET" && parts[0] === "orders" && parts[2] === "status") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      const detail = trackDetailForToken(num(parts[1]), url.searchParams.get("token") || url.searchParams.get("t") || "", customer?.id ?? null, lang);
+      if (!detail) return apiError("not_found", "We could not find that delivery.", 404);
+      const response = apiOk(detail);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+    if (key === "POST track") {
+      const ip = await clientIp();
+      if (!rateLimit(`guest-track:${ip}`, 40, 10 * 60 * 1000)) return apiRateLimited(`guest-track:${ip}`, "Too many tries. Wait a few minutes and try again.");
+      const body = await readJson(request);
+      const lang = await requestLang(request);
+      const detail = guestTrackLookup(String(body.number || body.orderNumber || ""), String(body.phone || ""), lang);
+      if (!detail) return apiError("not_found", "We could not find that order. Check the order number and mobile number.", 404);
+      const response = apiOk(detail);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
     }
     if (key === "POST orders") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
@@ -693,7 +739,17 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const data = result.data.pod?.photoUrl
         ? { ...result.data, pod: { ...result.data.pod, photoUrl: absoluteImageUrl(result.data.pod.photoUrl) || result.data.pod.photoUrl } }
         : result.data;
-      return apiOk(data);
+      const lang = await requestLang(request);
+      const detail = trackDetailForToken(num(parts[1]), url.searchParams.get("token") || url.searchParams.get("t") || "", customer?.id ?? null, lang);
+      const riderCall = detail?.rider?.call ? detail.rider : null;
+      return apiOk({
+        ...data,
+        steps: detail?.steps || [],
+        step: detail?.step || "",
+        statusLabel: detail?.statusLabel || "",
+        riderCall,
+        pollSeconds: 25,
+      });
     }
 
     if (key === "POST custom/quote") {

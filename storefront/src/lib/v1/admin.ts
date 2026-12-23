@@ -16,6 +16,9 @@ import { VEHICLE_MAX_KG, isVehicle, type VehicleType } from "../fleet";
 import { parseRupees } from "../money";
 import { audit } from "../notify";
 import { scheduleOrderStatusPush } from "../push";
+import { scheduleRiderHooterStop, scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
+import { adminScopeFromLogin, parseDeviceId, parseRegisterBody, removeFcmToken, saveFcmToken, normalizeFcmToken } from "../fcm-tokens";
+import { clientIpFromHeaders, rateLimit } from "../security";
 import { offerNextRider } from "../delivery";
 import { ORDER_STATUSES, type OrderStatus, allowedTargets } from "../permissions";
 import { cashInHand } from "../phase23";
@@ -195,6 +198,11 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
 
   if (!user) return fail("unauthorized", "Sign in required.", 401);
 
+  if ((method === "POST" || method === "DELETE") && head === "push-tokens" && parts.length === 1) {
+    const header = request.headers.get("authorization") || "";
+    if (!/^Bearer\s+\S+/i.test(header)) return fail("unauthorized", "Sign in required.", 401);
+    return await adminPushTokens(user, request, method === "DELETE");
+  }
   if (method === "GET" && head === "alerts" && parts.length === 1) return staffAlerts(user, url);
   if (method === "GET" && head === "dashboard" && parts.length === 1) return dashboard(user, url);
   if (method === "GET" && head === "reports" && parts.length === 1) return reports(user, url);
@@ -225,6 +233,48 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "warehouses" && parts.length === 1 && method === "POST") return warehouseCreate(user, await readJson(request));
 
   return fail("not_found", "That API path does not exist.", 404);
+}
+
+async function adminPushTokens(user: AdminPrincipal, request: Request, remove: boolean): Promise<Response> {
+  const gate = staffCan(user, "orders.read") || staffCan(user, "ops") || staffCan(user, "orders.accept") ? user : guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  const ip = clientIpFromHeaders(request.headers);
+  if (!rateLimit(`fcm-admin-token:${ip}`, 60, 15 * 60 * 1000)) return fail("rate", "Too many attempts.", 429);
+  if (!rateLimit(`fcm-admin-token:account:${gate.id}`, 40, 60 * 60 * 1000)) return fail("rate", "Too many attempts.", 429);
+  let body: Record<string, unknown>;
+  try {
+    body = await readJson(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "too_large") return fail("payload_too_large", "Request is too large.", 413);
+    return fail("invalid_json", "Request body must be JSON.", 400);
+  }
+  if (remove) {
+    const token = normalizeFcmToken(body.token);
+    if (!token) return fail("invalid", "token must be an FCM registration token.", 400);
+    if (body.deviceId != null && body.deviceId !== "" && !parseDeviceId(body.deviceId)) return fail("invalid", "deviceId must be a UUID.", 400);
+    const removed = removeFcmToken({ token, staffId: gate.id, riderId: null, app: "admin" });
+    return ok({ removed });
+  }
+  const parsed = parseRegisterBody(body, "admin");
+  if (!parsed.ok) return fail("invalid", parsed.error, 400);
+  const scope = adminScopeFromLogin(gate.storeId);
+  const saved = saveFcmToken({
+    ...parsed.value,
+    staffId: gate.id,
+    riderId: null,
+    storeId: scope.storeId,
+    cityId: scope.cityId,
+  });
+  if (!saved.ok) return fail(saved.code, saved.error, saved.code === "unauthorized" ? 401 : 400);
+  return ok({
+    app: "admin",
+    platform: "android",
+    transport: "fcm",
+    deviceId: parsed.value.deviceId,
+    storeId: scope.storeId,
+    cityId: scope.cityId,
+  });
 }
 
 function staffAlerts(user: AdminPrincipal, url: URL) {
@@ -467,6 +517,7 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
   sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, status, note, gate.email, now);
   logChange(gate, "order.status", "order", String(id), `${order.status} -> ${status}`);
   scheduleOrderStatusPush(id, status);
+  scheduleStaffHooterStopIfPlaced(id, order.status, status);
   if (status === "confirmed") {
     try {
       offerNextRider(id, gate.email);
@@ -516,10 +567,14 @@ function unassignRider(user: AdminPrincipal, id: number) {
     return fail("conflict", "Unassign is only available before pickup.", 409);
   }
   const now = nowIso();
+  const previousAttempt = order.riderId
+    ? ((sqlite.prepare("SELECT attempt FROM rider_offers WHERE order_id = ? AND rider_id = ? ORDER BY id DESC LIMIT 1").get(id, order.riderId) as { attempt: number } | undefined)?.attempt || 0)
+    : 0;
   sqlite.prepare(`UPDATE rider_offers SET outcome = 'reassigned', resolved_at = ? WHERE order_id = ? AND outcome = 'pending'`).run(now, id);
   sqlite
     .prepare(`UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL, updated_at = ? WHERE id = ?`)
     .run(now, id);
+  if (order.riderId && order.deliveryStatus === "ASSIGNED") scheduleRiderHooterStop(id, order.riderId, "reassigned", previousAttempt || undefined);
   sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'unassigned', 'Rider unassigned', ?, ?)`).run(id, user.email, now);
   logChange(user, "order.unassign", "order", String(id), "delivery_rider_id cleared");
   return ok({ id, riderId: null, deliveryStatus: "" });

@@ -26,6 +26,8 @@ test("journal keeps 0004_push_tokens at its original when, in when order", () =>
   assert.equal(when["0006_ops_phase2"], 1795021000000);
   assert.ok(when["0007_banners_offers"] > when["0006_ops_phase2"]);
   assert.ok(when["0008_rider_tracking"] > when["0007_banners_offers"]);
+  assert.ok(when["0018_saved_addresses"] > when["0017_order_alert_indexes"]);
+  assert.ok(when["0019_fcm_push_tokens"] > when["0018_saved_addresses"]);
   const tags = journal.entries.map((entry) => entry.tag);
   assert.ok(tags.indexOf("0006_ops_phase2") < tags.indexOf("0007_banners_offers"));
   assert.ok(tags.indexOf("0003_phase2") < tags.indexOf("0004_push_tokens"));
@@ -61,7 +63,7 @@ test("a database that already has 0005 and 0006 still applies 0007 and 0008", as
   assert.equal(columns("orders").has("drop_lat"), true);
   assert.equal(columns("orders").has("offer_expires_at"), true);
   assert.equal(columns("cities").has("eta_config"), true);
-  for (const table of ["push_tokens", "riders", "warehouses", "rider_offers", "custom_requests", "ops_warehouses", "ops_reservations"]) {
+  for (const table of ["push_tokens", "fcm_push_tokens", "riders", "warehouses", "rider_offers", "custom_requests", "ops_warehouses", "ops_reservations"]) {
     assert.equal(Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)), true, table);
   }
   assert.equal(columns("ops_warehouses").has("store_id"), true);

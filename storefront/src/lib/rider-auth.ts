@@ -4,6 +4,7 @@ import { isVehicle, type VehicleType } from "./fleet";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
 import { isTestPhone, testOtpCode } from "./sandbox";
+import { deleteFcmTokensForRider } from "./fcm-tokens";
 
 const PIN_PEPPER = "rider-pin";
 
@@ -264,6 +265,7 @@ export function removeRider(id: number): { ok: true; removed: "deleted" | "deact
   }
   sqlite.prepare("DELETE FROM rider_sessions WHERE rider_id = ?").run(id);
   sqlite.prepare("DELETE FROM rider_locations WHERE rider_id = ?").run(id);
+  deleteFcmTokensForRider(id);
   sqlite.prepare("DELETE FROM riders WHERE id = ?").run(id);
   return { ok: true, removed: "deleted" };
 }

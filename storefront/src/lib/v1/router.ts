@@ -7,6 +7,14 @@ import { createCustomRequest } from "../custom-request";
 import { customerFromToken, requestCustomerOtp, revokeCustomerToken, verifyCustomerOtp } from "../customer-api";
 import { bootstrap } from "../bootstrap";
 import { prepareCheckout } from "../checkout";
+import {
+  checkoutLangFromRequest,
+  checkoutSummary,
+  friendlyCustomerMessage,
+  judgeCheckoutPin,
+  validateCheckoutFields,
+  type CheckoutFieldErrors,
+} from "../checkout-errors";
 import { getSqlite } from "../db";
 import {
   completePod,
@@ -65,6 +73,29 @@ function apiOk(data: unknown, status = 200) {
 
 function apiError(code: string, message: string, status = 400) {
   return NextResponse.json({ ok: false, error: { code, message } }, { status });
+}
+
+function apiCheckoutError(
+  summary: string,
+  code: "VALIDATION" | "PIN_NOT_SERVICEABLE",
+  fieldErrors: CheckoutFieldErrors,
+  status: number,
+) {
+  const legacy = code === "PIN_NOT_SERVICEABLE" ? "pincode" : "invalid";
+  return NextResponse.json(
+    {
+      ok: false,
+      error: { code: legacy, message: summary },
+      code,
+      fieldErrors,
+    },
+    { status },
+  );
+}
+
+async function requestCheckoutLang(request: Request) {
+  const jar = await cookieJar();
+  return checkoutLangFromRequest(request, jar?.get("cm_lang")?.value || null);
 }
 
 function apiRateLimited(key: string, message: string) {
@@ -451,8 +482,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
 
     if (key === "POST checkout/quote") {
       const body = await readJson(request);
+      const lang = await requestCheckoutLang(request);
       const { cartId } = await cartContext(request, body);
-      const prepared = prepareCheckout({ cartId, pinRaw: String(body.pincode || ""), couponCode: String(body.coupon || "") });
+      const pincode = String(body.pincode || "");
+      const coupon = String(body.coupon || "");
+      const checked = validateCheckoutFields({ pincode, coupon }, lang, "quote");
+      if (!checked.ok) return apiCheckoutError(checked.error, "VALIDATION", checked.fieldErrors, 400);
+      const pinCheck = judgeCheckoutPin(pincode, lang);
+      if (!pinCheck.ok) return apiCheckoutError(pinCheck.error, pinCheck.code, pinCheck.fieldErrors, pinCheck.status);
+      const prepared = prepareCheckout({ cartId, pinRaw: pincode, couponCode: coupon });
       const acceptOrders = ordersAccepted();
       return apiOk({
         acceptOrders,
@@ -461,7 +499,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         quote: prepared.ok ? prepared.quote : null,
         lines: prepared.ok ? prepared.lines : [],
         pin: prepared.ok ? { code: prepared.pin.code, cityName: prepared.pin.cityName, timing: prepared.pin.timing } : null,
-        error: prepared.ok ? "" : prepared.error,
+        error: prepared.ok ? "" : friendlyCustomerMessage(prepared.error, lang),
       });
     }
 
@@ -473,37 +511,62 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     if (key === "POST orders") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const body = await readJson(request);
+      const lang = await requestCheckoutLang(request);
+      const payment = String(body.payment || body.paymentMethod || "cod");
+      const orderFields = {
+        name: String(body.name || customer?.name || ""),
+        phone: String(body.phone || customer?.phone || ""),
+        email: String(body.email || ""),
+        address: String(body.address || ""),
+        area: String(body.area || ""),
+        landmark: String(body.landmark || ""),
+        gstin: String(body.gstin || ""),
+        note: String(body.note || ""),
+        coupon: String(body.coupon || ""),
+        pincode: String(body.pincode || ""),
+        payment,
+      };
+      const checked = validateCheckoutFields(orderFields, lang, "order");
+      if (!checked.ok) return apiCheckoutError(checked.error, "VALIDATION", checked.fieldErrors, 400);
+      const pinCheck = judgeCheckoutPin(orderFields.pincode, lang);
+      if (!pinCheck.ok) return apiCheckoutError(pinCheck.error, pinCheck.code, pinCheck.fieldErrors, pinCheck.status);
       if (body.cartId || (!body.lines && customer)) {
         const { cartId } = await cartContext(request, body);
         const placed = await placeCartOrder({
           cartId,
           customerId: customer?.id,
-          name: String(body.name || customer?.name || ""),
-          phone: String(body.phone || customer?.phone || ""),
-          address: String(body.address || ""),
-          area: String(body.area || ""),
-          landmark: String(body.landmark || ""),
-          pincode: String(body.pincode || ""),
-          coupon: String(body.coupon || ""),
-          note: String(body.note || ""),
-          payment: String(body.payment || body.paymentMethod || "cod"),
+          name: orderFields.name,
+          phone: orderFields.phone,
+          address: orderFields.address,
+          area: orderFields.area,
+          landmark: orderFields.landmark,
+          pincode: orderFields.pincode,
+          coupon: orderFields.coupon,
+          note: orderFields.note,
+          payment,
           dropLat: coord(body.dropLat),
           dropLon: coord(body.dropLon),
         });
-        if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+        if (!placed.ok) {
+          if (placed.code === "pincode" || placed.code === "invalid") {
+            const again = judgeCheckoutPin(orderFields.pincode, lang);
+            if (!again.ok) return apiCheckoutError(again.error, again.code, again.fieldErrors, again.status);
+          }
+          return apiError(placed.code, friendlyCustomerMessage(placed.error, lang), placed.code === "orders_closed" ? 403 : 400);
+        }
         return apiOk(placed, 201);
       }
       const lines = Array.isArray(body.lines) ? body.lines : [];
       const placed = await createApiOrder({
         customerId: customer?.id,
-        name: String(body.name || ""),
-        phone: String(body.phone || ""),
-        address: String(body.address || ""),
-        area: String(body.area || ""),
-        landmark: String(body.landmark || ""),
-        pincode: String(body.pincode || ""),
-        note: String(body.note || ""),
-        payment: String(body.payment || body.paymentMethod || "cod"),
+        name: orderFields.name,
+        phone: orderFields.phone,
+        address: orderFields.address,
+        area: orderFields.area,
+        landmark: orderFields.landmark,
+        pincode: orderFields.pincode,
+        note: orderFields.note,
+        payment,
         dropLat: coord(body.dropLat),
         dropLon: coord(body.dropLon),
         lines: lines.map((line) => {
@@ -518,7 +581,13 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           };
         }),
       });
-      if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+      if (!placed.ok) {
+        if (placed.code === "pincode") {
+          const again = judgeCheckoutPin(orderFields.pincode, lang);
+          if (!again.ok) return apiCheckoutError(again.error, again.code, again.fieldErrors, again.status);
+        }
+        return apiError(placed.code, friendlyCustomerMessage(placed.error, lang), placed.code === "orders_closed" ? 403 : 400);
+      }
       return apiOk(placed, 201);
     }
     if (method === "GET" && parts[0] === "orders" && parts[2] === "track") {

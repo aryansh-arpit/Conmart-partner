@@ -10,6 +10,7 @@ import {
   loginCustomer,
   logoutCustomer,
   razorpayEnabled,
+  readCheckoutLang,
   readPin,
   setLang,
   setPin,
@@ -28,6 +29,14 @@ import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
 import { checkoutSchema } from "../validate";
+import {
+  checkoutFieldMessage,
+  checkoutSummary,
+  friendlyCustomerMessage,
+  judgeCheckoutPin,
+  validateCheckoutFields,
+  type CheckoutFieldErrors,
+} from "../checkout-errors";
 import {
   cartItems,
   carts,
@@ -55,6 +64,11 @@ export async function checkPincode(formData: FormData) {
   const pin = String(formData.get("pincode") || "");
   await setPin(pin.replace(/\D/g, "").slice(0, 6));
   revalidatePath("/", "layout");
+}
+
+export async function syncCheckoutPin(pincode: string) {
+  const code = pincode.replace(/\D/g, "").slice(0, 6);
+  if (/^[1-9]\d{5}$/.test(code)) await setPin(code);
 }
 
 export async function addToCartForm(formData: FormData) {
@@ -172,13 +186,16 @@ export async function logout() {
   redirect("/");
 }
 
-export async function placeOrder(_prev: { error: string }, formData: FormData): Promise<{ error: string; razorpay?: RazorpayPayload }> {
+export type PlaceOrderState = { error: string; fieldErrors?: CheckoutFieldErrors; razorpay?: RazorpayPayload };
+
+export async function placeOrder(_prev: PlaceOrderState, formData: FormData): Promise<PlaceOrderState> {
   await assertSameOrigin();
+  const lang = await readCheckoutLang();
   if (!rateLimit(`checkout:${await clientIp()}`, 8, 10 * 60 * 1000)) {
     return { error: "Too many checkout attempts. Wait a few minutes." };
   }
   const checkoutCartId = await cartId();
-  const parsed = checkoutSchema.safeParse({
+  const input = {
     name: String(formData.get("name") || ""),
     phone: String(formData.get("phone") || ""),
     email: String(formData.get("email") || ""),
@@ -188,10 +205,26 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
     gstin: String(formData.get("gstin") || ""),
     note: String(formData.get("note") || ""),
     coupon: String(formData.get("coupon") || ""),
-    pincode: String(formData.get("pincode") || (await readPin())),
+    pincode: String(formData.get("pincode") || ""),
     payment: String(formData.get("payment") || "cod"),
+  };
+  const checked = validateCheckoutFields(input, lang, "web");
+  if (!checked.ok) return { error: checked.error, fieldErrors: checked.fieldErrors };
+  const parsed = checkoutSchema.safeParse({
+    ...input,
+    pincode: String(checked.data.pincode || ""),
+    payment: input.payment,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Check the form and try again." };
+  if (!parsed.success) {
+    const fieldErrors = validateCheckoutFields(input, lang, "web");
+    return fieldErrors.ok
+      ? { error: checkoutSummary(lang) }
+      : { error: fieldErrors.error, fieldErrors: fieldErrors.fieldErrors };
+  }
+  const pinCheck = judgeCheckoutPin(parsed.data.pincode, lang);
+  if (pinCheck.ok) await setPin(pinCheck.pin.code);
+  else if (pinCheck.code === "PIN_NOT_SERVICEABLE") await setPin(parsed.data.pincode);
+  if (!pinCheck.ok) return { error: pinCheck.error, fieldErrors: pinCheck.fieldErrors };
   const customerEarly = await currentCustomer();
   const slotId = Number(formData.get("slot") || 0) || null;
   const prepared = prepareCheckout({
@@ -201,7 +234,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
     customerId: customerEarly?.id,
     slotId,
   });
-  if (!prepared.ok) return { error: prepared.error };
+  if (!prepared.ok) return { error: friendlyCustomerMessage(prepared.error, lang) };
   const name = parsed.data.name;
   const email = parsed.data.email || "";
   const address = parsed.data.address;
@@ -210,9 +243,9 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   const gstin = normalizeGstin(parsed.data.gstin || "");
   const note = parsed.data.note || "";
   const method = parsed.data.payment;
-  if (name.length < 2) return { error: "Add the name for the delivery." };
-  if (address.length < 8) return { error: "Add the site or house address." };
-  if (!validGstin(gstin)) return { error: "That GSTIN does not look valid." };
+  if (name.length < 2) return { error: checkoutSummary(lang), fieldErrors: { name: checkoutFieldMessage("name", lang) } };
+  if (address.length < 8) return { error: checkoutSummary(lang), fieldErrors: { address: checkoutFieldMessage("address", lang) } };
+  if (!validGstin(gstin)) return { error: checkoutSummary(lang), fieldErrors: { gstin: checkoutFieldMessage("gstin", lang) } };
   if (method === "razorpay" && !razorpayEnabled()) return { error: "Online payment is not switched on." };
   const customer = customerEarly;
   if (!customer) return { error: "Order place karne se pehle mobile number se login karein." };
@@ -222,7 +255,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   if (method === "razorpay" && !flags.online) return { error: "Online payment is turned off for this city." };
   const phone = normalizePhone(customer.phone);
   if (!canPlaceOrder(phone)) return { error: ORDERS_CLOSED_MESSAGE };
-  if (!phone) return { error: "Add a 10-digit mobile number." };
+  if (!phone) return { error: checkoutSummary(lang), fieldErrors: { phone: checkoutFieldMessage("phone", lang) } };
   if (method === "khata") {
     if (customer.khataLimitPaise <= 0) return { error: "No khata limit is set on this account." };
     if (customer.khataBalancePaise + prepared.quote.totalPaise > customer.khataLimitPaise) {
@@ -327,7 +360,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
       if (checkoutCartId) tx.delete(cartItems).where(eq(cartItems.cartId, checkoutCartId)).run();
     });
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not place the order." };
+    return { error: friendlyCustomerMessage(error instanceof Error ? error.message : "Could not place the order.", lang) };
   }
   try {
     saveOrderPlan(orderId);

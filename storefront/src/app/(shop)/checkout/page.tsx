@@ -63,6 +63,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
             gstin: t(shop.lang, "gstin"),
             notes: t(shop.lang, "notes"),
             coupon: t(shop.lang, "coupon"),
+            pincode: shop.lang === "hi" ? "पिनकोड" : "Pincode",
             payment: t(shop.lang, "payment"),
             cod: t(shop.lang, "cod"),
             razorpay: t(shop.lang, "razorpay"),
@@ -81,7 +82,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           cod={flags.cod}
           coupon={coupon}
           slotId={slot}
-          pincode={shop.pin?.status === "ok" ? shop.pin.code : ""}
+          pincode={shop.pin?.code || ""}
           ordersOpen={ordersAccepted()}
           closedMessage={ORDERS_CLOSED_MESSAGE}
         />

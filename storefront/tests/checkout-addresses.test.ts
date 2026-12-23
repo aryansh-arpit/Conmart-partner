@@ -134,6 +134,43 @@ test("nearest pincode uses stored centres and a missing cart pin is not a raw va
   assert.equal(checkoutText("hinglish", "delivery_pending"), "Delivery charge: pincode chunne par dikhega");
 });
 
+test("saved addresses dedupe on normalised line and pincode, and backfill merges duplicates", async () => {
+  const { handleV1, sqlite } = await ready;
+  const session = await login(handleV1, "9810000099");
+  const first = await handleV1(
+    new Request("http://127.0.0.1/api/v1/me/addresses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Secret Name", phone: "9810000099", address: "12 Gomti Nagar site road", area: "Lucknow", landmark: "Near park", pincode: "226010", label: "Home" }),
+    }),
+    ["me", "addresses"],
+  );
+  const second = await handleV1(
+    new Request("http://127.0.0.1/api/v1/me/addresses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Secret Name", phone: "9810000099", address: "12, Gomti  Nagar site road.", area: "Gomti Nagar", landmark: "Near park", pincode: "226010", label: "Home" }),
+    }),
+    ["me", "addresses"],
+  );
+  assert.equal(second.status, 201);
+  const listed = await handleV1(new Request("http://127.0.0.1/api/v1/me/addresses", { headers: { authorization: `Bearer ${session.token}` } }), ["me", "addresses"]);
+  const body = (await listed.json()) as { addresses: { address: string; pincode: string }[] };
+  const same = body.addresses.filter((row) => row.pincode === "226010" && /gomti nagar site road/i.test(row.address.replace(/[^a-z0-9]+/gi, " ")));
+  assert.equal(same.length, 1);
+  assert.equal(first.status, 201);
+  const { normalizeAddressKey } = await import("../src/lib/saved-addresses");
+  assert.equal(normalizeAddressKey("12, Gomti  Nagar site road.", "226010"), normalizeAddressKey("12 Gomti Nagar site road", "226010"));
+  sqlite.prepare("INSERT INTO customer_addresses (customer_id, label, name, phone, line, area, pincode, landmark, city_id, city, is_default, created_at, updated_at) VALUES (?, 'Home', 'Secret Name', '919810000099', '12 Gomti Nagar site road', 'Lucknow', '226010', 'Near park', 1, 'Lucknow', 0, ?, ?)").run(session.customer.id, new Date().toISOString(), new Date().toISOString());
+  const { mergeDuplicateAddresses, backfillSavedAddresses } = await import("../src/lib/additive-migrate");
+  mergeDuplicateAddresses(sqlite);
+  backfillSavedAddresses(sqlite);
+  mergeDuplicateAddresses(sqlite);
+  const left = sqlite.prepare("SELECT line FROM customer_addresses WHERE customer_id = ? AND pincode = '226010'").all(session.customer.id) as { line: string }[];
+  const matched = left.filter((row) => normalizeAddressKey(row.line, "226010") === normalizeAddressKey("12 Gomti Nagar site road", "226010"));
+  assert.equal(matched.length, 1);
+});
+
 test("saved address migration backfill is idempotent", async () => {
   const { sqlite } = await ready;
   const { ensureAdditive, backfillSavedAddresses } = await import("../src/lib/additive-migrate");

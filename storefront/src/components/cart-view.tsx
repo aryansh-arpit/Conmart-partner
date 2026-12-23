@@ -222,7 +222,7 @@ export function CartView({
       {!lines.length ? <p>{labels.empty}</p> : null}
       {lines.length ? (
         <div className="mb-3 rounded-2xl border border-line bg-white p-3" data-testid="delivery-card">
-          <p className="text-sm font-medium text-navy">Delivery in {deliveryTiming}</p>
+          <p className="text-sm font-medium text-navy">{deliveryTiming ? `Delivery in ${deliveryTiming}` : "Delivery time shows after you choose a pincode"}</p>
           <p className="text-sm text-steel">Shipment of {totals.count} item{totals.count === 1 ? "" : "s"}</p>
         </div>
       ) : null}

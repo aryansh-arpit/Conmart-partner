@@ -23,7 +23,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
       <CartView
         pinReady={pinReady}
         deliveryPending={checkoutText(lang, "delivery_pending")}
-        deliveryTiming={shop.pin?.status === "ok" ? shop.pin.timing : shop.settings.delivery_timing || "60 minutes"}
+        deliveryTiming={shop.pin?.status === "ok" ? shop.pin.timing : ""}
         lines={shop.lines.map((line) => ({
           itemId: line.itemId,
           name: line.name,

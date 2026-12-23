@@ -213,6 +213,41 @@ export function backfillSavedAddresses(sqlite: Database.Database): void {
     WHERE NOT EXISTS (SELECT 1 FROM customer_addresses b WHERE b.customer_id = a.customer_id AND b.is_default = 1)
     GROUP BY customer_id
   )`);
+  mergeDuplicateAddresses(sqlite);
+}
+
+function addressKey(line: string, pincode: string): string {
+  const normalized = line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  return `${normalized}|${String(pincode || "").replace(/\D/g, "").slice(0, 6)}`;
+}
+
+/** Keep one row per customer + normalised address line + pincode. Safe to run twice. */
+export function mergeDuplicateAddresses(sqlite: Database.Database): void {
+  if (!tableExists(sqlite, "customer_addresses")) return;
+  const rows = sqlite.prepare("SELECT id, customer_id as customerId, line, pincode, is_default as isDefault, last_used_at as lastUsedAt FROM customer_addresses ORDER BY id").all() as {
+    id: number;
+    customerId: number;
+    line: string;
+    pincode: string;
+    isDefault: number;
+    lastUsedAt: string | null;
+  }[];
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = `${row.customerId}|${addressKey(row.line, row.pincode)}`;
+    const list = groups.get(key) || [];
+    list.push(row);
+    groups.set(key, list);
+  }
+  const remove = sqlite.prepare("DELETE FROM customer_addresses WHERE id = ?");
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const keep = [...list].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || String(b.lastUsedAt || "").localeCompare(String(a.lastUsedAt || "")) || a.id - b.id)[0];
+    for (const row of list) {
+      if (row.id !== keep.id) remove.run(row.id);
+    }
+    if (list.some((row) => row.isDefault)) sqlite.prepare("UPDATE customer_addresses SET is_default = 1 WHERE id = ?").run(keep.id);
+  }
 }
 
 /** Idempotent columns and tables added after phase 2. Safe on every boot. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+
 import { useRouter } from "next/navigation";
 import { confirmRazorpay, placeOrder, applyCheckoutPin, resolveCurrentLocation, type RazorpayPayload } from "@/lib/actions/store";
 import { checkoutText, type CheckoutLang } from "@/lib/checkout-copy";
@@ -63,7 +64,7 @@ export function CheckoutFlow({
   if (!loggedIn) return null;
 
   return (
-    <div className="space-y-3" data-testid="checkout-flow">
+    <div className="space-y-3 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]" data-testid="checkout-flow">
       {step === "address" ? (
         <AddressSheet
           copy={copy}
@@ -206,6 +207,11 @@ function AddAddressForm({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [pinNote, setPinNote] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const addressRef = useRef<HTMLInputElement | null>(null);
+  const pinRef = useRef<HTMLInputElement | null>(null);
+  const nameRef = useRef<HTMLInputElement | null>(null);
+  const phoneRef = useRef<HTMLInputElement | null>(null);
 
   async function checkPin(next: string) {
     if (!/^[1-9]\d{5}$/.test(next)) {
@@ -248,9 +254,32 @@ function AddAddressForm({
     );
   }
 
+  function showFieldErrors(next: Record<string, string>) {
+    setFieldErrors(next);
+    const order = ["pincode", "address", "name", "phone"] as const;
+    const first = order.find((key) => next[key]);
+    const node = first === "pincode" ? pinRef.current : first === "address" ? addressRef.current : first === "name" ? nameRef.current : first === "phone" ? phoneRef.current : null;
+    if (first === "name" || first === "phone") setContactOpen(true);
+    window.requestAnimationFrame(() => {
+      node?.scrollIntoView({ block: "center", behavior: "smooth" });
+      node?.focus();
+    });
+  }
+
   async function save() {
     setSaving(true);
     setError("");
+    setFieldErrors({});
+    const local: Record<string, string> = {};
+    if (!/^[1-9]\d{5}$/.test(pincode)) local.pincode = copy("err_pincode");
+    if (address.trim().length < 8) local.address = copy("err_address");
+    if (name.trim().length < 2) local.name = copy("err_name");
+    if (!/^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").slice(-10))) local.phone = copy("err_phone");
+    if (Object.keys(local).length) {
+      setSaving(false);
+      showFieldErrors(local);
+      return;
+    }
     const payload = { label, name, phone, address, area, landmark, pincode, lat, lon, isDefault: !editing };
     const response = await fetch(editing ? `/api/v1/me/addresses/${editing.id}` : "/api/v1/me/addresses", {
       method: editing ? "PATCH" : "POST",
@@ -260,7 +289,8 @@ function AddAddressForm({
     const body = (await response.json()) as { address?: AddressDto; error?: string; fieldErrors?: Record<string, string> };
     setSaving(false);
     if (!response.ok || !body.address) {
-      setError(body.fieldErrors ? Object.values(body.fieldErrors)[0] : body.error || copy("err_form"));
+      if (body.fieldErrors && Object.keys(body.fieldErrors).length) showFieldErrors(body.fieldErrors);
+      else setError(typeof body.error === "string" ? body.error : copy("err_form"));
       return;
     }
     onSaved(body.address);
@@ -275,13 +305,15 @@ function AddAddressForm({
       {status ? <p className="text-sm text-steel">{status}</p> : null}
       <label className="block text-sm font-medium">
         {copy("pincode")}
-        <input data-testid="checkout-pincode" value={pincode} onChange={(event) => setPincode(event.target.value.replace(/\D/g, "").slice(0, 6))} onBlur={() => void checkPin(pincode)} inputMode="numeric" className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
+        <input ref={pinRef} data-testid="checkout-pincode" value={pincode} onChange={(event) => setPincode(event.target.value.replace(/\D/g, "").slice(0, 6))} onBlur={() => void checkPin(pincode)} inputMode="numeric" className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
       </label>
+      {fieldErrors.pincode ? <p className="text-sm text-bad" data-testid="error-pincode">{fieldErrors.pincode}</p> : null}
       {pinNote ? <p className="text-sm text-steel" data-testid="pin-status">{pinNote}</p> : null}
       <label className="block text-sm font-medium">
         {copy("house_street")}
-        <input data-testid="checkout-address" value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
+        <input ref={addressRef} data-testid="checkout-address" value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
       </label>
+      {fieldErrors.address ? <p className="text-sm text-bad" data-testid="error-address">{fieldErrors.address}</p> : null}
       <label className="block text-sm font-medium">
         Landmark
         <input value={landmark} onChange={(event) => setLandmark(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
@@ -297,8 +329,10 @@ function AddAddressForm({
       </p>
       {contactOpen ? (
         <div className="space-y-2">
-          <input value={name} onChange={(event) => setName(event.target.value)} className="h-11 w-full rounded-xl border border-line px-3" />
-          <input value={phone} onChange={(event) => setPhone(event.target.value)} className="h-11 w-full rounded-xl border border-line px-3" />
+          <input ref={nameRef} value={name} onChange={(event) => setName(event.target.value)} className="h-11 w-full rounded-xl border border-line px-3" />
+          {fieldErrors.name ? <p className="text-sm text-bad">{fieldErrors.name}</p> : null}
+          <input ref={phoneRef} value={phone} onChange={(event) => setPhone(event.target.value)} className="h-11 w-full rounded-xl border border-line px-3" />
+          {fieldErrors.phone ? <p className="text-sm text-bad">{fieldErrors.phone}</p> : null}
         </div>
       ) : null}
       {error ? <p className="text-sm text-bad" role="alert">{error}</p> : null}

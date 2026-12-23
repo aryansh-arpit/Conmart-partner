@@ -84,7 +84,18 @@ function ready(): boolean {
 }
 
 export function normalizeAddressKey(address: string, pincode: string): string {
-  return `${address.trim().toLowerCase().replace(/\s+/g, " ")}|${pincode.replace(/\D/g, "").slice(0, 6)}`;
+  const line = address
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  return `${line}|${pincode.replace(/\D/g, "").slice(0, 6)}`;
+}
+
+function findAddressByKey(customerId: number, address: string, pincode: string): number | null {
+  const key = normalizeAddressKey(address, pincode);
+  const rows = getSqlite().prepare("SELECT id, line, pincode FROM customer_addresses WHERE customer_id = ?").all(customerId) as { id: number; line: string; pincode: string }[];
+  return rows.find((row) => normalizeAddressKey(row.line, row.pincode) === key)?.id ?? null;
 }
 
 function cityForPin(pincode: string): { cityId: number | null; city: string } {
@@ -163,6 +174,12 @@ export function createAddress(
   input: AddressWrite,
 ): { ok: true; address: AddressDto } | { ok: false; code: "ADDRESS_LIMIT" | "VALIDATION"; error: string } {
   if (!ready()) return { ok: false, code: "VALIDATION", error: "Saved addresses are not ready." };
+  const existingId = findAddressByKey(customerId, input.address, input.pincode);
+  if (existingId) {
+    const updated = updateAddress(existingId, customerId, input);
+    if (!updated.ok) return { ok: false, code: "VALIDATION", error: updated.error };
+    return { ok: true, address: updated.address };
+  }
   if (countAddresses(customerId) >= ADDRESS_LIMIT) {
     return { ok: false, code: "ADDRESS_LIMIT", error: "You can save up to 10 addresses." };
   }

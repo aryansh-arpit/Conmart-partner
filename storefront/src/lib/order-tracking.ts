@@ -377,9 +377,9 @@ export function chatOrderStatusReply(customerId: number, lang: UiLang = "en"): {
   const more = active.length > 1 ? (lang === "hi" ? ` और ${active.length - 1} चालू ऑर्डर हैं।` : lang === "hinglish" ? ` Aur ${active.length - 1} live order hain.` : ` ${active.length - 1} more live order${active.length === 2 ? "" : "s"}.`) : "";
   const reply =
     lang === "hi"
-      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${late}${more} हेडर के घड़ी आइकन, नीचे Track टैब, या /track से टाइमलाइन देखें।`
+      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${late}${more} ऊपर Track आइकन दबाएँ, नीचे Track टैब खोलें, या /track से टाइमलाइन देखें।`
       : lang === "hinglish"
-        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${late}${more} Header clock icon, bottom Track tab, ya /track se timeline dekho.`
-        : `Order ${first.number} is ${first.statusLabel}.${eta}${late}${more} Use the header clock icon, the Track tab, or /track to see the timeline.`;
+        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${late}${more} Upar Track icon dabao, neeche Track tab kholo, ya /track se timeline dekho.`
+        : `Order ${first.number} is ${first.statusLabel}.${eta}${late}${more} Tap the Track icon at the top, the Track tab, or /track to see the timeline.`;
   return { reply, href: first.trackPath };
 }

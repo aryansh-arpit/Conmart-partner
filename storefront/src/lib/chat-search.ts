@@ -91,9 +91,9 @@ export function isDeliveryTimeQuestion(question: string): boolean {
 }
 
 function chatReplyLang(question: string, lang?: string): "en" | "hi" | "hinglish" {
+  if (lang === "en" || lang === "hi" || lang === "hinglish") return lang;
   if (/[\u0900-\u097F]/.test(question)) return "hi";
   if (/\b(kitni|kab tak|kitni der|delivery kab|mera order|order kahan|kahan hai)\b/i.test(question)) return "hinglish";
-  if (lang === "hi" || lang === "hinglish") return lang;
   return "en";
 }
 
@@ -289,10 +289,10 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
     }
     const guest =
       lang === "hi"
-        ? "हेडर में घड़ी वाले Track Order आइकन को दबाएँ, नीचे Track टैब खोलें, या /track पर जाएँ। ऑर्डर नंबर और ऑर्डर वाला मोबाइल डालें। लॉगिन के बाद Home और Account पर Live Orders कार्ड दिखता है।"
+        ? "ऊपर Track आइकन दबाएँ, नीचे Track टैब खोलें, या /track पर जाएँ। ऑर्डर नंबर और ऑर्डर वाला मोबाइल डालें। लॉगिन के बाद Home और Account पर Live Orders कार्ड दिखता है।"
         : lang === "hinglish"
-          ? "Header mein clock wale Track Order icon ko dabao, bottom nav mein Track tab kholo, ya /track kholo. Order number aur order wala mobile daalo. Login ke baad Home aur Account par Live Orders card dikhta hai."
-          : "Tap the clock Track Order icon in the header, the Track tab in the bottom nav, or open /track. Enter the order number and the mobile used on the order. After login, the Live Orders card also shows on Home and Account.";
+          ? "Upar Track icon dabao, neeche Track tab kholo, ya /track kholo. Order number aur order wala mobile daalo. Login ke baad Home aur Account par Live Orders card dikhta hai."
+          : "Tap the Track icon at the top, the Track tab in the bottom nav, or open /track. Enter the order number and the mobile used on the order. After login, the Live Orders card also shows on Home and Account.";
     return {
       reply: guest,
       products: [],

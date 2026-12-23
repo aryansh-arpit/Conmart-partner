@@ -20,13 +20,22 @@ test("Ask Conmart points order-status questions at Track Order and live status",
   assert.equal(isOrderTrackQuestion("order status"), true);
 
   const guest = answerChatQuestion("where is my order", { lang: "en" });
-  assert.match(guest.reply, /clock/i);
+  assert.match(guest.reply, /Track icon at the top/);
   assert.match(guest.reply, /Track tab/);
   assert.match(guest.reply, /\/track/);
   assert.match(guest.reply, /Live Orders/);
+  assert.equal(/clock/i.test(guest.reply), false);
 
-  const guestHi = answerChatQuestion("mera order kahan hai", { lang: "hinglish" });
-  assert.match(guestHi.reply, /Track Order|clock|Track tab|\/track/);
+  const guestEnFromHinglishQuestion = answerChatQuestion("mera order kahan hai", { lang: "en" });
+  assert.match(guestEnFromHinglishQuestion.reply, /Tap the Track icon at the top/);
+  assert.equal(/dabao|kahan|abhi/i.test(guestEnFromHinglishQuestion.reply), false);
+
+  const guestHi = answerChatQuestion("mera order kahan hai", { lang: "hi" });
+  assert.match(guestHi.reply, /ऊपर Track आइकन दबाएँ/);
+  assert.equal(/dabao|Tap the Track/i.test(guestHi.reply), false);
+
+  const guestHinglish = answerChatQuestion("where is my order", { lang: "hinglish" });
+  assert.match(guestHinglish.reply, /Upar Track icon dabao/);
 
   const sqlite = getSqlite();
   const city = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
@@ -41,5 +50,31 @@ test("Ask Conmart points order-status questions at Track Order and live status",
   const live = answerChatQuestion("where is my order", { lang: "en", customerId });
   assert.match(live.reply, /CMCHAT1/);
   assert.match(live.reply, /Out for delivery|out for delivery/i);
+  assert.match(live.reply, /Tap the Track icon at the top/);
   assert.equal(live.reply.includes("CM10004"), false);
+
+  const liveHi = answerChatQuestion("mera order kahan hai", { lang: "hi", customerId });
+  assert.match(liveHi.reply, /CMCHAT1/);
+  assert.match(liveHi.reply, /ऊपर Track आइकन दबाएँ/);
+  assert.equal(/abhi|dabao/i.test(liveHi.reply), false);
+
+  const liveHinglish = answerChatQuestion("mera order kahan hai", { lang: "hinglish", customerId });
+  assert.match(liveHinglish.reply, /Upar Track icon dabao/);
+
+  const { POST } = await import("../src/app/api/chat/route");
+  for (const [lang, needle] of [
+    ["en", "Tap the Track icon at the top"],
+    ["hi", "ऊपर Track आइकन दबाएँ"],
+    ["hinglish", "Upar Track icon dabao"],
+  ] as const) {
+    const response = await POST(
+      new Request("http://127.0.0.1/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: `cm_lang=${lang}` },
+        body: JSON.stringify({ q: "mera order kahan hai", city: "lucknow" }),
+      }),
+    );
+    const body = (await response.json()) as { reply: string };
+    assert.match(body.reply, new RegExp(needle));
+  }
 });

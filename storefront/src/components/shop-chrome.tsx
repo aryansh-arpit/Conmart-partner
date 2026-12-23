@@ -317,7 +317,7 @@ function ShopChromeInner({
         <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
           {help ? "×" : "Help"}
         </button>
-        {help ? <HelpPanel city={city} rain={rain} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
+        {help ? <HelpPanel city={city} rain={rain} lang={lang} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
         {VOICE_ORDER_ENABLED ? <VoiceOrderSheet citySlug={city.slug} open={voiceOpen} onClose={() => setVoiceOpen(false)} /> : null}
         <ListOrderSheet citySlug={city.slug} open={listOpen} onClose={() => setListOpen(false)} />
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
@@ -422,7 +422,7 @@ function HelpProductCard({ product }: { product: HelpProduct }) {
   );
 }
 
-function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: CityProfile; rain: boolean; voiceEnabled: boolean; onClose: () => void; onPincode: () => void }) {
+function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { city: CityProfile; rain: boolean; lang: CopyLang; voiceEnabled: boolean; onClose: () => void; onPincode: () => void }) {
   const [messages, setMessages] = useState<HelpMessage[]>([
     { from: "bot", text: `Ask Conmart AI · ${city.name}. Ask about products, delivery, pincodes, orders or payment.` },
   ]);
@@ -441,12 +441,13 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
         .map((message) => ({ role: message.from === "me" ? "user" : "assistant", text: message.text }));
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-conmart-lang": lang },
         body: JSON.stringify({
           q: question,
           city: city.slug,
           cityName: city.name,
           rain,
+          lang,
           messages: [...history, { role: "user", text: question }],
         }),
       });

@@ -100,6 +100,8 @@ test("logged-in and logged-out track views render the right cards and copy", asy
   assert.match(liveHtml, /CMLIVE1/);
   assert.match(liveHtml, /CMLIVE2/);
   assert.match(liveHtml, /UltraTech Cement \+1 more/);
+  assert.match(liveHtml, /Order ID: CMLIVE1/);
+  assert.equal(liveHtml.includes(">CMLIVE1<"), false);
   assert.match(liveHtml, /data-track-steps="5"/);
   assert.match(liveHtml, /Ramchandra/);
   assert.match(liveHtml, /Call rider/);

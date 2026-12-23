@@ -39,11 +39,18 @@ export function mostUrgentLiveOrder<T extends LiveOrderLite>(orders: T[]): T | n
   return [...orders].sort(compareLiveUrgency)[0] || null;
 }
 
+export function liveOrderTitle(lang: UiLang, order: Pick<LiveOrderLite, "firstItemName" | "moreCount" | "number">): string {
+  const name = order.firstItemName || order.number;
+  if (order.moreCount > 0) return `${name} ${t(lang, "more_items", { count: order.moreCount })}`;
+  return name;
+}
+
 export function liveOrdersBarLabel(lang: UiLang, orders: LiveOrderLite[]): string {
   const urgent = mostUrgentLiveOrder(orders);
   if (!urgent) return "";
   const head = orders.length === 1 ? t(lang, "live_order_one") : t(lang, "live_orders_count", { count: orders.length });
-  return `${head} · ${urgent.number} ${urgent.statusLabel}`;
+  const title = urgent.firstItemName || urgent.number;
+  return `${head} · ${title} · ${urgent.statusLabel}`;
 }
 
 export function livePillLabel(lang: UiLang, count: number): string {

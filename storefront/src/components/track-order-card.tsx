@@ -2,15 +2,10 @@ import Link from "next/link";
 import { OrderThumb } from "@/components/order-thumb";
 import { formatInr } from "@/lib/money";
 import { t, type UiLang } from "@/lib/i18n";
+import { liveOrderTitle } from "@/lib/live-order-rank";
 import type { LiveOrderCard } from "@/lib/order-tracking";
 
 const CUSTOMER_STEPS = ["placed", "confirmed", "packed", "out_for_delivery", "delivered"] as const;
-
-function itemTitle(lang: UiLang, order: LiveOrderCard): string {
-  const name = order.firstItemName || order.itemsSummary || order.number;
-  if (order.moreCount > 0) return `${name} ${t(lang, "more_items", { count: order.moreCount })}`;
-  return name;
-}
 
 export function TrackOrderCard({ order, lang }: { order: LiveOrderCard; lang: UiLang }) {
   const currentIndex = order.step === "cancelled" ? -1 : CUSTOMER_STEPS.indexOf(order.step);
@@ -20,7 +15,7 @@ export function TrackOrderCard({ order, lang }: { order: LiveOrderCard; lang: Ui
         <div className="flex gap-3">
           <OrderThumb src={order.firstItemImage} alt={order.firstItemName || order.number} size={64} />
           <div className="min-w-0 flex-1">
-            <p className="break-words text-sm font-semibold text-navy">{itemTitle(lang, order)}</p>
+            <p className="break-words text-sm font-semibold text-navy">{liveOrderTitle(lang, order)}</p>
             <p className="mt-0.5 text-xs text-steel">{t(lang, "order_id")}: {order.number}</p>
             <p className="mt-1 text-sm font-semibold text-navy">{order.statusLabel}</p>
             {order.etaText ? <p className="mt-0.5 text-sm text-ink">{order.etaText}</p> : null}

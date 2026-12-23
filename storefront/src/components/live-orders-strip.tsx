@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { OrderThumb } from "@/components/order-thumb";
 import { t, type UiLang } from "@/lib/i18n";
-import { liveOrdersBarLabel, type LiveOrderLite } from "@/lib/live-order-rank";
+import { liveOrderTitle, liveOrdersBarLabel, type LiveOrderLite } from "@/lib/live-order-rank";
 import { useLiveOrders } from "@/lib/live-orders-store";
 
 const STEPS = ["placed", "confirmed", "packed", "out_for_delivery", "delivered"] as const;
@@ -16,7 +16,8 @@ function CompactLiveCard({ order, lang }: { order: LiveOrderLite; lang: UiLang }
       <div className="flex items-center gap-2.5">
         <OrderThumb src={order.firstItemImage} alt={order.firstItemName || order.number} size={44} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-navy">{order.number}</p>
+          <p className="truncate text-sm font-semibold text-navy">{liveOrderTitle(lang, order)}</p>
+          <p className="truncate text-xs text-steel">{t(lang, "order_id")}: {order.number}</p>
           <p className="truncate text-xs text-steel">{order.statusLabel}{order.etaText ? ` · ${order.etaText}` : ""}</p>
         </div>
         <Link href={order.trackPath} className="inline-flex h-11 shrink-0 items-center rounded-xl bg-coral px-3 text-sm font-semibold text-white">
@@ -51,13 +52,13 @@ export function LiveOrdersStrip({ lang, loggedIn }: { lang: UiLang; loggedIn: bo
     <section className="mt-3" data-live-orders="1" data-live-orders-open={open ? "1" : "0"}>
       <button
         type="button"
-        className="flex h-11 w-full items-center gap-2 rounded-2xl border border-line bg-white px-3 text-left shadow-[0_1px_2px_rgba(20,32,28,.04)]"
+        className="flex min-h-11 w-full items-center gap-2 rounded-2xl border border-line bg-white px-3 py-2 text-left shadow-[0_1px_2px_rgba(20,32,28,.04)]"
         aria-expanded={open}
         aria-controls={panelId}
         data-live-orders-toggle="1"
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-navy">{label}</span>
+        <span className="min-w-0 flex-1 text-sm font-semibold leading-5 text-navy">{label}</span>
         <span aria-hidden className={`shrink-0 text-base leading-none text-navy transition-transform duration-200 ${open ? "rotate-180" : ""}`}>▾</span>
       </button>
       <div

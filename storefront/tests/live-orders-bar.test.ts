@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   compareLiveUrgency,
+  liveOrderTitle,
   liveOrdersBarLabel,
   livePillHref,
   livePillLabel,
@@ -42,23 +43,27 @@ test("grouped bar and live pill copy stay in EN, HI, and Hinglish", () => {
   const packed = order({ id: 7, number: "CM10007", step: "packed", statusLabel: "Packed" });
   const second = order({ id: 8, number: "CM10008", step: "placed", statusLabel: "Placed" });
   const third = order({ id: 9, number: "CM10009", step: "confirmed", statusLabel: "Confirmed" });
-  assert.equal(liveOrdersBarLabel("en", [packed, second, third]), "3 live orders · CM10007 Packed");
-  assert.equal(liveOrdersBarLabel("en", [packed]), "1 live order · CM10007 Packed");
+  const cement = { ...packed, firstItemName: "UltraTech Cement" };
+  assert.equal(liveOrdersBarLabel("en", [cement, second, third]), "3 live orders · UltraTech Cement · Packed");
+  assert.equal(liveOrdersBarLabel("en", [cement]), "1 live order · UltraTech Cement · Packed");
   assert.equal(
     liveOrdersBarLabel("hi", [
-      { ...packed, statusLabel: "पैक हुआ" },
+      { ...cement, statusLabel: "पैक हुआ" },
       { ...second, statusLabel: "ऑर्डर हुआ" },
       { ...third, statusLabel: "पुष्टि हुई" },
     ]),
-    "3 लाइव ऑर्डर · CM10007 पैक हुआ",
+    "3 लाइव ऑर्डर · UltraTech Cement · पैक हुआ",
   );
   assert.equal(
     liveOrdersBarLabel("hinglish", [
-      { ...packed, statusLabel: "Pack ho gaya" },
+      { ...cement, statusLabel: "Pack ho gaya" },
       { ...second, statusLabel: "Order ho gaya" },
     ]),
-    "2 live orders · CM10007 Pack ho gaya",
+    "2 live orders · UltraTech Cement · Pack ho gaya",
   );
+  assert.equal(liveOrderTitle("en", { ...cement, moreCount: 2 }), "UltraTech Cement +2 more");
+  assert.equal(liveOrderTitle("hi", { ...cement, moreCount: 1 }), "UltraTech Cement +1 और");
+  assert.equal(liveOrderTitle("hinglish", { ...cement, moreCount: 1 }), "UltraTech Cement +1 aur");
   assert.equal(livePillLabel("en", 1), "Live");
   assert.equal(livePillLabel("en", 2), "Live 2");
   assert.equal(livePillLabel("hi", 1), "लाइव");

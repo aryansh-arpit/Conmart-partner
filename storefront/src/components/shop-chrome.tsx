@@ -15,6 +15,7 @@ import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet"
 import { StorefrontImage } from "@/components/storefront-image";
 import { checkPincode } from "@/lib/actions/store";
 import { deliveryAcrossCopy, noticeText, type CityProfile, type CopyLang } from "@/lib/city-ui";
+import { localizedTiming } from "@/lib/checkout-copy";
 import { formatInr } from "@/lib/money";
 
 export type PinSummary = { code: string; status: "invalid" | "unknown" | "soon" | "ok"; cityName: string; timing: string } | null;
@@ -40,7 +41,7 @@ function PincodeCard({ city, pin, lang }: { city: CityProfile; pin: PinSummary; 
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-left">
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
-          {pin?.status === "ok" ? `Delivering to ${pin.code} · ${pin.timing || city.badge}` : "Check delivery pincode"}
+          {pin?.status === "ok" ? `${lang === "hi" ? "डिलीवरी" : "Delivering to"} ${pin.code} · ${pin.timing ? localizedTiming(lang, pin.timing) : lang === "hi" ? "तेज़ डिलीवरी" : "Fast delivery"}` : lang === "hi" ? "डिलीवरी पिनकोड जाँचें" : lang === "hinglish" ? "Delivery pincode check karein" : "Check delivery pincode"}
         </span>
         <span className="shrink-0 text-[12px] font-semibold text-navy">{open ? "Hide" : pin?.status === "ok" ? "Change" : "Check"}</span>
       </button>
@@ -179,16 +180,22 @@ function ShopChromeInner({
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const rain = weather === "rain";
-  const shortTiming = (pin?.timing || "").replace(/minutes?/i, "min").replace(/hours?/i, "hr").replace(/\s+/g, " ").trim();
-  const delivery = rain ? "75–90 min" : pin?.status === "ok" && shortTiming ? shortTiming : "Set pincode";
+  const shortTiming = pin?.timing ? localizedTiming(lang, pin.timing) : "";
+  const setPinLabel = lang === "hi" ? "पिनकोड सेट करें" : lang === "hinglish" ? "Pincode set karein" : "Set pincode";
+  const delivery = rain ? (lang === "hi" ? "75–90 मिनट" : "75–90 min") : pin?.status === "ok" && shortTiming ? shortTiming : setPinLabel;
   const searchPage = pathname === "/search";
   const mobileMode = searchUi?.mode === "category" ? "category" : searchUi?.mode === "global" || (searchUi?.mobile && searchPage) ? "global" : "idle";
   return (
       <div className="cm-shop safe-bottom md:pb-8" data-mobile-search={mobileMode}>
         {notice ? (
-          <div className={`cm-notice no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
-            <p className="truncate">
-              {weather === "rain" ? "Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain" : weather === "hot" ? "Tez dhoop – cement, paint and chemicals ship in safe packing" : weather === "cold" ? "Kohra or cold – delivery can run a little late" : noticeText(city, lang)}
+          <div className={`cm-notice no-print relative flex min-h-9 items-center justify-center px-8 py-1 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
+            <p className="text-center leading-snug">
+              {weather === "rain" ? "Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain" : weather === "hot" ? "Tez dhoop – cement, paint and chemicals ship in safe packing" : weather === "cold" ? "Kohra or cold – delivery can run a little late" : (
+                <>
+                  <span className="md:hidden">{deliveryAcrossCopy(city, lang)}</span>
+                  <span className="hidden md:inline">{noticeText(city, lang)}</span>
+                </>
+              )}
             </p>
             <button type="button" aria-label="Dismiss notice" onClick={() => setNotice(false)} className="absolute right-3 top-1/2 -translate-y-1/2">×</button>
           </div>
@@ -209,7 +216,7 @@ function ShopChromeInner({
             </div>
             <div className="min-w-0 flex-1 md:hidden">
               <p className="text-sm font-extrabold leading-tight">{delivery}</p>
-              {pin?.status === "ok" ? <p className="text-xs leading-tight text-steel">{pin.code}</p> : <p className="text-xs leading-tight text-steel">Pincode</p>}
+              {pin?.status === "ok" ? <p className="text-xs leading-tight text-steel">{pin.code}</p> : <p className="text-xs leading-tight text-steel">{lang === "hi" ? "पिनकोड" : "Pincode"}</p>}
             </div>
             <HeaderAccount compact />
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
@@ -287,6 +294,7 @@ function ShopChromeInner({
 }
 
 const REPLIES: { test: RegExp; answer: string }[] = [
+  { test: /all over|anywhere|poore|kahin bhi|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kab|kitni|time|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
   { test: /order placed|order confirmation|order confirm|order ho gaya/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the address, the bill total, and cash on delivery. Track order is on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Open Account, then My orders. Each order shows the first product, the status, and the delivery aim or date." },

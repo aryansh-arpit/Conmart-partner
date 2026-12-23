@@ -380,11 +380,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const city = cityBySlug(requested || null);
       if ("error" in city) return apiError("city", city.error, 404);
       const history = readChatTurns(body.messages || body.history);
+      const cookiePin = (request.headers.get("cookie") || "").match(/(?:^|;\s*)cm_pin=([^;]+)/);
+      const pinRaw = String(body.pincode || url.searchParams.get("pincode") || (cookiePin ? decodeURIComponent(cookiePin[1]) : ""));
+      const judged = pinRaw ? lookupPin(pinRaw) : null;
       const result = await answerChatQuestionLive(q, {
         citySlug: city.slug,
         cityName: city.name,
         rain: body.rain === true,
         history,
+        etaTiming: judged?.status === "ok" ? judged.timing : "",
       });
       return apiOk({
         reply: result.reply,

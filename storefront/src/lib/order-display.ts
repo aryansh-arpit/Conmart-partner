@@ -49,6 +49,11 @@ export function shortTiming(timing: string): string {
 export function arrivingText(lang: UiLang, timing: string): string {
   const short = shortTiming(timing);
   if (!short) return "";
+  if (!/^\d/.test(short)) {
+    if (lang === "hi") return "तेज़ डिलीवरी";
+    if (lang === "hinglish") return "Fast delivery";
+    return short;
+  }
   if (lang === "hi") {
     const minutes = short.match(/^(\d+)\s*min$/i);
     return t(lang, "arriving_in", { timing: minutes ? `${minutes[1]} मिनट` : short });
@@ -148,7 +153,7 @@ export function loadOrderCard(orderId: number, opts?: { absoluteImages?: boolean
     items,
     itemsSummary: itemsSummary(items.map((item) => item.name)),
     timing,
-    etaText: timing ? `Arriving in ${shortTiming(timing)}` : "",
+    etaText: timing ? (/^\d/.test(shortTiming(timing)) ? `Arriving in ${shortTiming(timing)}` : timing) : "",
     addressLabel: addressLabelFor(order.customerId, order.addressLine, order.pincode),
   };
 }

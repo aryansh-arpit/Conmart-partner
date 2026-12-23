@@ -6,7 +6,7 @@ import { setLanguage } from "@/lib/actions/store";
 import { deliveryAcrossCopy, type CityProfile } from "@/lib/city-ui";
 import { cementEstimate, paintEstimate, tileEstimate, tmtEstimate } from "@/lib/material-calc";
 
-type Lang = "en" | "hi";
+type Lang = "en" | "hi" | "hinglish";
 type Tab = "cement" | "tmt" | "tiles" | "paint" | null;
 
 const COPY = {
@@ -29,6 +29,16 @@ const COPY = {
     quote: "WhatsApp पर भाव पूछें",
     note: "अंदाज़ा है। इंजीनियर की ड्राइंग मान्य है।",
     how: "हिसाब कैसे लगा",
+  },
+  hinglish: {
+    title: "Kitna material chahiye?",
+    sub: "Free quantity calculators",
+    gst: "GST invoice",
+    delivery: (city: CityProfile) => deliveryAcrossCopy(city, "hinglish"),
+    see: "Dekhein",
+    quote: "WhatsApp par quote",
+    note: "Approximate estimate. Engineer ki drawing maanya hai.",
+    how: "Hisab kaise laga",
   },
 };
 

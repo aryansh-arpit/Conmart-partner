@@ -2,6 +2,16 @@ import { NextResponse } from "next/server";
 import { bootstrap } from "@/lib/bootstrap";
 import { answerChatQuestionLive, CHAT_SYSTEM_PROMPT, latestChatQuestion, readChatTurns } from "@/lib/chat-search";
 import { clientIp, rateLimit } from "@/lib/security";
+import { lookupPin } from "@/lib/read";
+
+function pinEta(request: Request): string {
+  const cookie = request.headers.get("cookie") || "";
+  const match = cookie.match(/(?:^|;\s*)cm_pin=([^;]+)/);
+  const raw = match ? decodeURIComponent(match[1]) : "";
+  if (!raw) return "";
+  const pin = lookupPin(raw);
+  return pin.status === "ok" ? pin.timing : "";
+}
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +32,7 @@ export async function POST(request: Request) {
   const cityName = String(body.cityName || "Lucknow").slice(0, 40);
   const rain = body.rain === true;
   const history = readChatTurns(body.messages || body.history);
-  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history });
+  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history, etaTiming: pinEta(request) });
   return NextResponse.json({
     ok: true,
     reply: result.reply,
@@ -40,7 +50,7 @@ export async function GET(request: Request) {
   const q = url.searchParams.get("q") || "";
   const city = (url.searchParams.get("city") || "lucknow").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "lucknow";
   bootstrap();
-  const result = await answerChatQuestionLive(q, { citySlug: city });
+  const result = await answerChatQuestionLive(q, { citySlug: city, etaTiming: pinEta(request) });
   return NextResponse.json({
     ok: true,
     reply: result.reply,

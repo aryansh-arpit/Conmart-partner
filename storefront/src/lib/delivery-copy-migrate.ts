@@ -87,6 +87,30 @@ function cityNames(sqlite: Database.Database): CityName[] {
   return [{ name: fallback.name, nameHi: fallback.nameHi }];
 }
 
+function rewriteSixtyMinuteCopy(sqlite: Database.Database, changes: { table: string; id: string; column: string; before: string; after: string }[]) {
+  const swaps: { table: string; id: string; column: string; before: string; after: string }[] = [];
+  if (tableExists(sqlite, "cities") && columnNames(sqlite, "cities").has("delivery_time_text")) {
+    const rows = sqlite.prepare("SELECT id, delivery_time_text as value FROM cities WHERE delivery_time_text = '60 minutes'").all() as { id: number; value: string }[];
+    for (const row of rows) {
+      sqlite.prepare("UPDATE cities SET delivery_time_text = ? WHERE id = ?").run("Fast delivery", row.id);
+      swaps.push({ table: "cities", id: String(row.id), column: "delivery_time_text", before: row.value, after: "Fast delivery" });
+    }
+  }
+  if (tableExists(sqlite, "settings")) {
+    for (const key of ["delivery_timing", "tagline"]) {
+      const row = sqlite.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+      if (!row?.value || !/60[\s-]*min/i.test(row.value)) continue;
+      const after = key === "tagline" ? "Construction materials, delivered across Lucknow." : "Fast delivery";
+      sqlite.prepare("UPDATE settings SET value = ? WHERE key = ?").run(after, key);
+      swaps.push({ table: "settings", id: key, column: "value", before: row.value, after });
+    }
+  }
+  for (const change of swaps) {
+    changes.push(change);
+    console.info(`Rewrote 60-minute copy in ${change.table}.${change.column} (${change.id})`);
+  }
+}
+
 export function rewriteDeliveryRadiusCopy(sqlite: Database.Database): { table: string; id: string; column: string; before: string; after: string }[] {
   const cities = cityNames(sqlite);
   const changes: { table: string; id: string; column: string; before: string; after: string }[] = [];
@@ -109,5 +133,6 @@ export function rewriteDeliveryRadiusCopy(sqlite: Database.Database): { table: s
       }
     }
   }
+  rewriteSixtyMinuteCopy(sqlite, changes);
   return changes;
 }

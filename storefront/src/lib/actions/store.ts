@@ -179,9 +179,9 @@ export async function logout() {
 
 export async function applyCheckoutPin(pincode: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const pin = lookupPin(pincode);
-  await setPin(pin.code || pincode.replace(/\D/g, "").slice(0, 6));
-  revalidatePath("/", "layout");
   if (pin.status !== "ok") return { ok: false, error: pin.status === "invalid" ? "Enter a valid 6-digit pincode" : "This pincode is not serviceable." };
+  await setPin(pin.code);
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 

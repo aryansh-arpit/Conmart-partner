@@ -518,10 +518,10 @@ function PlaceOrderStep({
       {couponOpen ? <input name="coupon" defaultValue={coupon} placeholder="Coupon" className="h-11 w-full rounded-xl border border-line px-3" /> : <input type="hidden" name="coupon" value={coupon} />}
       {noteOpen ? <input name="note" placeholder="Note" className="h-11 w-full rounded-xl border border-line px-3" /> : <input type="hidden" name="note" value="" />}
       <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
-        <legend className="px-1 text-sm font-medium">Payment</legend>
-        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> Cash on delivery</label> : null}
-        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> Pay online</label> : null}
-        {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> Khata</label> : null}
+        <legend className="px-1 text-sm font-medium">{copy("payment")}</legend>
+        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {copy("cod")}</label> : null}
+        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> {copy("razorpay")}</label> : null}
+        {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {copy("khata")}</label> : null}
       </fieldset>
       {bill ? (
         <div className="space-y-1 rounded-2xl border border-line bg-white p-3 text-sm" data-testid="checkout-bill">
@@ -535,7 +535,7 @@ function PlaceOrderStep({
       ) : null}
       {state.error ? <p className="text-sm text-bad" role="alert">{state.error}</p> : null}
       {!ordersOpen ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{closedMessage}</p> : null}
-      <button disabled={pending || !ordersOpen || blocked} data-testid="place-order" className="h-12 w-full rounded-xl bg-amber text-sm font-medium text-white disabled:opacity-60">Place order</button>
+      <button disabled={pending || !ordersOpen || blocked} data-testid="place-order" className="h-12 w-full rounded-xl bg-amber text-sm font-medium text-white disabled:opacity-60">{copy("place_order")}</button>
     </form>
   );
 }

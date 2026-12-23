@@ -44,6 +44,7 @@ export function PdpInteractive({
   shades = [],
   city,
   deliveryMinutes,
+  lang = "en",
   whatsapp,
   productUrl,
   children,
@@ -65,6 +66,7 @@ export function PdpInteractive({
   shades?: ShadeCard[];
   city: CityProfile;
   deliveryMinutes: string;
+  lang?: "en" | "hi" | "hinglish";
   whatsapp: string;
   productUrl: string;
   children?: ReactNode;
@@ -147,7 +149,7 @@ export function PdpInteractive({
           {group ? <ProductGroupSelector group={group} currentProductId={productId} /> : null}
           {!group && !custom && variants.length > 1 ? <VariantSelector axes={axes} variants={variants} selected={selected} onSelect={onSelectOption} /> : null}
           {shadePicker ? <ShadePicker catalog={shadePicker} shades={shades} selected={shade} required={shadeRequired} onSelect={setShade} onClear={() => setShade(null)} /> : null}
-          <PdpTrustStrip city={city} deliveryMinutes={deliveryMinutes} />
+          <PdpTrustStrip city={city} deliveryMinutes={deliveryMinutes} lang={lang} />
           {children}
         </div>
       </div>

@@ -51,7 +51,7 @@ export function CartView({
   checkoutHref,
   labels,
   notice = "",
-  deliveryTiming = "60 minutes",
+  deliveryTiming = "",
   pinReady = true,
   deliveryPending = "Delivery charge: pincode chunne par dikhega",
 }: {

@@ -150,7 +150,8 @@ export default async function ProductPage({
         shadeRequired={product.shadeRequired}
         shades={product.shades}
         city={city}
-        deliveryMinutes={city.deliveryMinutes}
+        deliveryMinutes={shop.pin?.status === "ok" ? shop.pin.timing : ""}
+        lang={shop.lang}
         whatsapp={shop.settings.whatsapp || ""}
         productUrl={absoluteSiteUrl(`/p/${product.slug}`)}
       >

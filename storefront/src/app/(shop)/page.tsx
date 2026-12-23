@@ -91,7 +91,7 @@ export default async function HomePage() {
         <div className="rounded-[16px] border border-line bg-white p-4">
           <p className="text-xs font-bold uppercase tracking-wide text-navy">Why Conmart</p>
           <ul className="mt-2 grid grid-cols-2 gap-2 text-[13px] font-bold text-ink">
-            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">60-min Lucknow delivery</li>
+            <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">{shop.pin?.status === "ok" ? (shop.lang === "hi" ? `${shop.pin.timing.replace(/minutes?/i, "मिनट")} में डिलीवरी` : `${shop.pin.timing.replace(/minutes?/i, "min")} delivery`) : shop.lang === "hi" ? "तेज़ डिलीवरी" : "Fast delivery"}</li>
             <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">100% Genuine Brands</li>
             <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">GST Invoice</li>
             <li className="rounded-xl bg-[#E7F2F1] px-3 py-2">Bulk Site Rates</li>

@@ -7,6 +7,39 @@ import { OrderThumb } from "@/components/order-thumb";
 import { t } from "@/lib/i18n";
 import { arrivingText, loadOrderCard, orderStillArriving } from "@/lib/order-display";
 
+function trackStatusLabel(lang: string, status: string): string {
+  const key = status.trim().toLowerCase().replaceAll(" ", "_");
+  const hi: Record<string, string> = {
+    placed: "ऑर्डर हो गया",
+    confirmed: "पुष्टि हो गई",
+    packed: "पैक हो गया",
+    assigned: "राइडर तय",
+    accepted: "राइडर ने लिया",
+    at_warehouse: "गोदाम पर",
+    picked_up: "पिकअप हो गया",
+    out_for_delivery: "डिलीवरी के लिए निकला",
+    delivered: "डिलीवर हो गया",
+    cancelled: "रद्द",
+    failed: "डिलीवरी नहीं हुई",
+  };
+  const hinglish: Record<string, string> = {
+    placed: "Order ho gaya",
+    confirmed: "Confirm ho gaya",
+    packed: "Pack ho gaya",
+    assigned: "Rider assign",
+    accepted: "Rider ne accept kiya",
+    at_warehouse: "Warehouse par",
+    picked_up: "Pickup ho gaya",
+    out_for_delivery: "Delivery ke liye nikla",
+    delivered: "Deliver ho gaya",
+    cancelled: "Cancel",
+    failed: "Delivery nahi hui",
+  };
+  if (lang === "hi" && hi[key]) return hi[key];
+  if (lang === "hinglish" && hinglish[key]) return hinglish[key];
+  return status.replaceAll("_", " ");
+}
+
 export const dynamic = "force-dynamic";
 
 export default async function TrackPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; token?: string }> }) {
@@ -35,9 +68,9 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
   const map = track.location
     ? `https://www.openstreetmap.org/?mlat=${track.location.lat}&mlon=${track.location.lon}#map=16/${track.location.lat}/${track.location.lon}`
     : "";
-  const status = track.deliveryStatus ? track.deliveryStatus.replaceAll("_", " ") : track.status.replaceAll("_", " ");
+  const status = trackStatusLabel(lang, track.deliveryStatus || track.status);
   const when = track.etaMinutes
-    ? `ETA about ${track.etaMinutes} min`
+    ? lang === "hi" ? `लगभग ${track.etaMinutes} मिनट` : lang === "hinglish" ? `Lagbhag ${track.etaMinutes} min` : `ETA about ${track.etaMinutes} min`
     : orderStillArriving(track.status, track.deliveryStatus) && card.timing
       ? arrivingText(lang, card.timing)
       : formatWhen(track.placedAt);
@@ -52,7 +85,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
         </div>
       </div>
       <p className="text-sm font-semibold text-navy">{track.cityName}</p>
-      {track.riderName ? <p>Rider {track.riderName}{vehicle ? ` · ${vehicle}` : ""}</p> : <p className="text-sm text-steel">A rider has not been assigned yet.</p>}
+      {track.riderName ? <p>{lang === "hi" ? "राइडर" : "Rider"} {track.riderName}{vehicle ? ` · ${vehicle}` : ""}</p> : <p className="text-sm text-steel">{lang === "hi" ? "अभी राइडर नहीं लगा है।" : lang === "hinglish" ? "Abhi rider assign nahi hua." : "A rider has not been assigned yet."}</p>}
       {track.deliveryOtp ? <p className="rounded-xl border border-line bg-white p-3 text-sm">Delivery OTP <span className="font-extrabold tracking-widest">{track.deliveryOtp}</span>. Share this with the rider at your site.</p> : null}
       {track.location ? (
         <div className="rounded-2xl border border-line bg-white p-3">
@@ -60,11 +93,11 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
           <p className="text-xs text-steel">Updated {formatWhen(track.location.updatedAt)}</p>
           <a className="mt-2 inline-flex h-12 items-center font-semibold text-navy" href={map}>Open map</a>
         </div>
-      ) : <p className="text-sm text-steel">Waiting for the rider&apos;s first location ping.</p>}
+      ) : <p className="text-sm text-steel">{lang === "hi" ? "राइडर की पहली लोकेशन का इंतज़ार है।" : lang === "hinglish" ? "Rider ki pehli location ka wait hai." : "Waiting for the rider's first location ping."}</p>}
       <ol className="space-y-2">
         {track.timeline.map((event) => (
           <li key={`${event.status}-${event.at}`} className="rounded-2xl border border-line bg-white p-3">
-            <p className="font-semibold">{event.status.replaceAll("_", " ")}</p>
+            <p className="font-semibold">{trackStatusLabel(lang, event.status)}</p>
             <p className="text-xs text-steel">{formatWhen(event.at)}{event.note ? ` · ${event.note}` : ""}</p>
           </li>
         ))}

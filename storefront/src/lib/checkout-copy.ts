@@ -73,6 +73,11 @@ export const CHECKOUT_COPY = {
     grand_total: "Grand total",
     other_charges: "Other charges",
     delivery_pending: "Delivery charge shows after you choose a pincode",
+    payment: "Payment",
+    cod: "Cash on delivery",
+    razorpay: "Pay online",
+    khata: "Khata",
+    place_order: "Place order",
   },
   hi: {
     pincode: "पिनकोड",
@@ -143,6 +148,11 @@ export const CHECKOUT_COPY = {
     grand_total: "कुल राशि",
     other_charges: "अन्य शुल्क",
     delivery_pending: "डिलीवरी चार्ज: पिनकोड चुनने पर दिखेगा",
+    payment: "भुगतान",
+    cod: "कैश ऑन डिलीवरी",
+    razorpay: "ऑनलाइन भुगतान",
+    khata: "खाता",
+    place_order: "ऑर्डर करें",
   },
   hinglish: {
     pincode: "Pincode",
@@ -213,6 +223,11 @@ export const CHECKOUT_COPY = {
     grand_total: "Grand total",
     other_charges: "Other charges",
     delivery_pending: "Delivery charge: pincode chunne par dikhega",
+    payment: "Payment",
+    cod: "Cash on delivery",
+    razorpay: "Pay online",
+    khata: "Khata",
+    place_order: "Place order",
   },
 } as const;
 

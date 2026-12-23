@@ -29,6 +29,17 @@ export function openApiDocument() {
           },
           required: ["ok"],
         },
+        OrderItemCard: {
+          type: "object",
+          required: ["name", "imageUrl", "qty", "price"],
+          description: "Customer order line. price is the unit price in paise, the same value as unitPaise. imageUrl is absolute, or null when the product has no photo. Existing line fields such as variantId, unitPaise, and shade stay on list and place-order responses.",
+          properties: {
+            name: { type: "string" },
+            imageUrl: { type: "string", nullable: true },
+            qty: { type: "integer" },
+            price: { type: "integer", description: "Unit price in paise" },
+          },
+        },
         ChatAction: {
           type: "object",
           additionalProperties: false,
@@ -324,10 +335,10 @@ export function openApiDocument() {
       "/cart/items/{id}": { delete: op("Remove a cart line", { security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }] }) },
       "/checkout/quote": { post: op("Price the cart. Includes acceptOrders. Invalid pincode: HTTP 400 { error, code: VALIDATION, fieldErrors: { pincode } }. Non-serviceable pincode: HTTP 422 { error, code: PIN_NOT_SERVICEABLE, fieldErrors: { pincode } }. Signed-in customers also receive profile and saved addresses. A guest phone never returns another customer's details. Message language: X-Conmart-Lang en|hi|hinglish, else cm_lang cookie, else English.", { requestBody: { content: json } }) },
       "/orders": {
-        get: op("Customer orders", { security: bearer }),
-        post: op("Place an order. payment is cod, razorpay, upi, or khata. Optional dropLat and dropLon; otherwise the drop is the pincode centre and approximate. Optional addressId uses that saved address; body address fields override it for this order. saveAddress defaults true for a signed-in customer and saves or updates the address, deduped on normalised address + pincode, sets lastUsedAt, and adds savedAddressId to the response. Empty profile name/email/gstin are filled. Validation errors: HTTP 400 { error, code: VALIDATION, fieldErrors }. Non-serviceable pincode: HTTP 422 { error, code: PIN_NOT_SERVICEABLE, fieldErrors: { pincode } }. Blocked while accept_orders is off, except a TEST_PHONE_NUMBERS customer when SANDBOX_ORDERS=true. Those orders are stored as is_test.", { security: bearer, requestBody: { content: json } }),
+        get: op("Customer orders. Each order keeps the existing fields and adds itemsSummary (first product name, then + N more), etaText (Arriving in 45 min, from the same pincode delivery aim shown at checkout), and items[] with name, imageUrl, qty, and price. price is the unit price in paise, the same value as unitPaise. imageUrl is null when the product has no photo.", { security: bearer }),
+        post: op("Place an order. payment is cod, razorpay, upi, or khata. Optional dropLat and dropLon; otherwise the drop is the pincode centre and approximate. Optional addressId uses that saved address; body address fields override it for this order. saveAddress defaults true for a signed-in customer and saves or updates the address, deduped on normalised address + pincode, sets lastUsedAt, and adds savedAddressId to the response. Empty profile name/email/gstin are filled. The success body keeps existing fields and adds itemsSummary, etaText, and items[] with name, imageUrl, qty, and price (unit paise, same as unitPaise). Validation errors: HTTP 400 { error, code: VALIDATION, fieldErrors }. Non-serviceable pincode: HTTP 422 { error, code: PIN_NOT_SERVICEABLE, fieldErrors: { pincode } }. Blocked while accept_orders is off, except a TEST_PHONE_NUMBERS customer when SANDBOX_ORDERS=true. Those orders are stored as is_test.", { security: bearer, requestBody: { content: json } }),
       },
-      "/orders/{id}/track": { get: op("Live tracking", { parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }, { name: "token", in: "query", schema: { type: "string" } }] }) },
+      "/orders/{id}/track": { get: op("Live tracking. Keeps existing fields and adds itemsSummary, etaText, and items[] with name, imageUrl, qty, and price (unit paise).", { parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }, { name: "token", in: "query", schema: { type: "string" } }] }) },
       "/custom/quote": { post: op("Price a made-to-order product without placing it", { requestBody: { content: json } }) },
       "/custom/order": { post: op("Place or quote a made-to-order product. intent=quote is allowed while accept_orders is off. intent=order is blocked.", { security: bearer, requestBody: { content: json } }) },
       "/custom/request": { post: op("Free-text material request for a city. Not an order and not blocked by accept_orders.", { requestBody: { content: json } }) },

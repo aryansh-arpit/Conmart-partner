@@ -1,63 +1,88 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { PurchaseSignals } from "@/components/commerce-events";
-import { currentCustomer, currentStaff } from "@/lib/auth";
-import { getDb, getSqlite } from "@/lib/db";
-import { orderItems, orders } from "@/lib/db/schema";
+import { CopyOrderId } from "@/components/copy-order-id";
+import { OrderThumb } from "@/components/order-thumb";
+import { currentCustomer, currentStaff, readCheckoutLang } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
 import { t } from "@/lib/i18n";
-import { formatInr, formatWhen } from "@/lib/money";
-import { displayPhone } from "@/lib/phone";
-import { shopContext } from "@/lib/shop-context";
+import { formatInr } from "@/lib/money";
+import { arrivingText, labelText, loadOrderCard, paymentText } from "@/lib/order-display";
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string }> }) {
   const { number } = await params;
   const query = await searchParams;
-  const shop = await shopContext();
+  const lang = await readCheckoutLang();
   const order = getDb().select().from(orders).where(eq(orders.number, number)).get();
   const customer = await currentCustomer();
   const staff = await currentStaff();
   if (!order) notFound();
   const allowed = order.publicToken === query.t || (customer && order.customerId === customer.id) || Boolean(staff);
   if (!allowed) notFound();
-  const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, order.id)).all();
-  const variantIds = items.map((item) => item.variantId).filter((id): id is number => Boolean(id));
-  const productByVariant = new Map<number, number>();
-  if (variantIds.length) {
-    const rows = getSqlite()
-      .prepare(`SELECT id, product_id as productId FROM variants WHERE id IN (${variantIds.map(() => "?").join(",")})`)
-      .all(...variantIds) as { id: number; productId: number }[];
-    for (const row of rows) productByVariant.set(row.id, row.productId);
-  }
+  const card = loadOrderCard(order.id);
+  const label = labelText(lang, card.addressLabel);
+  const address = [order.addressLine, order.area, order.landmark, order.pincode].filter(Boolean).join(", ");
   return (
-    <div className="space-y-3">
+    <div className="mx-auto max-w-lg space-y-4 overflow-x-hidden pb-2">
       <PurchaseSignals
         orderId={order.number}
         valuePaise={order.totalPaise}
-        items={items.map((item) => ({
-          id: String((item.variantId && productByVariant.get(item.variantId)) || item.sku || item.variantId || item.id),
+        items={card.items.map((item) => ({
+          id: String(item.variantId || item.id),
           name: item.name,
           quantity: item.qty,
           pricePaise: item.unitPaise,
         }))}
       />
-      <p className="text-sm font-semibold text-ok">{t(shop.lang, "order_thanks")}</p>
-      <h1 className="display text-4xl">{order.number}</h1>
-      <p className="text-sm text-steel">{formatWhen(order.createdAt)} · {order.status.replaceAll("_", " ")} · {order.paymentMethod.toUpperCase()} · {order.paymentStatus}</p>
-      <p>{order.guestName} · {displayPhone(order.guestPhone)}</p>
-      <p>{order.addressLine}, {order.area} {order.pincode}</p>
-      <a className="inline-flex h-12 items-center font-semibold text-navy" href={`/orders/${order.id}/track?t=${order.publicToken}`}>Track this delivery</a>
-      <ul className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm">
-        {items.map((item) => (
-          <li key={item.id} className="flex justify-between gap-3">
-            <span>
-              {item.qty} × {item.name}
-              {item.shadeCode ? <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel"><span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: item.shadeHex || "#E8E6E1" }} />Shade: {item.shadeCode} {item.shadeName}</span> : null}
-            </span>
-            <span>{formatInr(item.unitPaise * item.qty)}</span>
+      <div>
+        <h1 className="text-[32px] font-extrabold leading-tight text-navy">{t(lang, "order_thanks")}</h1>
+        {card.timing ? <p className="mt-1 text-lg font-semibold text-ok">{arrivingText(lang, card.timing)}</p> : null}
+      </div>
+      <ul className="space-y-3 rounded-2xl border border-line bg-white p-3">
+        {card.items.map((item) => (
+          <li key={item.id} className="flex items-start gap-3">
+            <OrderThumb src={item.imageUrl} alt={item.name} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-semibold">{item.name}</p>
+              {item.shadeCode ? (
+                <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel">
+                  <span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: item.shadeHex || "#E8E6E1" }} />
+                  Shade: {item.shadeCode} {item.shadeName}
+                </p>
+              ) : null}
+              <p className="mt-1 text-sm text-steel">{item.qty} × {formatInr(item.unitPaise)}</p>
+            </div>
+            <p className="shrink-0 text-sm font-semibold">{formatInr(item.unitPaise * item.qty)}</p>
           </li>
         ))}
-        <li className="flex justify-between border-t border-line pt-2 font-semibold"><span>{t(shop.lang, "total")}</span><span>{formatInr(order.totalPaise)}</span></li>
       </ul>
+      <section className="space-y-1 rounded-2xl border border-line bg-white p-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-steel">{t(lang, "delivering_to")}</p>
+        <p className="font-semibold">{order.guestName}{label ? ` · ${label}` : ""}</p>
+        <p className="break-words text-sm text-steel">{address}</p>
+        <div className="flex justify-between gap-3 border-t border-line pt-2 text-sm">
+          <span>{t(lang, "bill_total")}</span>
+          <span className="font-semibold">{formatInr(order.totalPaise)}</span>
+        </div>
+        <div className="flex justify-between gap-3 text-sm">
+          <span>{t(lang, "payment")}</span>
+          <span className="font-semibold">{paymentText(lang, order.paymentMethod)}</span>
+        </div>
+      </section>
+      <p className="flex flex-wrap items-center text-xs text-steel">
+        <span>{t(lang, "order_id")}: {order.number}</span>
+        <CopyOrderId value={order.number} copyLabel={t(lang, "copy")} copiedLabel={t(lang, "copied")} />
+      </p>
+      <div className="flex flex-col gap-2 pb-4">
+        <Link href={`/orders/${order.id}/track?t=${order.publicToken}`} className="inline-flex h-12 items-center justify-center rounded-xl bg-navy text-sm font-extrabold text-white">
+          {t(lang, "track_order")}
+        </Link>
+        <Link href="/" className="inline-flex h-12 items-center justify-center rounded-xl border border-line bg-white text-sm font-extrabold text-navy">
+          {t(lang, "continue_shopping")}
+        </Link>
+      </div>
     </div>
   );
 }

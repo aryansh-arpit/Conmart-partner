@@ -1,6 +1,7 @@
 import { haversineKm } from "./fleet";
 import { getSqlite } from "./db";
 import { lookupPin, type PinJudge } from "./read";
+import { seedPincodeCentres } from "./drop-point";
 
 export type NearestPin = {
   pincode: string;
@@ -16,6 +17,7 @@ export type NearestPin = {
 /** Resolve a browser lat/lon to the nearest pincode centre already stored in the DB. No external geocoder. */
 export function nearestPincode(lat: number, lon: number): NearestPin | null {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  seedPincodeCentres(getSqlite());
   const rows = getSqlite()
     .prepare(
       `SELECT p.code, p.lat, p.lon, c.name as cityName, c.slug as citySlug

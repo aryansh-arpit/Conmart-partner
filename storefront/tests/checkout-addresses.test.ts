@@ -124,6 +124,16 @@ test("address CRUD requires auth and hides another customer's id", async () => {
   assert.equal(closedBody.code, "PIN_NOT_SERVICEABLE");
 });
 
+test("nearest pincode uses stored centres and a missing cart pin is not a raw validation error", async () => {
+  await ready;
+  const { nearestPincode } = await import("../src/lib/nearest-pin");
+  const found = nearestPincode(26.8566, 80.9762);
+  assert.ok(found);
+  assert.equal(found?.pincode, "226010");
+  assert.equal(found?.pin.status, "ok");
+  assert.equal(checkoutText("hinglish", "delivery_pending"), "Delivery charge: pincode chunne par dikhega");
+});
+
 test("saved address migration backfill is idempotent", async () => {
   const { sqlite } = await ready;
   const { ensureAdditive, backfillSavedAddresses } = await import("../src/lib/additive-migrate");

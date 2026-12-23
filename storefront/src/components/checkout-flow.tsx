@@ -114,6 +114,7 @@ export function CheckoutFlow({
           closedMessage={closedMessage}
           bill={bill}
           pinMessage={pinMessage}
+          lang={lang}
           state={state}
           action={action}
           pending={pending}
@@ -320,6 +321,7 @@ function PlaceOrderStep({
   closedMessage,
   bill,
   pinMessage,
+  lang,
   state,
   action,
   pending,
@@ -337,6 +339,7 @@ function PlaceOrderStep({
   closedMessage: string;
   bill: Bill;
   pinMessage: string;
+  lang: string;
   state: { error: string; fieldErrors?: Record<string, string> };
   action: (formData: FormData) => void;
   pending: boolean;
@@ -345,6 +348,23 @@ function PlaceOrderStep({
   const [gstinOpen, setGstinOpen] = useState(Boolean(profile.gstin));
   const [couponOpen, setCouponOpen] = useState(Boolean(coupon));
   const [noteOpen, setNoteOpen] = useState(false);
+  const [livePin, setLivePin] = useState(pinMessage);
+  useEffect(() => {
+    let cancel = false;
+    void fetch("/api/v1/pincode/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pincode: address.pincode }) })
+      .then((response) => response.json())
+      .then((body: { data?: { status?: string; cityName?: string; timing?: string } }) => {
+        if (cancel) return;
+        const pin = body.data;
+        if (pin?.status === "ok") setLivePin(checkoutText(lang, "pincode_ok", { pin: address.pincode, city: pin.cityName || address.cityName || "", timing: pin.timing || "" }));
+        else if (pin?.status === "soon") setLivePin(checkoutText(lang, "pincode_soon", { city: pin.cityName || "" }));
+        else setLivePin(checkoutText(lang, "pincode_no", { pin: address.pincode }));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [address.pincode, address.cityName, lang, pinMessage]);
   const blocked = !address.serviceable;
   const errors = state.fieldErrors || {};
   const phone = useMemo(() => (address.phone || profile.phone).replace(/^91/, ""), [address.phone, profile.phone]);
@@ -370,7 +390,7 @@ function PlaceOrderStep({
           </div>
           <button type="button" onClick={onChangeAddress} className="text-sm font-medium text-navy">{copy("change_address")}</button>
         </div>
-        {pinMessage ? <p className="mt-2 text-sm text-steel">{pinMessage}</p> : null}
+        {livePin ? <p className="mt-2 text-sm text-steel">{livePin}</p> : null}
         {blocked ? <p className="mt-2 text-sm text-bad" data-testid="pin-block">{copy("pincode_block")}</p> : null}
         {errors.pincode ? <p className="mt-1 text-sm text-bad">{errors.pincode}</p> : null}
       </div>
@@ -393,7 +413,8 @@ function PlaceOrderStep({
         <div className="space-y-1 rounded-2xl border border-line bg-white p-3 text-sm" data-testid="checkout-bill">
           <p className="font-medium">{copy("bill_details")}</p>
           <p className="flex justify-between"><span>Subtotal</span><span>{formatInr(bill.subtotalPaise)}</span></p>
-          <p className="flex justify-between"><span>Delivery</span><span>{formatInr(bill.deliveryPaise)}</span></p>
+          <p className="flex justify-between"><span>Delivery charge</span><span>{formatInr(bill.deliveryPaise)}</span></p>
+          <p className="flex justify-between"><span>Other charges</span><span>{formatInr(0)}</span></p>
           {bill.discountPaise ? <p className="flex justify-between"><span>Discount</span><span>{formatInr(bill.discountPaise)}</span></p> : null}
           <p className="flex justify-between font-medium"><span>{copy("grand_total")}</span><span>{formatInr(bill.totalPaise)}</span></p>
         </div>

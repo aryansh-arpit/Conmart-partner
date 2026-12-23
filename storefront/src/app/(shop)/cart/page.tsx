@@ -3,6 +3,7 @@ import { CartView } from "@/components/cart-view";
 import { CartPageHeading } from "@/components/clear-cart";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { prepareCheckout } from "@/lib/checkout";
+import { checkoutText } from "@/lib/checkout-copy";
 import { t } from "@/lib/i18n";
 import { shopContext } from "@/lib/shop-context";
 
@@ -14,10 +15,14 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
   const preview = shop.cartId ? prepareCheckout({ cartId: shop.cartId, pinRaw: shop.pin?.code || "", couponCode: coupon }) : { ok: false as const, error: "" };
   // The minimum order comes from the per-city config of the customer's pincode.
   const minOrderPaise = shop.pin?.status === "ok" ? shop.pin.charge.minOrderPaise : null;
+  const pinReady = shop.pin?.status === "ok";
+  const lang = shop.lang === "hi" ? "hi" : "en";
   return (
     <div className="space-y-4">
       <CartPageHeading title="My Cart" />
       <CartView
+        pinReady={pinReady}
+        deliveryPending={checkoutText(lang, "delivery_pending")}
         deliveryTiming={shop.pin?.status === "ok" ? shop.pin.timing : shop.settings.delivery_timing || "60 minutes"}
         lines={shop.lines.map((line) => ({
           itemId: line.itemId,

@@ -52,6 +52,8 @@ export function CartView({
   labels,
   notice = "",
   deliveryTiming = "60 minutes",
+  pinReady = true,
+  deliveryPending = "Delivery charge: pincode chunne par dikhega",
 }: {
   lines: CartViewLine[];
   preview: CartPreview;
@@ -60,6 +62,8 @@ export function CartView({
   labels: CartViewLabels;
   notice?: string;
   deliveryTiming?: string;
+  pinReady?: boolean;
+  deliveryPending?: string;
 }) {
   const [lines, setLines] = useState(serverLines);
   const [error, setError] = useState("");
@@ -208,12 +212,13 @@ export function CartView({
   }, [persist]);
 
   const serverTotalsFresh = preview.ok && !syncing && timers.current.size === 0 && preview.subtotalPaise === totals.subtotalPaise;
-  const showServerError = !preview.ok && preview.error && !min.below && !syncing && timers.current.size === 0 && !/below the minimum/i.test(preview.error);
+  const pinMissing = !pinReady || (!preview.ok && /6-digit pincode|pincode we can check/i.test(preview.error || ""));
+  const showServerError = pinReady && !preview.ok && preview.error && !min.below && !syncing && timers.current.size === 0 && !/below the minimum/i.test(preview.error) && !pinMissing;
 
   const stickyTotal = preview.ok && serverTotalsFresh ? preview.totalPaise : totals.subtotalPaise;
 
   return (
-    <div className={lines.length ? "pb-40" : ""}>
+    <div className={lines.length ? "pb-52" : ""}>
       {!lines.length ? <p>{labels.empty}</p> : null}
       {lines.length ? (
         <div className="mb-3 rounded-2xl border border-line bg-white p-3" data-testid="delivery-card">
@@ -258,7 +263,9 @@ export function CartView({
           <aside className="mt-3 space-y-2 rounded-2xl border border-line bg-white p-4" data-testid="cart-summary" aria-busy={!serverTotalsFresh}>
             <p className="text-sm font-medium">Bill details</p>
             <BillRow icon="₹" label="Sub total" value={formatInr(totals.subtotalPaise)} />
-            {serverTotalsFresh && preview.ok ? (
+            {pinMissing ? (
+              <p className="text-sm text-steel" data-testid="delivery-pending">{deliveryPending}</p>
+            ) : serverTotalsFresh && preview.ok ? (
               <>
                 {preview.discountPaise ? <BillRow icon="%" label={labels.discount} value={formatInr(preview.discountPaise)} /> : null}
                 <BillRow icon="i" label="Delivery charge" value={formatInr(preview.deliveryPaise)} hint />

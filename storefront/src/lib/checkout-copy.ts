@@ -63,6 +63,7 @@ export const CHECKOUT_COPY = {
     bill_details: "Bill details",
     grand_total: "Grand total",
     other_charges: "Other charges",
+    delivery_pending: "Delivery charge shows after you choose a pincode",
   },
   hi: {
     pincode: "पिनकोड",
@@ -125,6 +126,7 @@ export const CHECKOUT_COPY = {
     bill_details: "बिल डिटेल",
     grand_total: "कुल राशि",
     other_charges: "अन्य शुल्क",
+    delivery_pending: "डिलीवरी चार्ज: पिनकोड चुनने पर दिखेगा",
   },
   hinglish: {
     pincode: "Pincode",
@@ -187,6 +189,7 @@ export const CHECKOUT_COPY = {
     bill_details: "Bill details",
     grand_total: "Grand total",
     other_charges: "Other charges",
+    delivery_pending: "Delivery charge: pincode chunne par dikhega",
   },
 } as const;
 

@@ -9,6 +9,8 @@ import { banners, cities, coupons, notificationTemplates, pincodes, products, se
 import { seedPhase2 } from "./phase2-seed";
 import { SETTING_DEFAULTS } from "./settings";
 import { ensurePaintCatalog } from "./paint-shades";
+import { seedPincodeCentres } from "./drop-point";
+import { getSqlite } from "./db";
 
 type CitySeed = {
   slug: string;
@@ -192,6 +194,7 @@ export function bootstrap(): void {
     }
   }
   ensurePaintCatalog();
+  seedPincodeCentres(getSqlite());
   // Demo warehouses, demo riders and demo godown stock are for local development only.
   // Never seed them on a staging or production database (live is ENV=staging).
   if ((process.env.ENV || "development").trim().toLowerCase() === "development") seedPhase2();

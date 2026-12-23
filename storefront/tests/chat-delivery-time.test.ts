@@ -27,9 +27,12 @@ test("delivery-time questions answer delivery, not a product search", async () =
     assert.match(timed.reply, /45 minutes for 226010|226010/, question);
     assert.equal(/20\s*km|\b60\b/.test(timed.reply), false, timed.reply);
   }
-  const hindi = answerChatQuestion("डिलीवरी कब तक", { cityName: "Lucknow", lang: "en", etaTiming: "45 minutes", etaPin: "226010" });
+  const hindi = answerChatQuestion("डिलीवरी कब तक", { cityName: "Lucknow", lang: "hi", etaTiming: "45 minutes", etaPin: "226010" });
   assert.match(hindi.reply, /पिनकोड/);
   assert.match(hindi.reply, /226010/);
+  const englishDespiteHindiQuestion = answerChatQuestion("डिलीवरी कब तक", { cityName: "Lucknow", lang: "en", etaTiming: "45 minutes", etaPin: "226010" });
+  assert.match(englishDespiteHindiQuestion.reply, /pincode/i);
+  assert.equal(/पिनकोड/.test(englishDespiteHindiQuestion.reply), false);
   const hinglish = answerChatQuestion("delivery time", { cityName: "Lucknow", lang: "hinglish", etaTiming: "45 minutes", etaPin: "226010" });
   assert.match(hinglish.reply, /pincode par depend/);
 });

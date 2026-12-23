@@ -5,7 +5,7 @@ import { t, type UiLang } from "@/lib/i18n";
 import type { CustomerTrackDetail } from "@/lib/order-tracking";
 import { OrderTrackView } from "@/components/order-track-view";
 
-export function GuestTrackForm({ lang }: { lang: UiLang }) {
+export function GuestTrackForm({ lang, secondary = false }: { lang: UiLang; secondary?: boolean }) {
   const [number, setNumber] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -44,8 +44,12 @@ export function GuestTrackForm({ lang }: { lang: UiLang }) {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="mx-auto max-w-lg space-y-3 pb-28" data-guest-track="1">
-      <h1 className="text-2xl font-semibold text-navy">{t(lang, "guest_track_title")}</h1>
+    <form onSubmit={(event) => void submit(event)} className="mx-auto max-w-lg space-y-3" data-guest-track="1">
+      {secondary ? (
+        <h2 className="text-sm font-semibold text-navy">{t(lang, "guest_track_or")}</h2>
+      ) : (
+        <h1 className="text-2xl font-semibold text-navy">{t(lang, "guest_track_title")}</h1>
+      )}
       <p className="text-sm text-steel">{t(lang, "guest_track_help")}</p>
       <label className="block text-sm font-semibold text-navy">
         {t(lang, "order_number")}

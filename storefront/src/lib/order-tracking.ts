@@ -1,8 +1,9 @@
 import { getSqlite } from "./db";
-import { arrivingText, loadOrderCard, orderStillArriving, orderTiming, overdueEtaText, shortTiming } from "./order-display";
+import { arrivingText, loadOrderCard, orderStillArriving, orderTiming, overdueEtaText, shortProductName, shortTiming } from "./order-display";
 import { normalizePhone } from "./phone";
 import type { UiLang } from "./i18n";
 import { t } from "./i18n";
+import { mostUrgentLiveOrder } from "./live-order-rank";
 
 export const CUSTOMER_STEPS = ["placed", "confirmed", "packed", "out_for_delivery", "delivered"] as const;
 export type CustomerStepKey = (typeof CUSTOMER_STEPS)[number];
@@ -36,9 +37,27 @@ export type LiveOrderCard = {
   itemCount: number;
   totalPaise: number;
   itemsSummary: string;
+  firstItemName: string;
+  firstItemImage: string | null;
+  moreCount: number;
+  rider: TrackRider | null;
   placedAt: string;
   trackPath: string;
 };
+
+export const TRACK_POLL_SECONDS = 25;
+
+/**
+ * Timeline clock rule.
+ * Walk placed → confirmed → packed → out_for_delivery → delivered.
+ * For each reached step, take the earliest matching event at or after the
+ * previous displayed step time. If every matching event is earlier than that
+ * floor (staff marked a later status before the rider events landed), clamp
+ * the displayed time to the previous step. Missing events stay null.
+ * A later step never shows an earlier clock time than the step above it.
+ */
+export const TIMELINE_TIME_RULE =
+  "Each step shows the earliest matching event at or after the previous step. If every matching event is earlier, the time clamps to the previous step. A later step never shows an earlier time than the step above it.";
 
 export type CustomerTrackDetail = {
   id: number;
@@ -92,7 +111,7 @@ type OrderRow = {
 
 type EventRow = { status: string; at: string };
 
-const POLL_SECONDS = 25;
+const POLL_SECONDS = TRACK_POLL_SECONDS;
 
 const ORDER_SQL = `SELECT o.id, o.number, o.status, COALESCE(o.delivery_status, '') as deliveryStatus, o.public_token as publicToken,
        o.customer_id as customerId, COALESCE(o.guest_phone, '') as guestPhone, COALESCE(c.phone, '') as customerPhone,
@@ -133,12 +152,19 @@ export function isOutForDelivery(status: string, deliveryStatus = ""): boolean {
   return customerStepKey(status, deliveryStatus) === "out_for_delivery";
 }
 
-function eventTime(events: EventRow[], keys: string[]): string | null {
+function eventTimes(events: EventRow[], keys: string[]): string[] {
   const wanted = new Set(keys.map((key) => key.toLowerCase()));
-  for (const event of events) {
-    if (wanted.has(event.status.trim().toLowerCase())) return event.at;
-  }
-  return null;
+  return events.filter((event) => wanted.has(event.status.trim().toLowerCase())).map((event) => event.at);
+}
+
+/** Earliest matching time at or after `floor`. If every match is earlier, clamp to `floor`. */
+export function timelineStepTime(candidates: string[], floor: string | null): string | null {
+  const times = candidates.filter(Boolean).slice().sort((a, b) => a.localeCompare(b));
+  if (!times.length) return null;
+  if (!floor) return times[0] || null;
+  const after = times.find((stamp) => stamp >= floor);
+  if (after) return after;
+  return floor;
 }
 
 export function loadOrderEvents(orderId: number): EventRow[] {
@@ -166,27 +192,30 @@ export function buildTimelineSteps(
 ): TimelineStep[] {
   const current = customerStepKey(status, deliveryStatus);
   if (current === "cancelled") {
-    const placed = eventTime(events, ["placed", "quote"]) || placedAt;
-    const cancelledAt = eventTime(events, ["cancelled"]);
+    const placed = timelineStepTime([...eventTimes(events, ["placed", "quote"]), placedAt], null) || placedAt;
+    const cancelledAt = timelineStepTime(eventTimes(events, ["cancelled"]), placed);
     return [
       { key: "placed", label: stepLabel(lang, "placed"), at: placed, done: true, current: false },
       { key: "cancelled", label: stepLabel(lang, "cancelled"), at: cancelledAt, done: true, current: true },
     ];
   }
-  const stamps: Record<CustomerStepKey, string | null> = {
-    placed: eventTime(events, ["placed", "quote"]) || placedAt,
-    confirmed: eventTime(events, ["confirmed"]),
-    packed: eventTime(events, ["packing", "packed", "dispatched", "picked_up", "AT_WAREHOUSE", "ACCEPTED", "PICKED_UP"]),
-    out_for_delivery: eventTime(events, ["out_for_delivery", "OUT_FOR_DELIVERY"]),
-    delivered: eventTime(events, ["delivered", "DELIVERED"]),
+  const raw: Record<CustomerStepKey, string[]> = {
+    placed: [...eventTimes(events, ["placed", "quote"]), placedAt],
+    confirmed: eventTimes(events, ["confirmed"]),
+    packed: eventTimes(events, ["packing", "packed", "dispatched", "picked_up", "AT_WAREHOUSE", "ACCEPTED", "PICKED_UP"]),
+    out_for_delivery: eventTimes(events, ["out_for_delivery", "OUT_FOR_DELIVERY"]),
+    delivered: eventTimes(events, ["delivered", "DELIVERED"]),
   };
   const currentIndex = CUSTOMER_STEPS.indexOf(current);
+  let floor: string | null = null;
   return CUSTOMER_STEPS.map((key, index) => {
     const reached = index <= currentIndex;
+    const at = reached ? timelineStepTime(raw[key], floor) : null;
+    if (at) floor = at;
     return {
       key,
       label: stepLabel(lang, key),
-      at: reached ? stamps[key] : null,
+      at,
       done: index < currentIndex || current === "delivered",
       current: key === current,
     };
@@ -271,9 +300,10 @@ function paymentLabel(method: string, lang: UiLang): string {
 }
 
 export function toLiveOrderCard(order: OrderRow, lang: UiLang = "en"): LiveOrderCard {
-  const card = loadOrderCard(order.id);
+  const card = loadOrderCard(order.id, { absoluteImages: true });
   const eta = etaFor(order, lang);
   const itemCount = card.items.reduce((sum, item) => sum + item.qty, 0);
+  const first = card.items[0];
   return {
     id: order.id,
     number: order.number,
@@ -287,6 +317,10 @@ export function toLiveOrderCard(order: OrderRow, lang: UiLang = "en"): LiveOrder
     itemCount,
     totalPaise: order.totalPaise,
     itemsSummary: card.itemsSummary,
+    firstItemName: first ? shortProductName(first.name) : "",
+    firstItemImage: first?.imageUrl || null,
+    moreCount: Math.max(0, card.items.length - 1),
+    rider: riderFor(order, true),
     placedAt: order.createdAt,
     trackPath: `/orders/${order.id}/track`,
   };
@@ -297,6 +331,49 @@ export function listActiveOrders(customerId: number, lang: UiLang = "en"): LiveO
     .prepare(`${ORDER_SQL} WHERE o.customer_id = ? ORDER BY o.id DESC LIMIT 20`)
     .all(customerId) as OrderRow[];
   return rows.filter((order) => isActiveCustomerOrder(order.status, order.deliveryStatus)).map((order) => toLiveOrderCard(order, lang));
+}
+
+export function isDeliveredCustomerOrder(status: string, deliveryStatus = ""): boolean {
+  const orderStatus = status.trim().toLowerCase();
+  const delivery = deliveryStatus.trim().toUpperCase();
+  if (orderStatus === "cancelled" || delivery === "CANCELLED") return false;
+  return orderStatus === "delivered" || delivery === "DELIVERED";
+}
+
+export function listRecentDeliveredOrders(customerId: number, lang: UiLang = "en", limit = 3): LiveOrderCard[] {
+  const rows = getSqlite()
+    .prepare(`${ORDER_SQL} WHERE o.customer_id = ? ORDER BY o.id DESC LIMIT 40`)
+    .all(customerId) as OrderRow[];
+  return rows
+    .filter((order) => isDeliveredCustomerOrder(order.status, order.deliveryStatus))
+    .slice(0, limit)
+    .map((order) => toLiveOrderCard(order, lang));
+}
+
+export type TrackHomeKind = "guest" | "redirect" | "live" | "empty";
+
+export function liveOrdersSummary(orders: LiveOrderCard[]) {
+  const mostUrgent = mostUrgentLiveOrder(orders);
+  return {
+    liveCount: orders.length,
+    mostUrgent: mostUrgent
+      ? {
+          id: mostUrgent.id,
+          number: mostUrgent.number,
+          step: mostUrgent.step,
+          statusLabel: mostUrgent.statusLabel,
+          etaState: mostUrgent.etaState,
+          trackPath: mostUrgent.trackPath,
+        }
+      : null,
+  };
+}
+
+export function trackHomePlan(loggedIn: boolean, liveCount: number): TrackHomeKind {
+  if (!loggedIn) return "guest";
+  if (liveCount === 1) return "redirect";
+  if (liveCount <= 0) return "empty";
+  return "live";
 }
 
 export function customerTrackDetail(
@@ -362,24 +439,30 @@ export function guestTrackLookup(orderNumber: string, phone: string, lang: UiLan
 
 export function chatOrderStatusReply(customerId: number, lang: UiLang = "en"): { reply: string; href: string } {
   const active = listActiveOrders(customerId, lang);
+  const tap =
+    lang === "hi"
+      ? "ऊपर Track आइकन दबाएँ, नीचे Track टैब खोलें, या /track खोलें। लॉगिन होने पर सारे लाइव ऑर्डर और उनका स्टेटस तुरंत दिखते हैं। ऑर्डर नंबर लिखने की ज़रूरत नहीं।"
+      : lang === "hinglish"
+        ? "Upar Track icon dabao, neeche Track tab kholo, ya /track kholo. Login ho to saare live orders aur unka status turant dikhte hain. Order number likhne ki zarurat nahi."
+        : "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed.";
   if (!active.length) {
     const empty =
       lang === "hi"
-        ? "इस नंबर पर अभी कोई चालू ऑर्डर नहीं है। पुराने ऑर्डर Account → My orders में हैं। Track Order से भी देख सकते हैं।"
+        ? `इस नंबर पर अभी कोई लाइव ऑर्डर नहीं है। पुराने ऑर्डर Account → My orders में हैं। ${tap}`
         : lang === "hinglish"
-          ? "Is number par abhi koi live order nahi hai. Purane orders Account → My orders mein hain. Track Order se bhi dekh sakte ho."
-          : "There is no live order on this account right now. Past orders are in Account → My orders. You can also open Track Order.";
+          ? `Is number par abhi koi live order nahi hai. Purane orders Account → My orders mein hain. ${tap}`
+          : `There is no live order on this account right now. Past orders are in Account → My orders. ${tap}`;
     return { reply: empty, href: "/track" };
   }
   const first = active[0];
   const eta = first.etaText ? ` ${first.etaText}.` : "";
   const late = first.etaState === "overdue" ? (lang === "hi" ? " डिलीवरी में देरी है।" : lang === "hinglish" ? " Delivery late hai." : " The delivery is running late.") : "";
-  const more = active.length > 1 ? (lang === "hi" ? ` और ${active.length - 1} चालू ऑर्डर हैं।` : lang === "hinglish" ? ` Aur ${active.length - 1} live order hain.` : ` ${active.length - 1} more live order${active.length === 2 ? "" : "s"}.`) : "";
+  const more = active.length > 1 ? (lang === "hi" ? ` और ${active.length - 1} लाइव ऑर्डर हैं।` : lang === "hinglish" ? ` Aur ${active.length - 1} live order hain.` : ` ${active.length - 1} more live order${active.length === 2 ? "" : "s"}.`) : "";
   const reply =
     lang === "hi"
-      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${late}${more} हेडर के घड़ी आइकन, नीचे Track टैब, या /track से टाइमलाइन देखें।`
+      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${late}${more} ${tap}`
       : lang === "hinglish"
-        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${late}${more} Header clock icon, bottom Track tab, ya /track se timeline dekho.`
-        : `Order ${first.number} is ${first.statusLabel}.${eta}${late}${more} Use the header clock icon, the Track tab, or /track to see the timeline.`;
-  return { reply, href: first.trackPath };
+        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${late}${more} ${tap}`
+        : `Order ${first.number} is ${first.statusLabel}.${eta}${late}${more} ${tap}`;
+  return { reply, href: active.length === 1 ? first.trackPath : "/track" };
 }

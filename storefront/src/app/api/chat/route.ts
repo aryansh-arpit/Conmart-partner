@@ -42,7 +42,9 @@ export async function POST(request: Request) {
   const cityName = String(body.cityName || "Lucknow").slice(0, 40);
   const rain = body.rain === true;
   const history = readChatTurns(body.messages || body.history);
-  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history, lang: await requestLang(request), customerId: customerIdFromRequest(request), ...pinEta(request) });
+  const bodyLang = String(body.lang || "").trim().toLowerCase();
+  const lang = bodyLang === "en" || bodyLang === "hi" || bodyLang === "hinglish" ? bodyLang : await requestLang(request);
+  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history, lang, customerId: customerIdFromRequest(request), ...pinEta(request) });
   return NextResponse.json({
     ok: true,
     reply: result.reply,

@@ -26,7 +26,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
-  { test: /track|order|status/i, answer: "Tap the clock icon for Track Order in the header, or the Track tab in the bottom nav, or open /track. Guests enter the order number and the mobile used on the order. Logged-in customers also see the Live Orders card on Home and Account." },
+  { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
@@ -91,9 +91,9 @@ export function isDeliveryTimeQuestion(question: string): boolean {
 }
 
 function chatReplyLang(question: string, lang?: string): "en" | "hi" | "hinglish" {
+  if (lang === "en" || lang === "hi" || lang === "hinglish") return lang;
   if (/[\u0900-\u097F]/.test(question)) return "hi";
   if (/\b(kitni|kab tak|kitni der|delivery kab|mera order|order kahan|kahan hai)\b/i.test(question)) return "hinglish";
-  if (lang === "hi" || lang === "hinglish") return lang;
   return "en";
 }
 
@@ -289,10 +289,10 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
     }
     const guest =
       lang === "hi"
-        ? "हेडर में घड़ी वाले Track Order आइकन को दबाएँ, नीचे Track टैब खोलें, या /track पर जाएँ। ऑर्डर नंबर और ऑर्डर वाला मोबाइल डालें। लॉगिन के बाद Home और Account पर Live Orders कार्ड दिखता है।"
+        ? "ऊपर Track आइकन दबाएँ, नीचे Track टैब खोलें, या /track खोलें। लॉगिन होने पर सारे लाइव ऑर्डर और उनका स्टेटस तुरंत दिखते हैं। ऑर्डर नंबर लिखने की ज़रूरत नहीं। लॉगिन नहीं हैं तो OTP से लॉगिन करें, या ऑर्डर नंबर और ऑर्डर वाला मोबाइल डालें।"
         : lang === "hinglish"
-          ? "Header mein clock wale Track Order icon ko dabao, bottom nav mein Track tab kholo, ya /track kholo. Order number aur order wala mobile daalo. Login ke baad Home aur Account par Live Orders card dikhta hai."
-          : "Tap the clock Track Order icon in the header, the Track tab in the bottom nav, or open /track. Enter the order number and the mobile used on the order. After login, the Live Orders card also shows on Home and Account.";
+          ? "Upar Track icon dabao, neeche Track tab kholo, ya /track kholo. Login ho to saare live orders aur unka status turant dikhte hain. Order number likhne ki zarurat nahi. Login nahi ho to OTP se login karo, ya order number aur order wala mobile daalo."
+          : "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. If you are logged out, log in with OTP to see your orders, or enter the order number and the mobile used on the order.";
     return {
       reply: guest,
       products: [],

@@ -12,6 +12,7 @@ import { SearchIndexPreload } from "@/components/search-index-preload";
 import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-sheet";
 import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet";
 import { StorefrontImage } from "@/components/storefront-image";
+import { LiveOrderPill } from "@/components/live-order-pill";
 import { checkPincode } from "@/lib/actions/store";
 import { deliveryAcrossCopy, noticeText, type CityProfile, type CopyLang } from "@/lib/city-ui";
 import { localizedTiming } from "@/lib/checkout-copy";
@@ -169,7 +170,7 @@ export function ShopChrome({
       <WeatherContext.Provider value={weather}>
         <CartClearProvider initialCount={serverCount}>
           <MobileSearchProvider>
-            <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather} lang={lang}>
+            <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather} lang={lang} loggedIn={loggedIn}>
               {children}
             </ShopChromeInner>
           </MobileSearchProvider>
@@ -187,6 +188,7 @@ function ShopChromeInner({
   footer,
   weather,
   lang,
+  loggedIn,
 }: {
   city: CityProfile;
   pin: PinSummary;
@@ -195,6 +197,7 @@ function ShopChromeInner({
   footer: ReactNode;
   weather: WeatherKind;
   lang: CopyLang;
+  loggedIn: boolean;
 }) {
   const { count } = useCartClear();
   const pathname = usePathname();
@@ -286,6 +289,7 @@ function ShopChromeInner({
         </PageContainer>
         {checkoutOpen ? null : <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
           <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
+            <LiveOrderPill lang={lang} loggedIn={loggedIn} />
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
             <li className="relative z-10 flex min-w-0 flex-1">
               <Link href="/" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Home</Link>
@@ -317,7 +321,7 @@ function ShopChromeInner({
         <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
           {help ? "×" : "Help"}
         </button>
-        {help ? <HelpPanel city={city} rain={rain} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
+        {help ? <HelpPanel city={city} rain={rain} lang={lang} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
         {VOICE_ORDER_ENABLED ? <VoiceOrderSheet citySlug={city.slug} open={voiceOpen} onClose={() => setVoiceOpen(false)} /> : null}
         <ListOrderSheet citySlug={city.slug} open={listOpen} onClose={() => setListOpen(false)} />
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
@@ -329,7 +333,7 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /all over|anywhere|poore|kahin bhi|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kab|kitni|time|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
   { test: /order placed|order confirmation|order confirm|order ho gaya/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the address, the bill total, and cash on delivery. Track order is on that page. The order ID is a small line for support." },
-  { test: /track|order|status/i, answer: "Tap Track Order in the header, or open /track. Enter the order number and the mobile used on the order." },
+  { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order right away. No order number is needed." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
@@ -422,7 +426,7 @@ function HelpProductCard({ product }: { product: HelpProduct }) {
   );
 }
 
-function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: CityProfile; rain: boolean; voiceEnabled: boolean; onClose: () => void; onPincode: () => void }) {
+function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { city: CityProfile; rain: boolean; lang: CopyLang; voiceEnabled: boolean; onClose: () => void; onPincode: () => void }) {
   const [messages, setMessages] = useState<HelpMessage[]>([
     { from: "bot", text: `Ask Conmart AI · ${city.name}. Ask about products, delivery, pincodes, orders or payment.` },
   ]);
@@ -441,12 +445,13 @@ function HelpPanel({ city, rain, voiceEnabled, onClose, onPincode }: { city: Cit
         .map((message) => ({ role: message.from === "me" ? "user" : "assistant", text: message.text }));
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-conmart-lang": lang },
         body: JSON.stringify({
           q: question,
           city: city.slug,
           cityName: city.name,
           rain,
+          lang,
           messages: [...history, { role: "user", text: question }],
         }),
       });

@@ -79,6 +79,10 @@ test("customer timeline maps commerce and delivery events onto the five steps", 
   assert.equal(live.length, 1);
   assert.equal(live[0]?.number, "CMTRACK1");
   assert.equal(live[0]?.itemCount, 2);
+  assert.equal(live[0]?.firstItemName, "UltraTech Cement");
+  assert.equal(live[0]?.moreCount, 0);
+  assert.equal(live[0]?.rider?.name, "Asha Rider");
+  assert.equal(live[0]?.rider?.call, true);
   assert.equal(typeof live[0]?.etaState, "string");
   assert.ok(live[0]?.etaState === "on_time" || live[0]?.etaState === "overdue" || live[0]?.etaState === "none");
   if (live[0]?.etaState === "on_time") {
@@ -118,10 +122,16 @@ test("customer timeline maps commerce and delivery events onto the five steps", 
   const session = await verified.json() as { data: { token: string } };
 
   const active = await handleV1(new Request("http://127.0.0.1/api/v1/me/orders/active", { headers: { authorization: `Bearer ${session.data.token}` } }), ["me", "orders", "active"]);
-  const activeBody = await active.json() as { ok: boolean; data: { orders: { number: string }[]; pollSeconds: number } };
+  const activeBody = await active.json() as { ok: boolean; data: { orders: { number: string; firstItemName: string; moreCount: number; firstItemImage: string | null; rider: { name: string } | null }[]; recentDelivered: unknown[]; pollSeconds: number } };
   assert.equal(active.status, 200);
   assert.equal(activeBody.data.orders[0]?.number, "CMTRACK1");
+  assert.equal(activeBody.data.orders[0]?.firstItemName, "UltraTech Cement");
+  assert.equal(activeBody.data.orders[0]?.moreCount, 0);
+  assert.equal(activeBody.data.orders[0]?.rider?.name, "Asha Rider");
+  assert.equal(Array.isArray(activeBody.data.recentDelivered), true);
   assert.equal(activeBody.data.pollSeconds, 25);
+  assert.equal((activeBody.data as { liveCount?: number }).liveCount, 1);
+  assert.equal((activeBody.data as { mostUrgent?: { number: string } }).mostUrgent?.number, "CMTRACK1");
 
   const detail = await handleV1(new Request(`http://127.0.0.1/api/v1/me/orders/${orderId}`, { headers: { authorization: `Bearer ${session.data.token}` } }), ["me", "orders", String(orderId)]);
   const detailBody = await detail.json() as { data: { rider: { call: boolean; phone: string }; steps: { key: string }[] } };

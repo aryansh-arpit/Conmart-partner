@@ -27,6 +27,8 @@ if (!customer) {
   const id = Number(sqlite.prepare("INSERT INTO customers (phone, name, created_at) VALUES ('919811122233', 'Demo Buyer', ?)").run(nowIso()).lastInsertRowid);
   customer = { id };
 }
+if (!customer?.id) throw new Error("Demo customer was not created.");
+const demoCustomerId = customer.id;
 
 function place(number: string, status: string, createdAt: string, customerId: number | null) {
   const existing = sqlite.prepare("SELECT id FROM orders WHERE number = ?").get(number) as { id: number } | undefined;
@@ -50,25 +52,25 @@ function place(number: string, status: string, createdAt: string, customerId: nu
 const yesterday = new Date(Date.now() - 26 * 60 * 60_000).toISOString();
 const now = nowIso();
 
-const acceptedId = place("CM10007", "confirmed", now, customer.id);
+const acceptedId = place("CM10007", "confirmed", now, demoCustomerId);
 assignRider(acceptedId, rider.id, "demo", "manual");
 transitionDelivery(acceptedId, rider.id, "ACCEPTED", { actor: "rider:demo" });
 
-const ofdId = place("CM10008", "confirmed", now, customer.id);
+const ofdId = place("CM10008", "confirmed", now, demoCustomerId);
 assignRider(ofdId, rider.id, "demo", "manual");
 transitionDelivery(ofdId, rider.id, "ACCEPTED", { actor: "rider:demo" });
 transitionDelivery(ofdId, rider.id, "AT_WAREHOUSE", { actor: "rider:demo" });
 transitionDelivery(ofdId, rider.id, "PICKED_UP", { actor: "rider:demo" });
 transitionDelivery(ofdId, rider.id, "OUT_FOR_DELIVERY", { actor: "rider:demo" });
 
-const deliveredId = place("CM10009", "confirmed", now, customer.id);
+const deliveredId = place("CM10009", "confirmed", now, demoCustomerId);
 assignRider(deliveredId, rider.id, "demo", "manual");
 transitionDelivery(deliveredId, rider.id, "ACCEPTED", { actor: "rider:demo" });
 transitionDelivery(deliveredId, rider.id, "AT_WAREHOUSE", { actor: "rider:demo" });
 transitionDelivery(deliveredId, rider.id, "PICKED_UP", { actor: "rider:demo" });
 transitionDelivery(deliveredId, rider.id, "OUT_FOR_DELIVERY", { actor: "rider:demo" });
 
-const lateId = place("CM10004", "confirmed", yesterday, customer.id);
+const lateId = place("CM10004", "confirmed", yesterday, demoCustomerId);
 
 async function markDelivered() {
   await applyStaffOrderStatus({
@@ -108,7 +110,7 @@ async function main() {
   const rows = sqlite
     .prepare("SELECT number, status, delivery_status as deliveryStatus FROM orders WHERE number LIKE 'CM%' ORDER BY number")
     .all();
-  console.log(JSON.stringify({ customerId: customer.id, riderId: rider.id, acceptedId, ofdId, deliveredId, lateId, rows }, null, 2));
+  console.log(JSON.stringify({ customerId: demoCustomerId, riderId: rider.id, acceptedId, ofdId, deliveredId, lateId, rows }, null, 2));
 }
 
 void main();

@@ -1,4 +1,5 @@
 export type Lang = "en" | "hi";
+export type UiLang = Lang | "hinglish";
 
 const en: Record<string, string> = {
   nav_home: "Home",
@@ -14,6 +15,8 @@ const en: Record<string, string> = {
   pincode_no: "We don't deliver to {pin} yet.",
   pincode_bad: "Enter a 6-digit Indian pincode.",
   pincode_need: "Check your pincode before you order. Lucknow is live.",
+  checkout_pin_invalid: "Enter a 6-digit pincode we can check.",
+  checkout_need_serviceable: "Add a serviceable pincode and at least one item.",
   hero_kicker: "Site par, time par.",
   hero_title: "Construction materials, on site in 60 minutes.",
   hero_sub: "Cement, sand, bricks, steel, tiles, plumbing, electrical and paint for Lucknow contractors and homeowners.",
@@ -90,6 +93,8 @@ const hi: Record<string, string> = {
   pincode_no: "{pin} पर अभी डिलीवरी नहीं है।",
   pincode_bad: "6 अंकों का भारतीय पिनकोड डालें।",
   pincode_need: "ऑर्डर से पहले पिनकोड जाँचें। लखनऊ लाइव है।",
+  checkout_pin_invalid: "जाँच के लिए 6 अंकों का पिनकोड डालें।",
+  checkout_need_serviceable: "सर्विस वाला पिनकोड और कम से कम एक आइटम जोड़ें।",
   hero_kicker: "साइट पर, टाइम पर।",
   hero_title: "कंस्ट्रक्शन मटेरियल, 60 मिनट में साइट पर।",
   hero_sub: "सीमेंट, बालू, ईंट, स्टील, टाइल, प्लंबिंग, इलेक्ट्रिकल और पेंट — लखनऊ के ठेकेदार और घर के लिए।",
@@ -152,10 +157,21 @@ const hi: Record<string, string> = {
   lang_hi: "हिं",
 };
 
-const DICT: Record<Lang, Record<string, string>> = { en, hi };
+const hinglish: Record<string, string> = {
+  checkout_pin_invalid: "6-digit pincode daalein jise hum check kar sakein.",
+  checkout_need_serviceable: "Serviceable pincode aur kam se kam ek item add karein.",
+};
 
-export function t(lang: Lang, key: string, vars?: Record<string, string | number>): string {
+const DICT: Record<UiLang, Record<string, string>> = { en, hi, hinglish: { ...en, ...hinglish } };
+
+export function t(lang: UiLang, key: string, vars?: Record<string, string | number>): string {
   const template = DICT[lang][key] || DICT.en[key] || key;
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+}
+
+export function localizeCheckoutPreview(lang: UiLang, error: string): string {
+  if (error === "Enter a 6-digit pincode we can check.") return t(lang, "checkout_pin_invalid");
+  if (error === "Add a serviceable pincode and at least one item.") return t(lang, "checkout_need_serviceable");
+  return error;
 }

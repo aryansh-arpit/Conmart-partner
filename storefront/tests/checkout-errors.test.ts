@@ -52,6 +52,10 @@ describe("checkout error mapping", { concurrency: false }, () => {
     assert.equal(errors.checkoutFieldMessage("name", "en"), "Enter your name (at least 2 letters)");
     assert.equal(errors.checkoutFieldMessage("phone", "en"), "Enter a valid 10-digit mobile number");
     assert.equal(errors.checkoutFieldMessage("address", "en"), "Enter house/site no. and street (at least 8 characters)");
+    const { localizeCheckoutPreview } = await import("../src/lib/i18n");
+    assert.equal(localizeCheckoutPreview("en", "Enter a 6-digit pincode we can check."), "Enter a 6-digit pincode we can check.");
+    assert.equal(localizeCheckoutPreview("hi", "Enter a 6-digit pincode we can check."), "जाँच के लिए 6 अंकों का पिनकोड डालें।");
+    assert.equal(localizeCheckoutPreview("hinglish", "Enter a 6-digit pincode we can check."), "6-digit pincode daalein jise hum check kar sakein.");
   });
 
   test("empty and short pincode, name, phone, and address never leak zod text", async () => {

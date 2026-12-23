@@ -2,8 +2,9 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { confirmRazorpay, placeOrder, syncCheckoutPin, type PlaceOrderState, type RazorpayPayload } from "@/lib/actions/store";
+import { checkCheckoutPinLive, confirmRazorpay, placeOrder, syncCheckoutPin, type PlaceOrderState, type RazorpayPayload } from "@/lib/actions/store";
 import type { CheckoutFieldErrors } from "@/lib/checkout-errors";
+import type { UiLang } from "@/lib/i18n";
 
 type Labels = {
   name: string;
@@ -37,6 +38,9 @@ type FormValues = {
   pincode: string;
 };
 
+const PIN_RE = /^[1-9]\d{5}$/;
+const FIELD_ORDER = ["name", "phone", "email", "address", "area", "landmark", "gstin", "note", "coupon", "pincode", "payment"] as const;
+
 export function CheckoutForm({
   labels,
   defaults,
@@ -48,6 +52,7 @@ export function CheckoutForm({
   slotId = "",
   ordersOpen = true,
   closedMessage = "",
+  lang = "en",
 }: {
   labels: Labels;
   defaults: { name: string; phone: string; email: string; gstin: string };
@@ -59,8 +64,10 @@ export function CheckoutForm({
   slotId?: string;
   ordersOpen?: boolean;
   closedMessage?: string;
+  lang?: UiLang;
 }) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(placeOrder, { error: "" } as PlaceOrderState);
   const [values, setValues] = useState<FormValues>({
     name: defaults.name,
@@ -74,8 +81,18 @@ export function CheckoutForm({
     coupon,
     pincode,
   });
+  const [fieldErrors, setFieldErrors] = useState<CheckoutFieldErrors>({});
+  const [summary, setSummary] = useState("");
   const opened = useRef("");
-  const fieldErrors: CheckoutFieldErrors = state.fieldErrors || {};
+  const seenState = useRef(state);
+  const pinRef = useRef(values.pincode);
+  const pinCheckReady = useRef(false);
+  pinRef.current = values.pincode;
+
+  useEffect(() => {
+    pinCheckReady.current = true;
+  }, []);
+
   useEffect(() => {
     const payload = state.razorpay;
     if (!payload || opened.current === payload.orderId) return;
@@ -86,21 +103,62 @@ export function CheckoutForm({
     document.body.appendChild(script);
   }, [state.razorpay]);
 
+  useEffect(() => {
+    if (seenState.current === state) return;
+    seenState.current = state;
+    const nextErrors = state.fieldErrors || {};
+    setFieldErrors(nextErrors);
+    setSummary(state.error || "");
+    const first = FIELD_ORDER.find((field) => nextErrors[field]);
+    if (!first) return;
+    window.requestAnimationFrame(() => revealField(formRef.current, first));
+  }, [state]);
+
+  useEffect(() => {
+    const pin = values.pincode;
+    if (!PIN_RE.test(pin)) return;
+    const handle = window.setTimeout(() => {
+      void checkCheckoutPinLive(pin).then((result) => {
+        if (pinRef.current !== pin) return;
+        setFieldErrors((current) => {
+          if (result.ok) {
+            if (!current.pincode) return current;
+            const next = { ...current };
+            delete next.pincode;
+            return next;
+          }
+          return { ...current, pincode: result.message };
+        });
+        if (result.ok && pinCheckReady.current) router.refresh();
+        pinCheckReady.current = true;
+      });
+    }, 350);
+    return () => window.clearTimeout(handle);
+  }, [values.pincode, router, lang]);
+
+  function clearFieldError(name: keyof FormValues | "payment") {
+    setSummary("");
+    setFieldErrors((current) => {
+      if (!current[name]) return current;
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  }
+
   function setField(name: keyof FormValues, value: string) {
     setValues((current) => ({ ...current, [name]: value }));
+    clearFieldError(name);
   }
 
   async function onPincodeChange(raw: string) {
     const next = raw.replace(/\D/g, "").slice(0, 6);
     setField("pincode", next);
-    if (/^[1-9]\d{5}$/.test(next)) {
-      await syncCheckoutPin(next);
-      router.refresh();
-    }
+    if (PIN_RE.test(next)) await syncCheckoutPin(next);
   }
 
   return (
-    <form action={action} className="space-y-3" noValidate>
+    <form ref={formRef} action={action} className="space-y-3" noValidate>
       {slotId ? <input type="hidden" name="slot" value={slotId} /> : null}
       <Field label={labels.name} name="name" required value={values.name} onChange={(value) => setField("name", value)} autoComplete="name" error={fieldErrors.name} />
       <Field label={labels.phone} name="phone" required value={values.phone} onChange={(value) => setField("phone", value)} inputMode="numeric" autoComplete="tel" readOnly error={fieldErrors.phone} />
@@ -125,17 +183,26 @@ export function CheckoutForm({
       <Field label={labels.coupon} name="coupon" value={values.coupon} onChange={(value) => setField("coupon", value)} error={fieldErrors.coupon} />
       <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
         <legend className="px-1 text-sm font-semibold">{labels.payment}</legend>
-        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {labels.cod}</label> : null}
-        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> {labels.razorpay}</label> : null}
-        {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {labels.khata}</label> : null}
+        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked onChange={() => clearFieldError("payment")} /> {labels.cod}</label> : null}
+        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} onChange={() => clearFieldError("payment")} /> {labels.razorpay}</label> : null}
+        {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" onChange={() => clearFieldError("payment")} /> {labels.khata}</label> : null}
         {fieldErrors.payment ? <p className="text-sm text-bad" role="alert">{fieldErrors.payment}</p> : null}
       </fieldset>
-      {state.error ? <p className="text-sm text-bad" role="alert" data-testid="checkout-form-error">{state.error}</p> : null}
+      {summary ? <p className="text-sm text-bad" role="alert" data-testid="checkout-form-error">{summary}</p> : null}
       {!ordersOpen ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{closedMessage}</p> : null}
       <p className="text-xs text-steel">{labels.guest}</p>
       <button disabled={pending || !ordersOpen} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
     </form>
   );
+}
+
+function revealField(form: HTMLFormElement | null, name: string) {
+  const input = form?.querySelector<HTMLElement>(`[name="${name}"]`);
+  if (!input) return;
+  input.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+  if (input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement) {
+    input.focus({ preventScroll: true });
+  }
 }
 
 function Field(props: {
@@ -169,7 +236,7 @@ function Field(props: {
         data-testid={props.testId}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={props.error ? errorId : undefined}
-        className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal read-only:bg-paper"
+        className="mt-1 h-11 w-full scroll-mt-32 scroll-mb-32 rounded-xl border border-line bg-white px-3 text-base font-normal read-only:bg-paper"
       />
       {props.error ? <p id={errorId} className="mt-1 text-sm font-normal text-bad" role="alert" data-testid={`checkout-error-${props.name}`}>{props.error}</p> : null}
     </label>

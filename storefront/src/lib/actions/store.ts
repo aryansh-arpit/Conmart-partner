@@ -34,6 +34,7 @@ import {
   checkoutSummary,
   friendlyCustomerMessage,
   judgeCheckoutPin,
+  pinNotServiceableMessage,
   validateCheckoutFields,
   type CheckoutFieldErrors,
 } from "../checkout-errors";
@@ -69,6 +70,20 @@ export async function checkPincode(formData: FormData) {
 export async function syncCheckoutPin(pincode: string) {
   const code = pincode.replace(/\D/g, "").slice(0, 6);
   if (/^[1-9]\d{5}$/.test(code)) await setPin(code);
+}
+
+export async function checkCheckoutPinLive(pincode: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const lang = await readCheckoutLang();
+  const judged = judgeCheckoutPin(pincode, lang);
+  if (judged.ok) {
+    await setPin(judged.pin.code);
+    return { ok: true };
+  }
+  if (judged.code === "PIN_NOT_SERVICEABLE") {
+    await setPin(pincode.replace(/\D/g, "").slice(0, 6));
+    return { ok: false, message: judged.fieldErrors.pincode || pinNotServiceableMessage(lang) };
+  }
+  return { ok: false, message: judged.fieldErrors.pincode || judged.error };
 }
 
 export async function addToCartForm(formData: FormData) {

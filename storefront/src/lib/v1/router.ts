@@ -607,7 +607,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         if (!sent(body, "address")) address = saved.address;
         if (!sent(body, "area")) area = saved.area;
         if (!sent(body, "landmark")) landmark = saved.landmark;
-        if (!sent(body, "pincode")) pincode = saved.pincode;
+        if (!sent(body, "pincode") || (saved.serviceable && lookupPin(String(body.pincode || "")).status !== "ok")) pincode = saved.pincode;
         if (dropLat == null && saved.lat != null) dropLat = saved.lat;
         if (dropLon == null && saved.lon != null) dropLon = saved.lon;
       }

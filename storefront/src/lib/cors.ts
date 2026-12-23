@@ -10,7 +10,7 @@ function apply(headers: Headers, origin: string) {
   headers.set("Access-Control-Allow-Origin", origin);
   headers.set("Vary", "Origin");
   headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
-  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, If-None-Match");
+  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, If-None-Match, X-Conmart-Lang");
   headers.set("Access-Control-Expose-Headers", "ETag, Cache-Control");
   headers.set("Access-Control-Max-Age", "600");
 }

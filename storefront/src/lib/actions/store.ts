@@ -10,6 +10,7 @@ import {
   loginCustomer,
   logoutCustomer,
   razorpayEnabled,
+  readCheckoutLang,
   readPin,
   setLang,
   setPin,
@@ -27,8 +28,9 @@ import { getDb, nowIso, one, sql } from "../db";
 import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
-import { validateCheckoutFields } from "../checkout-validate";
-import { rememberOrderAddress } from "../saved-addresses";
+import { checkoutText } from "../checkout-copy";
+import { sanitizeCustomerError, validateCheckoutFields } from "../checkout-validate";
+import { getAddressDto, rememberOrderAddress } from "../saved-addresses";
 import { nearestPincode } from "../nearest-pin";
 import { setExplicitDrop } from "../drop-point";
 import {
@@ -185,7 +187,7 @@ export async function applyCheckoutPin(pincode: string): Promise<{ ok: true } | 
 
 export async function resolveCurrentLocation(lat: number, lon: number) {
   const found = nearestPincode(lat, lon);
-  if (!found) return { ok: false as const, error: "Could not match that location to a pincode. Enter the pincode." };
+  if (!found) return { ok: false as const, error: "No serviceable pincode is within the delivery radius. Enter the pincode." };
   await setPin(found.pincode);
   revalidatePath("/", "layout");
   return { ok: true as const, ...found, serviceable: found.pin.status === "ok", timing: found.pin.status === "ok" ? found.pin.timing : "" };
@@ -198,21 +200,35 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   }
   const checkoutCartId = await cartId();
   const customerEarly = await currentCustomer();
+  const lang = await readCheckoutLang();
+  const addressId = Number(formData.get("addressId") || 0) || null;
+  const saved = customerEarly && addressId ? getAddressDto(addressId, customerEarly.id) : null;
+  let pinRaw = String(formData.get("pincode") || saved?.pincode || "");
+  if (saved?.serviceable) pinRaw = saved.pincode;
+  if (!pinRaw) {
+    const headerPin = await readPin();
+    if (lookupPin(headerPin).status === "ok") pinRaw = headerPin;
+  }
   const parsed = validateCheckoutFields({
-    name: String(formData.get("name") || customerEarly?.name || ""),
-    phone: String(formData.get("phone") || customerEarly?.phone || ""),
+    name: String(formData.get("name") || saved?.name || customerEarly?.name || ""),
+    phone: String(formData.get("phone") || saved?.phone || customerEarly?.phone || ""),
     email: String(formData.get("email") || ""),
-    address: String(formData.get("address") || ""),
-    area: String(formData.get("area") || ""),
-    landmark: String(formData.get("landmark") || ""),
+    address: String(formData.get("address") || saved?.address || ""),
+    area: String(formData.get("area") || saved?.area || ""),
+    landmark: String(formData.get("landmark") || saved?.landmark || ""),
     gstin: String(formData.get("gstin") || ""),
     note: String(formData.get("note") || ""),
     coupon: String(formData.get("coupon") || ""),
-    pincode: String(formData.get("pincode") || (await readPin())),
+    pincode: pinRaw,
     payment: String(formData.get("payment") || "cod"),
     addressId: String(formData.get("addressId") || ""),
-  }, { allowUpi: false });
+  }, { allowUpi: false, lang });
   if (!parsed.ok) return { error: parsed.error, fieldErrors: parsed.fieldErrors };
+  const judged = lookupPin(parsed.data.pincode);
+  if (judged.status !== "ok") {
+    const message = judged.status === "invalid" ? checkoutText(lang, "err_pincode") : checkoutText(lang, "pincode_block");
+    return { error: message, fieldErrors: { pincode: message } };
+  }
   const slotId = Number(formData.get("slot") || 0) || null;
   const prepared = prepareCheckout({
     cartId: checkoutCartId,
@@ -221,7 +237,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
     customerId: customerEarly?.id,
     slotId,
   });
-  if (!prepared.ok) return { error: prepared.error, fieldErrors: prepared.error.toLowerCase().includes("pincode") || prepared.error.toLowerCase().includes("deliver") ? { pincode: prepared.error } : undefined };
+  if (!prepared.ok) return { error: sanitizeCustomerError(prepared.error, lang), fieldErrors: /pincode|deliver|pin/i.test(prepared.error) ? { pincode: checkoutText(lang, "pincode_block") } : undefined };
   await setPin(prepared.pin.code);
   const name = parsed.data.name;
   const email = parsed.data.email || "";

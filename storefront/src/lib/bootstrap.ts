@@ -112,10 +112,9 @@ export function bootstrap(): void {
     }
   }
 
-  if (db.select().from(settings).all().length === 0) {
-    for (const [key, value] of Object.entries(SETTING_DEFAULTS)) {
-      db.insert(settings).values({ key, value }).run();
-    }
+  const existingSettings = new Set(db.select().from(settings).all().map((row) => row.key));
+  for (const [key, value] of Object.entries(SETTING_DEFAULTS)) {
+    if (!existingSettings.has(key)) db.insert(settings).values({ key, value }).run();
   }
 
   if (!db.select().from(coupons).all().length) {

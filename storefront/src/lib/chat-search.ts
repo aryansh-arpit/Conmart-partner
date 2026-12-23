@@ -21,8 +21,8 @@ export const CHAT_SYSTEM_PROMPT = catalogSearchPrompt();
 export const CHAT_PRODUCT_LIMIT = 10;
 
 const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
-  { test: /saved address|save[d]? address|change address|add (a |new )?address|delivery address|mera address|pata badlo|naya pata/i, answer: "Logged-in customers can save delivery addresses. At checkout, tap Change to pick another saved address, or Add a new address. Edit or delete addresses from Account. A phone number typed without OTP login never fills anyone's saved details." },
-  { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, and again at checkout. Checkout checks the pincode live and shows the city and delivery aim when we can deliver there." },
+  { test: /saved address|save[d]? address|change address|add (a |new )?address|delivery address|mera address|pata badlo|naya pata/i, answer: "Logged-in customers can save delivery addresses. At checkout, tap Change to pick another saved address, or Add a new address. Use current location to fill a Lucknow pincode we deliver to. Edit or delete addresses from Account, and a deleted address stays deleted. A phone number typed without OTP login never fills anyone's saved details." },
+  { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /track|order|status/i, answer: "Open Account to see your orders." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },

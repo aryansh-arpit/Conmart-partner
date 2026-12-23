@@ -64,7 +64,7 @@ export function CheckoutFlow({
   if (!loggedIn) return null;
 
   return (
-    <div className="space-y-3 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]" data-testid="checkout-flow">
+    <div className="space-y-3 pb-[calc(9rem+env(safe-area-inset-bottom,0px))]" data-testid="checkout-flow">
       {step === "address" ? (
         <AddressSheet
           copy={copy}
@@ -191,7 +191,7 @@ function AddAddressForm({
   headerPin: string;
   editing: AddressDto | null;
   onCancel: () => void;
-  onSaved: (address: AddressDto) => void;
+  onSaved: (address: AddressDto) => void | Promise<void>;
 }) {
   const [label, setLabel] = useState(editing?.label || "Home");
   const [address, setAddress] = useState(editing?.address || "");
@@ -202,7 +202,7 @@ function AddAddressForm({
   const [phone, setPhone] = useState((editing?.phone || profile.phone).replace(/^91/, ""));
   const [lat, setLat] = useState<number | null>(editing?.lat ?? null);
   const [lon, setLon] = useState<number | null>(editing?.lon ?? null);
-  const [contactOpen, setContactOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(!profile.name || profile.name.trim().length < 2);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -212,6 +212,7 @@ function AddAddressForm({
   const pinRef = useRef<HTMLInputElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
   const phoneRef = useRef<HTMLInputElement | null>(null);
+  const pinTimer = useRef<number | null>(null);
 
   async function checkPin(next: string) {
     if (!/^[1-9]\d{5}$/.test(next)) {
@@ -221,10 +222,17 @@ function AddAddressForm({
     const response = await fetch("/api/v1/pincode/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pincode: next }) });
     const body = (await response.json()) as { data?: { status?: string; cityName?: string; timing?: string; code?: string } };
     const pin = body.data;
-    if (pin?.status === "ok") setPinNote(copy("pincode_ok", { pin: next, city: pin.cityName || "", timing: pin.timing || "" }));
-    else if (pin?.status === "soon") setPinNote(copy("pincode_soon", { city: pin.cityName || "" }));
-    else setPinNote(copy("pincode_no", { pin: next }));
-    if (pin?.cityName && !area) setArea(pin.cityName);
+    if (pin?.status === "ok") {
+      setPinNote(copy("pincode_ok", { pin: next, city: pin.cityName || "", timing: pin.timing || "" }));
+      clearFieldError("pincode");
+    } else if (pin?.status === "soon") {
+      setPinNote("");
+      setFieldErrors((current) => ({ ...current, pincode: copy("pincode_soon", { city: pin.cityName || "" }) }));
+    } else {
+      setPinNote("");
+      setFieldErrors((current) => ({ ...current, pincode: copy("pincode_no", { pin: next }) }));
+    }
+    if (pin?.cityName) setArea(pin.cityName);
     await applyCheckoutPin(next);
   }
 
@@ -239,7 +247,7 @@ function AddAddressForm({
       async (position) => {
         const result = await resolveCurrentLocation(position.coords.latitude, position.coords.longitude);
         if (!result.ok) {
-          setStatus(result.error);
+          setStatus(result.error || copy("location_outside"));
           return;
         }
         setLat(position.coords.latitude);
@@ -254,6 +262,15 @@ function AddAddressForm({
     );
   }
 
+  function clearFieldError(key: string) {
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
   function showFieldErrors(next: Record<string, string>) {
     setFieldErrors(next);
     const order = ["pincode", "address", "name", "phone"] as const;
@@ -261,9 +278,23 @@ function AddAddressForm({
     const node = first === "pincode" ? pinRef.current : first === "address" ? addressRef.current : first === "name" ? nameRef.current : first === "phone" ? phoneRef.current : null;
     if (first === "name" || first === "phone") setContactOpen(true);
     window.requestAnimationFrame(() => {
-      node?.scrollIntoView({ block: "center", behavior: "smooth" });
-      node?.focus();
+      if (!node) return;
+      node.style.scrollMarginTop = "108px";
+      node.style.scrollMarginBottom = "148px";
+      node.scrollIntoView({ block: "center", behavior: "smooth" });
+      node.focus({ preventScroll: true });
     });
+  }
+
+  function onPinTyped(raw: string) {
+    const next = raw.replace(/\D/g, "").slice(0, 6);
+    setPincode(next);
+    clearFieldError("pincode");
+    setPinNote("");
+    if (pinTimer.current) window.clearTimeout(pinTimer.current);
+    pinTimer.current = window.setTimeout(() => {
+      if (next.length === 6) void checkPin(next);
+    }, 350);
   }
 
   async function save() {
@@ -280,20 +311,36 @@ function AddAddressForm({
       showFieldErrors(local);
       return;
     }
-    const payload = { label, name, phone, address, area, landmark, pincode, lat, lon, isDefault: !editing };
-    const response = await fetch(editing ? `/api/v1/me/addresses/${editing.id}` : "/api/v1/me/addresses", {
-      method: editing ? "PATCH" : "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const body = (await response.json()) as { address?: AddressDto; error?: string; fieldErrors?: Record<string, string> };
-    setSaving(false);
-    if (!response.ok || !body.address) {
-      if (body.fieldErrors && Object.keys(body.fieldErrors).length) showFieldErrors(body.fieldErrors);
-      else setError(typeof body.error === "string" ? body.error : copy("err_form"));
-      return;
+    try {
+      const profileResponse = await fetch("/api/v1/me/profile", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      const profileBody = (await profileResponse.json()) as { profile?: { name: string }; error?: string; fieldErrors?: Record<string, string> };
+      if (!profileResponse.ok || !profileBody.profile) {
+        if (profileBody.fieldErrors && Object.keys(profileBody.fieldErrors).length) showFieldErrors(profileBody.fieldErrors);
+        else setError(typeof profileBody.error === "string" ? profileBody.error : copy("err_form"));
+        return;
+      }
+      const payload = { label, name, phone, address, area, landmark, pincode, lat, lon, isDefault: !editing };
+      const response = await fetch(editing ? `/api/v1/me/addresses/${editing.id}` : "/api/v1/me/addresses", {
+        method: editing ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = (await response.json()) as { address?: AddressDto; error?: string; fieldErrors?: Record<string, string> };
+      if (!response.ok || !body.address) {
+        if (body.fieldErrors && Object.keys(body.fieldErrors).length) showFieldErrors(body.fieldErrors);
+        else setError(typeof body.error === "string" ? body.error : copy("err_form"));
+        return;
+      }
+      await onSaved(body.address);
+    } catch {
+      setError(copy("err_form"));
+    } finally {
+      setSaving(false);
     }
-    onSaved(body.address);
   }
 
   return (
@@ -305,13 +352,13 @@ function AddAddressForm({
       {status ? <p className="text-sm text-steel">{status}</p> : null}
       <label className="block text-sm font-medium">
         {copy("pincode")}
-        <input ref={pinRef} data-testid="checkout-pincode" value={pincode} onChange={(event) => setPincode(event.target.value.replace(/\D/g, "").slice(0, 6))} onBlur={() => void checkPin(pincode)} inputMode="numeric" className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
+        <input ref={pinRef} data-testid="checkout-pincode" value={pincode} onChange={(event) => onPinTyped(event.target.value)} onBlur={() => void checkPin(pincode)} inputMode="numeric" className="mt-1 h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line bg-white px-3 text-base font-normal" />
       </label>
       {fieldErrors.pincode ? <p className="text-sm text-bad" data-testid="error-pincode">{fieldErrors.pincode}</p> : null}
       {pinNote ? <p className="text-sm text-steel" data-testid="pin-status">{pinNote}</p> : null}
       <label className="block text-sm font-medium">
         {copy("house_street")}
-        <input ref={addressRef} data-testid="checkout-address" value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
+        <input ref={addressRef} data-testid="checkout-address" value={address} onChange={(event) => { setAddress(event.target.value); clearFieldError("address"); }} className="mt-1 h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line bg-white px-3 text-base font-normal" />
       </label>
       {fieldErrors.address ? <p className="text-sm text-bad" data-testid="error-address">{fieldErrors.address}</p> : null}
       <label className="block text-sm font-medium">
@@ -329,9 +376,9 @@ function AddAddressForm({
       </p>
       {contactOpen ? (
         <div className="space-y-2">
-          <input ref={nameRef} value={name} onChange={(event) => setName(event.target.value)} className="h-11 w-full rounded-xl border border-line px-3" />
+          <input ref={nameRef} value={name} onChange={(event) => { setName(event.target.value); clearFieldError("name"); }} className="h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line px-3" />
           {fieldErrors.name ? <p className="text-sm text-bad">{fieldErrors.name}</p> : null}
-          <input ref={phoneRef} value={phone} onChange={(event) => setPhone(event.target.value)} className="h-11 w-full rounded-xl border border-line px-3" />
+          <input ref={phoneRef} value={phone} onChange={(event) => { setPhone(event.target.value); clearFieldError("phone"); }} className="h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line px-3" />
           {fieldErrors.phone ? <p className="text-sm text-bad">{fieldErrors.phone}</p> : null}
         </div>
       ) : null}
@@ -427,6 +474,7 @@ function PlaceOrderStep({
         {livePin ? <p className="mt-2 text-sm text-steel">{livePin}</p> : null}
         {blocked ? <p className="mt-2 text-sm text-bad" data-testid="pin-block">{copy("pincode_block")}</p> : null}
         {errors.pincode ? <p className="mt-1 text-sm text-bad">{errors.pincode}</p> : null}
+        {errors.name ? <p className="mt-1 text-sm text-bad">{errors.name}</p> : null}
       </div>
       <div className="flex flex-wrap gap-3 text-sm">
         <button type="button" data-testid="toggle-gstin" className="font-medium text-navy" onClick={() => setGstinOpen((value) => !value)}>{copy("add_gstin")}</button>

@@ -1,4 +1,5 @@
 export type Lang = "en" | "hi";
+export type UiLang = Lang | "hinglish";
 
 const en: Record<string, string> = {
   nav_home: "Home",
@@ -14,6 +15,13 @@ const en: Record<string, string> = {
   pincode_no: "We don't deliver to {pin} yet.",
   pincode_bad: "Enter a 6-digit Indian pincode.",
   pincode_need: "Check your pincode before you order. Lucknow is live.",
+  err_name: "Enter the name for this delivery.",
+  err_phone: "Enter a 10-digit mobile number.",
+  err_address: "Enter the site or house address.",
+  err_pincode: "Enter a valid 6-digit pincode",
+  err_gstin: "That GSTIN does not look valid.",
+  err_form: "Check the highlighted fields and try again.",
+  pincode_block: "This pincode is not serviceable. Enter a pincode we deliver to before placing the order.",
   hero_kicker: "Site par, time par.",
   hero_title: "Construction materials, on site in 60 minutes.",
   hero_sub: "Cement, sand, bricks, steel, tiles, plumbing, electrical and paint for Lucknow contractors and homeowners.",
@@ -90,6 +98,13 @@ const hi: Record<string, string> = {
   pincode_no: "{pin} पर अभी डिलीवरी नहीं है।",
   pincode_bad: "6 अंकों का भारतीय पिनकोड डालें।",
   pincode_need: "ऑर्डर से पहले पिनकोड जाँचें। लखनऊ लाइव है।",
+  err_name: "इस डिलीवरी के लिए नाम लिखें।",
+  err_phone: "10 अंकों का मोबाइल नंबर डालें।",
+  err_address: "साइट या घर का पता लिखें।",
+  err_pincode: "सही 6 अंकों का पिनकोड डालें",
+  err_gstin: "यह GSTIN सही नहीं लगता।",
+  err_form: "चिह्नित फ़ील्ड जाँचें और फिर कोशिश करें।",
+  pincode_block: "इस पिनकोड पर डिलीवरी नहीं है। ऑर्डर से पहले सर्विस वाला पिनकोड डालें।",
   hero_kicker: "साइट पर, टाइम पर।",
   hero_title: "कंस्ट्रक्शन मटेरियल, 60 मिनट में साइट पर।",
   hero_sub: "सीमेंट, बालू, ईंट, स्टील, टाइल, प्लंबिंग, इलेक्ट्रिकल और पेंट — लखनऊ के ठेकेदार और घर के लिए।",
@@ -152,9 +167,22 @@ const hi: Record<string, string> = {
   lang_hi: "हिं",
 };
 
-const DICT: Record<Lang, Record<string, string>> = { en, hi };
+const hinglish: Record<string, string> = {
+  err_name: "Is delivery ke liye naam likhein.",
+  err_phone: "10-digit mobile number daalein.",
+  err_address: "Site ya ghar ka address likhein.",
+  err_pincode: "Sahi 6-digit pincode daalein",
+  err_gstin: "Yeh GSTIN sahi nahi lagta.",
+  err_form: "Highlighted fields check karein aur phir try karein.",
+  pincode_block: "Is pincode par delivery nahi hai. Order se pehle service wala pincode daalein.",
+  pincode_ok: "{pin}, {city} par delivery hai. Aim: {timing}.",
+  pincode_soon: "{city} list mein hai, abhi wahan delivery open nahi hai.",
+  pincode_no: "{pin} par abhi delivery nahi hai.",
+};
 
-export function t(lang: Lang, key: string, vars?: Record<string, string | number>): string {
+const DICT: Record<UiLang, Record<string, string>> = { en, hi, hinglish: { ...en, ...hinglish } };
+
+export function t(lang: UiLang, key: string, vars?: Record<string, string | number>): string {
   const template = DICT[lang][key] || DICT.en[key] || key;
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));

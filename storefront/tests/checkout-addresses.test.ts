@@ -14,7 +14,7 @@ process.env.ADMIN_EMAIL = "owner@conmart.in";
 process.env.SECRET_KEY = "test-secret";
 process.env.OTP_DEV_MODE = "true";
 process.env.SANDBOX_ORDERS = "true";
-process.env.TEST_PHONE_NUMBERS = "9810000099,9810000088";
+process.env.TEST_PHONE_NUMBERS = "9810000099,9810000088,9810000071,9810000072";
 process.env.TEST_OTP_CODE = "424242";
 
 const ready = (async () => {
@@ -132,6 +132,69 @@ test("nearest pincode uses stored centres and a missing cart pin is not a raw va
   assert.equal(found?.pincode, "226010");
   assert.equal(found?.pin.status, "ok");
   assert.equal(checkoutText("hinglish", "delivery_pending"), "Delivery charge: pincode chunne par dikhega");
+  assert.equal(checkoutText("hinglish", "err_pincode"), "Sahi 6-digit pincode daalein");
+  const cors = await (await import("../src/lib/v1/router")).handleV1(
+    new Request("http://127.0.0.1/api/v1/health", { method: "OPTIONS", headers: { origin: "https://conmart-customer-app.onrender.com" } }),
+    ["health"],
+  );
+  assert.match(cors.headers.get("access-control-allow-headers") || "", /X-Conmart-Lang/);
+});
+
+test("Lucknow locations resolve to serviceable 226 pincodes, not a far city", async () => {
+  const { sqlite } = await ready;
+  const { nearestPincode } = await import("../src/lib/nearest-pin");
+  const points = [
+    ["Hazratganj", 26.85, 80.94],
+    ["Gomti Nagar", 26.85, 81.0],
+    ["Aliganj", 26.89, 80.94],
+  ] as const;
+  for (const [name, lat, lon] of points) {
+    const found = nearestPincode(lat, lon);
+    assert.ok(found, name);
+    assert.match(found?.pincode || "", /^226\d{3}$/, name);
+    assert.equal(found?.citySlug, "lucknow", name);
+    assert.equal(found?.pin.status, "ok", name);
+  }
+  assert.equal(nearestPincode(28.6139, 77.209), null);
+});
+
+test("empty profile name save and first order finish without hanging", async () => {
+  const { handleV1, sqlite } = await ready;
+  const session = await login(handleV1, "9810000071");
+  sqlite.prepare("UPDATE customers SET name = '' WHERE id = ?").run(session.customer.id);
+  const started = Date.now();
+  const patched = await handleV1(
+    new Request("http://127.0.0.1/api/v1/me/profile", {
+      method: "PATCH",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "First Buyer" }),
+    }),
+    ["me", "profile"],
+  );
+  assert.equal(patched.status, 200);
+  const patchedBody = (await patched.json()) as { profile: { name: string } };
+  assert.equal(patchedBody.profile.name, "First Buyer");
+  sqlite.prepare("UPDATE customers SET name = '' WHERE id = ?").run(session.customer.id);
+  const ordered = await handleV1(
+    new Request("http://127.0.0.1/api/v1/orders", {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "First Buyer",
+        phone: "9810000071",
+        address: "12 Hazratganj Market Road",
+        pincode: "226001",
+        payment: "cod",
+        lines: [{ variantId: 1, qty: 2 }],
+      }),
+    }),
+    ["orders"],
+  );
+  assert.equal(ordered.status, 201);
+  const me = await handleV1(new Request("http://127.0.0.1/api/v1/auth/me", { headers: { authorization: `Bearer ${session.token}` } }), ["auth", "me"]);
+  const meBody = (await me.json()) as { data: { profile: { name: string } } };
+  assert.equal(meBody.data.profile.name, "First Buyer");
+  assert.ok(Date.now() - started < 5000);
 });
 
 test("saved addresses dedupe on normalised line and pincode, and backfill merges duplicates", async () => {
@@ -153,11 +216,30 @@ test("saved addresses dedupe on normalised line and pincode, and backfill merges
     }),
     ["me", "addresses"],
   );
+  const delhiFirst = await handleV1(
+    new Request("http://127.0.0.1/api/v1/me/addresses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Secret Name", phone: "9810000099", address: "14 Connaught Place Block A", pincode: "110001", label: "Other" }),
+    }),
+    ["me", "addresses"],
+  );
+  const delhiAgain = await handleV1(
+    new Request("http://127.0.0.1/api/v1/me/addresses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Secret Name", phone: "9810000099", address: "14, Connaught  Place Block A.", pincode: "110001", label: "Other" }),
+    }),
+    ["me", "addresses"],
+  );
+  assert.equal(delhiFirst.status, 201);
+  assert.equal(delhiAgain.status, 201);
   assert.equal(second.status, 201);
   const listed = await handleV1(new Request("http://127.0.0.1/api/v1/me/addresses", { headers: { authorization: `Bearer ${session.token}` } }), ["me", "addresses"]);
   const body = (await listed.json()) as { addresses: { address: string; pincode: string }[] };
   const same = body.addresses.filter((row) => row.pincode === "226010" && /gomti nagar site road/i.test(row.address.replace(/[^a-z0-9]+/gi, " ")));
   assert.equal(same.length, 1);
+  assert.equal(body.addresses.filter((row) => row.pincode === "110001").length, 1);
   assert.equal(first.status, 201);
   const { normalizeAddressKey } = await import("../src/lib/saved-addresses");
   assert.equal(normalizeAddressKey("12, Gomti  Nagar site road.", "226010"), normalizeAddressKey("12 Gomti Nagar site road", "226010"));
@@ -187,4 +269,38 @@ test("saved address migration backfill is idempotent", async () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].line, "44 Backfill Road Site");
   assert.equal(rows[0].isDefault, 1);
+});
+
+test("deleted addresses stay deleted after boot backfill", async () => {
+  const { handleV1, sqlite } = await ready;
+  const session = await login(handleV1, "9810000072");
+  const created = await handleV1(
+    new Request("http://127.0.0.1/api/v1/me/addresses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Delete Me", phone: "9810000072", address: "19 Deleted Address Road", pincode: "226010", label: "Home" }),
+    }),
+    ["me", "addresses"],
+  );
+  const createdBody = (await created.json()) as { address: { id: number } };
+  const city = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  sqlite.prepare(
+    `INSERT INTO orders (number, public_token, customer_id, guest_name, guest_phone, city_id, address_line, area, pincode, landmark, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
+     VALUES ('CM-DEL1', 'tok-del', ?, 'Delete Me', '919810000072', ?, '19 Deleted Address Road', 'Gomti', '226010', '', 'placed', 'cod', 'pending', 10000, 10000, ?, ?)`,
+  ).run(session.customer.id, city.id, new Date().toISOString(), new Date().toISOString());
+  const removed = await handleV1(
+    new Request(`http://127.0.0.1/api/v1/me/addresses/${createdBody.address.id}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${session.token}` },
+    }),
+    ["me", "addresses", String(createdBody.address.id)],
+  );
+  assert.equal(removed.status, 200);
+  const { ensureAdditive, backfillSavedAddresses } = await import("../src/lib/additive-migrate");
+  backfillSavedAddresses(sqlite);
+  ensureAdditive(sqlite);
+  backfillSavedAddresses(sqlite);
+  const listed = await handleV1(new Request("http://127.0.0.1/api/v1/me/addresses", { headers: { authorization: `Bearer ${session.token}` } }), ["me", "addresses"]);
+  const listedBody = (await listed.json()) as { addresses: { address: string }[] };
+  assert.equal(listedBody.addresses.some((row) => row.address.includes("Deleted Address")), false);
 });

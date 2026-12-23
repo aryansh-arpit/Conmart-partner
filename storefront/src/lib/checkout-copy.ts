@@ -1,4 +1,6 @@
-/** New checkout and saved-address strings. Easy to copy into the i18n dictionary after PR #57. */
+import { t } from "./i18n";
+
+/** New checkout and saved-address strings. Field errors also live in the i18n dictionary. */
 export type CheckoutLang = "en" | "hi" | "hinglish";
 
 export const CHECKOUT_COPY = {
@@ -51,6 +53,7 @@ export const CHECKOUT_COPY = {
     locating: "Finding your pincode…",
     location_denied: "Location permission was denied. Enter the pincode.",
     location_found: "Nearest pincode {pin}, {city}. Correct it if needed.",
+    location_outside: "No serviceable pincode is within the delivery radius. Enter the pincode.",
     house_street: "House / site no. and street",
     label_home: "Home",
     label_site: "Site",
@@ -114,6 +117,7 @@ export const CHECKOUT_COPY = {
     locating: "आपका पिनकोड ढूँढ रहे हैं…",
     location_denied: "लोकेशन की अनुमति नहीं मिली। पिनकोड डालें।",
     location_found: "सबसे पास पिनकोड {pin}, {city}. ज़रूरत हो तो बदलें।",
+    location_outside: "डिलीवरी रेडियस में कोई सर्विस वाला पिनकोड नहीं मिला। पिनकोड डालें।",
     house_street: "मकान / साइट नंबर और गली",
     label_home: "घर",
     label_site: "साइट",
@@ -177,6 +181,7 @@ export const CHECKOUT_COPY = {
     locating: "Aapka pincode dhoondh rahe hain…",
     location_denied: "Location permission nahi mili. Pincode daalein.",
     location_found: "Sabse paas pincode {pin}, {city}. Zarurat ho to badlein.",
+    location_outside: "Delivery radius mein koi service wala pincode nahi mila. Pincode daalein.",
     house_street: "House / site no. aur street",
     label_home: "Home",
     label_site: "Site",
@@ -196,6 +201,9 @@ export const CHECKOUT_COPY = {
 export type CheckoutCopyKey = keyof typeof CHECKOUT_COPY.en;
 
 export function checkoutText(lang: string, key: CheckoutCopyKey, vars?: Record<string, string | number>): string {
+  const ui = lang === "hi" || lang === "hinglish" ? lang : "en";
+  const fromDict = t(ui, key, vars);
+  if (fromDict !== key) return fromDict;
   const dict = lang === "hi" ? CHECKOUT_COPY.hi : lang === "hinglish" ? CHECKOUT_COPY.hinglish : CHECKOUT_COPY.en;
   const template = dict[key] || CHECKOUT_COPY.en[key] || key;
   if (!vars) return template;

@@ -17,7 +17,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const slotId = Number(slot) || null;
   const addresses = shop.customer ? listAddressDtos(shop.customer.id) : [];
   const defaultAddress = addresses.find((row) => row.isDefault) || addresses[0] || null;
-  const pinRaw = shop.pin?.status === "ok" ? shop.pin.code : defaultAddress?.pincode || "";
+  const addressPin = defaultAddress?.serviceable ? defaultAddress.pincode : "";
+  const pinRaw = addressPin || (shop.pin?.status === "ok" ? shop.pin.code : defaultAddress?.pincode || "");
   const preview = prepareCheckout({ cartId: shop.cartId, pinRaw, couponCode: coupon, customerId: shop.customer?.id, slotId });
   const cityId = preview.ok ? preview.pin.cityId : shop.pin?.status === "ok" ? shop.pin.cityId : 0;
   const flags = cityId ? paymentFlags(cityId) : { cod: true, online: true };

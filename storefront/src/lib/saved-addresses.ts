@@ -68,6 +68,8 @@ const SELECT = `SELECT a.id, a.customer_id as customerId, a.label,
   FROM customer_addresses a
   LEFT JOIN cities c ON c.id = a.city_id`;
 
+const LIVE = "(a.deleted_at IS NULL OR a.deleted_at = '')";
+
 function tableReady(sqlite: Database.Database): boolean {
   const row = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'customer_addresses'").get() as { name: string } | undefined;
   return Boolean(row);
@@ -80,7 +82,7 @@ function columns(sqlite: Database.Database): Set<string> {
 
 function ready(): boolean {
   const cols = columns(getSqlite());
-  return cols.has("is_default") && cols.has("name") && cols.has("lon");
+  return cols.has("is_default") && cols.has("name") && cols.has("lon") && cols.has("deleted_at");
 }
 
 export function normalizeAddressKey(address: string, pincode: string): string {
@@ -94,7 +96,9 @@ export function normalizeAddressKey(address: string, pincode: string): string {
 
 function findAddressByKey(customerId: number, address: string, pincode: string): number | null {
   const key = normalizeAddressKey(address, pincode);
-  const rows = getSqlite().prepare("SELECT id, line, pincode FROM customer_addresses WHERE customer_id = ?").all(customerId) as { id: number; line: string; pincode: string }[];
+  const rows = getSqlite()
+    .prepare("SELECT id, line, pincode, deleted_at as deletedAt FROM customer_addresses WHERE customer_id = ? ORDER BY CASE WHEN deleted_at IS NULL OR deleted_at = '' THEN 0 ELSE 1 END, id")
+    .all(customerId) as { id: number; line: string; pincode: string; deletedAt: string | null }[];
   return rows.find((row) => normalizeAddressKey(row.line, row.pincode) === key)?.id ?? null;
 }
 
@@ -135,14 +139,14 @@ function toDto(row: AddressRow): AddressDto {
 export function listAddressDtos(customerId: number): AddressDto[] {
   if (!ready()) return [];
   const rows = getSqlite()
-    .prepare(`${SELECT} WHERE a.customer_id = ? ORDER BY a.is_default DESC, COALESCE(a.last_used_at, '') DESC, a.id DESC`)
+    .prepare(`${SELECT} WHERE a.customer_id = ? AND ${LIVE} ORDER BY a.is_default DESC, COALESCE(a.last_used_at, '') DESC, a.id DESC`)
     .all(customerId) as AddressRow[];
   return rows.map(toDto);
 }
 
 export function getAddressDto(id: number, customerId: number): AddressDto | null {
   if (!ready()) return null;
-  const row = getSqlite().prepare(`${SELECT} WHERE a.id = ? AND a.customer_id = ?`).get(id, customerId) as AddressRow | undefined;
+  const row = getSqlite().prepare(`${SELECT} WHERE a.id = ? AND a.customer_id = ? AND ${LIVE}`).get(id, customerId) as AddressRow | undefined;
   return row ? toDto(row) : null;
 }
 
@@ -156,17 +160,17 @@ function clearDefault(sqlite: Database.Database, customerId: number) {
 }
 
 function promoteMostRecentlyUsed(sqlite: Database.Database, customerId: number) {
-  const current = sqlite.prepare("SELECT id FROM customer_addresses WHERE customer_id = ? AND is_default = 1 LIMIT 1").get(customerId) as { id: number } | undefined;
+  const current = sqlite.prepare("SELECT id FROM customer_addresses WHERE customer_id = ? AND is_default = 1 AND (deleted_at IS NULL OR deleted_at = '') LIMIT 1").get(customerId) as { id: number } | undefined;
   if (current) return;
   const next = sqlite
-    .prepare("SELECT id FROM customer_addresses WHERE customer_id = ? ORDER BY COALESCE(last_used_at, '') DESC, id DESC LIMIT 1")
+    .prepare("SELECT id FROM customer_addresses WHERE customer_id = ? AND (deleted_at IS NULL OR deleted_at = '') ORDER BY COALESCE(last_used_at, '') DESC, id DESC LIMIT 1")
     .get(customerId) as { id: number } | undefined;
   if (next) sqlite.prepare("UPDATE customer_addresses SET is_default = 1, updated_at = ? WHERE id = ?").run(nowIso(), next.id);
 }
 
 export function countAddresses(customerId: number): number {
   if (!ready()) return 0;
-  return (getSqlite().prepare("SELECT COUNT(*) as n FROM customer_addresses WHERE customer_id = ?").get(customerId) as { n: number }).n;
+  return (getSqlite().prepare("SELECT COUNT(*) as n FROM customer_addresses WHERE customer_id = ? AND (deleted_at IS NULL OR deleted_at = '')").get(customerId) as { n: number }).n;
 }
 
 export function createAddress(
@@ -176,8 +180,9 @@ export function createAddress(
   if (!ready()) return { ok: false, code: "VALIDATION", error: "Saved addresses are not ready." };
   const existingId = findAddressByKey(customerId, input.address, input.pincode);
   if (existingId) {
-    const updated = updateAddress(existingId, customerId, input);
+    const updated = updateAddress(existingId, customerId, { ...input, isDefault: input.isDefault ?? countAddresses(customerId) === 0 });
     if (!updated.ok) return { ok: false, code: "VALIDATION", error: updated.error };
+    fillEmptyProfile(customerId, { name: updated.address.name, email: "", gstin: "" });
     return { ok: true, address: updated.address };
   }
   if (countAddresses(customerId) >= ADDRESS_LIMIT) {
@@ -216,6 +221,7 @@ export function createAddress(
     );
   const address = getAddressDto(Number(inserted.lastInsertRowid), customerId);
   if (!address) return { ok: false, code: "VALIDATION", error: "Could not save that address." };
+  fillEmptyProfile(customerId, { name: address.name, email: "", gstin: "" });
   return { ok: true, address };
 }
 
@@ -224,9 +230,12 @@ export function updateAddress(
   customerId: number,
   input: Partial<AddressWrite>,
 ): { ok: true; address: AddressDto } | { ok: false; error: string } {
+  const sqlite = getSqlite();
+  const tombstone = sqlite.prepare("SELECT id FROM customer_addresses WHERE id = ? AND customer_id = ?").get(id, customerId) as { id: number } | undefined;
+  if (!tombstone) return { ok: false, error: "That address was not found." };
+  sqlite.prepare("UPDATE customer_addresses SET deleted_at = NULL WHERE id = ? AND customer_id = ?").run(id, customerId);
   const current = getAddressDto(id, customerId);
   if (!current) return { ok: false, error: "That address was not found." };
-  const sqlite = getSqlite();
   const pin = (input.pincode ?? current.pincode).replace(/\D/g, "").slice(0, 6);
   const city = cityForPin(pin);
   if (input.isDefault) clearDefault(sqlite, customerId);
@@ -256,6 +265,7 @@ export function updateAddress(
   promoteMostRecentlyUsed(sqlite, customerId);
   const address = getAddressDto(id, customerId);
   if (!address) return { ok: false, error: "Could not save that address." };
+  fillEmptyProfile(customerId, { name: address.name, email: "", gstin: "" });
   return { ok: true, address };
 }
 
@@ -263,7 +273,7 @@ export function deleteAddress(id: number, customerId: number): { ok: true } | { 
   const current = getAddressDto(id, customerId);
   if (!current) return { ok: false, error: "That address was not found." };
   const sqlite = getSqlite();
-  sqlite.prepare("DELETE FROM customer_addresses WHERE id = ? AND customer_id = ?").run(id, customerId);
+  sqlite.prepare("UPDATE customer_addresses SET deleted_at = ?, is_default = 0, updated_at = ? WHERE id = ? AND customer_id = ?").run(nowIso(), nowIso(), id, customerId);
   promoteMostRecentlyUsed(sqlite, customerId);
   return { ok: true };
 }
@@ -291,7 +301,7 @@ export function patchCustomerProfile(customerId: number, patch: { name?: string;
   if (!current) return null;
   getSqlite()
     .prepare("UPDATE customers SET name = ?, email = ?, gstin = ? WHERE id = ?")
-    .run(patch.name ?? current.name, patch.email ?? current.email, patch.gstin ?? current.gstin, customerId);
+    .run(patch.name ?? current.name ?? "", patch.email ?? current.email ?? "", patch.gstin ?? current.gstin ?? "", customerId);
   return customerProfile(customerId);
 }
 
@@ -322,7 +332,7 @@ export function rememberOrderAddress(input: {
   if (!input.saveAddress || !ready()) return null;
   const sqlite = getSqlite();
   const key = normalizeAddressKey(input.address, input.pincode);
-  const rows = sqlite.prepare("SELECT id, line, pincode FROM customer_addresses WHERE customer_id = ?").all(input.customerId) as { id: number; line: string; pincode: string }[];
+  const rows = sqlite.prepare("SELECT id, line, pincode FROM customer_addresses WHERE customer_id = ? AND (deleted_at IS NULL OR deleted_at = '')").all(input.customerId) as { id: number; line: string; pincode: string }[];
   const match = rows.find((row) => normalizeAddressKey(row.line, row.pincode) === key);
   const now = nowIso();
   if (match) {
@@ -333,7 +343,7 @@ export function rememberOrderAddress(input: {
          WHERE id = ? AND customer_id = ?`,
       )
       .run(input.name, input.phone, input.area, input.landmark, input.lat ?? null, input.lon ?? null, now, now, match.id, input.customerId);
-    const hasDefault = sqlite.prepare("SELECT id FROM customer_addresses WHERE customer_id = ? AND is_default = 1 LIMIT 1").get(input.customerId);
+    const hasDefault = sqlite.prepare("SELECT id FROM customer_addresses WHERE customer_id = ? AND is_default = 1 AND (deleted_at IS NULL OR deleted_at = '') LIMIT 1").get(input.customerId);
     if (!hasDefault) sqlite.prepare("UPDATE customer_addresses SET is_default = 1 WHERE id = ?").run(match.id);
     return match.id;
   }

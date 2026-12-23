@@ -303,6 +303,7 @@ export const customerAddresses = sqliteTable(
     lon: real("lon"),
     isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
     lastUsedAt: text("last_used_at"),
+    deletedAt: text("deleted_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull().default(""),
   },

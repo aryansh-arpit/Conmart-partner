@@ -41,7 +41,7 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-left">
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
-          {pin?.status === "ok" ? `Delivering to ${pin.code} · ${city.badge}` : "Check delivery pincode"}
+          {pin?.status === "ok" ? `Delivering to ${pin.code} · ${pin.timing || city.badge}` : "Check delivery pincode"}
         </span>
         <span className="shrink-0 text-[12px] font-semibold text-navy">{open ? "Hide" : pin?.status === "ok" ? "Change" : "Check"}</span>
       </button>
@@ -175,7 +175,7 @@ function ShopChromeInner({
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const rain = weather === "rain";
-  const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
+  const delivery = rain ? "Delivery in 75–90 minutes" : pin?.status === "ok" && pin.timing ? `Delivery in ${pin.timing}` : `Delivery in ${city.deliveryMinutes}`;
   const searchPage = pathname === "/search";
   const mobileMode = searchUi?.mode === "category" ? "category" : searchUi?.mode === "global" || (searchUi?.mobile && searchPage) ? "global" : "idle";
   return (

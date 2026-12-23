@@ -90,7 +90,7 @@ test("admin mobile CORS preflight allows the Conmart admin CloudFront origin", a
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("access-control-allow-origin"), ORIGIN);
   assert.equal(preflight.headers.get("access-control-allow-methods"), "GET, POST, PATCH, DELETE, OPTIONS");
-  assert.equal(preflight.headers.get("access-control-allow-headers"), "Content-Type, Authorization, If-None-Match");
+  assert.equal(preflight.headers.get("access-control-allow-headers"), "Content-Type, Authorization, If-None-Match, X-Conmart-Lang");
   const denied = await handleV1(
     new Request("http://127.0.0.1/api/v1/admin/orders", { method: "OPTIONS", headers: { origin: "https://example.com" } }),
     ["admin", "orders"],

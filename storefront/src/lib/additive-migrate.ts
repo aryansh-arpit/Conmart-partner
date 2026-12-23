@@ -52,7 +52,10 @@ const COLUMNS: [string, string, string][] = [
   ["customer_addresses", "is_default", "ALTER TABLE customer_addresses ADD COLUMN is_default integer NOT NULL DEFAULT 0"],
   ["customer_addresses", "last_used_at", "ALTER TABLE customer_addresses ADD COLUMN last_used_at text"],
   ["customer_addresses", "updated_at", "ALTER TABLE customer_addresses ADD COLUMN updated_at text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "deleted_at", "ALTER TABLE customer_addresses ADD COLUMN deleted_at text"],
 ];
+
+const BACKFILL_MARKER = "saved_addresses_backfill_v1";
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS custom_requests (
@@ -135,6 +138,7 @@ const TABLES = [
     lon real,
     is_default integer NOT NULL DEFAULT 0,
     last_used_at text,
+    deleted_at text,
     created_at text NOT NULL,
     updated_at text NOT NULL DEFAULT '',
     FOREIGN KEY (customer_id) REFERENCES customers(id)
@@ -150,6 +154,17 @@ function columnNames(sqlite: Database.Database, table: string): Set<string> {
 function tableExists(sqlite: Database.Database, table: string): boolean {
   const row = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { name: string } | undefined;
   return Boolean(row);
+}
+
+function markerDone(sqlite: Database.Database, key: string): boolean {
+  if (!tableExists(sqlite, "settings")) return false;
+  const row = sqlite.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+  return row?.value === "done";
+}
+
+function setMarker(sqlite: Database.Database, key: string): void {
+  if (!tableExists(sqlite, "settings")) return;
+  sqlite.prepare("INSERT INTO settings (key, value) VALUES (?, 'done') ON CONFLICT(key) DO UPDATE SET value = 'done'").run(key);
 }
 
 /** Idempotent: customers with no saved address get one from their latest order. */
@@ -210,7 +225,11 @@ export function backfillSavedAddresses(sqlite: Database.Database): void {
     WHERE phone IS NULL OR phone = ''`);
   sqlite.exec(`UPDATE customer_addresses SET is_default = 1 WHERE id IN (
     SELECT MIN(id) FROM customer_addresses a
-    WHERE NOT EXISTS (SELECT 1 FROM customer_addresses b WHERE b.customer_id = a.customer_id AND b.is_default = 1)
+    WHERE ${cols.has("deleted_at") ? "(a.deleted_at IS NULL OR a.deleted_at = '') AND" : ""} NOT EXISTS (
+      SELECT 1 FROM customer_addresses b
+      WHERE b.customer_id = a.customer_id AND b.is_default = 1
+        ${cols.has("deleted_at") ? "AND (b.deleted_at IS NULL OR b.deleted_at = '')" : ""}
+    )
     GROUP BY customer_id
   )`);
   mergeDuplicateAddresses(sqlite);
@@ -224,7 +243,8 @@ function addressKey(line: string, pincode: string): string {
 /** Keep one row per customer + normalised address line + pincode. Safe to run twice. */
 export function mergeDuplicateAddresses(sqlite: Database.Database): void {
   if (!tableExists(sqlite, "customer_addresses")) return;
-  const rows = sqlite.prepare("SELECT id, customer_id as customerId, line, pincode, is_default as isDefault, last_used_at as lastUsedAt FROM customer_addresses ORDER BY id").all() as {
+  const cols = columnNames(sqlite, "customer_addresses");
+  const rows = sqlite.prepare(`SELECT id, customer_id as customerId, line, pincode, is_default as isDefault, last_used_at as lastUsedAt FROM customer_addresses ${cols.has("deleted_at") ? "WHERE deleted_at IS NULL OR deleted_at = ''" : ""} ORDER BY id`).all() as {
     id: number;
     customerId: number;
     line: string;
@@ -254,6 +274,10 @@ export function mergeDuplicateAddresses(sqlite: Database.Database): void {
 export function ensureAdditive(sqlite: Database.Database): void {
   sqlite.exec("BEGIN");
   try {
+    const addressFeatureReady =
+      tableExists(sqlite, "customer_addresses") &&
+      columnNames(sqlite, "customer_addresses").has("is_default") &&
+      columnNames(sqlite, "customer_addresses").has("updated_at");
     for (const [table, name, statement] of COLUMNS) {
       if (!tableExists(sqlite, table)) continue;
       if (!columnNames(sqlite, table).has(name)) sqlite.exec(statement);
@@ -298,7 +322,13 @@ export function ensureAdditive(sqlite: Database.Database): void {
     }
     if (tableExists(sqlite, "customer_addresses") && columnNames(sqlite, "customer_addresses").has("updated_at")) {
       sqlite.exec("UPDATE customer_addresses SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = ''");
-      backfillSavedAddresses(sqlite);
+      // Historical backfill runs once, and only when this feature is first added.
+      // A later boot must not restore addresses the customer deleted.
+      if (!markerDone(sqlite, BACKFILL_MARKER)) {
+        if (!addressFeatureReady) backfillSavedAddresses(sqlite);
+        setMarker(sqlite, BACKFILL_MARKER);
+      }
+      mergeDuplicateAddresses(sqlite);
     }
     sqlite.exec("COMMIT");
   } catch (error) {

@@ -9,7 +9,10 @@ import {
   liveOrderTitle,
   liveOrdersBarLabel,
   livePillHref,
-  livePillLabel,
+  liveStripDetail,
+  liveStripProgress,
+  liveStripStatusKey,
+  liveStripTitle,
   mostUrgentLiveOrder,
   type LiveOrderLite,
 } from "../src/lib/live-order-rank";
@@ -64,11 +67,17 @@ test("grouped bar and live pill copy stay in EN, HI, and Hinglish", () => {
   assert.equal(liveOrderTitle("en", { ...cement, moreCount: 2 }), "UltraTech Cement +2 more");
   assert.equal(liveOrderTitle("hi", { ...cement, moreCount: 1 }), "UltraTech Cement +1 और");
   assert.equal(liveOrderTitle("hinglish", { ...cement, moreCount: 1 }), "UltraTech Cement +1 aur");
-  assert.equal(livePillLabel("en", 1), "Live");
-  assert.equal(livePillLabel("en", 2), "Live 2");
-  assert.equal(livePillLabel("hi", 1), "लाइव");
-  assert.equal(livePillLabel("hi", 3), "लाइव 3");
-  assert.equal(livePillLabel("hinglish", 2), "Live 2");
+  assert.equal(liveStripTitle("en", [cement]), "Live order: UltraTech Cement");
+  assert.equal(liveStripTitle("hi", [cement]), "लाइव ऑर्डर: UltraTech Cement");
+  assert.equal(liveStripTitle("hinglish", [cement]), "Live order: UltraTech Cement");
+  assert.equal(liveStripTitle("en", [cement, second, third]), "3 live orders");
+  assert.equal(liveStripTitle("hi", [cement, second, third]), "3 लाइव ऑर्डर");
+  assert.equal(liveStripTitle("hinglish", [cement, second]), "2 live orders");
+  assert.equal(liveStripDetail({ statusLabel: "Pack ho gaya", etaText: "Thodi der — jaldi pahunch raha hai" }), "Pack ho gaya · Thodi der — jaldi pahunch raha hai");
+  assert.equal(liveStripProgress("placed"), 1);
+  assert.equal(liveStripProgress("packed"), 3);
+  assert.equal(liveStripProgress("out_for_delivery"), 4);
+  assert.equal(liveStripStatusKey([packed]), "7:packed:Packed:on_time");
   assert.equal(livePillHref([packed]), "/orders/7/track");
   assert.equal(livePillHref([packed, second]), "/track");
 });
@@ -90,18 +99,23 @@ test("home and account use the collapsed live-orders bar, and chrome owns one sh
   assert.match(store, /\/api\/v1\/me\/orders\/active/);
   assert.match(store, /pollSeconds/);
   const pill = fs.readFileSync(path.join(process.cwd(), "src/components/live-order-pill.tsx"), "utf8");
-  assert.match(pill, /data-live-pill="1"/);
+  assert.match(pill, /data-live-strip="1"/);
   assert.match(pill, /cm-live-dot/);
-  assert.match(pill, /top: 0/);
-  assert.match(pill, /rounded-t-md/);
-  assert.equal(pill.includes("100% + 42px"), false);
-  assert.equal(pill.includes("bottom: \"11px\""), false);
+  assert.match(pill, /sessionStorage/);
+  assert.match(pill, /liveStripStatusKey/);
+  assert.match(pill, /▸/);
+  assert.match(pill, /rounded-2xl/);
+  assert.equal(pill.includes("data-live-pill"), false);
+  assert.equal(chrome.includes("data-live-pill"), false);
   assert.match(chrome, /<LiveOrderPill lang=\{lang\} loggedIn=\{loggedIn\} \/>/);
-  assert.match(chrome, /relative z-20 flex w-\[76px\][\s\S]*<LiveOrderPill/);
+  assert.equal(/relative z-20 flex w-\[76px\][\s\S]*<LiveOrderPill/.test(chrome), false);
   const css = fs.readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
-  assert.match(css, /data-live-pill="1"/);
-  assert.match(css, /8rem/);
-  assert.match(css, /main > div/);
+  assert.match(css, /data-live-strip="1"/);
+  assert.match(css, /11rem/);
+  assert.match(css, /> \.cm-page/);
+  assert.match(css, /data-pdp-buybar/);
+  assert.match(css, /cart-sticky-bar/);
+  assert.match(css, /cm-live-strip/);
 });
 
 test("collapsed live-orders markup starts closed", async () => {

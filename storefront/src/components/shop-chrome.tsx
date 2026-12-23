@@ -27,6 +27,23 @@ export function useWeather() {
 
 const VOICE_ORDER_ENABLED = process.env.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1";
 
+function LocationPinIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0 fill-none stroke-current stroke-[1.8]">
+      <path d="M12 21s6.5-5.2 6.5-10.2A6.5 6.5 0 0 0 5.5 10.8C5.5 15.8 12 21 12 21Z" strokeLinejoin="round" />
+      <circle cx="12" cy="10.8" r="2.2" />
+    </svg>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden className="fill-none stroke-current stroke-[1.8]">
+      <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function PincodeCard({ city, pin, lang }: { city: CityProfile; pin: PinSummary; lang: CopyLang }) {
   const [open, setOpen] = useState(Boolean(pin && pin.status !== "ok"));
   const message =
@@ -38,7 +55,7 @@ function PincodeCard({ city, pin, lang }: { city: CityProfile; pin: PinSummary; 
   return (
     <section className="cm-pin">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-left">
-        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
+        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}><LocationPinIcon /></span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
           {pin?.status === "ok" ? `${lang === "hi" ? "डिलीवरी" : "Delivering to"} ${pin.code} · ${pin.timing ? localizedTiming(lang, pin.timing) : lang === "hi" ? "तेज़ डिलीवरी" : "Fast delivery"}` : lang === "hi" ? "डिलीवरी पिनकोड जाँचें" : lang === "hinglish" ? "Delivery pincode check karein" : "Check delivery pincode"}
         </span>
@@ -202,7 +219,7 @@ function ShopChromeInner({
         <SearchIndexPreload citySlug={city.slug} />
         <header className={`cm-header no-print sticky top-0 overflow-visible border-b border-line bg-paper ${searchOpen || mobileMode !== "idle" ? "z-50" : "z-30"}`}>
           <div className="cm-header-row cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
-            <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
+            <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid"><MenuIcon /></button>
             <Link href="/" className="shrink-0">
               <img src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} fetchPriority="high" decoding="async" className="hidden h-11 w-auto md:block" />
               <span className="block h-10 w-[88px] overflow-hidden md:hidden">
@@ -211,7 +228,7 @@ function ShopChromeInner({
             </Link>
             <div className="hidden min-w-0 border-l border-line pl-3 md:block">
               <p className="text-[15px] font-extrabold leading-tight">{delivery}</p>
-              {pin?.status === "ok" ? <p className="text-[12.5px] text-steel">📍 {pin.code}</p> : null}
+              {pin?.status === "ok" ? <p className="flex items-center gap-1 text-[12.5px] text-steel"><LocationPinIcon size={14} />{pin.code}</p> : null}
             </div>
             <div className="min-w-0 flex-1 md:hidden">
               <p className="text-sm font-extrabold leading-tight">{delivery}</p>

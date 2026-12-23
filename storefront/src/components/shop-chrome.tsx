@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginProvider, useLogin } from "@/components/customer-login";
@@ -205,9 +204,9 @@ function ShopChromeInner({
           <div className="cm-header-row cm-page flex items-center gap-2 py-2 md:gap-3 md:py-2.5">
             <button type="button" aria-label="Menu" onClick={() => setMenu((value) => !value)} className="hidden h-10 w-10 place-items-center rounded-lg md:grid">☰</button>
             <Link href="/" className="shrink-0">
-              <Image src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} priority className="hidden h-11 w-auto md:block" />
+              <img src="/images/logo-desktop.webp" alt="Conmart" width={138} height={44} fetchPriority="high" decoding="async" className="hidden h-11 w-auto md:block" />
               <span className="block h-10 w-[88px] overflow-hidden md:hidden">
-                <Image src="/images/logo-mobile.webp" alt="Conmart" width={176} height={56} priority className="h-10 w-auto max-w-none object-left" />
+                <img src="/images/logo-mobile.webp" alt="Conmart" width={176} height={56} fetchPriority="high" decoding="async" className="h-10 w-auto max-w-none object-left" />
               </span>
             </Link>
             <div className="hidden min-w-0 border-l border-line pl-3 md:block">

@@ -53,3 +53,20 @@ test("banners without an image still render title and subtitle", () => {
   assert.match(html, /from-black\/70/);
   assert.equal(html.includes("<img"), false);
 });
+
+test("hero arrows stay on desktop and hide below the md breakpoint", () => {
+  const html = renderToStaticMarkup(
+    createElement(BannerCarousel, {
+      banners: [
+        banner({ id: 4, title: "Lucknow delivery", imageUrl: "/uploads/banners/hero.webp" }),
+        banner({ id: 5, title: "Cement", imageUrl: "/uploads/banners/cement.webp" }),
+      ],
+    }),
+  );
+  assert.match(html, /aria-label="Previous banner"/);
+  assert.match(html, /aria-label="Next banner"/);
+  assert.match(html, /hidden h-8 w-8[^"]*md:grid/);
+  assert.match(html, /aria-label="Show banner 1"/);
+  assert.match(html, /aria-label="Show banner 2"/);
+  assert.match(html, /bottom-2/);
+});

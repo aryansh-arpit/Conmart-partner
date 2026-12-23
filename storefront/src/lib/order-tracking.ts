@@ -3,6 +3,7 @@ import { arrivingText, loadOrderCard, orderStillArriving, orderTiming, overdueEt
 import { normalizePhone } from "./phone";
 import type { UiLang } from "./i18n";
 import { t } from "./i18n";
+import { mostUrgentLiveOrder } from "./live-order-rank";
 
 export const CUSTOMER_STEPS = ["placed", "confirmed", "packed", "out_for_delivery", "delivered"] as const;
 export type CustomerStepKey = (typeof CUSTOMER_STEPS)[number];
@@ -350,6 +351,23 @@ export function listRecentDeliveredOrders(customerId: number, lang: UiLang = "en
 }
 
 export type TrackHomeKind = "guest" | "redirect" | "live" | "empty";
+
+export function liveOrdersSummary(orders: LiveOrderCard[]) {
+  const mostUrgent = mostUrgentLiveOrder(orders);
+  return {
+    liveCount: orders.length,
+    mostUrgent: mostUrgent
+      ? {
+          id: mostUrgent.id,
+          number: mostUrgent.number,
+          step: mostUrgent.step,
+          statusLabel: mostUrgent.statusLabel,
+          etaState: mostUrgent.etaState,
+          trackPath: mostUrgent.trackPath,
+        }
+      : null,
+  };
+}
 
 export function trackHomePlan(loggedIn: boolean, liveCount: number): TrackHomeKind {
   if (!loggedIn) return "guest";

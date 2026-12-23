@@ -130,6 +130,8 @@ test("customer timeline maps commerce and delivery events onto the five steps", 
   assert.equal(activeBody.data.orders[0]?.rider?.name, "Asha Rider");
   assert.equal(Array.isArray(activeBody.data.recentDelivered), true);
   assert.equal(activeBody.data.pollSeconds, 25);
+  assert.equal((activeBody.data as { liveCount?: number }).liveCount, 1);
+  assert.equal((activeBody.data as { mostUrgent?: { number: string } }).mostUrgent?.number, "CMTRACK1");
 
   const detail = await handleV1(new Request(`http://127.0.0.1/api/v1/me/orders/${orderId}`, { headers: { authorization: `Bearer ${session.data.token}` } }), ["me", "orders", String(orderId)]);
   const detailBody = await detail.json() as { data: { rider: { call: boolean; phone: string }; steps: { key: string }[] } };

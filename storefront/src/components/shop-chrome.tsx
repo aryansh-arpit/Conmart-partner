@@ -12,6 +12,7 @@ import { SearchIndexPreload } from "@/components/search-index-preload";
 import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-sheet";
 import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet";
 import { StorefrontImage } from "@/components/storefront-image";
+import { LiveOrderPill } from "@/components/live-order-pill";
 import { checkPincode } from "@/lib/actions/store";
 import { deliveryAcrossCopy, noticeText, type CityProfile, type CopyLang } from "@/lib/city-ui";
 import { localizedTiming } from "@/lib/checkout-copy";
@@ -169,7 +170,7 @@ export function ShopChrome({
       <WeatherContext.Provider value={weather}>
         <CartClearProvider initialCount={serverCount}>
           <MobileSearchProvider>
-            <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather} lang={lang}>
+            <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather} lang={lang} loggedIn={loggedIn}>
               {children}
             </ShopChromeInner>
           </MobileSearchProvider>
@@ -187,6 +188,7 @@ function ShopChromeInner({
   footer,
   weather,
   lang,
+  loggedIn,
 }: {
   city: CityProfile;
   pin: PinSummary;
@@ -195,6 +197,7 @@ function ShopChromeInner({
   footer: ReactNode;
   weather: WeatherKind;
   lang: CopyLang;
+  loggedIn: boolean;
 }) {
   const { count } = useCartClear();
   const pathname = usePathname();
@@ -286,6 +289,7 @@ function ShopChromeInner({
         </PageContainer>
         {checkoutOpen ? null : <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
           <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
+            <LiveOrderPill lang={lang} loggedIn={loggedIn} />
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
             <li className="relative z-10 flex min-w-0 flex-1">
               <Link href="/" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Home</Link>

@@ -19,12 +19,12 @@ export default async function TrackLookupPage() {
   if (plan === "redirect" && live[0]) redirect(live[0].trackPath);
   const delivered = shop.customer && plan === "empty" ? listRecentDeliveredOrders(shop.customer.id, lang, 3) : [];
   return (
-    <div className="space-y-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px)+16px)] md:pb-8">
+    <div className="space-y-4 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px)+16px)] md:pb-8">
       {plan === "guest" ? (
         <div className="mx-auto max-w-lg space-y-4" data-track-home="guest">
           <div>
             <h1 className="text-2xl font-semibold text-navy">{t(lang, "guest_track_title")}</h1>
-            <p className="mt-1 text-sm text-steel">{t(lang, "live_orders_hint")}</p>
+            <p className="mt-1 text-sm text-steel">{t(lang, "track_guest_hint")}</p>
           </div>
           <TrackLoginCta lang={lang} />
           <GuestTrackForm lang={lang} secondary />

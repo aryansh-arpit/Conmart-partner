@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { checkoutText } from "@/lib/checkout-copy";
+import { checkoutText, displayAddressLabel } from "@/lib/checkout-copy";
 import type { AddressDto } from "@/lib/saved-addresses";
 
 export function AccountAddresses({ lang, addresses }: { lang: string; addresses: AddressDto[] }) {
@@ -31,7 +31,7 @@ export function AccountAddresses({ lang, addresses }: { lang: string; addresses:
       {error ? <p className="text-sm text-bad">{error}</p> : null}
       {rows.map((address) => (
         <div key={address.id} className="rounded-2xl border border-line bg-white p-3 text-sm">
-          <p className="font-medium">{address.label || copy("label_other")}{address.isDefault ? ` · ${copy("default_address")}` : ""}</p>
+          <p className="font-medium">{displayAddressLabel(lang, address.label)}{address.isDefault ? ` · ${copy("default_address")}` : ""}</p>
           <p className="text-steel">{address.address} · {address.pincode}</p>
           <div className="mt-2 flex gap-3">
             {!address.isDefault ? <button type="button" className="text-navy" onClick={() => void makeDefault(address.id)}>{copy("set_default")}</button> : null}

@@ -58,8 +58,12 @@ export const CHECKOUT_COPY = {
     location_outside: "No serviceable pincode is within the delivery radius. Enter the pincode.",
     house_street: "House / site no. and street",
     label_home: "Home",
+    label_work: "Work",
     label_site: "Site",
     label_other: "Other",
+    field_name: "Name",
+    field_phone: "Phone",
+    saved_not_serviceable: "Address saved. We don't deliver to this pincode yet. Your current delivery address is still selected.",
     change_contact: "Change",
     add_gstin: "Add GSTIN",
     apply_coupon: "Apply coupon",
@@ -124,8 +128,12 @@ export const CHECKOUT_COPY = {
     location_outside: "डिलीवरी रेडियस में कोई सर्विस वाला पिनकोड नहीं मिला। पिनकोड डालें।",
     house_street: "मकान / साइट नंबर और गली",
     label_home: "घर",
+    label_work: "काम",
     label_site: "साइट",
     label_other: "अन्य",
+    field_name: "नाम",
+    field_phone: "फ़ोन",
+    saved_not_serviceable: "पता सेव हो गया। इस पिनकोड पर अभी डिलीवरी नहीं है। आपका मौजूदा डिलीवरी पता चुना हुआ है।",
     change_contact: "बदलें",
     add_gstin: "GSTIN जोड़ें",
     apply_coupon: "कूपन लगाएँ",
@@ -190,8 +198,12 @@ export const CHECKOUT_COPY = {
     location_outside: "Delivery radius mein koi service wala pincode nahi mila. Pincode daalein.",
     house_street: "House / site no. aur street",
     label_home: "Home",
+    label_work: "Work",
     label_site: "Site",
     label_other: "Other",
+    field_name: "Name",
+    field_phone: "Phone",
+    saved_not_serviceable: "Address save ho gaya. Is pincode par abhi delivery nahi hai. Aapka current delivery address selected hai.",
     change_contact: "Change",
     add_gstin: "GSTIN add karein",
     apply_coupon: "Coupon lagayein",
@@ -205,6 +217,44 @@ export const CHECKOUT_COPY = {
 } as const;
 
 export type CheckoutCopyKey = keyof typeof CHECKOUT_COPY.en;
+
+export function localizedTiming(lang: string, timing: string): string {
+  const text = timing.trim();
+  const minutes = text.match(/^(\d+)\s*(?:minutes?|min)$/i);
+  if (!minutes) return text;
+  if (lang === "hi") return `${minutes[1]} मिनट`;
+  if (lang === "hinglish") return `${minutes[1]} min`;
+  return text;
+}
+
+const LABEL_ALIASES: Record<string, "home" | "work" | "site" | "other"> = {
+  home: "home",
+  घर: "home",
+  work: "work",
+  काम: "work",
+  site: "site",
+  साइट: "site",
+  other: "other",
+  अन्य: "other",
+};
+
+export function storedAddressLabel(label: string): string {
+  const key = LABEL_ALIASES[label.trim().toLowerCase()] || LABEL_ALIASES[label.trim()];
+  if (key === "home") return "Home";
+  if (key === "work") return "Work";
+  if (key === "site") return "Site";
+  if (key === "other") return "Other";
+  return label.trim();
+}
+
+export function displayAddressLabel(lang: string, label: string): string {
+  const stored = storedAddressLabel(label);
+  if (stored === "Home") return checkoutText(lang, "label_home");
+  if (stored === "Work") return checkoutText(lang, "label_work");
+  if (stored === "Site") return checkoutText(lang, "label_site");
+  if (stored === "Other" || !stored) return checkoutText(lang, "label_other");
+  return stored;
+}
 
 export function checkoutText(lang: string, key: CheckoutCopyKey, vars?: Record<string, string | number>): string {
   const ui = lang === "hi" || lang === "hinglish" ? lang : "en";

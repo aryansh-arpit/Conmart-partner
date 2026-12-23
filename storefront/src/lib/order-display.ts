@@ -82,9 +82,10 @@ function addressLabelFor(customerId: number | null, addressLine: string, pincode
 
 export function labelText(lang: UiLang, label: string): string {
   const key = label.trim().toLowerCase();
-  if (key === "home") return t(lang, "label_home");
-  if (key === "site") return t(lang, "label_site");
-  if (key === "other") return t(lang, "label_other");
+  if (key === "home" || label.trim() === "घर") return t(lang, "label_home");
+  if (key === "work" || label.trim() === "काम") return t(lang, "label_work");
+  if (key === "site" || label.trim() === "साइट") return t(lang, "label_site");
+  if (key === "other" || label.trim() === "अन्य") return t(lang, "label_other");
   return label.trim();
 }
 

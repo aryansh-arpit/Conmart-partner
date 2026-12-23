@@ -315,7 +315,7 @@ export function openApiDocument() {
       "/me/profile": { patch: op("Update signed-in profile. Body { name?, email?, gstin? }. Returns { profile }. Auth required. Validation errors: HTTP 400 { error, code: VALIDATION, fieldErrors }.", { security: bearer, requestBody: { content: json } }) },
       "/me/addresses": {
         get: op("List saved addresses. Returns { addresses, max: 10 }. Auth required.", { security: bearer }),
-        post: op("Create a saved address. Body { label?, name, phone, address, area?, landmark?, pincode, lat?, lon?, isDefault? }. 201 { address }. First address becomes default. 11th returns 409 { error, code: ADDRESS_LIMIT }. Non-serviceable pincode may be saved with serviceable false. Auth required.", { security: bearer, requestBody: { content: json } }),
+        post: op("Create a saved address. Body { label?, name, phone, address, area?, landmark?, pincode, lat?, lon?, isDefault? }. label is stored in English: Home, Work, Site, or Other. 201 { address }. First address becomes default. 11th returns 409 { error, code: ADDRESS_LIMIT }. Non-serviceable pincode may be saved with serviceable false. Saving it does not make it the default, and checkout keeps the current serviceable address selected. Auth required.", { security: bearer, requestBody: { content: json } }),
       },
       "/me/addresses/{id}": {
         patch: op("Partial update of one saved address. Returns { address }. Another customer's id returns 404. Auth required.", { security: bearer, requestBody: { content: json } }),

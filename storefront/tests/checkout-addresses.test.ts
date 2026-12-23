@@ -132,6 +132,12 @@ test("nearest pincode uses stored centres and a missing cart pin is not a raw va
   assert.equal(found?.pincode, "226010");
   assert.equal(found?.pin.status, "ok");
   assert.equal(checkoutText("hinglish", "delivery_pending"), "Delivery charge: pincode chunne par dikhega");
+  const { localizedTiming, displayAddressLabel, storedAddressLabel } = await import("../src/lib/checkout-copy");
+  assert.equal(localizedTiming("hi", "45 minutes"), "45 मिनट");
+  assert.equal(localizedTiming("hinglish", "45 minutes"), "45 min");
+  assert.equal(displayAddressLabel("hi", "Home"), "घर");
+  assert.equal(displayAddressLabel("hi", "Work"), "काम");
+  assert.equal(storedAddressLabel("घर"), "Home");
   assert.equal(checkoutText("hinglish", "err_pincode"), "Sahi 6-digit pincode daalein");
   const cors = await (await import("../src/lib/v1/router")).handleV1(
     new Request("http://127.0.0.1/api/v1/health", { method: "OPTIONS", headers: { origin: "https://conmart-customer-app.onrender.com" } }),

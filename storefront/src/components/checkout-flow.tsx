@@ -4,7 +4,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 import { confirmRazorpay, placeOrder, applyCheckoutPin, resolveCurrentLocation, type RazorpayPayload } from "@/lib/actions/store";
-import { checkoutText, type CheckoutLang } from "@/lib/checkout-copy";
+import { checkoutText, displayAddressLabel, localizedTiming, storedAddressLabel, type CheckoutLang } from "@/lib/checkout-copy";
 import { formatInr } from "@/lib/money";
 import type { AddressDto } from "@/lib/saved-addresses";
 
@@ -49,8 +49,9 @@ export function CheckoutFlow({
   const router = useRouter();
   const [step, setStep] = useState<Step>("address");
   const [list, setList] = useState(addresses);
-  const [selected, setSelected] = useState<AddressDto | null>(addresses.find((row) => row.isDefault) || addresses[0] || null);
+  const [selected, setSelected] = useState<AddressDto | null>(addresses.find((row) => row.isDefault && row.serviceable) || addresses.find((row) => row.serviceable) || addresses[0] || null);
   const [editing, setEditing] = useState<AddressDto | null>(null);
+  const [savedNote, setSavedNote] = useState("");
   const [state, action, pending] = useActionState(placeOrder, { error: "" });
   const opened = useRef("");
   useEffect(() => {
@@ -70,7 +71,9 @@ export function CheckoutFlow({
       {step === "address" ? (
         <AddressSheet
           copy={copy}
+          lang={lang}
           deliveryTiming={deliveryTiming}
+          note={savedNote}
           addresses={list}
           onAdd={() => {
             setEditing(null);
@@ -81,6 +84,7 @@ export function CheckoutFlow({
             setStep("add");
           }}
           onPick={async (address) => {
+            setSavedNote("");
             setSelected(address);
             await applyCheckoutPin(address.pincode);
             router.refresh();
@@ -91,12 +95,19 @@ export function CheckoutFlow({
       {step === "add" ? (
         <AddAddressForm
           copy={copy}
+          lang={lang}
           profile={profile}
           headerPin={headerPin}
           editing={editing}
           onCancel={() => setStep(list.length ? "address" : "add")}
           onSaved={async (address) => {
             setList((current) => [address, ...current.filter((row) => row.id !== address.id)]);
+            if (!address.serviceable) {
+              setSavedNote(copy("saved_not_serviceable"));
+              setStep("address");
+              return;
+            }
+            setSavedNote("");
             setSelected(address);
             await applyCheckoutPin(address.pincode);
             router.refresh();
@@ -138,14 +149,18 @@ function labelIcon(label: string) {
 
 function AddressSheet({
   copy,
+  lang,
   deliveryTiming,
+  note,
   addresses,
   onAdd,
   onEdit,
   onPick,
 }: {
   copy: (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => string;
+  lang: string;
   deliveryTiming: string;
+  note: string;
   addresses: AddressDto[];
   onAdd: () => void;
   onEdit: (address: AddressDto) => void;
@@ -157,7 +172,8 @@ function AddressSheet({
         <a href="/cart" aria-label="Back to cart" className="grid h-10 w-10 place-items-center rounded-full text-xl text-ink">←</a>
         <h2 className="text-xl font-medium">{copy("select_address")}</h2>
       </div>
-      {deliveryTiming ? <p className="text-sm font-medium text-navy" data-testid="address-delivery-time">{deliveryTiming}</p> : null}
+      {deliveryTiming ? <p className="text-sm font-medium text-navy" data-testid="address-delivery-time">{localizedTiming(lang, deliveryTiming)}</p> : null}
+      {note ? <p className="text-sm text-navy" data-testid="saved-address-note">{note}</p> : null}
       <button type="button" data-testid="add-address" onClick={onAdd} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-3 text-left">
         <span className="grid h-9 w-9 place-items-center rounded-full bg-paper text-lg text-navy">+</span>
         <span className="text-sm font-medium text-navy">{copy("add_new_address")}</span>
@@ -169,7 +185,7 @@ function AddressSheet({
             {labelIcon(address.label)}
           </span>
           <button type="button" data-testid="saved-address" onClick={() => onPick(address)} className="min-w-0 flex-1 text-left">
-            <p className="text-sm font-medium">{address.label || copy("label_other")}</p>
+            <p className="text-sm font-medium">{displayAddressLabel(lang, address.label)}</p>
             <p className="text-sm leading-5 text-steel">{address.address}</p>
             <p className="text-sm leading-5 text-steel">{[address.area, address.landmark].filter(Boolean).join(", ")}</p>
             <p className="text-sm leading-5 text-steel">{address.pincode}{address.cityName ? `, ${address.cityName}` : ""}</p>
@@ -186,6 +202,7 @@ function AddressSheet({
 
 function AddAddressForm({
   copy,
+  lang,
   profile,
   headerPin,
   editing,
@@ -193,13 +210,14 @@ function AddAddressForm({
   onSaved,
 }: {
   copy: (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => string;
+  lang: string;
   profile: { name: string; phone: string };
   headerPin: string;
   editing: AddressDto | null;
   onCancel: () => void;
   onSaved: (address: AddressDto) => void | Promise<void>;
 }) {
-  const [label, setLabel] = useState(editing?.label || "Home");
+  const [label, setLabel] = useState(storedAddressLabel(editing?.label || "Home") || "Home");
   const [address, setAddress] = useState(editing?.address || "");
   const [landmark, setLandmark] = useState(editing?.landmark || "");
   const [pincode, setPincode] = useState(editing?.pincode || headerPin);
@@ -231,7 +249,7 @@ function AddAddressForm({
     const body = (await response.json()) as { data?: { status?: string; cityName?: string; timing?: string; code?: string } };
     const pin = body.data;
     if (pin?.status === "ok") {
-      setPinNote(copy("pincode_ok", { pin: next, city: pin.cityName || "", timing: pin.timing || "" }));
+      setPinNote(copy("pincode_ok", { pin: next, city: pin.cityName || "", timing: localizedTiming(lang, pin.timing || "") }));
       clearFieldError("pincode");
     } else if (pin?.status === "soon") {
       setPinNote("");
@@ -374,8 +392,8 @@ function AddAddressForm({
         <input value={landmark} onChange={(event) => setLandmark(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
       </label>
       <div className="flex gap-2">
-        {[copy("label_home"), copy("label_site"), copy("label_other")].map((item) => (
-          <button key={item} type="button" onClick={() => setLabel(item)} className={`h-10 rounded-full border px-3 text-sm ${label === item ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>{item}</button>
+        {(["Home", "Work", "Site", "Other"] as const).map((item) => (
+          <button key={item} type="button" onClick={() => setLabel(item)} className={`h-10 rounded-full border px-3 text-sm ${label === item ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>{displayAddressLabel(lang, item)}</button>
         ))}
       </div>
       <p className="text-sm text-steel">
@@ -384,9 +402,15 @@ function AddAddressForm({
       </p>
       {contactOpen ? (
         <div className="space-y-2">
-          <input ref={nameRef} value={name} onChange={(event) => { setName(event.target.value); clearFieldError("name"); }} className="h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line px-3" />
+          <label className="block text-sm font-medium">
+            {copy("field_name")}
+            <input ref={nameRef} value={name} onChange={(event) => { setName(event.target.value); clearFieldError("name"); }} className="mt-1 h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line px-3 font-normal" />
+          </label>
           {fieldErrors.name ? <p className="text-sm text-bad">{fieldErrors.name}</p> : null}
-          <input ref={phoneRef} value={phone} onChange={(event) => { setPhone(event.target.value); clearFieldError("phone"); }} className="h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line px-3" />
+          <label className="block text-sm font-medium">
+            {copy("field_phone")}
+            <input ref={phoneRef} value={phone} onChange={(event) => { setPhone(event.target.value); clearFieldError("phone"); }} className="mt-1 h-11 w-full scroll-mt-28 scroll-mb-36 rounded-xl border border-line px-3 font-normal" />
+          </label>
           {fieldErrors.phone ? <p className="text-sm text-bad">{fieldErrors.phone}</p> : null}
         </div>
       ) : null}
@@ -445,7 +469,7 @@ function PlaceOrderStep({
       .then((body: { data?: { status?: string; cityName?: string; timing?: string } }) => {
         if (cancel) return;
         const pin = body.data;
-        if (pin?.status === "ok") setLivePin(checkoutText(lang, "pincode_ok", { pin: address.pincode, city: pin.cityName || address.cityName || "", timing: pin.timing || "" }));
+        if (pin?.status === "ok") setLivePin(checkoutText(lang, "pincode_ok", { pin: address.pincode, city: pin.cityName || address.cityName || "", timing: localizedTiming(lang, pin.timing || "") }));
         else if (pin?.status === "soon") setLivePin(checkoutText(lang, "pincode_soon", { city: pin.cityName || "" }));
         else setLivePin(checkoutText(lang, "pincode_no", { pin: address.pincode }));
       })
@@ -473,7 +497,7 @@ function PlaceOrderStep({
       <div className="rounded-2xl border border-line bg-white p-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="text-sm font-medium">{copy("deliver_to")} · {address.label || copy("label_other")}</p>
+            <p className="text-sm font-medium">{copy("deliver_to")} · {displayAddressLabel(lang, address.label)}</p>
             <p className="text-sm text-steel">{address.address}{address.landmark ? `, ${address.landmark}` : ""}</p>
             <p className="text-sm text-steel">{address.pincode}{address.cityName ? ` · ${address.cityName}` : ""}</p>
           </div>

@@ -2,9 +2,9 @@ import { CheckoutFlow } from "@/components/checkout-flow";
 import { CheckoutSignals } from "@/components/commerce-events";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { CustomerLogin } from "@/components/customer-login";
-import { razorpayEnabled } from "@/lib/auth";
+import { razorpayEnabled, readCheckoutLang } from "@/lib/auth";
 import { prepareCheckout } from "@/lib/checkout";
-import { checkoutText } from "@/lib/checkout-copy";
+import { checkoutText, localizedTiming } from "@/lib/checkout-copy";
 import { getSqlite } from "@/lib/db";
 import { paymentFlags } from "@/lib/phase23-read";
 import { t } from "@/lib/i18n";
@@ -29,7 +29,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const next = `/checkout${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`;
   const valuePaise = preview.ok ? preview.quote.totalPaise : shop.lines.reduce((sum, line) => sum + line.unitPaise * line.qty, 0);
   const checkoutItems = shop.lines.map((line) => ({ id: String(line.productId), name: line.name, quantity: line.qty, pricePaise: line.unitPaise }));
-  const lang = shop.lang === "hi" ? "hi" : "en";
+  const lang = await readCheckoutLang();
   if (!shop.customer) {
     return (
       <div className="mx-auto max-w-md space-y-3">
@@ -41,7 +41,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     );
   }
   const pinMessage = preview.ok
-    ? checkoutText(lang, "pincode_ok", { pin: preview.pin.code, city: preview.pin.cityName, timing: preview.pin.timing })
+    ? checkoutText(lang, "pincode_ok", { pin: preview.pin.code, city: preview.pin.cityName, timing: localizedTiming(lang, preview.pin.timing) })
     : preview.error;
   return (
     <div className="mx-auto max-w-lg space-y-4">
@@ -78,7 +78,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         closedMessage={ORDERS_CLOSED_MESSAGE}
         bill={preview.ok ? { subtotalPaise: preview.quote.subtotalPaise, deliveryPaise: preview.quote.deliveryPaise, discountPaise: preview.quote.discountPaise, totalPaise: preview.quote.totalPaise, taxPaise: preview.quote.taxPaise } : null}
         pinMessage={pinMessage}
-        deliveryTiming={preview.ok ? preview.pin.timing : ""}
+        deliveryTiming={preview.ok ? localizedTiming(lang, preview.pin.timing) : ""}
       />
     </div>
   );

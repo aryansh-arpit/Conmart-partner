@@ -12,6 +12,7 @@ export const ASSIGN_ERROR_CODES = [
   "ORDER_NOT_FOUND",
   "ORDER_ALREADY_ASSIGNED",
   "ASSIGN_FAILED",
+  "RIDER_REQUIRED",
 ] as const;
 
 export type AssignErrorCode = (typeof ASSIGN_ERROR_CODES)[number];
@@ -106,6 +107,11 @@ export function assignErrorMessages(code: AssignErrorCode, details: AssignErrorD
       en: "Could not assign that rider.",
       hi: "यह राइडर असाइन नहीं हो सका।",
       hinglish: "Yeh rider assign nahi ho saka.",
+    },
+    RIDER_REQUIRED: {
+      en: "Assign a rider first.",
+      hi: "पहले राइडर असाइन करें।",
+      hinglish: "Pehle rider assign karein.",
     },
   };
   return table[code];

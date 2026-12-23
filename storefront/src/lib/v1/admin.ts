@@ -18,6 +18,7 @@ import { audit } from "../notify";
 import { scheduleOrderStatusPush } from "../push";
 import { dispatchAfterConfirm } from "../confirm-dispatch";
 import { assignErrorMessage, assignErrorMessages, isAssignErrorCode, type AssignErrorCode } from "../assign-errors";
+import { riderRequiredBlock } from "../rider-required";
 import { asCheckoutLang } from "../checkout-validate";
 import { ORDER_STATUSES, type OrderStatus, allowedTargets } from "../permissions";
 import { cashInHand } from "../phase23";
@@ -202,7 +203,7 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (method === "GET" && head === "reports" && parts.length === 1) return reports(user, url);
   if (head === "orders" && parts.length === 1 && method === "GET") return orderList(user, url);
   if (head === "orders" && parts.length === 2 && method === "GET") return orderDetail(user, positiveId(parts[1]));
-  if (head === "orders" && parts[2] === "status" && method === "PATCH") return orderStatus(user, positiveId(parts[1]), await readJson(request));
+  if (head === "orders" && parts[2] === "status" && method === "PATCH") return orderStatus(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "assign" && method === "POST") return orderAssign(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
@@ -426,7 +427,7 @@ function orderDetail(user: AdminPrincipal, id: number) {
   });
 }
 
-async function orderStatus(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
+async function orderStatus(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
   const gate = guard(user, "orders.update");
   if (isResponse(gate)) return gate;
   if (!id) return fail("invalid", "Order id is required.", 400);
@@ -440,6 +441,13 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
   if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
   if (!allowedTargets(order.status as OrderStatus, gate.role).includes(status)) {
     return fail("conflict", "That status change is not allowed.", 409);
+  }
+  const riderGate = riderRequiredBlock(id, status);
+  if (!riderGate.ok) {
+    const lang = adminLang(request);
+    const messages = riderGate.messages;
+    console.error("order status blocked", { orderId: id, status, code: "RIDER_REQUIRED" });
+    return NextResponse.json({ ok: false, error: { code: "RIDER_REQUIRED", message: messages[lang], messages, details: {} } }, { status: 409 });
   }
   const note = String(body.note || body.reason || body.cancelReason || "").slice(0, 300);
   if (status === "cancelled") {

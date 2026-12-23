@@ -5,7 +5,8 @@ import { eq } from "drizzle-orm";
 import { refundOrder, setOrderStatus } from "@/lib/actions/admin";
 import { assignOrderRider, saveOrderAddress, saveOrderNote } from "@/lib/actions/admin-phase1";
 import { listDeliveryRiders, orderTimeline } from "@/lib/admin-phase1";
-import { requireStaff } from "@/lib/auth";
+import { readCheckoutLang, requireStaff } from "@/lib/auth";
+import { orderHasAssignedRider, riderRequiredMessage, statusRequiresRider } from "@/lib/rider-required";
 import { getDb, getSqlite } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
 import { formatInr, formatWhen } from "@/lib/money";
@@ -24,7 +25,10 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const riders = listDeliveryRiders(order.cityId);
   const city = getSqlite().prepare("SELECT name FROM cities WHERE id = ?").get(order.cityId) as { name: string };
   const delivery = getSqlite().prepare(`SELECT r.name as name, o.delivery_status as deliveryStatus FROM orders o LEFT JOIN riders r ON r.id = o.delivery_rider_id WHERE o.id = ?`).get(order.id) as { name: string | null; deliveryStatus: string };
+  const lang = await readCheckoutLang();
+  const riderAssigned = orderHasAssignedRider(order.id);
   const targets = allowedTargets(order.status as OrderStatus, user.role).filter((status) => status !== "cancelled");
+  const riderHint = riderRequiredMessage(lang);
   const whatsapp = getSetting("whatsapp");
   const text = encodeURIComponent(`Conmart order ${order.number} is ${order.status.replaceAll("_", " ")}. ${order.guestName}, ${order.addressLine} ${order.pincode}.`);
   return (
@@ -66,12 +70,27 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         ))}
       </ul>
       {targets.length && can(user.role, "orders.update") ? (
-        <form action={setOrderStatus} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">
-          <input type="hidden" name="id" value={order.id} />
-          <select name="status" className="h-11 rounded-lg border border-line px-2 text-base">{targets.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
-          <input name="note" placeholder="Note" className="h-11 min-w-40 flex-1 rounded-lg border border-line px-3 text-base" />
-          <button className="h-11 rounded-lg bg-amber px-3 font-semibold text-navy">Update status</button>
-        </form>
+        <div className="space-y-2 rounded-2xl border border-line bg-white p-3">
+          <div className="flex flex-wrap gap-2">
+            {targets.map((status) => {
+              const blocked = !riderAssigned && statusRequiresRider(status);
+              return (
+                <form key={status} action={setOrderStatus}>
+                  <input type="hidden" name="id" value={order.id} />
+                  <input type="hidden" name="status" value={status} />
+                  <button
+                    className={`h-11 rounded-lg px-3 text-sm font-semibold ${blocked ? "cursor-not-allowed bg-neutral-200 text-steel" : "bg-amber text-navy"}`}
+                    disabled={blocked}
+                    title={blocked ? riderHint : undefined}
+                  >
+                    {status.replaceAll("_", " ")}
+                  </button>
+                </form>
+              );
+            })}
+          </div>
+          {!riderAssigned && targets.some((status) => statusRequiresRider(status)) ? <p className="text-sm text-steel">{riderHint}</p> : null}
+        </div>
       ) : null}
       {can(user.role, "orders.assign") ? (
         <form action={assignOrderRider} className="flex flex-wrap gap-2">

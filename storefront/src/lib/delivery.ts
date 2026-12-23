@@ -3,6 +3,7 @@ import { otpDevMode } from "./auth";
 import { getSqlite, nowIso } from "./db";
 import { fillOrderDrop } from "./drop-point";
 import { assignFailure, type AssignFailure } from "./assign-errors";
+import { riderRequiredBlock, riderRequiredMessage } from "./rider-required";
 import { canCarry, haversineKm, isVehicle, nearestFreeRider, orderCementBags, requiredVehicleForLoad, saveOrderPlan } from "./fleet";
 import { rankAutoAssign } from "./phase23";
 import { cityEtaProfile, travelMinutes } from "./travel-eta";
@@ -495,6 +496,8 @@ export function transitionDelivery(
   if (!order) return { ok: false, error: "Order not found." };
   if (order.status === "cancelled") return cancelledOrder();
   if (order.riderId !== riderId) return { ok: false, error: "This order is not assigned to you." };
+  const riderGate = riderRequiredBlock(orderId, next);
+  if (!riderGate.ok) return { ok: false, error: riderRequiredMessage("en") };
   const allowed = RIDER_NEXT[order.deliveryStatus] || [];
   if (!allowed.includes(next)) return { ok: false, error: "That status change is not available." };
   const reason = (input.reason || "").trim().slice(0, 300);

@@ -345,6 +345,9 @@ export function openApiDocument() {
       "/rider/auth": { post: op("Rider phone + PIN. Returns a bearer token and sets a cookie. Dev mode can request an OTP with intent=otp.", { requestBody: { content: json } }) },
       "/rider/me": { get: op("Rider profile, including cityName and test (true when the rider is flagged for sandbox orders).", { security: bearer }) },
       "/rider/logout": { post: op("Revoke the rider session", { security: bearer }) },
+      "/admin/orders/{id}/status": {
+        patch: op("Change order status. Auth: admin Bearer. Moving to out_for_delivery, dispatched, picked_up, or delivered requires an assigned rider and otherwise returns HTTP 409 { ok:false, error:{ code: RIDER_REQUIRED, message, messages:{en,hi,hinglish}, details:{} } }. message follows X-Conmart-Lang. Warehouse ops dispatch with a named driver is own-vehicle fulfilment and is not this endpoint.", { security: bearer, requestBody: { content: json } }),
+      },
       "/admin/alerts": {
         get: op(
           "Staff alerts for the mobile app. Auth: existing admin Bearer login. Query sinceId and since (cursor). First call omits the cursor and returns currently waiting orders with bootstrap true so the client does not hoot. Each alert keeps id, orderId, orderNumber, city, citySlug, createdAt, isTest, active, itemCount, status, and adds kind (new_order|unassigned), reason (no_fitting_vehicle|no_rider_online|all_riders_busy or empty), ringAt, and ringEveryMinutes. Desk/admin scope counts status=placed orders and confirmed or packing orders with no rider assigned. Unassigned confirmed orders stay active until a rider is assigned or the order is cancelled or delivered. Also serverTime and cursor { sinceId, since }. Cheap to poll every 5 s. Cache-Control no-store. Scope follows the staff store/city; a store-scoped account never sees another city. Pressing stop on a device silences only that device. No customer phone or address.",

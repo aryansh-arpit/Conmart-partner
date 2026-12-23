@@ -698,6 +698,9 @@ export function dispatchOrders(
         consumeForOrder(order.id, picked, actor.staffId, number);
         sqlite.prepare(`UPDATE ops_fulfilments SET status = 'dispatched', dispatch_id = ?, updated_at = ? WHERE id = ?`).run(dispatchId, stamp, f.id);
         confirmIfPlaced(order, `Warehouse ne order liya (${number})`, actorLabel, stamp);
+        // Warehouse dispatch is own-vehicle fulfilment: driver name, phone, and optional vehicle
+        // are recorded on ops_dispatches. That named driver is the assigned carrier, so this
+        // path may move the order to out_for_delivery without a Conmart delivery_rider_id.
         if (order.status === "confirmed") {
           sqlite.prepare(`UPDATE orders SET status = 'out_for_delivery', updated_at = ? WHERE id = ? AND status = 'confirmed'`).run(stamp, order.id);
           orderEvent(order.id, "out_for_delivery", `Dispatch ${number}: ${driverName}${vehicleNo ? ` · ${vehicleNo}` : ""}`, actorLabel, stamp);

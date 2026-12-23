@@ -13,6 +13,23 @@ import type { SuggestCategory, SuggestProduct } from "@/lib/search-suggest";
 
 type Payload = { categories: SuggestCategory[]; products: SuggestProduct[] };
 
+function FilterIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden className="fill-none stroke-current stroke-[1.8]">
+      <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden className="fill-none stroke-current stroke-[1.8]">
+      <circle cx="11" cy="11" r="6.2" />
+      <path d="M16 16.2 20 20.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 const WORDS = ["cement", "tiles", "wires", "TMT bars", "paint", "pipes", "plywood", "switches", "sand", "bricks"];
 
 function cardsFromSuggest(products: SuggestProduct[]): ListingCard[] {
@@ -234,8 +251,8 @@ export function LiveSearch({ compact, citySlug, onOpenChange }: { compact?: bool
           <button type="button" aria-label="Clear search" className="grid h-11 w-11 place-items-center text-xl text-steel" onPointerDown={keepSearchFocus} onClick={() => { setValue(""); setOpen(false); inputRef.current?.focus(); }}>
             ×
           </button>
-        ) : compact && !pinned ? <a href="/search" aria-label="Filter" className="grid h-11 w-11 place-items-center text-steel">☰</a> : null}
-        {pinned ? null : <button aria-label="Search" className="grid h-11 w-11 place-items-center text-steel">⌕</button>}
+        ) : compact && !pinned ? <a href="/search" aria-label="Filter" className="grid h-11 w-11 place-items-center text-steel"><FilterIcon /></a> : null}
+        {pinned ? null : <button aria-label="Search" className="grid h-11 w-11 place-items-center text-steel"><SearchIcon /></button>}
       </form>
       {showMobileResults ? (
         <div id={listId} role="listbox" data-mobile-search-results="global" className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto bg-paper px-3 pb-6 pt-2" style={{ top: "calc(52px + env(safe-area-inset-top, 0px))" }}>

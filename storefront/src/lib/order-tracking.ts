@@ -1,5 +1,5 @@
 import { getSqlite } from "./db";
-import { arrivingText, loadOrderCard, orderStillArriving, orderTiming, shortTiming } from "./order-display";
+import { arrivingText, loadOrderCard, orderStillArriving, orderTiming, overdueEtaText, shortTiming } from "./order-display";
 import { normalizePhone } from "./phone";
 import type { UiLang } from "./i18n";
 import { t } from "./i18n";
@@ -21,6 +21,8 @@ export type TrackRider = {
   call: boolean;
 };
 
+export type EtaState = "on_time" | "overdue" | "none";
+
 export type LiveOrderCard = {
   id: number;
   number: string;
@@ -29,6 +31,7 @@ export type LiveOrderCard = {
   step: CustomerStepKey | "cancelled";
   statusLabel: string;
   etaMinutes: number | null;
+  etaState: EtaState;
   etaText: string;
   itemCount: number;
   totalPaise: number;
@@ -46,6 +49,7 @@ export type CustomerTrackDetail = {
   statusLabel: string;
   cancelled: boolean;
   etaMinutes: number | null;
+  etaState: EtaState;
   etaText: string;
   itemCount: number;
   totalPaise: number;
@@ -83,6 +87,7 @@ type OrderRow = {
   riderId: number | null;
   createdAt: string;
   updatedAt: string;
+  confirmedAt: string | null;
 };
 
 type EventRow = { status: string; at: string };
@@ -93,7 +98,8 @@ const ORDER_SQL = `SELECT o.id, o.number, o.status, COALESCE(o.delivery_status, 
        o.customer_id as customerId, COALESCE(o.guest_phone, '') as guestPhone, COALESCE(c.phone, '') as customerPhone,
        o.payment_method as paymentMethod, o.total_paise as totalPaise, o.address_line as addressLine, COALESCE(o.area, '') as area,
        COALESCE(o.landmark, '') as landmark, o.pincode, o.city_id as cityId, COALESCE(ci.name, '') as cityName,
-       o.eta_minutes as etaMinutes, o.delivery_rider_id as riderId, o.created_at as createdAt, o.updated_at as updatedAt
+       o.eta_minutes as etaMinutes, o.delivery_rider_id as riderId, o.created_at as createdAt, o.updated_at as updatedAt,
+       (SELECT e.created_at FROM order_events e WHERE e.order_id = o.id AND e.status = 'confirmed' ORDER BY e.id LIMIT 1) as confirmedAt
   FROM orders o
   LEFT JOIN customers c ON c.id = o.customer_id
   LEFT JOIN cities ci ON ci.id = o.city_id`;
@@ -105,11 +111,21 @@ export function isActiveCustomerOrder(status: string, deliveryStatus = ""): bool
 export function customerStepKey(status: string, deliveryStatus = ""): CustomerStepKey | "cancelled" {
   const orderStatus = status.trim().toLowerCase();
   const delivery = deliveryStatus.trim().toUpperCase();
-  if (orderStatus === "cancelled") return "cancelled";
+  if (orderStatus === "cancelled" || delivery === "CANCELLED") return "cancelled";
   if (orderStatus === "delivered" || delivery === "DELIVERED") return "delivered";
   if (orderStatus === "out_for_delivery" || delivery === "OUT_FOR_DELIVERY") return "out_for_delivery";
-  if (orderStatus === "packing" || delivery === "PICKED_UP" || delivery === "AT_WAREHOUSE") return "packed";
-  if (orderStatus === "confirmed" || delivery === "ASSIGNED" || delivery === "ACCEPTED") return "confirmed";
+  if (
+    orderStatus === "packing" ||
+    orderStatus === "packed" ||
+    orderStatus === "dispatched" ||
+    orderStatus === "picked_up" ||
+    delivery === "PICKED_UP" ||
+    delivery === "AT_WAREHOUSE" ||
+    delivery === "ACCEPTED"
+  ) {
+    return "packed";
+  }
+  if (orderStatus === "confirmed" || delivery === "ASSIGNED") return "confirmed";
   return "placed";
 }
 
@@ -160,7 +176,7 @@ export function buildTimelineSteps(
   const stamps: Record<CustomerStepKey, string | null> = {
     placed: eventTime(events, ["placed", "quote"]) || placedAt,
     confirmed: eventTime(events, ["confirmed"]),
-    packed: eventTime(events, ["packing", "packed", "AT_WAREHOUSE", "PICKED_UP"]),
+    packed: eventTime(events, ["packing", "packed", "dispatched", "picked_up", "AT_WAREHOUSE", "ACCEPTED", "PICKED_UP"]),
     out_for_delivery: eventTime(events, ["out_for_delivery", "OUT_FOR_DELIVERY"]),
     delivered: eventTime(events, ["delivered", "DELIVERED"]),
   };
@@ -185,18 +201,36 @@ export function statusChipLabel(lang: UiLang, status: string, deliveryStatus = "
   return stepLabel(lang, customerStepKey(status, deliveryStatus));
 }
 
-function etaFor(order: OrderRow, lang: UiLang = "en"): { etaMinutes: number | null; etaText: string } {
-  if (!isActiveCustomerOrder(order.status, order.deliveryStatus)) return { etaMinutes: null, etaText: "" };
-  if (order.etaMinutes && order.etaMinutes > 0) {
-    return { etaMinutes: order.etaMinutes, etaText: arrivingText(lang, `${order.etaMinutes} min`) };
-  }
-  const timing = orderTiming(order.pincode, order.cityId);
+export function pincodeEtaMinutes(pincode: string, cityId: number): number | null {
+  const timing = orderTiming(pincode, cityId);
   const short = shortTiming(timing);
-  if (short && /^\d/.test(short)) {
-    const minutes = Number(short.match(/^(\d+)/)?.[1] || 0) || null;
-    return { etaMinutes: minutes, etaText: arrivingText(lang, short) };
-  }
-  return { etaMinutes: null, etaText: timing };
+  if (short && /^\d/.test(short)) return Number(short.match(/^(\d+)/)?.[1] || 0) || null;
+  const hours = timing.match(/(\d+)\s*hours?(?:\s+(\d+)\s*minutes?)?/i);
+  if (hours) return Number(hours[1]) * 60 + Number(hours[2] || 0);
+  return null;
+}
+
+export function computeEtaState(
+  order: { status: string; deliveryStatus: string; createdAt: string; confirmedAt?: string | null; pincode: string; cityId: number },
+  now = Date.now(),
+): { etaMinutes: number | null; etaState: EtaState; dueAt: number | null } {
+  if (!isActiveCustomerOrder(order.status, order.deliveryStatus)) return { etaMinutes: null, etaState: "none", dueAt: null };
+  const minutes = pincodeEtaMinutes(order.pincode, order.cityId);
+  if (!minutes) return { etaMinutes: null, etaState: "none", dueAt: null };
+  const startIso = (order.confirmedAt || "").trim() || order.createdAt;
+  const start = Date.parse(startIso);
+  if (!Number.isFinite(start)) return { etaMinutes: null, etaState: "none", dueAt: null };
+  const dueAt = start + minutes * 60_000;
+  const remaining = Math.max(0, Math.ceil((dueAt - now) / 60_000));
+  if (remaining <= 0) return { etaMinutes: null, etaState: "overdue", dueAt };
+  return { etaMinutes: remaining, etaState: "on_time", dueAt };
+}
+
+function etaFor(order: OrderRow, lang: UiLang = "en"): { etaMinutes: number | null; etaState: EtaState; etaText: string } {
+  const computed = computeEtaState(order);
+  if (computed.etaState === "none") return { etaMinutes: null, etaState: "none", etaText: "" };
+  if (computed.etaState === "overdue") return { etaMinutes: null, etaState: "overdue", etaText: overdueEtaText(lang) };
+  return { etaMinutes: computed.etaMinutes, etaState: "on_time", etaText: arrivingText(lang, `${computed.etaMinutes} min`) };
 }
 
 function riderFor(order: OrderRow, allowCall: boolean): TrackRider | null {
@@ -248,6 +282,7 @@ export function toLiveOrderCard(order: OrderRow, lang: UiLang = "en"): LiveOrder
     step: customerStepKey(order.status, order.deliveryStatus),
     statusLabel: statusChipLabel(lang, order.status, order.deliveryStatus),
     etaMinutes: eta.etaMinutes,
+    etaState: eta.etaState,
     etaText: eta.etaText,
     itemCount,
     totalPaise: order.totalPaise,
@@ -282,8 +317,9 @@ export function customerTrackDetail(
     deliveryStatus: order.deliveryStatus,
     step: customerStepKey(order.status, order.deliveryStatus),
     statusLabel: statusChipLabel(lang, order.status, order.deliveryStatus),
-    cancelled: order.status.trim().toLowerCase() === "cancelled",
+    cancelled: order.status.trim().toLowerCase() === "cancelled" || order.deliveryStatus.trim().toUpperCase() === "CANCELLED",
     etaMinutes: eta.etaMinutes,
+    etaState: eta.etaState,
     etaText: eta.etaText,
     itemCount,
     totalPaise: order.totalPaise,
@@ -337,12 +373,13 @@ export function chatOrderStatusReply(customerId: number, lang: UiLang = "en"): {
   }
   const first = active[0];
   const eta = first.etaText ? ` ${first.etaText}.` : "";
+  const late = first.etaState === "overdue" ? (lang === "hi" ? " डिलीवरी में देरी है।" : lang === "hinglish" ? " Delivery late hai." : " The delivery is running late.") : "";
   const more = active.length > 1 ? (lang === "hi" ? ` और ${active.length - 1} चालू ऑर्डर हैं।` : lang === "hinglish" ? ` Aur ${active.length - 1} live order hain.` : ` ${active.length - 1} more live order${active.length === 2 ? "" : "s"}.`) : "";
   const reply =
     lang === "hi"
-      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${more} Track Order खोलकर टाइमलाइन देखें।`
+      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${late}${more} हेडर के घड़ी आइकन, नीचे Track टैब, या /track से टाइमलाइन देखें।`
       : lang === "hinglish"
-        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${more} Track Order kholkar timeline dekho.`
-        : `Order ${first.number} is ${first.statusLabel}.${eta}${more} Open Track Order to see the timeline.`;
+        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${late}${more} Header clock icon, bottom Track tab, ya /track se timeline dekho.`
+        : `Order ${first.number} is ${first.statusLabel}.${eta}${late}${more} Use the header clock icon, the Track tab, or /track to see the timeline.`;
   return { reply, href: first.trackPath };
 }

@@ -2,6 +2,7 @@ import { getSqlite, nowIso } from "./db";
 import { setStoreInventory } from "./admin-stock";
 import { returnStock } from "./checkout";
 import { assignRider, closePendingRiderOffers } from "./delivery";
+import { syncFromCommerce } from "./order-status-sync";
 import { scheduleRiderHooterStop, scheduleStaffHooterStop } from "./fcm-hooter";
 import { istDay, parseRupees, startOfIstDay } from "./money";
 import { opsAfterOrderCancelled } from "./ops/reservations";
@@ -11,7 +12,7 @@ import { uniqueSlug } from "./slug";
 import { importCatalogRows } from "./tabular";
 
 export const LOW_STOCK_QTY = 5;
-export const ORDER_TABS = ["all", "placed", "confirmed", "packing", "out_for_delivery", "delivered", "cancelled"] as const;
+export const ORDER_TABS = ["all", "placed", "confirmed", "packing", "dispatched", "out_for_delivery", "delivered", "cancelled"] as const;
 export type OrderTab = (typeof ORDER_TABS)[number];
 
 export function addIstDays(day: string, amount: number): string {
@@ -664,7 +665,8 @@ const TAB_SQL: Record<OrderTab, string> = {
   all: "1",
   placed: "o.status = 'placed'",
   confirmed: "o.status = 'confirmed' AND COALESCE(f.status, '') NOT IN ('picking', 'picked', 'packed')",
-  packing: "(o.status = 'packing' OR (o.status = 'confirmed' AND COALESCE(f.status, '') IN ('picking', 'picked', 'packed')))",
+  packing: "(o.status IN ('packing', 'packed') OR (o.status = 'confirmed' AND COALESCE(f.status, '') IN ('picking', 'picked', 'packed')))",
+  dispatched: "o.status IN ('dispatched', 'picked_up')",
   out_for_delivery: "o.status = 'out_for_delivery'",
   delivered: "o.status = 'delivered'",
   cancelled: "o.status = 'cancelled'",
@@ -731,7 +733,8 @@ export function orderCounts(query: OrderListQuery) {
       `SELECT COUNT(*) as allCount,
         SUM(CASE WHEN o.status = 'placed' THEN 1 ELSE 0 END) as placed,
         SUM(CASE WHEN o.status = 'confirmed' AND COALESCE(f.status, '') NOT IN ('picking', 'picked', 'packed') THEN 1 ELSE 0 END) as confirmed,
-        SUM(CASE WHEN o.status = 'packing' OR (o.status = 'confirmed' AND COALESCE(f.status, '') IN ('picking', 'picked', 'packed')) THEN 1 ELSE 0 END) as packing,
+        SUM(CASE WHEN o.status IN ('packing', 'packed') OR (o.status = 'confirmed' AND COALESCE(f.status, '') IN ('picking', 'picked', 'packed')) THEN 1 ELSE 0 END) as packing,
+        SUM(CASE WHEN o.status IN ('dispatched', 'picked_up') THEN 1 ELSE 0 END) as dispatched,
         SUM(CASE WHEN o.status = 'out_for_delivery' THEN 1 ELSE 0 END) as out_for_delivery,
         SUM(CASE WHEN o.status = 'delivered' THEN 1 ELSE 0 END) as delivered,
         SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled
@@ -743,6 +746,7 @@ export function orderCounts(query: OrderListQuery) {
     placed: row.placed || 0,
     confirmed: row.confirmed || 0,
     packing: row.packing || 0,
+    dispatched: row.dispatched || 0,
     out_for_delivery: row.out_for_delivery || 0,
     delivered: row.delivered || 0,
     cancelled: row.cancelled || 0,
@@ -851,7 +855,7 @@ export function loadDashboard(input: { preset: string; from: string; to: string;
   const params = { start: bounds.start.toISOString(), end: bounds.end.toISOString(), city: input.cityId, store: input.storeId, low: LOW_STOCK_QTY };
   const openOrders = (
     sqlite
-      .prepare(`SELECT COUNT(*) as n FROM orders o WHERE o.status IN ('placed', 'confirmed', 'packing', 'out_for_delivery') AND COALESCE(o.is_test, 0) = 0 ${scope}`)
+      .prepare(`SELECT COUNT(*) as n FROM orders o WHERE o.status IN ('placed', 'confirmed', 'packing', 'packed', 'dispatched', 'picked_up', 'out_for_delivery') AND COALESCE(o.is_test, 0) = 0 ${scope}`)
       .get(params) as { n: number }
   ).n;
   const stock = sqlite
@@ -951,6 +955,7 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
       if (updated.changes !== 1) return { ok: false as const, error: "That order changed. Refresh and try again." };
       closePendingRiderOffers(orderId, now);
       sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'cancelled', ?, ?, ?)`).run(orderId, trimmed, actor.slice(0, 120), now);
+      syncFromCommerce(orderId, { actor, note: trimmed, source: "commerce" });
       try {
         opsAfterOrderCancelled(orderId, actor);
       } catch (error) {
@@ -959,7 +964,7 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
       return { ok: true as const, restored: !dispatched && Boolean(order.storeId) };
     }).immediate();
     if (result.ok) {
-      if (pendingRider?.riderId && pendingRider.deliveryStatus === "ASSIGNED") {
+      if (pendingRider?.riderId) {
         scheduleRiderHooterStop(orderId, pendingRider.riderId, "cancelled", pendingRider.attempt || undefined);
       }
       scheduleStaffHooterStop(orderId, "cancelled");

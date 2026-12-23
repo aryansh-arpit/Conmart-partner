@@ -84,12 +84,14 @@ function itemCountSql(): string {
 function staffActiveSql(desk: boolean): string {
   if (desk) {
     return `CASE WHEN o.status = 'placed' THEN 1
-      WHEN o.status IN ('confirmed', 'packing')
+      WHEN o.status IN ('confirmed', 'packing', 'packed')
         AND (o.delivery_rider_id IS NULL OR o.delivery_rider_id = 0)
         AND o.status NOT IN ('cancelled', 'delivered')
       THEN 1 ELSE 0 END`;
   }
   return `CASE WHEN o.status IN ('placed', 'confirmed')
+    AND (o.delivery_rider_id IS NULL OR o.delivery_rider_id = 0)
+    AND COALESCE(o.delivery_status, '') IN ('', 'FAILED')
     AND NOT EXISTS (SELECT 1 FROM ops_fulfilments f WHERE f.order_id = o.id)
     AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.variant_id IS NOT NULL)
     THEN 1 ELSE 0 END`;
@@ -166,7 +168,7 @@ function staffScopeSql(scope: StaffAlertScope): { sql: string; params: Record<st
 }
 
 function staffStatusSql(desk: boolean): string {
-  return desk ? "o.status IN ('placed', 'confirmed', 'packing')" : "o.status IN ('placed', 'confirmed')";
+  return desk ? "o.status IN ('placed', 'confirmed', 'packing', 'packed')" : "o.status IN ('placed', 'confirmed')";
 }
 
 export function staffAlertQuerySql(scope: StaffAlertScope, kind: "active" | "fresh" | "changed"): string {

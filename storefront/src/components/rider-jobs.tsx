@@ -8,7 +8,7 @@ const nextStatus: Record<string, string> = { ASSIGNED: "ACCEPTED", ACCEPTED: "AT
 const nextLabel: Record<string, string> = { ASSIGNED: "Accept", ACCEPTED: "At warehouse", AT_WAREHOUSE: "Picked up", PICKED_UP: "Out for delivery" };
 
 export function riderVisibleJobs(jobs: RiderJob[]): RiderJob[] {
-  return jobs.filter((job) => ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY"].includes(job.deliveryStatus));
+  return jobs.filter((job) => job.cancelled || ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY"].includes(job.deliveryStatus));
 }
 
 export function RiderAssignedJobs({ jobs }: { jobs: RiderJob[] }) {

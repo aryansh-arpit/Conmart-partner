@@ -120,6 +120,7 @@ const ORDER_COLUMNS: [string, string][] = [
   ["pod_otp", "ALTER TABLE orders ADD COLUMN pod_otp text NOT NULL DEFAULT ''"],
   ["pod_verified_at", "ALTER TABLE orders ADD COLUMN pod_verified_at text"],
   ["eta_minutes", "ALTER TABLE orders ADD COLUMN eta_minutes integer"],
+  ["delivered_at", "ALTER TABLE orders ADD COLUMN delivered_at text"],
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {

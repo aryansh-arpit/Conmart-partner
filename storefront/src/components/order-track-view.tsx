@@ -48,7 +48,7 @@ export function OrderTrackView({
   }, [pollUrl, pollBody, detail.pollSeconds]);
 
   return (
-    <div className="mx-auto max-w-lg space-y-4 overflow-x-hidden pb-36" data-order-track="1">
+    <div className="mx-auto max-w-lg space-y-4 overflow-x-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom,0px)+16px)] md:pb-8" data-order-track="1">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-steel">{t(lang, "order_id")}</p>
         <h1 className="text-2xl font-semibold text-navy">{detail.number}</h1>

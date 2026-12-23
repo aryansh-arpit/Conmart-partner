@@ -23,7 +23,7 @@ export default async function OrdersPage() {
     .prepare("SELECT id, number, status, delivery_status as deliveryStatus, total_paise as totalPaise, created_at as createdAt, public_token as token FROM orders WHERE customer_id = ? ORDER BY id DESC")
     .all(shop.customer.id) as { id: number; number: string; status: string; deliveryStatus: string; totalPaise: number; createdAt: string; token: string }[];
   return (
-    <div className="mx-auto max-w-lg space-y-3 overflow-x-hidden">
+    <div className="mx-auto max-w-lg space-y-3 overflow-x-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom,0px)+16px)] md:pb-8">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold text-navy">{t(lang, "my_orders")}</h1>
         <form action={logout}><button className="text-sm font-semibold">{t(lang, "logout")}</button></form>

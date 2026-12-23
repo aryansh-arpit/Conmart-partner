@@ -16,7 +16,8 @@
     "seed:ops": "node --import tsx scripts/seed-ops.ts",
     "seed:ops2": "node --import tsx scripts/seed-ops2.ts",
     "ops:bootstrap": "node --import tsx scripts/ops-bootstrap.ts",
-    "ops:reconcile": "node --import tsx scripts/reconcile-single-stock.ts"
+    "ops:reconcile": "node --import tsx scripts/reconcile-single-stock.ts",
+    "repair:status": "node --import tsx scripts/repair-status-sync.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -116,6 +116,9 @@ export const ORDER_STATUSES = [
   "placed",
   "confirmed",
   "packing",
+  "packed",
+  "dispatched",
+  "picked_up",
   "out_for_delivery",
   "delivered",
   "cancelled",
@@ -125,8 +128,11 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 const NEXT: Record<OrderStatus, OrderStatus[]> = {
   quote: ["confirmed", "cancelled"],
   placed: ["confirmed", "cancelled"],
-  confirmed: ["packing", "out_for_delivery", "cancelled"],
-  packing: ["out_for_delivery", "cancelled"],
+  confirmed: ["packing", "packed", "dispatched", "out_for_delivery", "cancelled"],
+  packing: ["packed", "dispatched", "out_for_delivery", "cancelled"],
+  packed: ["dispatched", "picked_up", "out_for_delivery", "cancelled"],
+  dispatched: ["picked_up", "out_for_delivery", "cancelled"],
+  picked_up: ["out_for_delivery", "cancelled"],
   out_for_delivery: ["delivered", "cancelled"],
   delivered: [],
   cancelled: [],
@@ -134,7 +140,9 @@ const NEXT: Record<OrderStatus, OrderStatus[]> = {
 
 export function allowedTargets(from: OrderStatus, role: Role): OrderStatus[] {
   if (role === "rider") {
-    if (from === "confirmed") return ["out_for_delivery"];
+    if (from === "confirmed" || from === "packing" || from === "packed" || from === "dispatched" || from === "picked_up") {
+      return ["out_for_delivery"];
+    }
     if (from === "out_for_delivery") return ["delivered"];
     return [];
   }

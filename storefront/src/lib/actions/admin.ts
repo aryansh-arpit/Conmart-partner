@@ -840,6 +840,8 @@ export async function acceptOrder(formData: FormData) {
     .run();
   getDb().insert(orderEvents).values({ orderId: id, status: "confirmed", note: "Accepted at store", actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.accept", "order", String(id), order.number);
+  const { syncFromCommerce } = await import("../order-status-sync");
+  syncFromCommerce(id, { actor: user.email, staffId: user.id, note: "Accepted at store", source: "commerce" });
   scheduleOrderStatusPush(id, "confirmed");
   scheduleStaffHooterStopIfPlaced(id, "placed", "confirmed", true);
   const { dispatchAfterConfirm } = await import("../confirm-dispatch");
@@ -869,6 +871,8 @@ export async function riderStatus(formData: FormData) {
     .where(eq(orders.id, id))
     .run();
   getDb().insert(orderEvents).values({ orderId: id, status, note: "Rider update", actor: user.email, createdAt: nowIso() }).run();
+  const { syncFromCommerce } = await import("../order-status-sync");
+  syncFromCommerce(id, { actor: user.email, staffId: user.id, note: "Rider update", source: "commerce" });
   scheduleOrderStatusPush(id, status);
   await notifyOrder(id);
   go("/rider", "Updated");

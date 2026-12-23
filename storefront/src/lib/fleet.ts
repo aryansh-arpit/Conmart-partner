@@ -369,6 +369,7 @@ export function nearestFreeRider(input: {
           `SELECT delivery_rider_id as riderId FROM orders
            WHERE delivery_rider_id IS NOT NULL AND id != ?
              AND status != 'cancelled'
+             AND status NOT IN ('cancelled', 'delivered')
              AND delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
         )
         .all(input.orderId) as { riderId: number }[]

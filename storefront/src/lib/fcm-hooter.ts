@@ -61,7 +61,7 @@ function assignedAtOf(order: OrderHooterRow): string {
 /** Desk/admin staff alerts stay open for placed orders and confirmed/packing orders with no rider. */
 export function staffHooterStillOpen(order: { status: string; riderId: number | null }): boolean {
   if (order.status === "placed") return true;
-  if ((order.status === "confirmed" || order.status === "packing") && !(order.riderId && order.riderId > 0)) return true;
+  if ((order.status === "confirmed" || order.status === "packing" || order.status === "packed") && !(order.riderId && order.riderId > 0)) return true;
   return false;
 }
 
@@ -334,7 +334,7 @@ export function sweepUnassignedStaffHooters(now = Date.now()): void {
   const rows = getSqlite()
     .prepare(
       `SELECT id FROM orders
-       WHERE status IN ('confirmed', 'packing')
+       WHERE status IN ('confirmed', 'packing', 'packed')
          AND (delivery_rider_id IS NULL OR delivery_rider_id = 0)
          AND status NOT IN ('cancelled', 'delivered')`,
     )

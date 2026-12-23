@@ -22,7 +22,7 @@ export default async function AccountPage() {
   }
   const lang = shop.lang === "hi" ? "hi" : "en";
   return (
-    <div className="mx-auto max-w-lg space-y-4">
+    <div className="mx-auto max-w-lg space-y-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px)+16px)] md:pb-8">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-medium">{t(shop.lang, "nav_account")}</h1>
         <form action={logout}><button className="text-sm font-medium">{t(shop.lang, "logout")}</button></form>

@@ -8,11 +8,12 @@ import { canCarry, haversineKm, isVehicle, nearestFreeRider, orderCementBags, re
 import { rankAutoAssign } from "./phase23";
 import { cityEtaProfile, travelMinutes } from "./travel-eta";
 import { storeMedia } from "./media";
-import { scheduleOrderStatusPush, scheduleRiderAssignmentPush } from "./push";
+import { scheduleRiderAssignmentPush } from "./push";
 import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop, scheduleStaffHooterStopIfAssigned } from "./fcm-hooter";
 import { loadRider } from "./rider-auth";
-import { guardOrderPickup, recordDeliveredSideEffects } from "./phase23-hooks";
+import { guardOrderPickup } from "./phase23-hooks";
 import { loadOrderCard } from "./order-display";
+import { ACTIVE_DELIVERY_SQL, syncFromDelivery } from "./order-status-sync";
 
 export const DELIVERY_FLOW = ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"] as const;
 export type DeliveryStatus = (typeof DELIVERY_FLOW)[number];
@@ -46,28 +47,8 @@ function addEvent(orderId: number, status: string, note: string, actor: string, 
     .run(orderId, status, note.slice(0, 300), actor.slice(0, 120), nowIso());
 }
 
-function mirrorCommerce(orderId: number, deliveryStatus: DeliveryStatus) {
-  const sqlite = getSqlite();
-  const now = nowIso();
-  if (deliveryStatus === "OUT_FOR_DELIVERY") {
-    const updated = sqlite
-      .prepare("UPDATE orders SET status = 'out_for_delivery', updated_at = ? WHERE id = ? AND status IN ('placed', 'confirmed', 'quote')")
-      .run(now, orderId);
-    if (updated.changes > 0) scheduleOrderStatusPush(orderId, "out_for_delivery");
-  }
-  if (deliveryStatus === "DELIVERED") {
-    const updated = sqlite
-      .prepare(
-        `UPDATE orders SET status = 'delivered',
-         payment_status = CASE WHEN payment_method = 'cod' THEN 'paid' ELSE payment_status END,
-         updated_at = ? WHERE id = ? AND status != 'cancelled'`,
-      )
-      .run(now, orderId);
-    if (updated.changes > 0) {
-      scheduleOrderStatusPush(orderId, "delivered");
-      recordDeliveredSideEffects(orderId);
-    }
-  }
+function mirrorCommerce(orderId: number, actor: string) {
+  syncFromDelivery(orderId, { actor, source: "delivery" });
 }
 
 type OrderRow = {
@@ -152,7 +133,7 @@ function riderActiveCount(riderId: number): number {
   const orders = (
     sqlite
       .prepare(
-        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status != 'cancelled' AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
+        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status NOT IN ('cancelled', 'delivered') AND delivery_status IN ${ACTIVE_DELIVERY_SQL}`,
       )
       .get(riderId) as { n: number }
   ).n;
@@ -246,6 +227,7 @@ export function assignRider(
       .run(orderId, riderId, attempt, distanceKm, mode, now, expires);
     const note = mode === "auto" ? `Auto-assigned ${rider.name}` : `Assigned ${rider.name}${rider.online ? "" : " (offline)"}`;
     addEvent(orderId, "ASSIGNED", note, actor, riderId);
+    syncFromDelivery(orderId, { actor, source: "delivery", note });
     return { ok: true as const, riderName: rider.name };
   });
   if (!assigned.ok) return assigned;
@@ -571,7 +553,7 @@ export function transitionDelivery(
   }
   addEvent(orderId, next, next === "FAILED" ? reason : "", input.actor, riderId);
   if (next === "FAILED" && order.deliveryStatus === "ASSIGNED") scheduleRiderHooterStop(orderId, riderId, "rejected");
-  mirrorCommerce(orderId, next);
+  mirrorCommerce(orderId, input.actor);
   refreshEtaForRider(riderId);
   return { ok: true };
 }
@@ -613,7 +595,7 @@ export async function completePod(input: {
     return readOrder(input.orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   }
   addEvent(input.orderId, "DELIVERED", `POD ${recipient}`, input.actor, input.riderId);
-  mirrorCommerce(input.orderId, "DELIVERED");
+  mirrorCommerce(input.orderId, input.actor);
   return { ok: true };
 }
 
@@ -665,7 +647,7 @@ function refreshEtaForRider(riderId: number): number | null {
       `SELECT o.id, o.city_id as cityId, o.delivery_status as deliveryStatus, o.vehicle_class as vehicleClass,
               o.drop_lat as dropLat, o.drop_lon as dropLon, w.lat, w.lon
        FROM orders o LEFT JOIN warehouses w ON w.id = o.warehouse_id
-       WHERE o.delivery_rider_id = ? AND o.status != 'cancelled' AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
+       WHERE o.delivery_rider_id = ? AND o.status NOT IN ('cancelled', 'delivered') AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY')`,
     )
     .all(riderId) as {
       id: number;
@@ -767,6 +749,7 @@ function mapRiderJob(
     pickupLon: number | null;
     dropLat: number | null;
     dropLon: number | null;
+    acceptedAt?: string | null;
   },
 ): RiderJob {
   const sqlite = getSqlite();
@@ -798,7 +781,7 @@ function mapRiderJob(
 const RIDER_JOB_SQL = `SELECT o.id, o.number, o.status, o.delivery_status as deliveryStatus, o.guest_name as customerName, o.guest_phone as phone,
               o.address_line as address, o.area, o.pincode, o.landmark, o.load_grams as loadGrams, o.vehicle_class as vehicleClass,
               o.eta_minutes as etaMinutes, o.failure_reason as failureReason, o.offer_expires_at as offerExpiresAt,
-              o.drop_lat as dropLat, o.drop_lon as dropLon,
+              o.drop_lat as dropLat, o.drop_lon as dropLon, o.accepted_at as acceptedAt,
               COALESCE(w.name, '') as pickupName, COALESCE(w.address, '') as pickupAddress, w.lat as pickupLat, w.lon as pickupLon
        FROM orders o LEFT JOIN warehouses w ON w.id = o.warehouse_id`;
 
@@ -810,8 +793,12 @@ export function listRiderJobs(riderId: number): RiderJob[] {
   const orders = sqlite
     .prepare(
       `${RIDER_JOB_SQL}
-       WHERE o.delivery_rider_id = ? AND o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED', 'DELIVERED')
-         AND NOT (o.status = 'cancelled' AND o.delivery_status = 'ASSIGNED')
+       WHERE o.delivery_rider_id = ? AND o.status != 'delivered'
+         AND (
+           o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED')
+           OR (o.status = 'cancelled' AND o.delivery_status IN ('CANCELLED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED'))
+         )
+         AND NOT (o.status = 'cancelled' AND (o.delivery_status IN ('ASSIGNED', '') OR o.accepted_at IS NULL OR o.accepted_at = ''))
        ORDER BY CASE o.delivery_status WHEN 'OUT_FOR_DELIVERY' THEN 0 WHEN 'PICKED_UP' THEN 1 WHEN 'AT_WAREHOUSE' THEN 2 WHEN 'ACCEPTED' THEN 3 WHEN 'ASSIGNED' THEN 4 ELSE 5 END, o.id DESC
        LIMIT 40`,
     )
@@ -837,6 +824,7 @@ export function listRiderJobs(riderId: number): RiderJob[] {
       pickupLon: number | null;
       dropLat: number | null;
       dropLon: number | null;
+      acceptedAt: string | null;
     }[];
   return orders.map((order) => mapRiderJob(rider, order));
 }
@@ -852,7 +840,8 @@ export function riderJob(riderId: number, orderId: number): RiderJob | null {
     )
     .get(orderId, riderId) as Parameters<typeof mapRiderJob>[1] | undefined;
   if (!order) return null;
-  if (order.status === "cancelled" && order.deliveryStatus === "ASSIGNED") return null;
+  if (order.status === "cancelled" && (order.deliveryStatus === "ASSIGNED" || order.deliveryStatus === "" || !order.acceptedAt)) return null;
+  if (order.status === "delivered" || order.deliveryStatus === "DELIVERED") return null;
   return mapRiderJob(rider, order);
 }
 
@@ -953,12 +942,13 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
         .prepare("SELECT id, name, phone, vehicle_type as vehicleType, last_lat as lat, last_lon as lon, last_ping_at as ping FROM riders WHERE id = ?")
         .get(order.riderId) as { id: number; name: string; phone: string; vehicleType: string; lat: number | null; lon: number | null; ping: string | null } | undefined)
     : undefined;
-  const events = sqlite
+  const deliveryEvents = sqlite
     .prepare("SELECT status, note, created_at as at FROM delivery_events WHERE order_id = ? ORDER BY id")
     .all(orderId) as { status: string; note: string; at: string }[];
-  const timeline = events.length
-    ? events
-    : (sqlite.prepare("SELECT status, note, created_at as at FROM order_events WHERE order_id = ? ORDER BY id").all(orderId) as { status: string; note: string; at: string }[]);
+  const commerceEvents = sqlite
+    .prepare("SELECT status, note, created_at as at FROM order_events WHERE order_id = ? ORDER BY id")
+    .all(orderId) as { status: string; note: string; at: string }[];
+  const timeline = [...commerceEvents, ...deliveryEvents].sort((a, b) => a.at.localeCompare(b.at) || 0);
   const from = point(rider?.lat ?? null, rider?.lon ?? null);
   const toWarehouse = ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE"].includes(order.deliveryStatus);
   const toDrop = order.deliveryStatus === "PICKED_UP" || order.deliveryStatus === "OUT_FOR_DELIVERY";
@@ -977,7 +967,12 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
     itemsSummary: card.itemsSummary,
     etaText: card.etaText,
     items: card.items.map((item) => ({ name: item.name, imageUrl: item.imageUrl, qty: item.qty, price: item.price })),
-    status: order.status,
+    status:
+      order.status === "cancelled" || order.deliveryStatus === "CANCELLED"
+        ? "cancelled"
+        : order.status === "delivered" || order.deliveryStatus === "DELIVERED"
+          ? "delivered"
+          : order.status,
     deliveryStatus: order.deliveryStatus,
     cityName: order.cityName,
     citySlug: order.citySlug,

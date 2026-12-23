@@ -108,6 +108,8 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   const orderId = Number(inserted.lastInsertRowid);
   db.insert(schema.orderItems).values({ orderId, name: "Ultratech Cement bag", qty: 10, unitPaise: 10000, weightGrams: 0 }).run();
   const { autoAssignRider, transitionDelivery, completePod } = await import("../src/lib/delivery");
+  const sharp = (await import("sharp")).default;
+  const podJpeg = await sharp({ create: { width: 12, height: 12, channels: 3, background: { r: 30, g: 90, b: 40 } } }).jpeg().toBuffer();
   const assigned = autoAssignRider(orderId, "test");
   assert.equal(assigned.ok, true);
   if (!assigned.ok) return;
@@ -135,7 +137,7 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
     otp,
     recipient: "Ramesh",
     note: "Left at the gate",
-    photo: { bytes: Buffer.from("photo"), contentType: "image/jpeg", filename: "pod.jpg" },
+    photo: { bytes: podJpeg, contentType: "image/jpeg", filename: "pod.jpg" },
     actor: "test",
   });
   assert.equal(good.ok, true);

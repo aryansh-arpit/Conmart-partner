@@ -167,7 +167,7 @@ function ShopChromeInner({
 }) {
   const { count } = useCartClear();
   const pathname = usePathname();
-  const checkoutOpen = pathname === "/checkout" || pathname.startsWith("/checkout/");
+  const checkoutOpen = pathname === "/checkout" || pathname.startsWith("/checkout/") || pathname.startsWith("/order/");
   const searchUi = useMobileSearch();
   const [notice, setNotice] = useState(true);
   const [menu, setMenu] = useState(false);

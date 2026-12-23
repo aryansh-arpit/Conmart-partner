@@ -161,6 +161,13 @@ export function loadOrderCard(orderId: number, opts?: { absoluteImages?: boolean
 export function orderStillArriving(status: string, deliveryStatus?: string): boolean {
   const orderStatus = status.trim().toLowerCase();
   const delivery = (deliveryStatus || "").trim().toUpperCase();
-  if (orderStatus === "cancelled" || orderStatus === "delivered" || delivery === "DELIVERED" || delivery === "FAILED") return false;
+  if (orderStatus === "cancelled" || orderStatus === "delivered") return false;
+  if (delivery === "DELIVERED" || delivery === "CANCELLED" || delivery === "FAILED") return false;
   return true;
+}
+
+export function overdueEtaText(lang: UiLang): string {
+  if (lang === "hi") return "थोड़ी देरी — जल्द पहुँच रहा है";
+  if (lang === "hinglish") return "Thodi der — jaldi pahunch raha hai";
+  return "Running late — arriving soon";
 }

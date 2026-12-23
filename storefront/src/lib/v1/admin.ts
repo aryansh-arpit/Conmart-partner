@@ -19,6 +19,7 @@ import { scheduleOrderStatusPush } from "../push";
 import { dispatchAfterConfirm } from "../confirm-dispatch";
 import { assignErrorMessage, assignErrorMessages, isAssignErrorCode, type AssignErrorCode } from "../assign-errors";
 import { riderRequiredBlock } from "../rider-required";
+import { syncFromCommerce } from "../order-status-sync";
 import { asCheckoutLang } from "../checkout-validate";
 import { scheduleRiderHooterStop, scheduleStaffHooterStartIfUnassigned, scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
 import { adminScopeFromLogin, parseDeviceId, parseRegisterBody, removeFcmToken, saveFcmToken, normalizeFcmToken } from "../fcm-tokens";
@@ -305,7 +306,7 @@ function dashboard(user: AdminPrincipal, url: URL) {
   const live = sqlite
     .prepare(
       `SELECT
-         SUM(CASE WHEN status IN ('placed','confirmed','packing','out_for_delivery') THEN 1 ELSE 0 END) as pending,
+         SUM(CASE WHEN status IN ('placed','confirmed','packing','packed','dispatched','picked_up','out_for_delivery') THEN 1 ELSE 0 END) as pending,
          SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) as delivered
        FROM orders WHERE COALESCE(is_test, 0) = 0 AND (? = 0 OR city_id = ?) AND (? = 0 OR store_id = ?)`,
     )
@@ -386,7 +387,10 @@ const ORDER_TAB: Record<string, string> = {
   all: "1",
   placed: "o.status = 'placed'",
   confirmed: "o.status = 'confirmed'",
-  packing: "o.status = 'packing'",
+  packing: "o.status IN ('packing', 'packed')",
+  packed: "o.status = 'packed'",
+  dispatched: "o.status IN ('dispatched', 'picked_up')",
+  picked_up: "o.status = 'picked_up'",
   out_for_delivery: "o.status = 'out_for_delivery'",
   delivered: "o.status = 'delivered'",
   cancelled: "o.status = 'cancelled'",
@@ -423,7 +427,7 @@ function orderList(user: AdminPrincipal, url: URL) {
   const total = (sqlite.prepare(`SELECT COUNT(*) as n ${from} WHERE ${where}`).get(params) as { n: number }).n;
   const orders = sqlite
     .prepare(
-      `SELECT o.id, o.number, o.status, o.total_paise as totalPaise, o.payment_method as paymentMethod, o.payment_status as paymentStatus,
+      `SELECT o.id, o.number, o.status, COALESCE(o.delivery_status, '') as deliveryStatus, o.total_paise as totalPaise, o.payment_method as paymentMethod, o.payment_status as paymentStatus,
               o.created_at as createdAt, o.delivery_rider_id as riderId, COALESCE(dr.name, '') as riderName,
               COALESCE(NULLIF(o.guest_name, ''), cu.name, '') as customerName,
               COALESCE(NULLIF(o.guest_phone, ''), cu.phone, '') as customerPhone,
@@ -445,7 +449,7 @@ function orderDetail(user: AdminPrincipal, id: number) {
               o.delivery_paise as deliveryPaise, o.tax_paise as taxPaise, o.payment_method as paymentMethod, o.payment_status as paymentStatus,
               o.address_line as addressLine, o.area, o.landmark, o.pincode, o.note, o.cancel_reason as cancelReason,
               o.invoice_number as invoiceNumber, o.created_at as createdAt, o.updated_at as updatedAt,
-              o.delivery_rider_id as riderId, o.store_id as storeId, o.city_id as cityId,
+              o.delivery_rider_id as riderId, COALESCE(o.delivery_status, '') as deliveryStatus, o.store_id as storeId, o.city_id as cityId,
               COALESCE(NULLIF(o.guest_name, ''), cu.name, '') as customerName,
               COALESCE(NULLIF(o.guest_phone, ''), cu.phone, '') as customerPhone,
               c.slug as citySlug, c.name as cityName, s.name as storeName,
@@ -526,6 +530,7 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
     .run(status, order.cancelReason, status === "delivered" && order.paymentMethod === "cod" ? "paid" : order.paymentStatus, now, id, order.status);
   sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, status, note, gate.email, now);
   logChange(gate, "order.status", "order", String(id), `${order.status} -> ${status}`);
+  syncFromCommerce(id, { actor: gate.email, staffId: gate.id, note, source: "commerce" });
   scheduleOrderStatusPush(id, status);
   scheduleStaffHooterStopIfPlaced(id, order.status, status);
   if (status === "confirmed") {
@@ -792,7 +797,7 @@ function riderList(user: AdminPrincipal, url: URL) {
   const riders = rows.map((rider) => {
     const assigned = sqlite
       .prepare(
-        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status != 'cancelled' AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
+        `SELECT COUNT(*) as n FROM orders WHERE delivery_rider_id = ? AND status NOT IN ('cancelled', 'delivered') AND delivery_status IN ('ASSIGNED','ACCEPTED','AT_WAREHOUSE','PICKED_UP','OUT_FOR_DELIVERY')`,
       )
       .get(rider.id) as { n: number };
     const entries = sqlite.prepare(`SELECT kind, amount_paise as amountPaise FROM rider_cod_entries WHERE rider_id = ?`).all(rider.id) as {

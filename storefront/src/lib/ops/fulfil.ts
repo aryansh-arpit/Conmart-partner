@@ -1,6 +1,7 @@
 import { getSqlite, nowIso } from "../db";
 import { runAutoDispatch } from "../phase23-data";
 import { scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
+import { syncFromCommerce } from "../order-status-sync";
 import { opsAudit } from "./audit";
 import { lookupBarcode } from "./catalog";
 import { OpsError } from "./errors";
@@ -73,6 +74,7 @@ function confirmIfPlaced(order: OrderHead, note: string, actor: string, stamp: s
   getSqlite().prepare(`UPDATE orders SET status = 'confirmed', updated_at = ? WHERE id = ? AND status = 'placed'`).run(stamp, order.id);
   orderEvent(order.id, "confirmed", note, actor, stamp);
   order.status = "confirmed";
+  syncFromCommerce(order.id, { actor, note, source: "commerce" });
   scheduleStaffHooterStopIfPlaced(order.id, "placed", "confirmed");
   try {
     runAutoDispatch(order.id, actor);
@@ -703,9 +705,10 @@ export function dispatchOrders(
         // Warehouse dispatch is own-vehicle fulfilment: driver name, phone, and optional vehicle
         // are recorded on ops_dispatches. That named driver is the assigned carrier, so this
         // path may move the order to out_for_delivery without a Conmart delivery_rider_id.
-        if (order.status === "confirmed") {
-          sqlite.prepare(`UPDATE orders SET status = 'out_for_delivery', updated_at = ? WHERE id = ? AND status = 'confirmed'`).run(stamp, order.id);
+        if (order.status === "confirmed" || order.status === "packing" || order.status === "packed" || order.status === "dispatched" || order.status === "picked_up") {
+          sqlite.prepare(`UPDATE orders SET status = 'out_for_delivery', updated_at = ? WHERE id = ? AND status IN ('confirmed', 'packing', 'packed', 'dispatched', 'picked_up')`).run(stamp, order.id);
           orderEvent(order.id, "out_for_delivery", `Dispatch ${number}: ${driverName}${vehicleNo ? ` · ${vehicleNo}` : ""}`, actorLabel, stamp);
+          syncFromCommerce(order.id, { actor: actorLabel, note: `Dispatch ${number}`, source: "commerce", allowOwnVehicle: true });
         }
       }
       if (moves.length) postMovementBatch(moves);

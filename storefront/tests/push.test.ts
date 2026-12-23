@@ -273,7 +273,10 @@ test("expo push tokens, status payloads, and device cleanup", async () => {
     calls.length = 0;
     assert.equal(delivery.transitionDelivery(orderId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
     await push.flushPushes();
-    assert.equal(calls.filter((call) => call.url.endsWith("/push/send")).length, 0);
+    const acceptedSends = calls.filter((call) => call.url.endsWith("/push/send"));
+    assert.equal(acceptedSends.length, 1);
+    const acceptedMessages = acceptedSends[0].body as Sent[];
+    assert.equal(acceptedMessages[0].data.status, "dispatched");
     assert.equal(delivery.transitionDelivery(orderId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
     assert.equal(delivery.transitionDelivery(orderId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
     await push.flushPushes();

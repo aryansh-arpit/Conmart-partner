@@ -34,7 +34,7 @@ export default async function HomePage() {
   const cart = new Map(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
   const home = loadHomeShelves(shop.cityId);
   return (
-    <div className="pb-8">
+    <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px)+16px)] md:pb-8">
       <h1 className="mt-1 text-[15px] font-extrabold leading-5 text-navy md:text-2xl">Construction Materials Delivered to Your Site in Lucknow</h1>
       <JsonLd data={websiteJsonLd()} />
       <LiveOrdersStrip lang={shop.lang} loggedIn={Boolean(shop.customer)} />

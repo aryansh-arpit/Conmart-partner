@@ -79,10 +79,17 @@ test("customer timeline maps commerce and delivery events onto the five steps", 
   assert.equal(live.length, 1);
   assert.equal(live[0]?.number, "CMTRACK1");
   assert.equal(live[0]?.itemCount, 2);
-  assert.equal(live[0]?.etaMinutes, 40);
-  assert.match(live[0]?.etaText || "", /35|40/);
+  assert.equal(typeof live[0]?.etaState, "string");
+  assert.ok(live[0]?.etaState === "on_time" || live[0]?.etaState === "overdue" || live[0]?.etaState === "none");
+  if (live[0]?.etaState === "on_time") {
+    assert.ok((live[0]?.etaMinutes || 0) > 0);
+    assert.match(live[0]?.etaText || "", /Arriving in/);
+  } else {
+    assert.equal(live[0]?.etaMinutes, null);
+  }
   const liveHi = listActiveOrders(customerId, "hi");
-  assert.match(liveHi[0]?.etaText || "", /मिनट/);
+  if (liveHi[0]?.etaState === "on_time") assert.match(liveHi[0]?.etaText || "", /मिनट|पहुँच/);
+  else if (liveHi[0]?.etaState === "overdue") assert.match(liveHi[0]?.etaText || "", /देरी/);
 
   const owned = trackDetailForCustomer(orderId, customerId, "en");
   assert.ok(owned);

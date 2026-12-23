@@ -440,7 +440,7 @@ test("cancelled rider jobs stop ringing, refuse steps, and stay off the next off
   }
   const kept = delivery.listRiderJobs(rider.id).find((job) => job.id === laterId);
   assert.equal(kept?.cancelled, true);
-  assert.equal(kept?.deliveryStatus, "ACCEPTED");
+  assert.equal(kept?.deliveryStatus, "CANCELLED");
   assert.equal(delivery.riderJob(rider.id, laterId)?.cancelled, true);
 
   const pickedId = place("CM-CAN-PICK");
@@ -451,7 +451,7 @@ test("cancelled rider jobs stop ringing, refuse steps, and stay off the next off
   assert.equal(phase.cancelOrderRecord(pickedId, "owner@conmart.in", "Customer refused").ok, true);
   const picked = delivery.listRiderJobs(rider.id).find((job) => job.id === pickedId);
   assert.equal(picked?.cancelled, true);
-  assert.equal(picked?.deliveryStatus, "PICKED_UP");
+  assert.equal(picked?.deliveryStatus, "CANCELLED");
   const drop = delivery.transitionDelivery(pickedId, rider.id, "OUT_FOR_DELIVERY", { actor: "test" });
   assert.equal(drop.ok, false);
   if (!drop.ok) assert.equal(drop.error, "This order was cancelled.");

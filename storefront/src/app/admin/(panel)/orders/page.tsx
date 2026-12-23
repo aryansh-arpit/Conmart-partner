@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   placed: "Placed",
   confirmed: "Confirmed",
   packing: "Packing",
+  dispatched: "Dispatched",
   out_for_delivery: "Out for Delivery",
   delivered: "Delivered",
   cancelled: "Cancelled",

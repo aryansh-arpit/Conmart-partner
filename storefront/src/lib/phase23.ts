@@ -133,7 +133,7 @@ export type AssignCandidate = {
 export function triggerMatches(orderStatus: string, fulfilStatus: string, trigger: string): boolean {
   if (trigger === "placed") return orderStatus === "placed";
   if (trigger === "confirmed") return orderStatus === "confirmed" || orderStatus === "packing";
-  if (trigger === "packed") return orderStatus === "packing" || fulfilStatus === "packed" || fulfilStatus === "dispatched";
+  if (trigger === "packed") return orderStatus === "packing" || orderStatus === "packed" || orderStatus === "dispatched" || fulfilStatus === "packed" || fulfilStatus === "dispatched";
   return false;
 }
 
@@ -201,7 +201,7 @@ export function pickupAllowed(input: {
 }): { ok: true } | { ok: false; error: string } {
   if (input.next !== "PICKED_UP") return { ok: true };
   if (input.restrict) {
-    const ready = input.orderStatus === "packing" || input.orderStatus === "out_for_delivery" || input.fulfilStatus === "packed" || input.fulfilStatus === "dispatched";
+    const ready = input.orderStatus === "packing" || input.orderStatus === "packed" || input.orderStatus === "dispatched" || input.orderStatus === "picked_up" || input.orderStatus === "out_for_delivery" || input.fulfilStatus === "packed" || input.fulfilStatus === "dispatched";
     if (!ready) return { ok: false, error: "Pickup is restricted until the order is packed." };
   }
   if (input.proofRequired && !input.hasProof) return { ok: false, error: "Proof of pickup is required." };

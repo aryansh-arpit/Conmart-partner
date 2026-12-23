@@ -52,6 +52,7 @@ export function CartView({
   labels,
   notice = "",
   deliveryTiming = "",
+  deliveryLine = "",
   pinReady = true,
   deliveryPending = "Delivery charge: pincode chunne par dikhega",
 }: {
@@ -62,6 +63,7 @@ export function CartView({
   labels: CartViewLabels;
   notice?: string;
   deliveryTiming?: string;
+  deliveryLine?: string;
   pinReady?: boolean;
   deliveryPending?: string;
 }) {
@@ -222,7 +224,7 @@ export function CartView({
       {!lines.length ? <p>{labels.empty}</p> : null}
       {lines.length ? (
         <div className="mb-3 rounded-2xl border border-line bg-white p-3" data-testid="delivery-card">
-          <p className="text-sm font-medium text-navy">{deliveryTiming ? `Delivery in ${deliveryTiming}` : "Delivery time shows after you choose a pincode"}</p>
+          <p className="text-sm font-medium text-navy">{deliveryLine || (deliveryTiming ? `Delivery in ${deliveryTiming}` : "Delivery time shows after you choose a pincode")}</p>
           <p className="text-sm text-steel">Shipment of {totals.count} item{totals.count === 1 ? "" : "s"}</p>
         </div>
       ) : null}
@@ -301,7 +303,7 @@ export function CartView({
                 <p className="text-base font-medium">{formatInr(stickyTotal)}</p>
               </div>
               <div className="min-w-36 flex-1">
-                <ProceedCheckout href={checkoutHref} label="Proceed >" disabled={min.below} disabledHint="Minimum order poora hone par hi aage badh sakte hain" />
+                <ProceedCheckout href={checkoutHref} label={`${labels.proceed} >`} disabled={min.below} disabledHint="Minimum order poora hone par hi aage badh sakte hain" />
               </div>
             </div>
           </div>

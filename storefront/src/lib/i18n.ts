@@ -227,6 +227,7 @@ const hinglish: Record<string, string> = {
   place_order: "Place order",
   razorpay: "Pay online",
   khata: "Khata",
+  proceed: "Aage badhein",
   my_orders: "Mere orders",
 };
 

@@ -43,7 +43,7 @@ function PincodeCard({ city, pin, lang }: { city: CityProfile; pin: PinSummary; 
         <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
           {pin?.status === "ok" ? `${lang === "hi" ? "डिलीवरी" : "Delivering to"} ${pin.code} · ${pin.timing ? localizedTiming(lang, pin.timing) : lang === "hi" ? "तेज़ डिलीवरी" : "Fast delivery"}` : lang === "hi" ? "डिलीवरी पिनकोड जाँचें" : lang === "hinglish" ? "Delivery pincode check karein" : "Check delivery pincode"}
         </span>
-        <span className="shrink-0 text-[12px] font-semibold text-navy">{open ? "Hide" : pin?.status === "ok" ? "Change" : "Check"}</span>
+        <span className="shrink-0 text-[12px] font-semibold text-navy">{open ? (lang === "hi" ? "छिपाएँ" : lang === "hinglish" ? "Hide" : "Hide") : pin?.status === "ok" ? (lang === "hi" ? "बदलें" : lang === "hinglish" ? "Change" : "Change") : lang === "hi" ? "जाँचें" : "Check"}</span>
       </button>
       {open ? (
         <form action={checkPincode} className="mt-2 flex flex-wrap items-center gap-2 rounded-[12px] border border-line bg-white px-3 py-2">
@@ -222,7 +222,7 @@ function ShopChromeInner({
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
               <ClearCartButton />
               <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white">
-                Cart
+                {lang === "hi" ? "कार्ट" : "Cart"}
                 {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
               </Link>
             </div>
@@ -234,7 +234,7 @@ function ShopChromeInner({
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
               <ClearCartButton />
               <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
-                Cart
+                {lang === "hi" ? "कार्ट" : "Cart"}
                 {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
               </Link>
             </div>

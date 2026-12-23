@@ -7,6 +7,14 @@ import { OrderThumb } from "@/components/order-thumb";
 import { t } from "@/lib/i18n";
 import { arrivingText, loadOrderCard, orderStillArriving } from "@/lib/order-display";
 
+function trackNoteLabel(lang: string, note: string): string {
+  const key = note.trim().toLowerCase();
+  if (key === "cod") return lang === "hi" ? "कैश ऑन डिलीवरी" : lang === "hinglish" ? "Cash on delivery" : "Cash on delivery";
+  if (key === "razorpay" || key === "upi") return lang === "hi" ? "ऑनलाइन भुगतान" : "Pay online";
+  if (key === "khata") return lang === "hi" ? "खाता" : "Khata";
+  return note;
+}
+
 function trackStatusLabel(lang: string, status: string): string {
   const key = status.trim().toLowerCase().replaceAll(" ", "_");
   const hi: Record<string, string> = {
@@ -98,7 +106,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
         {track.timeline.map((event) => (
           <li key={`${event.status}-${event.at}`} className="rounded-2xl border border-line bg-white p-3">
             <p className="font-semibold">{trackStatusLabel(lang, event.status)}</p>
-            <p className="text-xs text-steel">{formatWhen(event.at)}{event.note ? ` · ${event.note}` : ""}</p>
+            <p className="text-xs text-steel">{formatWhen(event.at)}{event.note ? ` · ${trackNoteLabel(lang, event.note)}` : ""}</p>
           </li>
         ))}
       </ol>

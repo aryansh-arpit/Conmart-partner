@@ -388,7 +388,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         cityName: city.name,
         rain: body.rain === true,
         history,
+        lang: await requestLang(request),
         etaTiming: judged?.status === "ok" ? judged.timing : "",
+        etaPin: judged?.status === "ok" ? judged.code : "",
       });
       return apiOk({
         reply: result.reply,

@@ -69,13 +69,42 @@ export type ChatAnswerOptions = {
   citySlug?: string;
   cityName?: string;
   etaTiming?: string;
+  etaPin?: string;
+  lang?: string;
   rain?: boolean;
   history?: ChatTurn[];
   messages?: ChatTurn[];
 };
 
+const DELIVERY_TIME_QUESTION = /delivery time|how long.{0,20}deliver|deliver.{0,20}how long|kitni der|delivery kab|kab tak|डिलीवरी.{0,12}(कब|कितनी)|कितनी देर|delivery kitni/i;
+
+export function isDeliveryTimeQuestion(question: string): boolean {
+  return DELIVERY_TIME_QUESTION.test(question);
+}
+
+function chatReplyLang(question: string, lang?: string): "en" | "hi" | "hinglish" {
+  if (/[\u0900-\u097F]/.test(question)) return "hi";
+  if (/\b(kitni|kab tak|kitni der|delivery kab)\b/i.test(question)) return "hinglish";
+  if (lang === "hi" || lang === "hinglish") return lang;
+  return "en";
+}
+
+function deliveryTimeReply(cityName: string, lang: "en" | "hi" | "hinglish", etaTiming: string, etaPin: string): string {
+  const cityHi = cityName === "Lucknow" ? "लखनऊ" : cityName;
+  if (lang === "hi") {
+    const aim = etaTiming && etaPin ? ` ${etaPin} के लिए ${etaTiming.replace(/minutes?/i, "मिनट")}।` : " समय देखने के लिए पिनकोड बताएँ।";
+    return `हम पूरे ${cityHi} में, सर्विस वाले पिनकोड पर डिलीवरी करते हैं। समय पिनकोड पर निर्भर करता है।${aim}`;
+  }
+  if (lang === "hinglish") {
+    const aim = etaTiming && etaPin ? ` ${etaPin} ke liye ${etaTiming}.` : " Time dekhne ke liye pincode bataiye.";
+    return `Hum poore ${cityName} mein, service wale pincode par delivery karte hain. Time pincode par depend karta hai.${aim}`;
+  }
+  const aim = etaTiming && etaPin ? ` ${etaTiming} for ${etaPin}.` : " Enter your pincode to see the delivery time.";
+  return `We deliver across ${cityName}, anywhere, at the pincodes we serve. The time depends on the pincode.${aim}`;
+}
+
 function looksLikeSupportQuestion(question: string): boolean {
-  return SUPPORT_REPLIES.some((row) => row.test.test(question));
+  return isDeliveryTimeQuestion(question) || SUPPORT_REPLIES.some((row) => row.test.test(question));
 }
 
 function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = ""): string | null {
@@ -226,6 +255,16 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   }
   const painted = searchPaintShadesForChat(trimmed, citySlug, history);
   if (painted) return withCleanReply(painted);
+  if (isDeliveryTimeQuestion(trimmed)) {
+    return {
+      reply: deliveryTimeReply(cityName, chatReplyLang(trimmed, options?.lang), options?.etaTiming || "", options?.etaPin || ""),
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: CHAT_SYSTEM_PROMPT,
+      actions: [],
+    };
+  }
   const productish = Boolean(cleaned) && !/^(delivery|pincode|order|payment|refund|return)s?$/.test(cleaned);
   if (productish) {
     const searched = searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history);
@@ -249,7 +288,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
-  if (looksLikeConmartEmailQuestion(question.trim())) return result;
+  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim())) return result;
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;

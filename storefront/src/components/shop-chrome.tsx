@@ -71,6 +71,16 @@ function AccountGlyph() {
   );
 }
 
+function TrackOrderIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden className="fill-none stroke-current stroke-[1.8]">
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="M12 7.6v4.6l3 1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M16.8 5.4 19 3.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function HeaderAccount({ compact }: { compact?: boolean }) {
   const { loggedIn, openLogin } = useLogin();
   const className = compact
@@ -218,7 +228,7 @@ function ShopChromeInner({
               <p className="text-sm font-extrabold leading-tight">{delivery}</p>
               {pin?.status === "ok" ? <p className="text-xs leading-tight text-steel">{pin.code}</p> : <p className="text-xs leading-tight text-steel">{lang === "hi" ? "पिनकोड" : "Pincode"}</p>}
             </div>
-            <Link href="/track" className="grid h-11 shrink-0 place-items-center rounded-lg px-1.5 text-[11px] font-semibold text-navy md:hidden" data-track-entry="header-mobile">{t(lang, "track_nav")}</Link>
+            <Link href="/track" aria-label={t(lang, "track_nav")} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-navy md:hidden" data-track-entry="header-mobile"><TrackOrderIcon /></Link>
             <HeaderAccount compact />
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
               <ClearCartButton />
@@ -231,7 +241,7 @@ function ShopChromeInner({
             <div className="hidden md:block"><ListOrderTrigger onClick={() => setListOpen(true)} /></div>
             {VOICE_ORDER_ENABLED ? <div className="hidden md:block"><VoiceOrderTrigger onClick={() => setVoiceOpen(true)} /></div> : null}
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
-            <Link href="/track" className="hidden h-10 shrink-0 items-center rounded-lg px-2 text-sm font-semibold text-navy md:inline-flex" data-track-entry="header-desktop">{t(lang, "track_nav")}</Link>
+            <Link href="/track" className="hidden h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-navy md:inline-flex" data-track-entry="header-desktop"><TrackOrderIcon /><span>{t(lang, "track_nav")}</span></Link>
             <HeaderAccount />
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
               <ClearCartButton />

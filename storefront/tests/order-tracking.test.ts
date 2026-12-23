@@ -138,4 +138,10 @@ test("customer timeline maps commerce and delivery events onto the five steps", 
   for (const route of ["/me/orders", "/me/orders/active", "/me/orders/{id}", "/orders/{id}/status", "/track"]) {
     assert.ok(paths[route], route);
   }
+
+  const chrome = fs.readFileSync(path.join(process.cwd(), "src/components/shop-chrome.tsx"), "utf8");
+  assert.match(chrome, /function TrackOrderIcon/);
+  assert.match(chrome, /data-track-entry="header-mobile"><TrackOrderIcon \/>/);
+  assert.match(chrome, /data-track-entry="header-desktop"><TrackOrderIcon \/>/);
+  assert.equal(chrome.includes("📦"), false);
 });

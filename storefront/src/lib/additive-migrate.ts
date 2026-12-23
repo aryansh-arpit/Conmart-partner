@@ -44,7 +44,18 @@ const COLUMNS: [string, string, string][] = [
   ["ops_pick_lines", "shade_code", "ALTER TABLE ops_pick_lines ADD COLUMN shade_code TEXT NOT NULL DEFAULT ''"],
   ["ops_pick_lines", "shade_name", "ALTER TABLE ops_pick_lines ADD COLUMN shade_name TEXT NOT NULL DEFAULT ''"],
   ["ops_pick_lines", "shade_hex", "ALTER TABLE ops_pick_lines ADD COLUMN shade_hex TEXT NOT NULL DEFAULT ''"],
+  ["customer_addresses", "name", "ALTER TABLE customer_addresses ADD COLUMN name text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "phone", "ALTER TABLE customer_addresses ADD COLUMN phone text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "city", "ALTER TABLE customer_addresses ADD COLUMN city text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "lat", "ALTER TABLE customer_addresses ADD COLUMN lat real"],
+  ["customer_addresses", "lon", "ALTER TABLE customer_addresses ADD COLUMN lon real"],
+  ["customer_addresses", "is_default", "ALTER TABLE customer_addresses ADD COLUMN is_default integer NOT NULL DEFAULT 0"],
+  ["customer_addresses", "last_used_at", "ALTER TABLE customer_addresses ADD COLUMN last_used_at text"],
+  ["customer_addresses", "updated_at", "ALTER TABLE customer_addresses ADD COLUMN updated_at text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "deleted_at", "ALTER TABLE customer_addresses ADD COLUMN deleted_at text"],
 ];
+
+const BACKFILL_MARKER = "saved_addresses_backfill_v1";
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS custom_requests (
@@ -111,6 +122,28 @@ const TABLES = [
     available INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (product_id, shade_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS customer_addresses (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    customer_id integer NOT NULL,
+    label text NOT NULL DEFAULT '',
+    name text NOT NULL DEFAULT '',
+    phone text NOT NULL DEFAULT '',
+    line text NOT NULL,
+    area text NOT NULL DEFAULT '',
+    pincode text NOT NULL DEFAULT '',
+    landmark text NOT NULL DEFAULT '',
+    city_id integer,
+    city text NOT NULL DEFAULT '',
+    lat real,
+    lon real,
+    is_default integer NOT NULL DEFAULT 0,
+    last_used_at text,
+    deleted_at text,
+    created_at text NOT NULL,
+    updated_at text NOT NULL DEFAULT '',
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS customer_addresses_customer ON customer_addresses (customer_id)`,
   `CREATE TABLE IF NOT EXISTS fcm_push_tokens (
     id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
     token text NOT NULL UNIQUE,
@@ -145,10 +178,128 @@ function tableExists(sqlite: Database.Database, table: string): boolean {
   return Boolean(row);
 }
 
+function markerDone(sqlite: Database.Database, key: string): boolean {
+  if (!tableExists(sqlite, "settings")) return false;
+  const row = sqlite.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+  return row?.value === "done";
+}
+
+function setMarker(sqlite: Database.Database, key: string): void {
+  if (!tableExists(sqlite, "settings")) return;
+  sqlite.prepare("INSERT INTO settings (key, value) VALUES (?, 'done') ON CONFLICT(key) DO UPDATE SET value = 'done'").run(key);
+}
+
+/** Idempotent: customers with no saved address get one from their latest order. */
+export function backfillSavedAddresses(sqlite: Database.Database): void {
+  if (!tableExists(sqlite, "customer_addresses") || !tableExists(sqlite, "orders")) return;
+  const cols = columnNames(sqlite, "customer_addresses");
+  if (!cols.has("is_default") || !cols.has("updated_at") || !cols.has("name") || !cols.has("lon")) return;
+  const orderCols = columnNames(sqlite, "orders");
+  const customers = sqlite
+    .prepare(
+      `SELECT o.customer_id as customerId
+       FROM orders o
+       WHERE o.customer_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM customer_addresses a WHERE a.customer_id = o.customer_id)
+       GROUP BY o.customer_id`,
+    )
+    .all() as { customerId: number }[];
+  const latest = sqlite.prepare(
+    `SELECT guest_name as name, guest_phone as phone, address_line as line, area, landmark, pincode, city_id as cityId,
+            ${orderCols.has("drop_lat") ? "drop_lat" : "NULL"} as lat, ${orderCols.has("drop_lon") ? "drop_lon" : "NULL"} as lon, created_at as createdAt
+     FROM orders WHERE customer_id = ? AND address_line != '' ORDER BY id DESC LIMIT 1`,
+  );
+  const customer = sqlite.prepare("SELECT name, phone FROM customers WHERE id = ?");
+  const cityName = tableExists(sqlite, "cities") ? sqlite.prepare("SELECT name FROM cities WHERE id = ?") : null;
+  const insert = sqlite.prepare(
+    `INSERT INTO customer_addresses
+      (customer_id, label, name, phone, line, area, pincode, landmark, city_id, city, lat, lon, is_default, last_used_at, created_at, updated_at)
+     VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  );
+  for (const row of customers) {
+    const order = latest.get(row.customerId) as
+      | { name: string; phone: string; line: string; area: string; landmark: string; pincode: string; cityId: number; lat: number | null; lon: number | null; createdAt: string }
+      | undefined;
+    if (!order || order.line.trim().length < 4) continue;
+    const profile = customer.get(row.customerId) as { name: string; phone: string } | undefined;
+    const city = cityName ? ((cityName.get(order.cityId) as { name: string } | undefined)?.name || "") : "";
+    const stamp = order.createdAt || new Date().toISOString();
+    insert.run(
+      row.customerId,
+      order.name || profile?.name || "",
+      order.phone || profile?.phone || "",
+      order.line,
+      order.area || "",
+      order.pincode || "",
+      order.landmark || "",
+      order.cityId,
+      city,
+      order.lat,
+      order.lon,
+      stamp,
+      stamp,
+      stamp,
+    );
+  }
+  sqlite.exec(`UPDATE customer_addresses SET name = COALESCE(NULLIF(name, ''), (SELECT name FROM customers WHERE customers.id = customer_addresses.customer_id), '')
+    WHERE name IS NULL OR name = ''`);
+  sqlite.exec(`UPDATE customer_addresses SET phone = COALESCE(NULLIF(phone, ''), (SELECT phone FROM customers WHERE customers.id = customer_addresses.customer_id), '')
+    WHERE phone IS NULL OR phone = ''`);
+  sqlite.exec(`UPDATE customer_addresses SET is_default = 1 WHERE id IN (
+    SELECT MIN(id) FROM customer_addresses a
+    WHERE ${cols.has("deleted_at") ? "(a.deleted_at IS NULL OR a.deleted_at = '') AND" : ""} NOT EXISTS (
+      SELECT 1 FROM customer_addresses b
+      WHERE b.customer_id = a.customer_id AND b.is_default = 1
+        ${cols.has("deleted_at") ? "AND (b.deleted_at IS NULL OR b.deleted_at = '')" : ""}
+    )
+    GROUP BY customer_id
+  )`);
+  mergeDuplicateAddresses(sqlite);
+}
+
+function addressKey(line: string, pincode: string): string {
+  const normalized = line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  return `${normalized}|${String(pincode || "").replace(/\D/g, "").slice(0, 6)}`;
+}
+
+/** Keep one row per customer + normalised address line + pincode. Safe to run twice. */
+export function mergeDuplicateAddresses(sqlite: Database.Database): void {
+  if (!tableExists(sqlite, "customer_addresses")) return;
+  const cols = columnNames(sqlite, "customer_addresses");
+  const rows = sqlite.prepare(`SELECT id, customer_id as customerId, line, pincode, is_default as isDefault, last_used_at as lastUsedAt FROM customer_addresses ${cols.has("deleted_at") ? "WHERE deleted_at IS NULL OR deleted_at = ''" : ""} ORDER BY id`).all() as {
+    id: number;
+    customerId: number;
+    line: string;
+    pincode: string;
+    isDefault: number;
+    lastUsedAt: string | null;
+  }[];
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = `${row.customerId}|${addressKey(row.line, row.pincode)}`;
+    const list = groups.get(key) || [];
+    list.push(row);
+    groups.set(key, list);
+  }
+  const remove = sqlite.prepare("DELETE FROM customer_addresses WHERE id = ?");
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const keep = [...list].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || String(b.lastUsedAt || "").localeCompare(String(a.lastUsedAt || "")) || a.id - b.id)[0];
+    for (const row of list) {
+      if (row.id !== keep.id) remove.run(row.id);
+    }
+    if (list.some((row) => row.isDefault)) sqlite.prepare("UPDATE customer_addresses SET is_default = 1 WHERE id = ?").run(keep.id);
+  }
+}
+
 /** Idempotent columns and tables added after phase 2. Safe on every boot. */
 export function ensureAdditive(sqlite: Database.Database): void {
   sqlite.exec("BEGIN");
   try {
+    const addressFeatureReady =
+      tableExists(sqlite, "customer_addresses") &&
+      columnNames(sqlite, "customer_addresses").has("is_default") &&
+      columnNames(sqlite, "customer_addresses").has("updated_at");
     for (const [table, name, statement] of COLUMNS) {
       if (!tableExists(sqlite, table)) continue;
       if (!columnNames(sqlite, table).has(name)) sqlite.exec(statement);
@@ -160,12 +311,12 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec(TABLES[1]);
     }
     if (tableExists(sqlite, "staff") && tableExists(sqlite, "riders")) {
-      sqlite.exec(TABLES[8]);
-      sqlite.exec(TABLES[9]);
       sqlite.exec(TABLES[10]);
       sqlite.exec(TABLES[11]);
       sqlite.exec(TABLES[12]);
       sqlite.exec(TABLES[13]);
+      sqlite.exec(TABLES[14]);
+      sqlite.exec(TABLES[15]);
     }
     if (tableExists(sqlite, "products")) {
       sqlite.exec(TABLES[4]);
@@ -195,6 +346,20 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec("CREATE INDEX IF NOT EXISTS rider_offers_rider_order ON rider_offers (rider_id, order_id)");
     }
     if (tableExists(sqlite, "pincodes") && columnNames(sqlite, "pincodes").has("lat")) seedPincodeCentres(sqlite);
+    if (tableExists(sqlite, "customers")) {
+      sqlite.exec(TABLES[8]);
+      sqlite.exec(TABLES[9]);
+    }
+    if (tableExists(sqlite, "customer_addresses") && columnNames(sqlite, "customer_addresses").has("updated_at")) {
+      sqlite.exec("UPDATE customer_addresses SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = ''");
+      // Historical backfill runs once, and only when this feature is first added.
+      // A later boot must not restore addresses the customer deleted.
+      if (!markerDone(sqlite, BACKFILL_MARKER)) {
+        if (!addressFeatureReady) backfillSavedAddresses(sqlite);
+        setMarker(sqlite, BACKFILL_MARKER);
+      }
+      mergeDuplicateAddresses(sqlite);
+    }
     sqlite.exec("COMMIT");
   } catch (error) {
     sqlite.exec("ROLLBACK");

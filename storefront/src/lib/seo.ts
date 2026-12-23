@@ -5,7 +5,7 @@ export const SITE_ORIGIN = "https://www.conmart.in";
 
 export const OG_IMAGE = "https://www.conmart.in/uploads/banners/conmart-banner-2-cement-essentials-20261219.webp";
 
-export const HOME_TITLE = "Construction Materials in Lucknow, 60-Min Delivery | Conmart";
+export const HOME_TITLE = "Construction Materials in Lucknow, Fast Delivery | Conmart";
 
 export const HOME_DESCRIPTION =
   "Order cement, CPVC pipes, plumbing, electrical, paints, plywood & hardware online in Lucknow. GST invoice. *In serviceable Lucknow pincodes, for in-stock items.";

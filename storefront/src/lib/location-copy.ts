@@ -1,5 +1,5 @@
 const OBVIOUS: [RegExp, string][] = [
-  [/60[\s-]*minutes?\s+bangalore\s+delivery/gi, "60-minute Lucknow delivery"],
+  [/60[\s-]*minutes?\s+bangalore\s+delivery/gi, "Lucknow delivery"],
   [/fast\s+bangalore\s+delivery/gi, "fast Lucknow delivery"],
   [/bangalore\s+deliver(?:y|ies)/gi, "Lucknow delivery"],
   [/bangalore\s+fulfil+ments?/gi, "Lucknow fulfilment"],

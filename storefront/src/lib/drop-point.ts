@@ -24,9 +24,43 @@ const CENTRES: Record<string, [number, number]> = {
   "208012": [26.49, 80.3],
 };
 
+const CITY_FALLBACK: Record<string, [number, number]> = {
+  lucknow: [26.85, 80.95],
+  kanpur: [26.46, 80.33],
+  gurgaon: [28.46, 77.03],
+  ayodhya: [26.79, 82.2],
+  gorakhpur: [26.76, 83.37],
+};
+
+function offsetCentre(base: [number, number], code: string): [number, number] {
+  const n = Number(code.slice(-2)) || 0;
+  return [base[0] + (n % 10) * 0.008, base[1] + Math.floor(n / 10) * 0.008];
+}
+
 export function seedPincodeCentres(sqlite: Database.Database): void {
-  const update = sqlite.prepare("UPDATE pincodes SET lat = ?, lon = ? WHERE code = ? AND lat IS NULL");
-  for (const [code, [lat, lon]] of Object.entries(CENTRES)) update.run(lat, lon, code);
+  const updateMissing = sqlite.prepare("UPDATE pincodes SET lat = ?, lon = ? WHERE code = ? AND lat IS NULL");
+  for (const [code, [lat, lon]] of Object.entries(CENTRES)) updateMissing.run(lat, lon, code);
+  const rows = sqlite
+    .prepare(
+      `SELECT p.code, p.lat, p.lon, c.slug
+       FROM pincodes p JOIN cities c ON c.id = p.city_id`,
+    )
+    .all() as { code: string; lat: number | null; lon: number | null; slug: string }[];
+  const rewrite = sqlite.prepare("UPDATE pincodes SET lat = ?, lon = ? WHERE code = ?");
+  for (const row of rows) {
+    const fallback = CITY_FALLBACK[row.slug] || CITY_FALLBACK.lucknow;
+    const missing = row.lat == null || row.lon == null;
+    const plantedInLucknow =
+      row.slug !== "lucknow" &&
+      row.lat != null &&
+      row.lon != null &&
+      Math.abs(row.lat - 26.85) < 0.15 &&
+      Math.abs(row.lon - 80.95) < 0.15;
+    if (!missing && !plantedInLucknow) continue;
+    if (CENTRES[row.code] && !plantedInLucknow) continue;
+    const [lat, lon] = CENTRES[row.code] && row.slug === "lucknow" ? CENTRES[row.code] : offsetCentre(fallback, row.code);
+    rewrite.run(lat, lon, row.code);
+  }
 }
 
 export function pincodeCentre(code: string, cityId: number): { lat: number; lon: number } | null {

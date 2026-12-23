@@ -149,9 +149,9 @@ export default async function ProductPage({
         shadePicker={product.shadePicker}
         shadeRequired={product.shadeRequired}
         shades={product.shades}
-        cityName={city.name}
-        radiusKm={city.radiusKm}
-        deliveryMinutes={city.deliveryMinutes}
+        city={city}
+        deliveryMinutes={shop.pin?.status === "ok" ? shop.pin.timing : ""}
+        lang={shop.lang}
         whatsapp={shop.settings.whatsapp || ""}
         productUrl={absoluteSiteUrl(`/p/${product.slug}`)}
       >

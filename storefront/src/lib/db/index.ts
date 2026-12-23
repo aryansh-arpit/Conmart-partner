@@ -5,6 +5,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { ensureAdditive } from "../additive-migrate";
+import { rewriteDeliveryRadiusCopy } from "../delivery-copy-migrate";
 import { ensurePhase2 } from "../phase2-migrate";
 import * as schema from "./schema";
 
@@ -75,6 +76,7 @@ export function getDb(): DB {
   migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   ensurePhase2(sqlite);
   ensureAdditive(sqlite);
+  rewriteDeliveryRadiusCopy(sqlite);
   wrapCatalogWrites(sqlite);
   globalForDb.conmartSqlite = sqlite;
   globalForDb.conmartDb = db;

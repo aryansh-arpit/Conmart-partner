@@ -3,6 +3,7 @@ import { CartView } from "@/components/cart-view";
 import { CartPageHeading } from "@/components/clear-cart";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { prepareCheckout } from "@/lib/checkout";
+import { checkoutText, localizedTiming } from "@/lib/checkout-copy";
 import { t } from "@/lib/i18n";
 import { shopContext } from "@/lib/shop-context";
 
@@ -14,14 +15,25 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
   const preview = shop.cartId ? prepareCheckout({ cartId: shop.cartId, pinRaw: shop.pin?.code || "", couponCode: coupon }) : { ok: false as const, error: "" };
   // The minimum order comes from the per-city config of the customer's pincode.
   const minOrderPaise = shop.pin?.status === "ok" ? shop.pin.charge.minOrderPaise : null;
+  const pinReady = shop.pin?.status === "ok";
+  const lang = shop.lang === "hi" || shop.lang === "hinglish" ? shop.lang : "en";
+  const timing = shop.pin?.status === "ok" ? localizedTiming(lang, shop.pin.timing) : "";
+  const deliveryLine = timing
+    ? lang === "hi" ? `${timing} में डिलीवरी` : lang === "hinglish" ? `${timing} mein delivery` : `Delivery in ${timing}`
+    : lang === "hi" ? "पिनकोड चुनने के बाद डिलीवरी समय दिखेगा" : lang === "hinglish" ? "Pincode chunne ke baad delivery time dikhega" : "Delivery time shows after you choose a pincode";
   return (
     <div className="space-y-4">
-      <CartPageHeading title={t(shop.lang, "cart_title")} />
+      <CartPageHeading title={lang === "hi" ? "मेरी कार्ट" : lang === "hinglish" ? "Meri cart" : "My Cart"} />
       <CartView
+        pinReady={pinReady}
+        deliveryPending={checkoutText(lang, "delivery_pending")}
+        deliveryTiming={timing}
+        deliveryLine={deliveryLine}
         lines={shop.lines.map((line) => ({
           itemId: line.itemId,
           name: line.name,
           slug: line.slug,
+          size: line.variantName && line.variantName !== "Standard" ? line.variantName : "",
           qty: line.qty,
           unitPaise: line.unitPaise,
           stock: line.stock,

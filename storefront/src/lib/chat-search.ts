@@ -21,8 +21,11 @@ export const CHAT_SYSTEM_PROMPT = catalogSearchPrompt();
 export const CHAT_PRODUCT_LIMIT = 10;
 
 const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
-  { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
-  { test: /track|order|status/i, answer: "Open Account to see your orders." },
+  { test: /saved address|save[d]? address|address save|save multiple|multiple address|change address|add (a |new )?address|delivery address|mera address|pata badlo|naya pata|pata save|kai pate|कई पते|पता सेव/i, answer: "Yes. Logged-in customers can save more than one delivery address, up to 10. At checkout, tap Change to pick another saved address, or Add a new address. Use current location to fill a Lucknow pincode we deliver to. You can save an address we do not deliver to yet, such as 110001. Checkout keeps your current serviceable address selected and tells you the new address is saved. Edit or delete addresses from Account, and a deleted address stays deleted. A phone number typed without OTP login never fills anyone's saved details." },
+  { test: /all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
+  { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
+  { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
+  { test: /track|order|status/i, answer: "Open Account, then My orders. Each order shows the first product, the status, and the delivery aim or date. Open it to track the delivery. The order ID is a small line for support." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
@@ -65,19 +68,53 @@ export type ChatSearchResult = {
 export type ChatAnswerOptions = {
   citySlug?: string;
   cityName?: string;
+  etaTiming?: string;
+  etaPin?: string;
+  lang?: string;
   rain?: boolean;
   history?: ChatTurn[];
   messages?: ChatTurn[];
 };
 
-function looksLikeSupportQuestion(question: string): boolean {
-  return SUPPORT_REPLIES.some((row) => row.test.test(question));
+const DELIVERY_TIME_QUESTION = /delivery time|how long.{0,20}deliver|deliver.{0,20}how long|kitni der|delivery kab|kab tak|डिलीवरी.{0,12}(कब|कितनी)|कितनी देर|delivery kitni/i;
+
+export function isDeliveryTimeQuestion(question: string): boolean {
+  return DELIVERY_TIME_QUESTION.test(question);
 }
 
-function supportAnswer(question: string, rain: boolean, cityName: string): string | null {
+function chatReplyLang(question: string, lang?: string): "en" | "hi" | "hinglish" {
+  if (/[\u0900-\u097F]/.test(question)) return "hi";
+  if (/\b(kitni|kab tak|kitni der|delivery kab)\b/i.test(question)) return "hinglish";
+  if (lang === "hi" || lang === "hinglish") return lang;
+  return "en";
+}
+
+function deliveryTimeReply(cityName: string, lang: "en" | "hi" | "hinglish", etaTiming: string, etaPin: string): string {
+  const cityHi = cityName === "Lucknow" ? "लखनऊ" : cityName;
+  if (lang === "hi") {
+    const aim = etaTiming && etaPin ? ` ${etaPin} के लिए ${etaTiming.replace(/minutes?/i, "मिनट")}।` : " समय देखने के लिए पिनकोड बताएँ।";
+    return `हम पूरे ${cityHi} में, सर्विस वाले पिनकोड पर डिलीवरी करते हैं। समय पिनकोड पर निर्भर करता है।${aim}`;
+  }
+  if (lang === "hinglish") {
+    const aim = etaTiming && etaPin ? ` ${etaPin} ke liye ${etaTiming}.` : " Time dekhne ke liye pincode bataiye.";
+    return `Hum poore ${cityName} mein, service wale pincode par delivery karte hain. Time pincode par depend karta hai.${aim}`;
+  }
+  const aim = etaTiming && etaPin ? ` ${etaTiming} for ${etaPin}.` : " Enter your pincode to see the delivery time.";
+  return `We deliver across ${cityName}, anywhere, at the pincodes we serve. The time depends on the pincode.${aim}`;
+}
+
+function looksLikeSupportQuestion(question: string): boolean {
+  return isDeliveryTimeQuestion(question) || SUPPORT_REPLIES.some((row) => row.test.test(question));
+}
+
+function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = ""): string | null {
   const hit = SUPPORT_REPLIES.find((row) => row.test.test(question));
   if (!hit) return null;
   if (rain && /deliver|time|eta|kab/i.test(question)) return `Rain can add 15–30 minutes in ${cityName}. Aim for 75–90 minutes.`;
+  if (/all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i.test(question)) {
+    const aim = etaTiming ? ` For your pincode the aim is ${etaTiming}.` : " Check your pincode to see the delivery aim for that pin.";
+    return `Yes. We deliver across ${cityName}, anywhere, at the pincodes we serve.${aim}`;
+  }
   return hit.answer;
 }
 
@@ -218,13 +255,23 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   }
   const painted = searchPaintShadesForChat(trimmed, citySlug, history);
   if (painted) return withCleanReply(painted);
+  if (isDeliveryTimeQuestion(trimmed)) {
+    return {
+      reply: deliveryTimeReply(cityName, chatReplyLang(trimmed, options?.lang), options?.etaTiming || "", options?.etaPin || ""),
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: CHAT_SYSTEM_PROMPT,
+      actions: [],
+    };
+  }
   const productish = Boolean(cleaned) && !/^(delivery|pincode|order|payment|refund|return)s?$/.test(cleaned);
   if (productish) {
     const searched = searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history);
     if (searched.products.length) return withCleanReply(searched);
     if (!looksLikeSupportQuestion(trimmed)) return withCleanReply(searched);
   }
-  const support = supportAnswer(trimmed, rain, cityName);
+  const support = supportAnswer(trimmed, rain, cityName, options?.etaTiming || "");
   if (support) {
     return { reply: support, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
   }
@@ -241,7 +288,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
-  if (looksLikeConmartEmailQuestion(question.trim())) return result;
+  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim())) return result;
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;

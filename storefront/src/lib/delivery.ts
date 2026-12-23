@@ -10,6 +10,7 @@ import { scheduleOrderStatusPush, scheduleRiderAssignmentPush } from "./push";
 import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop } from "./fcm-hooter";
 import { loadRider } from "./rider-auth";
 import { guardOrderPickup, recordDeliveredSideEffects } from "./phase23-hooks";
+import { loadOrderCard } from "./order-display";
 
 export const DELIVERY_FLOW = ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"] as const;
 export type DeliveryStatus = (typeof DELIVERY_FLOW)[number];
@@ -820,6 +821,9 @@ export type TrackPayload = {
   pod: { recipient: string; note: string; photoUrl: string; verifiedAt: string } | null;
   failureReason: string;
   deliveryOtp?: string;
+  itemsSummary: string;
+  etaText: string;
+  items: { name: string; imageUrl: string | null; qty: number; price: number }[];
 };
 
 export function trackingPayload(orderId: number, auth: { token?: string; customerId?: number | null; staff?: boolean }): { ok: true; data: TrackPayload } | { ok: false; code: string; error: string } {
@@ -907,9 +911,13 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
   });
   const riderLocation = rider?.lat != null && rider.lon != null && rider.ping ? { lat: rider.lat, lon: rider.lon, at: rider.ping } : null;
   const customerOwns = Boolean(auth.customerId && order.customerId && auth.customerId === order.customerId);
+  const card = loadOrderCard(order.id, { absoluteImages: true });
   const data: TrackPayload = {
     id: order.id,
     number: order.number,
+    itemsSummary: card.itemsSummary,
+    etaText: card.etaText,
+    items: card.items.map((item) => ({ name: item.name, imageUrl: item.imageUrl, qty: item.qty, price: item.price })),
     status: order.status,
     deliveryStatus: order.deliveryStatus,
     cityName: order.cityName,

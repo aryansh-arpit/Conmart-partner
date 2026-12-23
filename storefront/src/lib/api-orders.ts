@@ -15,6 +15,7 @@ import { lookupPin } from "./read";
 import { intSetting } from "./settings";
 import { resolveShadeChoice } from "./paint-shades";
 import { scheduleStaffHooterStart } from "./fcm-hooter";
+import { loadOrderCard } from "./order-display";
 
 export type ApiPayment = "cod" | "razorpay" | "upi" | "khata";
 
@@ -28,8 +29,11 @@ export type ApiOrderInput = {
   pincode: string;
   note?: string;
   payment?: string;
+  email?: string;
+  gstin?: string;
   dropLat?: number;
   dropLon?: number;
+  saveAddress?: boolean;
   lines: { variantId: number; qty: number; shadeId?: number | null; shadeCode?: string; shadeName?: string; shadeHex?: string }[];
 };
 
@@ -42,7 +46,7 @@ function paymentOf(value: string | undefined): ApiPayment | null {
 export async function createApiOrder(
   input: ApiOrderInput,
 ): Promise<
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[] }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null }
   | { ok: false; code: string; error: string }
 > {
   const method = paymentOf(input.payment);
@@ -257,13 +261,38 @@ export async function createApiOrder(
       razorpay = razorpayCheckout(gateway.orderId, priced.totalPaise);
     }
   }
-  const items = getSqlite()
-    .prepare(
-      `SELECT variant_id as variantId, name, qty, unit_paise as unitPaise, shade_code as shadeCode, shade_name as shadeName, shade_hex as shadeHex
-       FROM order_items WHERE order_id = ? ORDER BY id`,
-    )
-    .all(orderId);
-  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items };
+  const card = loadOrderCard(orderId, { absoluteImages: true });
+  const items = card.items.map((item) => ({
+    variantId: item.variantId,
+    name: item.name,
+    qty: item.qty,
+    unitPaise: item.unitPaise,
+    price: item.price,
+    imageUrl: item.imageUrl,
+    shadeCode: item.shadeCode,
+    shadeName: item.shadeName,
+    shadeHex: item.shadeHex,
+  }));
+  let savedAddressId: number | null = null;
+  if (input.customerId) {
+    const { rememberOrderAddress } = await import("./saved-addresses");
+    savedAddressId = rememberOrderAddress({
+      customerId: input.customerId,
+      name,
+      phone,
+      email: (input.email || "").trim(),
+      gstin: (input.gstin || "").trim(),
+      address,
+      area: input.area || "",
+      landmark: input.landmark || "",
+      pincode: pin.code,
+      cityId: pin.cityId,
+      lat: input.dropLat ?? null,
+      lon: input.dropLon ?? null,
+      saveAddress: input.saveAddress !== false,
+    });
+  }
+  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId };
 }
 
 export function listCustomerOrders(customerId: number) {
@@ -282,10 +311,23 @@ export function listCustomerOrders(customerId: number) {
     createdAt: string;
     token: string;
   }[];
-  const itemsFor = sqlite.prepare(
-    `SELECT variant_id as variantId, name, qty, unit_paise as unitPaise,
-            shade_code as shadeCode, shade_name as shadeName, shade_hex as shadeHex
-     FROM order_items WHERE order_id = ? ORDER BY id`,
-  );
-  return orders.map((order) => ({ ...order, items: itemsFor.all(order.id) }));
+  return orders.map((order) => {
+    const card = loadOrderCard(order.id, { absoluteImages: true });
+    return {
+      ...order,
+      itemsSummary: card.itemsSummary,
+      etaText: card.etaText,
+      items: card.items.map((item) => ({
+        variantId: item.variantId,
+        name: item.name,
+        qty: item.qty,
+        unitPaise: item.unitPaise,
+        price: item.price,
+        imageUrl: item.imageUrl,
+        shadeCode: item.shadeCode,
+        shadeName: item.shadeName,
+        shadeHex: item.shadeHex,
+      })),
+    };
+  });
 }

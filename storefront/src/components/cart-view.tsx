@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ProceedCheckout } from "@/components/customer-login";
-import { MoneyRow } from "@/components/shop";
 import { updateCartItem } from "@/lib/actions/store";
 import { cartTotals, clampQty, maxQtyFor, minOrderState, setLineQty } from "@/lib/cart-math";
 import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_COUNT_EVENT, CART_RESTORED_EVENT } from "@/lib/cart-clear";
@@ -14,6 +13,7 @@ export type CartViewLine = {
   itemId: number;
   name: string;
   slug: string;
+  size?: string;
   qty: number;
   unitPaise: number;
   stock: number;
@@ -51,6 +51,10 @@ export function CartView({
   checkoutHref,
   labels,
   notice = "",
+  deliveryTiming = "",
+  deliveryLine = "",
+  pinReady = true,
+  deliveryPending = "Delivery charge: pincode chunne par dikhega",
 }: {
   lines: CartViewLine[];
   preview: CartPreview;
@@ -58,6 +62,10 @@ export function CartView({
   checkoutHref: string;
   labels: CartViewLabels;
   notice?: string;
+  deliveryTiming?: string;
+  deliveryLine?: string;
+  pinReady?: boolean;
+  deliveryPending?: string;
 }) {
   const [lines, setLines] = useState(serverLines);
   const [error, setError] = useState("");
@@ -206,20 +214,30 @@ export function CartView({
   }, [persist]);
 
   const serverTotalsFresh = preview.ok && !syncing && timers.current.size === 0 && preview.subtotalPaise === totals.subtotalPaise;
-  const showServerError = !preview.ok && preview.error && !min.below && !syncing && timers.current.size === 0 && !/below the minimum/i.test(preview.error);
+  const pinMissing = !pinReady || (!preview.ok && /6-digit pincode|pincode we can check/i.test(preview.error || ""));
+  const showServerError = pinReady && !preview.ok && preview.error && !min.below && !syncing && timers.current.size === 0 && !/below the minimum/i.test(preview.error) && !pinMissing;
+
+  const stickyTotal = preview.ok && serverTotalsFresh ? preview.totalPaise : totals.subtotalPaise;
 
   return (
-    <>
+    <div className={lines.length ? "pb-52" : ""}>
       {!lines.length ? <p>{labels.empty}</p> : null}
-      <div className="space-y-3">
+      {lines.length ? (
+        <div className="mb-3 rounded-2xl border border-line bg-white p-3" data-testid="delivery-card">
+          <p className="text-sm font-medium text-navy">{deliveryLine || (deliveryTiming ? `Delivery in ${deliveryTiming}` : "Delivery time shows after you choose a pincode")}</p>
+          <p className="text-sm text-steel">Shipment of {totals.count} item{totals.count === 1 ? "" : "s"}</p>
+        </div>
+      ) : null}
+      <div className="space-y-2">
         {lines.map((line) => {
           const max = maxQtyFor(line.stock);
           const atMax = line.qty >= max;
           return (
-            <div key={line.itemId} data-testid="cart-line" className="flex gap-3 rounded-2xl border border-line bg-white p-3">
-              {line.imageSrc ? <img src={line.imageSrc} alt={line.name || "Product"} className="h-20 w-20 rounded-xl object-cover" /> : null}
+            <div key={line.itemId} data-testid="cart-line" className="flex items-center gap-3 rounded-2xl border border-line bg-white p-3">
+              {line.imageSrc ? <img src={line.imageSrc} alt={line.name || "Product"} className="h-16 w-16 rounded-xl object-cover" /> : <div className="h-16 w-16 rounded-xl bg-paper" />}
               <div className="min-w-0 flex-1">
-                <Link href={`/p/${line.slug}`} className="font-semibold">{line.name}</Link>
+                <Link href={`/p/${line.slug}`} className="text-sm font-medium">{line.name}</Link>
+                {line.size ? <p className="text-xs text-steel">{line.size}</p> : null}
                 {line.shadeCode ? (
                   <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-steel" data-shade-line>
                     <span className="inline-block h-3 w-3 rounded-full border border-black/15" style={{ background: line.shadeHex || "#E8E6E1" }} />
@@ -231,40 +249,12 @@ export function CartView({
                   </p>
                 ) : null}
                 <p className="text-sm">{formatInr(line.unitPaise)}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <div className="inline-flex items-center rounded-xl border border-line bg-white" role="group" aria-label={labels.qty}>
-                    <button
-                      type="button"
-                      data-testid="qty-minus"
-                      aria-label="Quantity kam karein"
-                      onClick={() => change(line, -1)}
-                      className="grid h-11 w-11 place-items-center text-xl font-bold text-navy touch-manipulation select-none"
-                    >
-                      −
-                    </button>
-                    <span data-testid="qty-value" aria-live="polite" className="min-w-8 px-1 text-center text-base font-bold">{line.qty}</span>
-                    <button
-                      type="button"
-                      data-testid="qty-plus"
-                      aria-label="Quantity badhayein"
-                      disabled={atMax}
-                      onClick={() => change(line, 1)}
-                      className="grid h-11 w-11 place-items-center text-xl font-bold text-navy touch-manipulation select-none disabled:opacity-30"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="qty-remove"
-                    aria-label="Hatayein"
-                    onClick={() => change(line, "remove")}
-                    className="inline-flex h-11 min-w-11 items-center px-1 text-sm font-semibold text-bad underline underline-offset-2 touch-manipulation"
-                  >
-                    Remove
-                  </button>
-                </div>
                 {atMax && max > 0 ? <p className="mt-1 text-xs text-steel">Stock mein bas {max} hain.</p> : null}
+              </div>
+              <div className="inline-flex items-center rounded-lg bg-navy text-white" role="group" aria-label={labels.qty}>
+                <button type="button" data-testid="qty-minus" aria-label="Quantity kam karein" onClick={() => change(line, -1)} className="grid h-9 w-8 place-items-center text-lg touch-manipulation select-none">−</button>
+                <span data-testid="qty-value" aria-live="polite" className="min-w-5 text-center text-sm font-medium">{line.qty}</span>
+                <button type="button" data-testid="qty-plus" aria-label="Quantity badhayein" disabled={atMax} onClick={() => change(line, 1)} className="grid h-9 w-8 place-items-center text-lg touch-manipulation select-none disabled:opacity-40">+</button>
               </div>
             </div>
           );
@@ -272,13 +262,20 @@ export function CartView({
       </div>
       {lines.length ? (
         <>
-          <aside className="space-y-2 rounded-2xl border border-line bg-white p-4" data-testid="cart-summary" aria-busy={!serverTotalsFresh}>
-            <MoneyRow label={labels.subtotal} value={formatInr(totals.subtotalPaise)} />
-            {serverTotalsFresh && preview.ok ? (
+          <aside className="mt-3 space-y-2 rounded-2xl border border-line bg-white p-4" data-testid="cart-summary" aria-busy={!serverTotalsFresh}>
+            <p className="text-sm font-medium">Bill details</p>
+            <BillRow icon="₹" label="Sub total" value={formatInr(totals.subtotalPaise)} />
+            {pinMissing ? (
+              <p className="text-sm text-steel" data-testid="delivery-pending">{deliveryPending}</p>
+            ) : serverTotalsFresh && preview.ok ? (
               <>
-                <MoneyRow label={labels.discount} value={formatInr(preview.discountPaise)} />
-                <MoneyRow label={labels.delivery} value={formatInr(preview.deliveryPaise)} />
-                <MoneyRow label={labels.total} value={formatInr(preview.totalPaise)} />
+                {preview.discountPaise ? <BillRow icon="%" label={labels.discount} value={formatInr(preview.discountPaise)} /> : null}
+                <BillRow icon="i" label="Delivery charge" value={formatInr(preview.deliveryPaise)} hint />
+                <BillRow icon="i" label="Other charges" value={formatInr(0)} hint />
+                <div className="flex justify-between gap-4 border-t border-line pt-2 text-sm font-medium">
+                  <span>Grand total</span>
+                  <span>{formatInr(preview.totalPaise)}</span>
+                </div>
                 <p className="text-xs text-steel">{labels.taxNote}</p>
               </>
             ) : !min.below && (syncing || timers.current.size > 0 || preview.ok) ? (
@@ -286,29 +283,45 @@ export function CartView({
             ) : null}
           </aside>
           {min.below && min.minPaise != null ? (
-            <div data-testid="min-order" role="status" className="space-y-2 rounded-2xl border border-bad/40 bg-[#FDF0EC] p-4">
-              <p className="text-sm font-semibold text-bad">
+            <div data-testid="min-order" role="status" className="mt-3 space-y-2 rounded-2xl border border-bad/40 bg-[#FDF0EC] p-4">
+              <p className="text-sm font-medium text-bad">
                 Minimum order {formatInr(min.minPaise)} hai — {formatInr(min.shortfallPaise)} ka aur saamaan add karein
               </p>
-              <div
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={min.percent}
-                aria-label="Minimum order progress"
-                className="h-2 overflow-hidden rounded-full bg-white"
-              >
+              <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={min.percent} aria-label="Minimum order progress" className="h-2 overflow-hidden rounded-full bg-white">
                 <div className="h-full rounded-full bg-coral transition-all" style={{ width: `${min.percent}%` }} />
               </div>
               <p className="text-xs text-steel">{formatInr(totals.subtotalPaise)} / {formatInr(min.minPaise)}</p>
             </div>
           ) : null}
-          {showServerError ? <p className="text-sm text-bad">{preview.ok ? "" : preview.error}</p> : null}
-          {error ? <p className="text-sm text-bad" role="alert">{error}</p> : null}
-          {notice ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{notice}</p> : null}
-          <ProceedCheckout href={checkoutHref} label={labels.proceed} disabled={min.below} disabledHint="Minimum order poora hone par hi aage badh sakte hain" />
+          {showServerError ? <p className="mt-2 text-sm text-bad">{preview.ok ? "" : preview.error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-bad" role="alert">{error}</p> : null}
+          {notice ? <p className="mt-2 rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{notice}</p> : null}
+          <div className="fixed inset-x-0 z-50 border-t border-line bg-white px-4 py-3 md:bottom-0" style={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom, 0px))" }} data-testid="cart-sticky-bar">
+            <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+              <div>
+                <p className="text-xs text-steel">Total</p>
+                <p className="text-base font-medium">{formatInr(stickyTotal)}</p>
+              </div>
+              <div className="min-w-36 flex-1">
+                <ProceedCheckout href={checkoutHref} label={`${labels.proceed} >`} disabled={min.below} disabledHint="Minimum order poora hone par hi aage badh sakte hain" />
+              </div>
+            </div>
+          </div>
         </>
       ) : null}
-    </>
+    </div>
+  );
+}
+
+function BillRow({ icon, label, value, hint = false }: { icon: string; label: string; value: string; hint?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4 text-sm">
+      <span className="flex items-center gap-2 text-steel">
+        <span className="grid h-5 w-5 place-items-center rounded-full bg-paper text-[11px] text-navy">{icon}</span>
+        {label}
+        {hint ? <span className="text-xs text-steel">(i)</span> : null}
+      </span>
+      <span>{value}</span>
+    </div>
   );
 }

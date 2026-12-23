@@ -243,8 +243,11 @@ export async function placeCartOrder(input: {
   coupon?: string;
   note?: string;
   payment?: string;
+  email?: string;
+  gstin?: string;
   dropLat?: number;
   dropLon?: number;
+  saveAddress?: boolean;
 }) {
   if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId });
@@ -259,8 +262,11 @@ export async function placeCartOrder(input: {
     pincode: input.pincode,
     note: input.note,
     payment: input.payment,
+    email: input.email,
+    gstin: input.gstin,
     dropLat: input.dropLat,
     dropLon: input.dropLon,
+    saveAddress: input.saveAddress,
     lines: prepared.lines.map((line) => ({
       variantId: line.variantId,
       qty: line.qty,

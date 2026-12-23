@@ -5,7 +5,7 @@ import { settings } from "./db/schema";
 export const SETTING_DEFAULTS: Record<string, string> = {
   store_name: "CONMART",
   legal_name: "Conmart",
-  tagline: "Construction materials, on site in 60 minutes.",
+  tagline: "Construction materials, delivered across Lucknow.",
   phone: "+918417900834",
   email: "trade.arpit@gmail.com",
   whatsapp: "918417900834",
@@ -16,7 +16,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   prices_include_gst: "true",
   default_gst_bps: "1800",
   delivery_gst_bps: "1800",
-  delivery_timing: "60 minutes",
+  delivery_timing: "Fast delivery",
   theme_navy: "#10233f",
   theme_amber: "#e2a008",
   logo_url: "/brand/logo.webp",

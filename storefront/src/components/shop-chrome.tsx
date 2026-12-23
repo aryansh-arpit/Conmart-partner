@@ -14,8 +14,8 @@ import { VoiceOrderSheet, VoiceOrderTrigger } from "@/components/voice-order-she
 import { ListOrderSheet, ListOrderTrigger } from "@/components/list-order-sheet";
 import { StorefrontImage } from "@/components/storefront-image";
 import { checkPincode } from "@/lib/actions/store";
-import type { CityProfile } from "@/lib/city-ui";
-import { noticeText } from "@/lib/city-ui";
+import { deliveryAcrossCopy, noticeText, type CityProfile, type CopyLang } from "@/lib/city-ui";
+import { localizedTiming } from "@/lib/checkout-copy";
 import { formatInr } from "@/lib/money";
 
 export type PinSummary = { code: string; status: "invalid" | "unknown" | "soon" | "ok"; cityName: string; timing: string } | null;
@@ -28,7 +28,7 @@ export function useWeather() {
 
 const VOICE_ORDER_ENABLED = process.env.NEXT_PUBLIC_ENABLE_VOICE_ORDER === "1";
 
-function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
+function PincodeCard({ city, pin, lang }: { city: CityProfile; pin: PinSummary; lang: CopyLang }) {
   const [open, setOpen] = useState(Boolean(pin && pin.status !== "ok"));
   const message =
     !pin ? "" :
@@ -41,15 +41,15 @@ function PincodeCard({ city, pin }: { city: CityProfile; pin: PinSummary }) {
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-left">
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm text-white ${pin?.status === "ok" ? "bg-navy" : "bg-coral"}`}>⌖</span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
-          {pin?.status === "ok" ? `Delivering to ${pin.code} · ${city.badge}` : "Check delivery pincode"}
+          {pin?.status === "ok" ? `${lang === "hi" ? "डिलीवरी" : "Delivering to"} ${pin.code} · ${pin.timing ? localizedTiming(lang, pin.timing) : lang === "hi" ? "तेज़ डिलीवरी" : "Fast delivery"}` : lang === "hi" ? "डिलीवरी पिनकोड जाँचें" : lang === "hinglish" ? "Delivery pincode check karein" : "Check delivery pincode"}
         </span>
-        <span className="shrink-0 text-[12px] font-semibold text-navy">{open ? "Hide" : pin?.status === "ok" ? "Change" : "Check"}</span>
+        <span className="shrink-0 text-[12px] font-semibold text-navy">{open ? (lang === "hi" ? "छिपाएँ" : lang === "hinglish" ? "Hide" : "Hide") : pin?.status === "ok" ? (lang === "hi" ? "बदलें" : lang === "hinglish" ? "Change" : "Change") : lang === "hi" ? "जाँचें" : "Check"}</span>
       </button>
       {open ? (
         <form action={checkPincode} className="mt-2 flex flex-wrap items-center gap-2 rounded-[12px] border border-line bg-white px-3 py-2">
           <input name="pincode" inputMode="numeric" maxLength={6} defaultValue={pin?.code || ""} placeholder="Enter 6-digit pincode" className="h-10 min-w-[160px] flex-1 rounded-[10px] border border-line bg-white px-3 text-base" />
           <button className="h-10 rounded-[10px] bg-coral px-4 text-sm font-extrabold text-white">Check</button>
-          {pin && pin.status !== "ok" ? <p className="w-full text-sm text-coral-dk">{message}</p> : pin?.status === "ok" ? <p className="w-full text-[12.5px] text-navy">{message}</p> : <p className="w-full text-[12.5px] text-steel">Delivery across {city.name} within {city.radiusKm} km</p>}
+          {pin && pin.status !== "ok" ? <p className="w-full text-sm text-coral-dk">{message}</p> : pin?.status === "ok" ? <p className="w-full text-[12.5px] text-navy">{message}</p> : <p className="w-full text-[12.5px] text-steel">{deliveryAcrossCopy(city, lang)}</p>}
         </form>
       ) : null}
     </section>
@@ -95,6 +95,7 @@ export function ShopChrome({
   count: serverCount,
   categories,
   loggedIn,
+  lang = "en",
   children,
   footer,
 }: {
@@ -103,6 +104,7 @@ export function ShopChrome({
   count: number;
   categories: { slug: string; name: string }[];
   loggedIn: boolean;
+  lang?: CopyLang;
   children: ReactNode;
   footer: ReactNode;
 }) {
@@ -140,7 +142,7 @@ export function ShopChrome({
       <WeatherContext.Provider value={weather}>
         <CartClearProvider initialCount={serverCount}>
           <MobileSearchProvider>
-            <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather}>
+            <ShopChromeInner city={city} pin={pin} categories={categories} footer={footer} weather={weather} lang={lang}>
               {children}
             </ShopChromeInner>
           </MobileSearchProvider>
@@ -157,6 +159,7 @@ function ShopChromeInner({
   children,
   footer,
   weather,
+  lang,
 }: {
   city: CityProfile;
   pin: PinSummary;
@@ -164,9 +167,11 @@ function ShopChromeInner({
   children: ReactNode;
   footer: ReactNode;
   weather: WeatherKind;
+  lang: CopyLang;
 }) {
   const { count } = useCartClear();
   const pathname = usePathname();
+  const checkoutOpen = pathname === "/checkout" || pathname.startsWith("/checkout/") || pathname.startsWith("/order/");
   const searchUi = useMobileSearch();
   const [notice, setNotice] = useState(true);
   const [menu, setMenu] = useState(false);
@@ -175,15 +180,22 @@ function ShopChromeInner({
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const rain = weather === "rain";
-  const delivery = rain ? "Delivery in 75–90 minutes" : `Delivery in ${city.deliveryMinutes}`;
+  const shortTiming = pin?.timing ? localizedTiming(lang, pin.timing) : "";
+  const setPinLabel = lang === "hi" ? "पिनकोड सेट करें" : lang === "hinglish" ? "Pincode set karein" : "Set pincode";
+  const delivery = rain ? (lang === "hi" ? "75–90 मिनट" : "75–90 min") : pin?.status === "ok" && shortTiming ? shortTiming : setPinLabel;
   const searchPage = pathname === "/search";
   const mobileMode = searchUi?.mode === "category" ? "category" : searchUi?.mode === "global" || (searchUi?.mobile && searchPage) ? "global" : "idle";
   return (
       <div className="cm-shop safe-bottom md:pb-8" data-mobile-search={mobileMode}>
         {notice ? (
-          <div className={`cm-notice no-print relative flex h-9 items-center justify-center px-8 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
-            <p className="truncate">
-              {weather === "rain" ? "Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain" : weather === "hot" ? "Tez dhoop – cement, paint and chemicals ship in safe packing" : weather === "cold" ? "Kohra or cold – delivery can run a little late" : noticeText(city)}
+          <div className={`cm-notice no-print relative flex min-h-9 items-center justify-center px-8 py-1 text-[13px] font-semibold text-white ${weather === "hot" ? "bg-coral" : weather === "cold" ? "bg-paper text-navy" : "bg-navy"}`}>
+            <p className="text-center leading-snug">
+              {weather === "rain" ? "Baarish ki wajah se delivery mein 15–30 min extra lag sakte hain" : weather === "hot" ? "Tez dhoop – cement, paint and chemicals ship in safe packing" : weather === "cold" ? "Kohra or cold – delivery can run a little late" : (
+                <>
+                  <span className="md:hidden">{deliveryAcrossCopy(city, lang)}</span>
+                  <span className="hidden md:inline">{noticeText(city, lang)}</span>
+                </>
+              )}
             </p>
             <button type="button" aria-label="Dismiss notice" onClick={() => setNotice(false)} className="absolute right-3 top-1/2 -translate-y-1/2">×</button>
           </div>
@@ -203,14 +215,14 @@ function ShopChromeInner({
               {pin?.status === "ok" ? <p className="text-[12.5px] text-steel">📍 {pin.code}</p> : null}
             </div>
             <div className="min-w-0 flex-1 md:hidden">
-              <p className="truncate text-base font-extrabold leading-tight">{delivery}</p>
-              {pin?.status === "ok" ? <p className="truncate text-xs text-steel">📍 {pin.code}</p> : null}
+              <p className="text-sm font-extrabold leading-tight">{delivery}</p>
+              {pin?.status === "ok" ? <p className="text-xs leading-tight text-steel">{pin.code}</p> : <p className="text-xs leading-tight text-steel">{lang === "hi" ? "पिनकोड" : "Pincode"}</p>}
             </div>
             <HeaderAccount compact />
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
               <ClearCartButton />
               <Link href="/cart" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-coral text-xs font-bold text-white">
-                Cart
+                {lang === "hi" ? "कार्ट" : "Cart"}
                 {count > 0 ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
               </Link>
             </div>
@@ -222,7 +234,7 @@ function ShopChromeInner({
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
               <ClearCartButton />
               <Link href="/cart" className="relative hidden h-10 items-center gap-1 rounded-[10px] bg-coral px-4 text-sm font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:inline-flex">
-                Cart
+                {lang === "hi" ? "कार्ट" : "Cart"}
                 {count > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px]">{count}</span> : null}
               </Link>
             </div>
@@ -239,11 +251,11 @@ function ShopChromeInner({
           ) : null}
         </header>
         <PageContainer>
-          <PincodeCard city={city} pin={pin} />
+          <PincodeCard city={city} pin={pin} lang={lang} />
           <main className="min-w-0">{children}</main>
           {footer}
         </PageContainer>
-        <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
+        {checkoutOpen ? null : <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
           <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
             <li className="relative z-10 flex min-w-0 flex-1">
@@ -266,10 +278,10 @@ function ShopChromeInner({
             </li>
             <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
           </ul>
-        </nav>
-        <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="cm-help-fab no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
+        </nav>}
+        {checkoutOpen ? null : <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="cm-help-fab no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
           {help ? "×" : "?"}
-        </button>
+        </button>}
         <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
           {help ? "×" : "Help"}
         </button>
@@ -282,8 +294,10 @@ function ShopChromeInner({
 }
 
 const REPLIES: { test: RegExp; answer: string }[] = [
+  { test: /all over|anywhere|poore|kahin bhi|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kab|kitni|time|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
-  { test: /track|order|status/i, answer: "Open Account to see your orders." },
+  { test: /order placed|order confirmation|order confirm|order ho gaya/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the address, the bill total, and cash on delivery. Track order is on that page. The order ID is a small line for support." },
+  { test: /track|order|status/i, answer: "Open Account, then My orders. Each order shows the first product, the status, and the delivery aim or date." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },

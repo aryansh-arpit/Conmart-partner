@@ -144,6 +144,8 @@ export function rankAutoAssign(input: {
   maxRadiusKm: number;
   maxActiveOrders: number;
   matchVehicle: boolean;
+  cityId?: number | null;
+  cementBags?: number;
 }): { id: number; distanceKm: number } | null {
   const radius = Number.isFinite(input.maxRadiusKm) && input.maxRadiusKm > 0 ? input.maxRadiusKm : Number.POSITIVE_INFINITY;
   const cap = Math.max(1, Math.floor(input.maxActiveOrders || 1));
@@ -152,7 +154,7 @@ export function rankAutoAssign(input: {
     if (!rider.active || !rider.online) continue;
     if (rider.activeOrders >= cap) continue;
     if (input.matchVehicle) {
-      if (!isVehicle(rider.vehicleType) || !canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg)) continue;
+      if (!isVehicle(rider.vehicleType) || !canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg, { cityId: input.cityId, cementBags: input.cementBags })) continue;
     }
     let distanceKm = 0;
     if (input.pickup && rider.lat != null && rider.lon != null) {

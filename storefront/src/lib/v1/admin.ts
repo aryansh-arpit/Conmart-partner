@@ -16,7 +16,9 @@ import { VEHICLE_MAX_KG, isVehicle, type VehicleType } from "../fleet";
 import { parseRupees } from "../money";
 import { audit } from "../notify";
 import { scheduleOrderStatusPush } from "../push";
-import { offerNextRider } from "../delivery";
+import { dispatchAfterConfirm } from "../confirm-dispatch";
+import { assignErrorMessage, assignErrorMessages, isAssignErrorCode, type AssignErrorCode } from "../assign-errors";
+import { asCheckoutLang } from "../checkout-validate";
 import { ORDER_STATUSES, type OrderStatus, allowedTargets } from "../permissions";
 import { cashInHand } from "../phase23";
 import {
@@ -201,7 +203,7 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts.length === 1 && method === "GET") return orderList(user, url);
   if (head === "orders" && parts.length === 2 && method === "GET") return orderDetail(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "status" && method === "PATCH") return orderStatus(user, positiveId(parts[1]), await readJson(request));
-  if (head === "orders" && parts[2] === "assign" && method === "POST") return orderAssign(user, positiveId(parts[1]), await readJson(request));
+  if (head === "orders" && parts[2] === "assign" && method === "POST") return orderAssign(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
   if (head === "categories" && parts.length === 2 && method === "PATCH") return patchCategory(user, positiveId(parts[1]), await readJson(request));
@@ -468,11 +470,7 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
   logChange(gate, "order.status", "order", String(id), `${order.status} -> ${status}`);
   scheduleOrderStatusPush(id, status);
   if (status === "confirmed") {
-    try {
-      offerNextRider(id, gate.email);
-    } catch (error) {
-      console.error("auto-assign failed", error instanceof Error ? error.message : "error");
-    }
+    dispatchAfterConfirm(id, gate.email);
   }
   try {
     const { notifyOrder } = await import("../notify");
@@ -483,7 +481,11 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
   return ok({ id, status });
 }
 
-function orderAssign(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
+function adminLang(request: Request): "en" | "hi" | "hinglish" {
+  return asCheckoutLang((request.headers.get("x-conmart-lang") || "").trim().toLowerCase());
+}
+
+function orderAssign(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
   const gate = guard(user, "orders.assign");
   if (isResponse(gate)) return gate;
   if (!id) return fail("invalid", "Order id is required.", 400);
@@ -494,7 +496,18 @@ function orderAssign(user: AdminPrincipal, id: number, body: Record<string, unkn
   const raw = body.riderId;
   if (raw == null || raw === "" || num(raw) === 0) return unassignRider(gate, id);
   const assigned = assignDeliveryPartner(id, num(raw), gate.email);
-  if (!assigned.ok) return fail("conflict", assigned.error, 409);
+  if (!assigned.ok) {
+    const lang = adminLang(request);
+    const code: AssignErrorCode = "code" in assigned && typeof assigned.code === "string" && isAssignErrorCode(assigned.code) ? assigned.code : "ASSIGN_FAILED";
+    const details = "details" in assigned ? assigned.details : undefined;
+    const messages = assignErrorMessages(code, details);
+    const message = assignErrorMessage(code, lang, details);
+    console.error("assign rider failed", { orderId: id, riderId: num(raw), code, reason: assigned.error, details: details || null });
+    return NextResponse.json(
+      { ok: false, error: { code, message, messages, details: details || {} } },
+      { status: 409 },
+    );
+  }
   logChange(gate, "order.assign", "order", String(id), assigned.riderName);
   const row = getSqlite().prepare(`SELECT delivery_rider_id as riderId, delivery_status as deliveryStatus FROM orders WHERE id = ?`).get(id) as {
     riderId: number | null;

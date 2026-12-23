@@ -1,7 +1,11 @@
 import { getSqlite, nowIso } from "./db";
+import { diagnoseUnassigned } from "./delivery";
 import { warehouseLink } from "./ops/reservations";
+import { intSetting } from "./settings";
 
 export type AlertCursor = { sinceId: number; since: string };
+
+export type StaffAlertKind = "new_order" | "unassigned";
 
 export type StaffAlert = {
   id: number;
@@ -14,6 +18,10 @@ export type StaffAlert = {
   active: boolean;
   itemCount: number;
   status: string;
+  kind: StaffAlertKind;
+  reason: string;
+  ringAt: string;
+  ringEveryMinutes: number;
 };
 
 export type RiderAlert = {
@@ -50,6 +58,9 @@ type OrderAlertRow = {
   storeId: number | null;
   cityId: number;
   handled: number;
+  riderId: number | null;
+  updatedAt: string;
+  loadGrams: number;
 };
 
 const STAFF_LIMIT = 40;
@@ -71,14 +82,37 @@ function itemCountSql(): string {
 }
 
 function staffActiveSql(desk: boolean): string {
-  if (desk) return `CASE WHEN o.status = 'placed' THEN 1 ELSE 0 END`;
+  if (desk) {
+    return `CASE WHEN o.status = 'placed' THEN 1
+      WHEN o.status IN ('confirmed', 'packing')
+        AND (o.delivery_rider_id IS NULL OR o.delivery_rider_id = 0)
+        AND o.status NOT IN ('cancelled', 'delivered')
+      THEN 1 ELSE 0 END`;
+  }
   return `CASE WHEN o.status IN ('placed', 'confirmed')
     AND NOT EXISTS (SELECT 1 FROM ops_fulfilments f WHERE f.order_id = o.id)
     AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.variant_id IS NOT NULL)
     THEN 1 ELSE 0 END`;
 }
 
+function unassignedRingMinutes(): number {
+  const value = intSetting("unassigned_alert_ring_minutes", 10);
+  return value > 0 && value <= 180 ? value : 10;
+}
+
 function mapStaff(row: OrderAlertRow): StaffAlert {
+  const unassigned =
+    row.handled === 1 &&
+    row.status !== "placed" &&
+    (row.riderId == null || row.riderId === 0);
+  let reason = "";
+  if (unassigned) {
+    try {
+      reason = diagnoseUnassigned(row.id).code;
+    } catch {
+      reason = "";
+    }
+  }
   return {
     id: row.id,
     orderId: row.id,
@@ -90,6 +124,10 @@ function mapStaff(row: OrderAlertRow): StaffAlert {
     active: row.handled === 1,
     itemCount: row.itemCount,
     status: row.status,
+    kind: unassigned ? "unassigned" : "new_order",
+    reason,
+    ringAt: unassigned ? row.updatedAt || row.createdAt : row.createdAt,
+    ringEveryMinutes: unassigned ? unassignedRingMinutes() : 10,
   };
 }
 
@@ -128,7 +166,7 @@ function staffScopeSql(scope: StaffAlertScope): { sql: string; params: Record<st
 }
 
 function staffStatusSql(desk: boolean): string {
-  return desk ? "o.status = 'placed'" : "o.status IN ('placed', 'confirmed')";
+  return desk ? "o.status IN ('placed', 'confirmed', 'packing')" : "o.status IN ('placed', 'confirmed')";
 }
 
 export function staffAlertQuerySql(scope: StaffAlertScope, kind: "active" | "fresh" | "changed"): string {
@@ -136,7 +174,8 @@ export function staffAlertQuerySql(scope: StaffAlertScope, kind: "active" | "fre
   const activeExpr = staffActiveSql(scope.desk);
   const select = `SELECT o.id, o.number, o.status, o.created_at as createdAt, COALESCE(o.is_test, 0) as isTest,
       c.name as cityName, c.slug as citySlug, ${itemCountSql()} as itemCount,
-      o.store_id as storeId, o.city_id as cityId, ${activeExpr} as handled
+      o.store_id as storeId, o.city_id as cityId, ${activeExpr} as handled,
+      o.delivery_rider_id as riderId, o.updated_at as updatedAt, COALESCE(o.load_grams, 0) as loadGrams
     FROM orders o JOIN cities c ON c.id = o.city_id`;
   if (kind === "active") {
     return `${select} WHERE ${scopeSql} AND ${staffStatusSql(scope.desk)} AND (${activeExpr}) = 1 ORDER BY o.id DESC LIMIT ${STAFF_LIMIT}`;

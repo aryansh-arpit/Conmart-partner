@@ -34,7 +34,6 @@ import {
   cityPrices,
 } from "../db/schema";
 import { audit, notifyOrder } from "../notify";
-import { offerNextRider } from "../delivery";
 import { scheduleOrderStatusPush } from "../push";
 import { lowestCustomEstimate } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
@@ -51,14 +50,6 @@ import { syncProductPaintShade } from "../paint-shades";
 import { importCatalogRows, parseCsv, parseWorkbook } from "../tabular";
 import { cancelOrderRecord, safeAdminPath, saveCategoryRecord } from "../admin-phase1";
 import { setStoreInventory } from "../admin-stock";
-
-function offerToNearestRider(orderId: number, actor: string) {
-  try {
-    offerNextRider(orderId, actor);
-  } catch (error) {
-    console.error("auto-assign failed", error instanceof Error ? error.message : "error");
-  }
-}
 
 function safeReturn(value: FormDataEntryValue | null, fallback: string) {
   return safeAdminPath(value) || fallback;
@@ -181,7 +172,10 @@ export async function setOrderStatus(formData: FormData) {
   getDb().insert(orderEvents).values({ orderId: id, status, note, actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.status", "order", String(id), `${order.status} -> ${status}`);
   scheduleOrderStatusPush(id, status);
-  if (status === "confirmed") offerToNearestRider(id, user.email);
+  if (status === "confirmed") {
+    const { dispatchAfterConfirm } = await import("../confirm-dispatch");
+    dispatchAfterConfirm(id, user.email);
+  }
   await notifyOrder(id);
   go(`/admin/orders/${id}`, "Status updated");
 }
@@ -860,9 +854,8 @@ export async function acceptOrder(formData: FormData) {
   getDb().insert(orderEvents).values({ orderId: id, status: "confirmed", note: "Accepted at store", actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.accept", "order", String(id), order.number);
   scheduleOrderStatusPush(id, "confirmed");
-  const { ruleFor, runAutoDispatch } = await import("../phase23-data");
-  if (ruleFor(order.cityId, order.storeId || 0)?.enabled) runAutoDispatch(id, user.email);
-  else offerToNearestRider(id, user.email);
+  const { dispatchAfterConfirm } = await import("../confirm-dispatch");
+  dispatchAfterConfirm(id, user.email);
   await notifyOrder(id);
   go("/desk", "Order accepted");
 }

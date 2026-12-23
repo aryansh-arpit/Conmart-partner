@@ -188,7 +188,8 @@ test("staff alerts stay inside city and warehouse scope and hide phone and addre
   sqlite.prepare("UPDATE orders SET status = 'confirmed', updated_at = ? WHERE id = ?").run(db.nowIso(), lkoNew);
   const afterAccept = alerts.listStaffAlerts(alerts.staffAlertScopeForStore(lkoStore.id, true), scoped.cursor);
   const handled = afterAccept.alerts.find((row) => row.id === lkoNew);
-  assert.equal(handled?.active, false);
+  assert.equal(handled?.active, true);
+  assert.equal(handled?.kind, "unassigned");
 
   const managerId = Number(
     sqlite

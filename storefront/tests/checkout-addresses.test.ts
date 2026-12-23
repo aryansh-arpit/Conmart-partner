@@ -240,6 +240,12 @@ test("saved addresses dedupe on normalised line and pincode, and backfill merges
   const same = body.addresses.filter((row) => row.pincode === "226010" && /gomti nagar site road/i.test(row.address.replace(/[^a-z0-9]+/gi, " ")));
   assert.equal(same.length, 1);
   assert.equal(body.addresses.filter((row) => row.pincode === "110001").length, 1);
+  const listedFull = await handleV1(new Request("http://127.0.0.1/api/v1/me/addresses", { headers: { authorization: `Bearer ${session.token}` } }), ["me", "addresses"]);
+  const listedFullBody = (await listedFull.json()) as { addresses: { pincode: string; isDefault: boolean; serviceable: boolean }[] };
+  const delhi = listedFullBody.addresses.find((row) => row.pincode === "110001");
+  const serviceableDefault = listedFullBody.addresses.find((row) => row.isDefault);
+  assert.equal(delhi?.isDefault, false);
+  assert.equal(serviceableDefault?.serviceable, true);
   assert.equal(first.status, 201);
   const { normalizeAddressKey } = await import("../src/lib/saved-addresses");
   assert.equal(normalizeAddressKey("12, Gomti  Nagar site road.", "226010"), normalizeAddressKey("12 Gomti Nagar site road", "226010"));

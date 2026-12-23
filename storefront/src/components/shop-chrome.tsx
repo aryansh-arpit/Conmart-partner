@@ -167,6 +167,7 @@ function ShopChromeInner({
 }) {
   const { count } = useCartClear();
   const pathname = usePathname();
+  const checkoutOpen = pathname === "/checkout" || pathname.startsWith("/checkout/");
   const searchUi = useMobileSearch();
   const [notice, setNotice] = useState(true);
   const [menu, setMenu] = useState(false);
@@ -175,7 +176,8 @@ function ShopChromeInner({
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const rain = weather === "rain";
-  const delivery = rain ? "Delivery in 75–90 minutes" : pin?.status === "ok" && pin.timing ? `Delivery in ${pin.timing}` : `Delivery in ${city.deliveryMinutes}`;
+  const shortTiming = (pin?.timing || "").replace(/minutes?/i, "min").replace(/hours?/i, "hr").replace(/\s+/g, " ").trim();
+  const delivery = rain ? "75–90 min" : pin?.status === "ok" && shortTiming ? shortTiming : "Set pincode";
   const searchPage = pathname === "/search";
   const mobileMode = searchUi?.mode === "category" ? "category" : searchUi?.mode === "global" || (searchUi?.mobile && searchPage) ? "global" : "idle";
   return (
@@ -203,8 +205,8 @@ function ShopChromeInner({
               {pin?.status === "ok" ? <p className="text-[12.5px] text-steel">📍 {pin.code}</p> : null}
             </div>
             <div className="min-w-0 flex-1 md:hidden">
-              <p className="truncate text-base font-extrabold leading-tight">{delivery}</p>
-              {pin?.status === "ok" ? <p className="truncate text-xs text-steel">📍 {pin.code}</p> : null}
+              <p className="text-sm font-extrabold leading-tight">{delivery}</p>
+              {pin?.status === "ok" ? <p className="text-xs leading-tight text-steel">{pin.code}</p> : <p className="text-xs leading-tight text-steel">Pincode</p>}
             </div>
             <HeaderAccount compact />
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
@@ -243,7 +245,7 @@ function ShopChromeInner({
           <main className="min-w-0">{children}</main>
           {footer}
         </PageContainer>
-        <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
+        {checkoutOpen ? null : <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
           <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
             <li className="relative z-10 flex min-w-0 flex-1">
@@ -266,10 +268,10 @@ function ShopChromeInner({
             </li>
             <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
           </ul>
-        </nav>
-        <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="cm-help-fab no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
+        </nav>}
+        {checkoutOpen ? null : <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="cm-help-fab no-print fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-coral to-coral-dk text-lg font-bold text-white shadow-[0_4px_12px_rgba(228,91,60,.28)] md:hidden" style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}>
           {help ? "×" : "?"}
-        </button>
+        </button>}
         <button type="button" aria-label={help ? "Close help" : "Help"} onClick={() => setHelp((value) => !value)} className="no-print fixed bottom-5 right-4 z-30 hidden h-[52px] items-center gap-2 rounded-full bg-gradient-to-br from-coral to-coral-dk px-4 text-[15px] font-bold text-white md:flex">
           {help ? "×" : "Help"}
         </button>

@@ -61,6 +61,15 @@ const CITY_SEEDS: CitySeed[] = [
 let started = false;
 let bootError: string | null = null;
 
+function shouldSeedDemoWarehouses(): boolean {
+  if ((process.env.SEED_DEMO_WAREHOUSES || "").trim().toLowerCase() === "true") return true;
+  const sqlite = getSqlite();
+  const count = (table: string) => (sqlite.prepare(`SELECT COUNT(*) as n FROM ${table}`).get() as { n: number }).n;
+  const has = (table: string) => Boolean(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+  if (!has("products") || !has("warehouses") || !has("orders")) return false;
+  return count("warehouses") === 0 && count("orders") === 0;
+}
+
 export function bootProblem(): string | null {
   return bootError;
 }
@@ -194,7 +203,7 @@ export function bootstrap(): void {
   }
   ensurePaintCatalog();
   seedPincodeCentres(getSqlite());
-  // Demo warehouses, demo riders and demo godown stock are for local development only.
-  // Never seed them on a staging or production database (live is ENV=staging).
-  if ((process.env.ENV || "development").trim().toLowerCase() === "development") seedPhase2();
+  // Demo warehouses, riders, and godown stock must not land in an existing database.
+  // Seed only a brand-new empty database, or when SEED_DEMO_WAREHOUSES=true.
+  if (shouldSeedDemoWarehouses()) seedPhase2();
 }

@@ -52,6 +52,7 @@ const en: Record<string, string> = {
   address: "Site / house address",
   area: "Area",
   landmark: "Landmark",
+  your_saved_address: "Your saved address",
   gstin: "GSTIN (optional)",
   notes: "Note for the rider",
   coupon: "Coupon",
@@ -135,6 +136,7 @@ const hi: Record<string, string> = {
   address: "साइट / घर का पता",
   area: "एरिया",
   landmark: "लैंडमार्क",
+  your_saved_address: "आपका सेव पता",
   gstin: "GSTIN (वैकल्पिक)",
   notes: "राइडर के लिए नोट",
   coupon: "कूपन",
@@ -178,6 +180,8 @@ const hinglish: Record<string, string> = {
   pincode_ok: "{pin}, {city} par delivery hai. Aim: {timing}.",
   pincode_soon: "{city} list mein hai, abhi wahan delivery open nahi hai.",
   pincode_no: "{pin} par abhi delivery nahi hai.",
+  landmark: "Landmark",
+  your_saved_address: "Aapka saved address",
 };
 
 const DICT: Record<UiLang, Record<string, string>> = { en, hi, hinglish: { ...en, ...hinglish } };

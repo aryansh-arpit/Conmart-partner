@@ -27,6 +27,7 @@ export function CheckoutFlow({
   closedMessage,
   bill,
   pinMessage,
+  deliveryTiming,
 }: {
   lang: CheckoutLang | "en" | "hi";
   loggedIn: boolean;
@@ -42,6 +43,7 @@ export function CheckoutFlow({
   closedMessage: string;
   bill: Bill;
   pinMessage: string;
+  deliveryTiming: string;
 }) {
   const copy = (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => checkoutText(lang, key, vars);
   const router = useRouter();
@@ -68,6 +70,7 @@ export function CheckoutFlow({
       {step === "address" ? (
         <AddressSheet
           copy={copy}
+          deliveryTiming={deliveryTiming}
           addresses={list}
           onAdd={() => {
             setEditing(null);
@@ -135,12 +138,14 @@ function labelIcon(label: string) {
 
 function AddressSheet({
   copy,
+  deliveryTiming,
   addresses,
   onAdd,
   onEdit,
   onPick,
 }: {
   copy: (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => string;
+  deliveryTiming: string;
   addresses: AddressDto[];
   onAdd: () => void;
   onEdit: (address: AddressDto) => void;
@@ -152,11 +157,12 @@ function AddressSheet({
         <a href="/cart" aria-label="Back to cart" className="grid h-10 w-10 place-items-center rounded-full text-xl text-ink">←</a>
         <h2 className="text-xl font-medium">{copy("select_address")}</h2>
       </div>
+      {deliveryTiming ? <p className="text-sm font-medium text-navy" data-testid="address-delivery-time">{deliveryTiming}</p> : null}
       <button type="button" data-testid="add-address" onClick={onAdd} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-3 text-left">
         <span className="grid h-9 w-9 place-items-center rounded-full bg-paper text-lg text-navy">+</span>
         <span className="text-sm font-medium text-navy">{copy("add_new_address")}</span>
       </button>
-      {addresses.length ? <p className="pt-1 text-sm font-medium">Your saved address</p> : <p className="text-sm text-steel">{copy("no_saved_address")}</p>}
+      {addresses.length ? <p className="pt-1 text-sm font-medium">{copy("your_saved_address")}</p> : <p className="text-sm text-steel">{copy("no_saved_address")}</p>}
       {addresses.map((address) => (
         <div key={address.id} className="flex items-start gap-3 rounded-2xl border border-line bg-white p-3">
           <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper text-sm text-navy" aria-hidden>
@@ -216,7 +222,9 @@ function AddAddressForm({
 
   async function checkPin(next: string) {
     if (!/^[1-9]\d{5}$/.test(next)) {
-      setPinNote(next ? copy("pincode_bad") : "");
+      setPinNote("");
+      if (next) setFieldErrors((current) => ({ ...current, pincode: copy("err_pincode") }));
+      else clearFieldError("pincode");
       return;
     }
     const response = await fetch("/api/v1/pincode/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pincode: next }) });
@@ -362,7 +370,7 @@ function AddAddressForm({
       </label>
       {fieldErrors.address ? <p className="text-sm text-bad" data-testid="error-address">{fieldErrors.address}</p> : null}
       <label className="block text-sm font-medium">
-        Landmark
+        {copy("landmark")}
         <input value={landmark} onChange={(event) => setLandmark(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal" />
       </label>
       <div className="flex gap-2">

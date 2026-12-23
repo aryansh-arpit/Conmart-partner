@@ -3,17 +3,18 @@ import { CheckoutSignals } from "@/components/commerce-events";
 import { ORDERS_CLOSED_MESSAGE, ordersAccepted } from "@/lib/accept-orders";
 import { CustomerLogin } from "@/components/customer-login";
 import { MoneyRow } from "@/components/shop";
-import { razorpayEnabled } from "@/lib/auth";
+import { razorpayEnabled, readCheckoutLang } from "@/lib/auth";
 import { prepareCheckout } from "@/lib/checkout";
 import { getSqlite } from "@/lib/db";
 import { paymentFlags } from "@/lib/phase23-read";
-import { t } from "@/lib/i18n";
+import { localizeCheckoutPreview, t } from "@/lib/i18n";
 import { formatInr } from "@/lib/money";
 import { shopContext } from "@/lib/shop-context";
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ coupon?: string; slot?: string }> }) {
   const { coupon = "", slot = "" } = await searchParams;
   const shop = await shopContext();
+  const checkoutLang = await readCheckoutLang();
   const slotId = Number(slot) || null;
   const preview = prepareCheckout({ cartId: shop.cartId, pinRaw: shop.pin?.status === "ok" ? shop.pin.code : "", couponCode: coupon, customerId: shop.customer?.id, slotId });
   const cityId = shop.pin?.status === "ok" ? shop.pin.cityId : 0;
@@ -63,6 +64,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
             gstin: t(shop.lang, "gstin"),
             notes: t(shop.lang, "notes"),
             coupon: t(shop.lang, "coupon"),
+            pincode: checkoutLang === "hi" ? "पिनकोड" : "Pincode",
             payment: t(shop.lang, "payment"),
             cod: t(shop.lang, "cod"),
             razorpay: t(shop.lang, "razorpay"),
@@ -81,9 +83,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           cod={flags.cod}
           coupon={coupon}
           slotId={slot}
-          pincode={shop.pin?.status === "ok" ? shop.pin.code : ""}
+          pincode={shop.pin?.code || ""}
           ordersOpen={ordersAccepted()}
           closedMessage={ORDERS_CLOSED_MESSAGE}
+          lang={checkoutLang}
         />
       </div>
       <aside className="order-1 h-fit space-y-2 rounded-2xl border border-line bg-white p-4 md:order-2">
@@ -100,7 +103,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
             <MoneyRow label={t(shop.lang, "total")} value={formatInr(preview.quote.totalPaise)} />
             <p className="text-xs text-steel">{t(shop.lang, "tax_note")} GST {formatInr(preview.quote.taxPaise)} included.</p>
           </>
-        ) : <p className="text-sm text-bad">{preview.error || "Add a serviceable pincode and at least one item."}</p>}
+        ) : <p className="text-sm text-bad">{localizeCheckoutPreview(checkoutLang, preview.error || "Add a serviceable pincode and at least one item.")}</p>}
       </aside>
     </div>
   );

@@ -66,6 +66,13 @@ export async function readLang(): Promise<"en" | "hi"> {
   return jar.get(LANG_COOKIE)?.value === "hi" ? "hi" : "en";
 }
 
+export async function readCheckoutLang(): Promise<"en" | "hi" | "hinglish"> {
+  const jar = await cookies();
+  const value = jar.get(LANG_COOKIE)?.value;
+  if (value === "hi" || value === "hinglish") return value;
+  return "en";
+}
+
 export async function readPin(): Promise<string> {
   const jar = await cookies();
   return jar.get(PIN_COOKIE)?.value || "";

@@ -16,12 +16,14 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
   const minOrderPaise = shop.pin?.status === "ok" ? shop.pin.charge.minOrderPaise : null;
   return (
     <div className="space-y-4">
-      <CartPageHeading title={t(shop.lang, "cart_title")} />
+      <CartPageHeading title="My Cart" />
       <CartView
+        deliveryTiming={shop.pin?.status === "ok" ? shop.pin.timing : shop.settings.delivery_timing || "60 minutes"}
         lines={shop.lines.map((line) => ({
           itemId: line.itemId,
           name: line.name,
           slug: line.slug,
+          size: line.variantName && line.variantName !== "Standard" ? line.variantName : "",
           qty: line.qty,
           unitPaise: line.unitPaise,
           stock: line.stock,

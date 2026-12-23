@@ -283,6 +283,32 @@ export const customers = sqliteTable("customers", {
   createdAt: text("created_at").notNull(),
 });
 
+export const customerAddresses = sqliteTable(
+  "customer_addresses",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    label: text("label").notNull().default(""),
+    name: text("name").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    line: text("line").notNull(),
+    area: text("area").notNull().default(""),
+    pincode: text("pincode").notNull().default(""),
+    landmark: text("landmark").notNull().default(""),
+    cityId: integer("city_id"),
+    city: text("city").notNull().default(""),
+    lat: real("lat"),
+    lon: real("lon"),
+    isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
+    lastUsedAt: text("last_used_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull().default(""),
+  },
+  (table) => [index("customer_addresses_customer").on(table.customerId)],
+);
+
 export const customerSessions = sqliteTable("customer_sessions", {
   id: text("id").primaryKey(),
   customerId: integer("customer_id")

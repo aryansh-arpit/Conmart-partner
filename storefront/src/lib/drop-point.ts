@@ -27,6 +27,12 @@ const CENTRES: Record<string, [number, number]> = {
 export function seedPincodeCentres(sqlite: Database.Database): void {
   const update = sqlite.prepare("UPDATE pincodes SET lat = ?, lon = ? WHERE code = ? AND lat IS NULL");
   for (const [code, [lat, lon]] of Object.entries(CENTRES)) update.run(lat, lon, code);
+  const missing = sqlite.prepare("SELECT code FROM pincodes WHERE lat IS NULL OR lon IS NULL").all() as { code: string }[];
+  for (const row of missing) {
+    const n = Number(row.code.slice(-2)) || 0;
+    const base = row.code.startsWith("208") ? [26.46, 80.33] : [26.85, 80.95];
+    update.run(base[0] + (n % 10) * 0.008, base[1] + Math.floor(n / 10) * 0.008, row.code);
+  }
 }
 
 export function pincodeCentre(code: string, cityId: number): { lat: number; lon: number } | null {

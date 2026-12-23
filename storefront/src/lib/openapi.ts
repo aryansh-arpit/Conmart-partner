@@ -300,7 +300,17 @@ export function openApiDocument() {
       },
       "/auth/otp": { post: op("Request a customer OTP. No SMS unless CUSTOMER_OTP_DISPATCH=true. Phones in TEST_PHONE_NUMBERS use TEST_OTP_CODE, never send SMS, and work while dispatch is on. Off unless those env vars are set.", { requestBody: { content: json } }) },
       "/auth/verify": { post: op("Verify OTP and issue a bearer token plus cookie", { requestBody: { content: json } }) },
-      "/auth/me": { get: op("Current customer", { security: bearer }) },
+      "/auth/me": { get: op("Current customer. data.customer is unchanged. Also returns data.profile { name, email, gstin } and data.addresses (default first, then lastUsedAt desc). Auth required.", { security: bearer }) },
+      "/me/profile": { patch: op("Update signed-in profile. Body { name?, email?, gstin? }. Returns { profile }. Auth required. Validation errors: HTTP 400 { error, code: VALIDATION, fieldErrors }.", { security: bearer, requestBody: { content: json } }) },
+      "/me/addresses": {
+        get: op("List saved addresses. Returns { addresses, max: 10 }. Auth required.", { security: bearer }),
+        post: op("Create a saved address. Body { label?, name, phone, address, area?, landmark?, pincode, lat?, lon?, isDefault? }. 201 { address }. First address becomes default. 11th returns 409 { error, code: ADDRESS_LIMIT }. Non-serviceable pincode may be saved with serviceable false. Auth required.", { security: bearer, requestBody: { content: json } }),
+      },
+      "/me/addresses/{id}": {
+        patch: op("Partial update of one saved address. Returns { address }. Another customer's id returns 404. Auth required.", { security: bearer, requestBody: { content: json } }),
+        delete: op("Delete a saved address. Returns { ok: true }. Deleting the default promotes the most recently used remaining address. Another customer's id returns 404. Auth required.", { security: bearer }),
+      },
+      "/me/addresses/{id}/default": { post: op("Make this saved address the default. Returns { address }. Another customer's id returns 404. Auth required.", { security: bearer }) },
       "/auth/logout": { post: op("Revoke the customer session", { security: bearer }) },
       "/devices/push-token": {
         post: op("Upsert an Expo push token for the signed-in customer or rider. userId and riderId must match the session when sent.", { security: bearer, requestBody: { content: json } }),
@@ -312,10 +322,10 @@ export function openApiDocument() {
         patch: op("Set a line quantity. 0 removes it.", { security: bearer, requestBody: { content: json } }),
       },
       "/cart/items/{id}": { delete: op("Remove a cart line", { security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }] }) },
-      "/checkout/quote": { post: op("Price the cart. Includes acceptOrders.", { requestBody: { content: json } }) },
+      "/checkout/quote": { post: op("Price the cart. Includes acceptOrders. Invalid pincode: HTTP 400 { error, code: VALIDATION, fieldErrors: { pincode } }. Non-serviceable pincode: HTTP 422 { error, code: PIN_NOT_SERVICEABLE, fieldErrors: { pincode } }. Signed-in customers also receive profile and saved addresses. A guest phone never returns another customer's details. Message language: X-Conmart-Lang en|hi|hinglish, else cm_lang cookie, else English.", { requestBody: { content: json } }) },
       "/orders": {
         get: op("Customer orders", { security: bearer }),
-        post: op("Place an order. payment is cod, razorpay, upi, or khata. Optional dropLat and dropLon; otherwise the drop is the pincode centre and approximate. Blocked while accept_orders is off, except a TEST_PHONE_NUMBERS customer when SANDBOX_ORDERS=true. Those orders are stored as is_test.", { security: bearer, requestBody: { content: json } }),
+        post: op("Place an order. payment is cod, razorpay, upi, or khata. Optional dropLat and dropLon; otherwise the drop is the pincode centre and approximate. Optional addressId uses that saved address; body address fields override it for this order. saveAddress defaults true for a signed-in customer and saves or updates the address, deduped on normalised address + pincode, sets lastUsedAt, and adds savedAddressId to the response. Empty profile name/email/gstin are filled. Validation errors: HTTP 400 { error, code: VALIDATION, fieldErrors }. Non-serviceable pincode: HTTP 422 { error, code: PIN_NOT_SERVICEABLE, fieldErrors: { pincode } }. Blocked while accept_orders is off, except a TEST_PHONE_NUMBERS customer when SANDBOX_ORDERS=true. Those orders are stored as is_test.", { security: bearer, requestBody: { content: json } }),
       },
       "/orders/{id}/track": { get: op("Live tracking", { parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }, { name: "token", in: "query", schema: { type: "string" } }] }) },
       "/custom/quote": { post: op("Price a made-to-order product without placing it", { requestBody: { content: json } }) },

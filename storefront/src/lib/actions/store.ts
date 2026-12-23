@@ -27,7 +27,10 @@ import { getDb, nowIso, one, sql } from "../db";
 import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
-import { checkoutSchema } from "../validate";
+import { validateCheckoutFields } from "../checkout-validate";
+import { rememberOrderAddress } from "../saved-addresses";
+import { nearestPincode } from "../nearest-pin";
+import { setExplicitDrop } from "../drop-point";
 import {
   cartItems,
   carts,
@@ -39,7 +42,7 @@ import {
   orders,
   products,
 } from "../db/schema";
-import { normalizeGstin, normalizePhone, validGstin } from "../phone";
+import { normalizeGstin, normalizePhone } from "../phone";
 import { randomId } from "../passwords";
 import { notifyOrder } from "../notify";
 import { getSetting } from "../settings";
@@ -172,15 +175,32 @@ export async function logout() {
   redirect("/");
 }
 
-export async function placeOrder(_prev: { error: string }, formData: FormData): Promise<{ error: string; razorpay?: RazorpayPayload }> {
+export async function applyCheckoutPin(pincode: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const pin = lookupPin(pincode);
+  await setPin(pin.code || pincode.replace(/\D/g, "").slice(0, 6));
+  revalidatePath("/", "layout");
+  if (pin.status !== "ok") return { ok: false, error: pin.status === "invalid" ? "Enter a valid 6-digit pincode" : "This pincode is not serviceable." };
+  return { ok: true };
+}
+
+export async function resolveCurrentLocation(lat: number, lon: number) {
+  const found = nearestPincode(lat, lon);
+  if (!found) return { ok: false as const, error: "Could not match that location to a pincode. Enter the pincode." };
+  await setPin(found.pincode);
+  revalidatePath("/", "layout");
+  return { ok: true as const, ...found, serviceable: found.pin.status === "ok", timing: found.pin.status === "ok" ? found.pin.timing : "" };
+}
+
+export async function placeOrder(_prev: { error: string; fieldErrors?: Record<string, string> }, formData: FormData): Promise<{ error: string; fieldErrors?: Record<string, string>; razorpay?: RazorpayPayload }> {
   await assertSameOrigin();
   if (!rateLimit(`checkout:${await clientIp()}`, 8, 10 * 60 * 1000)) {
     return { error: "Too many checkout attempts. Wait a few minutes." };
   }
   const checkoutCartId = await cartId();
-  const parsed = checkoutSchema.safeParse({
-    name: String(formData.get("name") || ""),
-    phone: String(formData.get("phone") || ""),
+  const customerEarly = await currentCustomer();
+  const parsed = validateCheckoutFields({
+    name: String(formData.get("name") || customerEarly?.name || ""),
+    phone: String(formData.get("phone") || customerEarly?.phone || ""),
     email: String(formData.get("email") || ""),
     address: String(formData.get("address") || ""),
     area: String(formData.get("area") || ""),
@@ -190,9 +210,9 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
     coupon: String(formData.get("coupon") || ""),
     pincode: String(formData.get("pincode") || (await readPin())),
     payment: String(formData.get("payment") || "cod"),
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Check the form and try again." };
-  const customerEarly = await currentCustomer();
+    addressId: String(formData.get("addressId") || ""),
+  }, { allowUpi: false });
+  if (!parsed.ok) return { error: parsed.error, fieldErrors: parsed.fieldErrors };
   const slotId = Number(formData.get("slot") || 0) || null;
   const prepared = prepareCheckout({
     cartId: checkoutCartId,
@@ -201,7 +221,8 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
     customerId: customerEarly?.id,
     slotId,
   });
-  if (!prepared.ok) return { error: prepared.error };
+  if (!prepared.ok) return { error: prepared.error, fieldErrors: prepared.error.toLowerCase().includes("pincode") || prepared.error.toLowerCase().includes("deliver") ? { pincode: prepared.error } : undefined };
+  await setPin(prepared.pin.code);
   const name = parsed.data.name;
   const email = parsed.data.email || "";
   const address = parsed.data.address;
@@ -209,10 +230,9 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   const landmark = parsed.data.landmark || "";
   const gstin = normalizeGstin(parsed.data.gstin || "");
   const note = parsed.data.note || "";
-  const method = parsed.data.payment;
-  if (name.length < 2) return { error: "Add the name for the delivery." };
-  if (address.length < 8) return { error: "Add the site or house address." };
-  if (!validGstin(gstin)) return { error: "That GSTIN does not look valid." };
+  const method = parsed.data.payment === "upi" ? "cod" : parsed.data.payment;
+  const dropLat = Number(formData.get("dropLat") || "");
+  const dropLon = Number(formData.get("dropLon") || "");
   if (method === "razorpay" && !razorpayEnabled()) return { error: "Online payment is not switched on." };
   const customer = customerEarly;
   if (!customer) return { error: "Order place karne se pehle mobile number se login karein." };
@@ -329,6 +349,22 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };
   }
+  if (Number.isFinite(dropLat) && Number.isFinite(dropLon)) setExplicitDrop(orderId, dropLat, dropLon);
+  rememberOrderAddress({
+    customerId: customer.id,
+    name,
+    phone,
+    email,
+    gstin,
+    address,
+    area,
+    landmark,
+    pincode: prepared.pin.code,
+    cityId: prepared.pin.cityId,
+    lat: Number.isFinite(dropLat) ? dropLat : null,
+    lon: Number.isFinite(dropLon) ? dropLon : null,
+    saveAddress: true,
+  });
   try {
     saveOrderPlan(orderId);
     const { runAutoDispatch } = await import("../phase23-data");

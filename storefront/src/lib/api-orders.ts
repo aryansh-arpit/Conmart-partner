@@ -27,8 +27,11 @@ export type ApiOrderInput = {
   pincode: string;
   note?: string;
   payment?: string;
+  email?: string;
+  gstin?: string;
   dropLat?: number;
   dropLon?: number;
+  saveAddress?: boolean;
   lines: { variantId: number; qty: number; shadeId?: number | null; shadeCode?: string; shadeName?: string; shadeHex?: string }[];
 };
 
@@ -41,7 +44,7 @@ function paymentOf(value: string | undefined): ApiPayment | null {
 export async function createApiOrder(
   input: ApiOrderInput,
 ): Promise<
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[] }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; savedAddressId: number | null }
   | { ok: false; code: string; error: string }
 > {
   const method = paymentOf(input.payment);
@@ -261,7 +264,26 @@ export async function createApiOrder(
        FROM order_items WHERE order_id = ? ORDER BY id`,
     )
     .all(orderId);
-  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items };
+  let savedAddressId: number | null = null;
+  if (input.customerId) {
+    const { rememberOrderAddress } = await import("./saved-addresses");
+    savedAddressId = rememberOrderAddress({
+      customerId: input.customerId,
+      name,
+      phone,
+      email: (input.email || "").trim(),
+      gstin: (input.gstin || "").trim(),
+      address,
+      area: input.area || "",
+      landmark: input.landmark || "",
+      pincode: pin.code,
+      cityId: pin.cityId,
+      lat: input.dropLat ?? null,
+      lon: input.dropLon ?? null,
+      saveAddress: input.saveAddress !== false,
+    });
+  }
+  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items, savedAddressId };
 }
 
 export function listCustomerOrders(customerId: number) {

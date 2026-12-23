@@ -21,7 +21,8 @@ export const CHAT_SYSTEM_PROMPT = catalogSearchPrompt();
 export const CHAT_PRODUCT_LIMIT = 10;
 
 const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
-  { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
+  { test: /saved address|save[d]? address|change address|add (a |new )?address|delivery address|mera address|pata badlo|naya pata/i, answer: "Logged-in customers can save delivery addresses. At checkout, tap Change to pick another saved address, or Add a new address. Edit or delete addresses from Account. A phone number typed without OTP login never fills anyone's saved details." },
+  { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, and again at checkout. Checkout checks the pincode live and shows the city and delivery aim when we can deliver there." },
   { test: /track|order|status/i, answer: "Open Account to see your orders." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },

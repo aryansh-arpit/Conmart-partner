@@ -44,6 +44,14 @@ const COLUMNS: [string, string, string][] = [
   ["ops_pick_lines", "shade_code", "ALTER TABLE ops_pick_lines ADD COLUMN shade_code TEXT NOT NULL DEFAULT ''"],
   ["ops_pick_lines", "shade_name", "ALTER TABLE ops_pick_lines ADD COLUMN shade_name TEXT NOT NULL DEFAULT ''"],
   ["ops_pick_lines", "shade_hex", "ALTER TABLE ops_pick_lines ADD COLUMN shade_hex TEXT NOT NULL DEFAULT ''"],
+  ["customer_addresses", "name", "ALTER TABLE customer_addresses ADD COLUMN name text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "phone", "ALTER TABLE customer_addresses ADD COLUMN phone text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "city", "ALTER TABLE customer_addresses ADD COLUMN city text NOT NULL DEFAULT ''"],
+  ["customer_addresses", "lat", "ALTER TABLE customer_addresses ADD COLUMN lat real"],
+  ["customer_addresses", "lon", "ALTER TABLE customer_addresses ADD COLUMN lon real"],
+  ["customer_addresses", "is_default", "ALTER TABLE customer_addresses ADD COLUMN is_default integer NOT NULL DEFAULT 0"],
+  ["customer_addresses", "last_used_at", "ALTER TABLE customer_addresses ADD COLUMN last_used_at text"],
+  ["customer_addresses", "updated_at", "ALTER TABLE customer_addresses ADD COLUMN updated_at text NOT NULL DEFAULT ''"],
 ];
 
 const TABLES = [
@@ -111,6 +119,27 @@ const TABLES = [
     available INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (product_id, shade_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS customer_addresses (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    customer_id integer NOT NULL,
+    label text NOT NULL DEFAULT '',
+    name text NOT NULL DEFAULT '',
+    phone text NOT NULL DEFAULT '',
+    line text NOT NULL,
+    area text NOT NULL DEFAULT '',
+    pincode text NOT NULL DEFAULT '',
+    landmark text NOT NULL DEFAULT '',
+    city_id integer,
+    city text NOT NULL DEFAULT '',
+    lat real,
+    lon real,
+    is_default integer NOT NULL DEFAULT 0,
+    last_used_at text,
+    created_at text NOT NULL,
+    updated_at text NOT NULL DEFAULT '',
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS customer_addresses_customer ON customer_addresses (customer_id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -121,6 +150,69 @@ function columnNames(sqlite: Database.Database, table: string): Set<string> {
 function tableExists(sqlite: Database.Database, table: string): boolean {
   const row = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { name: string } | undefined;
   return Boolean(row);
+}
+
+/** Idempotent: customers with no saved address get one from their latest order. */
+export function backfillSavedAddresses(sqlite: Database.Database): void {
+  if (!tableExists(sqlite, "customer_addresses") || !tableExists(sqlite, "orders")) return;
+  const cols = columnNames(sqlite, "customer_addresses");
+  if (!cols.has("is_default") || !cols.has("updated_at") || !cols.has("name") || !cols.has("lon")) return;
+  const orderCols = columnNames(sqlite, "orders");
+  const customers = sqlite
+    .prepare(
+      `SELECT o.customer_id as customerId
+       FROM orders o
+       WHERE o.customer_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM customer_addresses a WHERE a.customer_id = o.customer_id)
+       GROUP BY o.customer_id`,
+    )
+    .all() as { customerId: number }[];
+  const latest = sqlite.prepare(
+    `SELECT guest_name as name, guest_phone as phone, address_line as line, area, landmark, pincode, city_id as cityId,
+            ${orderCols.has("drop_lat") ? "drop_lat" : "NULL"} as lat, ${orderCols.has("drop_lon") ? "drop_lon" : "NULL"} as lon, created_at as createdAt
+     FROM orders WHERE customer_id = ? AND address_line != '' ORDER BY id DESC LIMIT 1`,
+  );
+  const customer = sqlite.prepare("SELECT name, phone FROM customers WHERE id = ?");
+  const cityName = tableExists(sqlite, "cities") ? sqlite.prepare("SELECT name FROM cities WHERE id = ?") : null;
+  const insert = sqlite.prepare(
+    `INSERT INTO customer_addresses
+      (customer_id, label, name, phone, line, area, pincode, landmark, city_id, city, lat, lon, is_default, last_used_at, created_at, updated_at)
+     VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  );
+  for (const row of customers) {
+    const order = latest.get(row.customerId) as
+      | { name: string; phone: string; line: string; area: string; landmark: string; pincode: string; cityId: number; lat: number | null; lon: number | null; createdAt: string }
+      | undefined;
+    if (!order || order.line.trim().length < 4) continue;
+    const profile = customer.get(row.customerId) as { name: string; phone: string } | undefined;
+    const city = cityName ? ((cityName.get(order.cityId) as { name: string } | undefined)?.name || "") : "";
+    const stamp = order.createdAt || new Date().toISOString();
+    insert.run(
+      row.customerId,
+      order.name || profile?.name || "",
+      order.phone || profile?.phone || "",
+      order.line,
+      order.area || "",
+      order.pincode || "",
+      order.landmark || "",
+      order.cityId,
+      city,
+      order.lat,
+      order.lon,
+      stamp,
+      stamp,
+      stamp,
+    );
+  }
+  sqlite.exec(`UPDATE customer_addresses SET name = COALESCE(NULLIF(name, ''), (SELECT name FROM customers WHERE customers.id = customer_addresses.customer_id), '')
+    WHERE name IS NULL OR name = ''`);
+  sqlite.exec(`UPDATE customer_addresses SET phone = COALESCE(NULLIF(phone, ''), (SELECT phone FROM customers WHERE customers.id = customer_addresses.customer_id), '')
+    WHERE phone IS NULL OR phone = ''`);
+  sqlite.exec(`UPDATE customer_addresses SET is_default = 1 WHERE id IN (
+    SELECT MIN(id) FROM customer_addresses a
+    WHERE NOT EXISTS (SELECT 1 FROM customer_addresses b WHERE b.customer_id = a.customer_id AND b.is_default = 1)
+    GROUP BY customer_id
+  )`);
 }
 
 /** Idempotent columns and tables added after phase 2. Safe on every boot. */
@@ -165,6 +257,14 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec("CREATE INDEX IF NOT EXISTS rider_offers_rider_order ON rider_offers (rider_id, order_id)");
     }
     if (tableExists(sqlite, "pincodes") && columnNames(sqlite, "pincodes").has("lat")) seedPincodeCentres(sqlite);
+    if (tableExists(sqlite, "customers")) {
+      sqlite.exec(TABLES[8]);
+      sqlite.exec(TABLES[9]);
+    }
+    if (tableExists(sqlite, "customer_addresses") && columnNames(sqlite, "customer_addresses").has("updated_at")) {
+      sqlite.exec("UPDATE customer_addresses SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = ''");
+      backfillSavedAddresses(sqlite);
+    }
     sqlite.exec("COMMIT");
   } catch (error) {
     sqlite.exec("ROLLBACK");

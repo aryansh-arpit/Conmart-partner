@@ -93,12 +93,25 @@ export function saveCustomerNotes(id: number, notes: string) {
 
 export function addCustomerAddress(input: { customerId: number; label: string; line: string; area: string; pincode: string; landmark: string; cityId: number | null }) {
   if (input.line.trim().length < 4) return { ok: false as const, error: "Address is too short." };
-  getSqlite()
-    .prepare(
-      `INSERT INTO customer_addresses (customer_id, label, line, area, pincode, landmark, city_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(input.customerId, input.label.slice(0, 40), input.line.slice(0, 240), input.area.slice(0, 80), input.pincode.replace(/\D/g, "").slice(0, 6), input.landmark.slice(0, 80), input.cityId, nowIso());
+  const sqlite = getSqlite();
+  const now = nowIso();
+  const count = (sqlite.prepare("SELECT COUNT(*) as n FROM customer_addresses WHERE customer_id = ?").get(input.customerId) as { n: number }).n;
+  const cols = new Set((sqlite.pragma("table_info(customer_addresses)") as { name: string }[]).map((row) => row.name));
+  if (cols.has("is_default")) {
+    sqlite
+      .prepare(
+        `INSERT INTO customer_addresses (customer_id, label, line, area, pincode, landmark, city_id, is_default, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(input.customerId, input.label.slice(0, 40), input.line.slice(0, 240), input.area.slice(0, 80), input.pincode.replace(/\D/g, "").slice(0, 6), input.landmark.slice(0, 80), input.cityId, count === 0 ? 1 : 0, now, now);
+  } else {
+    sqlite
+      .prepare(
+        `INSERT INTO customer_addresses (customer_id, label, line, area, pincode, landmark, city_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(input.customerId, input.label.slice(0, 40), input.line.slice(0, 240), input.area.slice(0, 80), input.pincode.replace(/\D/g, "").slice(0, 6), input.landmark.slice(0, 80), input.cityId, now);
+  }
   return { ok: true as const };
 }
 

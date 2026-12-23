@@ -25,7 +25,7 @@ export type OrderCard = {
   addressLabel: string;
 };
 
-function shortProductName(name: string): string {
+export function shortProductName(name: string): string {
   const trimmed = name.trim();
   const cut = trimmed.split(" · ")[0]?.trim();
   return cut || trimmed;

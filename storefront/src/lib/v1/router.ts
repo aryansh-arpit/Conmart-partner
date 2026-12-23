@@ -63,6 +63,8 @@ import { requestLang } from "../api-lang";
 import {
   guestTrackLookup,
   listActiveOrders,
+  listRecentDeliveredOrders,
+  TRACK_POLL_SECONDS,
   trackDetailForCustomer,
   trackDetailForToken,
 } from "../order-tracking";
@@ -606,7 +608,11 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
       const lang = await requestLang(request);
-      const response = apiOk({ orders: listActiveOrders(customer.id, lang), pollSeconds: 25 });
+      const response = apiOk({
+        orders: listActiveOrders(customer.id, lang),
+        recentDelivered: listRecentDeliveredOrders(customer.id, lang, 3),
+        pollSeconds: TRACK_POLL_SECONDS,
+      });
       response.headers.set("Cache-Control", "no-store");
       return response;
     }

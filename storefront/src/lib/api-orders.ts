@@ -15,7 +15,7 @@ import { lookupPin } from "./read";
 import { intSetting } from "./settings";
 import { resolveShadeChoice } from "./paint-shades";
 import { scheduleStaffHooterStart } from "./fcm-hooter";
-import { loadOrderCard } from "./order-display";
+import { loadOrderCard, shortProductName } from "./order-display";
 
 export type ApiPayment = "cod" | "razorpay" | "upi" | "khata";
 
@@ -313,10 +313,14 @@ export function listCustomerOrders(customerId: number) {
   }[];
   return orders.map((order) => {
     const card = loadOrderCard(order.id, { absoluteImages: true });
+    const first = card.items[0];
     return {
       ...order,
       itemsSummary: card.itemsSummary,
       etaText: card.etaText,
+      firstItemName: first ? shortProductName(first.name) : "",
+      firstItemImage: first?.imageUrl || null,
+      moreCount: Math.max(0, card.items.length - 1),
       items: card.items.map((item) => ({
         variantId: item.variantId,
         name: item.name,

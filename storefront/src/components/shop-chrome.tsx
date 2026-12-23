@@ -329,7 +329,7 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /all over|anywhere|poore|kahin bhi|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kab|kitni|time|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
   { test: /order placed|order confirmation|order confirm|order ho gaya/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the address, the bill total, and cash on delivery. Track order is on that page. The order ID is a small line for support." },
-  { test: /track|order|status/i, answer: "Tap Track Order in the header, or open /track. Enter the order number and the mobile used on the order." },
+  { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order right away. No order number is needed." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },

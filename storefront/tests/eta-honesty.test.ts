@@ -88,6 +88,8 @@ test("ETA remaining uses confirmed_at and overdue copy never refreshes the full 
 
   const doc = openApiDocument();
   const active = doc.paths["/me/orders/active"] as { get: { summary: string } };
+  assert.match(active.get.summary, /firstItemImage/);
+  assert.match(active.get.summary, /moreCount/);
   const detail = doc.paths["/me/orders/{id}"] as { get: { summary: string } };
   assert.match(active.get.summary, /etaState/);
   assert.match(detail.get.summary, /etaState/);

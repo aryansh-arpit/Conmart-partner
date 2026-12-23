@@ -54,6 +54,9 @@ test("order cards lead with the product summary and keep the order id off the ti
   assert.equal(listed?.etaText, card.etaText);
   assert.equal(listed?.items[0]?.name, card.items[0]?.name);
   assert.equal(listed?.number, "CM19901");
+  assert.equal(listed?.firstItemName, card.items[0]?.name.split(" · ")[0]);
+  assert.equal(listed?.moreCount, 1);
+  assert.equal(listed?.firstItemImage, card.items[0]?.imageUrl || null);
 
   const doc = openApiDocument();
   const orders = doc.paths["/orders"] as { get: { summary: string }; post: { summary: string } };

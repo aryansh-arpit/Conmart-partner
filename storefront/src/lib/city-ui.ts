@@ -1,8 +1,10 @@
 export type CalcMode = "search" | "whatsapp";
+export type CopyLang = "en" | "hi" | "hinglish";
 
 export type CityProfile = {
   slug: string;
   name: string;
+  nameHi: string;
   storeTitle: string;
   locality: string;
   addressLine: string;
@@ -19,6 +21,7 @@ const PROFILES: Record<string, CityProfile> = {
   lucknow: {
     slug: "lucknow",
     name: "Lucknow",
+    nameHi: "लखनऊ",
     storeTitle: "CONMART LKO",
     locality: "Hazratganj",
     addressLine: "Hazratganj, Lucknow, Uttar Pradesh, India",
@@ -33,6 +36,7 @@ const PROFILES: Record<string, CityProfile> = {
   kanpur: {
     slug: "kanpur",
     name: "Kanpur",
+    nameHi: "कानपुर",
     storeTitle: "CONMART KANPUR",
     locality: "Civil Lines",
     addressLine: "Civil Lines, Kanpur, Uttar Pradesh, India",
@@ -47,6 +51,7 @@ const PROFILES: Record<string, CityProfile> = {
   gurgaon: {
     slug: "gurgaon",
     name: "Gurgaon",
+    nameHi: "गुरुग्राम",
     storeTitle: "CONMART GURGAON",
     locality: "Sector 14",
     addressLine: "Sector 14, Gurgaon, Haryana, India",
@@ -61,6 +66,7 @@ const PROFILES: Record<string, CityProfile> = {
   ayodhya: {
     slug: "ayodhya",
     name: "Ayodhya",
+    nameHi: "अयोध्या",
     storeTitle: "CONMART AYODHYA",
     locality: "Faizabad Road",
     addressLine: "Ayodhya, Uttar Pradesh, India",
@@ -75,6 +81,7 @@ const PROFILES: Record<string, CityProfile> = {
   gorakhpur: {
     slug: "gorakhpur",
     name: "Gorakhpur",
+    nameHi: "गोरखपुर",
     storeTitle: "CONMART GORAKHPUR",
     locality: "Golghar",
     addressLine: "Gorakhpur, Uttar Pradesh, India",
@@ -94,6 +101,7 @@ export function cityProfile(slug: string | null | undefined): CityProfile {
   return {
     slug: slug || "city",
     name,
+    nameHi: name,
     storeTitle: `CONMART ${name.toUpperCase()}`,
     locality: name,
     addressLine: name,
@@ -107,6 +115,22 @@ export function cityProfile(slug: string | null | undefined): CityProfile {
   };
 }
 
-export function noticeText(city: CityProfile): string {
-  return `Check availability via pincode • Delivery across ${city.name} within ${city.radiusKm} km`;
+export function cityDisplayName(city: CityProfile, lang: CopyLang = "en"): string {
+  return lang === "hi" ? city.nameHi || city.name : city.name;
+}
+
+export function deliveryAcrossCopy(city: CityProfile, lang: CopyLang = "en"): string {
+  if (lang === "hi") return `पूरे ${cityDisplayName(city, "hi")} में, कहीं भी डिलीवरी`;
+  if (lang === "hinglish") return `Poore ${city.name} mein, kahin bhi delivery`;
+  return `Delivery across ${city.name}, anywhere`;
+}
+
+export function noticeText(city: CityProfile, lang: CopyLang = "en"): string {
+  if (lang === "hi") return `पिनकोड से उपलब्धता जाँचें • ${deliveryAcrossCopy(city, "hi")}`;
+  if (lang === "hinglish") return `Pincode se availability check karein • ${deliveryAcrossCopy(city, "hinglish")}`;
+  return `Check availability via pincode • ${deliveryAcrossCopy(city, "en")}`;
+}
+
+export function shippingPolicyLead(cityName: string): string {
+  return `Conmart delivers across ${cityName} to the pincodes it serves. Each pincode has its own ETA. Nearby pincodes aim for about 45 minutes. Farther pincodes aim for 60 to 120 minutes. The time you see after checking a pincode is the one that applies.`;
 }

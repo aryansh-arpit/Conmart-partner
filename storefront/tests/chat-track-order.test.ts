@@ -54,19 +54,23 @@ test("Ask Conmart points order-status questions at Track Order and live status",
   const live = answerChatQuestion("where is my order", { lang: "en", customerId });
   assert.match(live.reply, /CMCHAT1/);
   assert.match(live.reply, /Out for delivery|out for delivery/i);
-  assert.match(live.reply, /Tap the Track icon at the top/);
+  assert.match(live.reply, /Tap the Track tab/);
+  assert.match(live.reply, /All live orders are there/);
   assert.match(live.reply, /No order number is needed/);
+  assert.equal(/log ?in|logged-in/i.test(live.reply), false);
   assert.equal(live.reply.includes("CM10004"), false);
 
   const liveHi = answerChatQuestion("mera order kahan hai", { lang: "hi", customerId });
   assert.match(liveHi.reply, /CMCHAT1/);
-  assert.match(liveHi.reply, /ऊपर Track आइकन दबाएँ/);
+  assert.match(liveHi.reply, /Track टैब दबाएँ, सारे लाइव ऑर्डर वहीं हैं/);
   assert.match(liveHi.reply, /ऑर्डर नंबर लिखने की ज़रूरत नहीं/);
-  assert.equal(/dabao/i.test(liveHi.reply), false);
+  assert.equal(/लॉगिन|login|dabao/i.test(liveHi.reply), false);
 
   const liveHinglish = answerChatQuestion("mera order kahan hai", { lang: "hinglish", customerId });
-  assert.match(liveHinglish.reply, /Upar Track icon dabao/);
+  assert.match(liveHinglish.reply, /Track tab dabao, saare live orders wahin hain/);
   assert.match(liveHinglish.reply, /Order number likhne ki zarurat nahi/);
+  assert.equal(/login ho to/i.test(liveHinglish.reply), false);
+  assert.match(guestHinglish.reply, /Login nahi ho to OTP se login karo/);
 
   const { POST } = await import("../src/app/api/chat/route");
   for (const [lang, needle] of [

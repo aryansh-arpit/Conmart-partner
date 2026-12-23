@@ -441,10 +441,10 @@ export function chatOrderStatusReply(customerId: number, lang: UiLang = "en"): {
   const active = listActiveOrders(customerId, lang);
   const tap =
     lang === "hi"
-      ? "ऊपर Track आइकन दबाएँ, नीचे Track टैब खोलें, या /track खोलें। लॉगिन होने पर सारे लाइव ऑर्डर और उनका स्टेटस तुरंत दिखते हैं। ऑर्डर नंबर लिखने की ज़रूरत नहीं।"
+      ? "Track टैब दबाएँ, सारे लाइव ऑर्डर वहीं हैं। ऑर्डर नंबर लिखने की ज़रूरत नहीं।"
       : lang === "hinglish"
-        ? "Upar Track icon dabao, neeche Track tab kholo, ya /track kholo. Login ho to saare live orders aur unka status turant dikhte hain. Order number likhne ki zarurat nahi."
-        : "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed.";
+        ? "Track tab dabao, saare live orders wahin hain. Order number likhne ki zarurat nahi."
+        : "Tap the Track tab. All live orders are there. No order number is needed.";
   if (!active.length) {
     const empty =
       lang === "hi"

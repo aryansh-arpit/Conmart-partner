@@ -53,10 +53,27 @@ export function liveOrdersBarLabel(lang: UiLang, orders: LiveOrderLite[]): strin
   return `${head} · ${title} · ${urgent.statusLabel}`;
 }
 
-export function livePillLabel(lang: UiLang, count: number): string {
-  if (count <= 0) return "";
-  if (count === 1) return t(lang, "live_pill");
-  return t(lang, "live_pill_count", { count });
+const STRIP_STEPS = ["placed", "confirmed", "packed", "out_for_delivery", "delivered"] as const;
+
+export function liveStripTitle(lang: UiLang, orders: LiveOrderLite[]): string {
+  if (orders.length > 1) return t(lang, "live_orders_count", { count: orders.length });
+  const order = orders[0];
+  const name = order?.firstItemName || order?.number || "";
+  return t(lang, "live_strip_one", { name });
+}
+
+export function liveStripDetail(order: Pick<LiveOrderLite, "statusLabel" | "etaText">): string {
+  return order.etaText ? `${order.statusLabel} · ${order.etaText}` : order.statusLabel;
+}
+
+export function liveStripProgress(step: string): number {
+  const index = STRIP_STEPS.indexOf(step as (typeof STRIP_STEPS)[number]);
+  if (index < 0) return 0;
+  return index + 1;
+}
+
+export function liveStripStatusKey(orders: LiveOrderLite[]): string {
+  return orders.map((order) => `${order.id}:${order.step}:${order.statusLabel}:${order.etaState}`).join("|");
 }
 
 export function livePillHref(orders: LiveOrderLite[]): string {

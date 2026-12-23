@@ -9,6 +9,7 @@ import { rankAutoAssign } from "./phase23";
 import { cityEtaProfile, travelMinutes } from "./travel-eta";
 import { storeMedia } from "./media";
 import { scheduleOrderStatusPush, scheduleRiderAssignmentPush } from "./push";
+import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop, scheduleStaffHooterStopIfAssigned } from "./fcm-hooter";
 import { loadRider } from "./rider-auth";
 import { guardOrderPickup, recordDeliveredSideEffects } from "./phase23-hooks";
 import { loadOrderCard } from "./order-display";
@@ -205,6 +206,8 @@ export function assignRider(
   const sqlite = getSqlite();
   const now = nowIso();
   const offerMs = extra?.offerMs && extra.offerMs > 0 ? extra.offerMs : OFFER_MS;
+  const previousRiderId = order.riderId;
+  const previousAttempt = previousRiderId ? currentRiderAttempt(orderId, previousRiderId) : 0;
   const assigned = inWriteTx(() => {
     const current = readOrder(orderId);
     if (!current) return assignFailure("ORDER_NOT_FOUND");
@@ -246,7 +249,14 @@ export function assignRider(
     return { ok: true as const, riderName: rider.name };
   });
   if (!assigned.ok) return assigned;
+  if (previousRiderId && previousRiderId !== riderId) {
+    scheduleRiderHooterStop(orderId, previousRiderId, "reassigned", previousAttempt || undefined);
+  } else if (previousRiderId && previousRiderId === riderId && previousAttempt) {
+    scheduleRiderHooterStop(orderId, previousRiderId, "reassigned", previousAttempt);
+  }
   scheduleRiderAssignmentPush(orderId, riderId);
+  scheduleRiderHooterStart(orderId, riderId);
+  scheduleStaffHooterStopIfAssigned(orderId);
   return assigned;
 }
 
@@ -414,6 +424,7 @@ function closeOffer(
   actor: string,
   now = nowIso(),
 ): boolean {
+  const attempt = riderId ? currentRiderAttempt(orderId, riderId) : 0;
   const closed = inWriteTx(() => {
     const sqlite = getSqlite();
     const updated =
@@ -442,6 +453,7 @@ function closeOffer(
     return true;
   });
   if (!closed) return false;
+  if (riderId) scheduleRiderHooterStop(orderId, riderId, reason === "timeout" ? "expired" : "rejected", attempt || undefined);
   reofferAfterClose(orderId, actor);
   return true;
 }
@@ -536,6 +548,7 @@ export function transitionDelivery(
         .run(now, orderId, riderId);
       return true;
     });
+    if (accepted) scheduleRiderHooterStop(orderId, riderId, "accepted");
     if (!accepted) {
       const latest = readOrder(orderId);
       if (latest?.status === "cancelled") return cancelledOrder();
@@ -557,6 +570,7 @@ export function transitionDelivery(
     if (moved.changes !== 1) return readOrder(orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   }
   addEvent(orderId, next, next === "FAILED" ? reason : "", input.actor, riderId);
+  if (next === "FAILED" && order.deliveryStatus === "ASSIGNED") scheduleRiderHooterStop(orderId, riderId, "rejected");
   mirrorCommerce(orderId, next);
   refreshEtaForRider(riderId);
   return { ok: true };

@@ -28,6 +28,8 @@ import { getDb, nowIso, one, sql } from "../db";
 import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
+import { checkoutSchema } from "../validate";
+import { scheduleStaffHooterStart } from "../fcm-hooter";
 import { checkoutText } from "../checkout-copy";
 import { sanitizeCustomerError, validateCheckoutFields } from "../checkout-validate";
 import { getAddressDto, rememberOrderAddress } from "../saved-addresses";
@@ -365,6 +367,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };
   }
+  scheduleStaffHooterStart(orderId);
   if (Number.isFinite(dropLat) && Number.isFinite(dropLon)) setExplicitDrop(orderId, dropLat, dropLon);
   rememberOrderAddress({
     customerId: customer.id,
@@ -573,6 +576,7 @@ export async function placeCustomOrder(formData: FormData) {
   } catch (error) {
     console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
   }
+  if (intent !== "quote") scheduleStaffHooterStart(orderId);
   await notifyOrder(orderId);
   redirect(`/order/${number}?t=${token}`);
 }

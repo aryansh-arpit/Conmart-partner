@@ -6,6 +6,7 @@ import { orderEvents, orders } from "./db/schema";
 import { audit, notifyOrder } from "./notify";
 import { allowedTargets, type OrderStatus } from "./permissions";
 import { scheduleOrderStatusPush } from "./push";
+import { scheduleStaffHooterStopIfPlaced } from "./fcm-hooter";
 import { riderRequiredBlock, riderRequiredMessage } from "./rider-required";
 import type { CheckoutLang } from "./checkout-copy";
 import type { Role } from "./permissions";
@@ -48,6 +49,7 @@ export async function applyStaffOrderStatus(input: {
   getDb().insert(orderEvents).values({ orderId: input.orderId, status: input.status, note: input.note, actor: input.actor, createdAt: nowIso() }).run();
   audit(input.staffId, "order.status", "order", String(input.orderId), `${order.status} -> ${input.status}`);
   scheduleOrderStatusPush(input.orderId, input.status);
+  scheduleStaffHooterStopIfPlaced(input.orderId, order.status, input.status);
   if (input.status === "confirmed") dispatchAfterConfirm(input.orderId, input.actor);
   await notifyOrder(input.orderId);
   return { ok: true, status: input.status };

@@ -2,6 +2,7 @@ import { getSqlite, nowIso } from "./db";
 import { setStoreInventory } from "./admin-stock";
 import { returnStock } from "./checkout";
 import { assignRider, closePendingRiderOffers } from "./delivery";
+import { scheduleRiderHooterStop, scheduleStaffHooterStop } from "./fcm-hooter";
 import { istDay, parseRupees, startOfIstDay } from "./money";
 import { opsAfterOrderCancelled } from "./ops/reservations";
 import { gstFromInclusive } from "./pricing";
@@ -929,7 +930,10 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
   if (!trimmed) return { ok: false, error: "Add a cancel reason." };
   const sqlite = getSqlite();
   try {
-    return sqlite.transaction(() => {
+    const pendingRider = sqlite.prepare(`SELECT delivery_rider_id as riderId, assignment_attempt as attempt, delivery_status as deliveryStatus, status FROM orders WHERE id = ?`).get(orderId) as
+      | { riderId: number | null; attempt: number; deliveryStatus: string; status: string }
+      | undefined;
+    const result = sqlite.transaction(() => {
       const order = sqlite.prepare(`SELECT id, status, store_id as storeId, coupon_code as couponCode FROM orders WHERE id = ?`).get(orderId) as
         | { id: number; status: string; storeId: number | null; couponCode: string | null }
         | undefined;
@@ -954,6 +958,13 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
       }
       return { ok: true as const, restored: !dispatched && Boolean(order.storeId) };
     }).immediate();
+    if (result.ok) {
+      if (pendingRider?.riderId && pendingRider.deliveryStatus === "ASSIGNED") {
+        scheduleRiderHooterStop(orderId, pendingRider.riderId, "cancelled", pendingRider.attempt || undefined);
+      }
+      scheduleStaffHooterStop(orderId, "cancelled");
+    }
+    return result;
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Could not cancel." };
   }

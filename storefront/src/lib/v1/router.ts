@@ -58,6 +58,7 @@ import { chatAbsoluteImageUrl } from "../product-image";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
 import { alertsJson, listRiderAlerts, readAlertCursor } from "../order-alerts";
+import { normalizeFcmToken, parseDeviceId, parseRegisterBody, removeFcmToken, saveFcmToken } from "../fcm-tokens";
 import { requestLang } from "../api-lang";
 import { pinNotServiceableMessage, validateAddressBody, validateCheckoutFields, validateProfilePatch, validateQuotePin } from "../checkout-validate";
 import {
@@ -792,6 +793,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         sweepExpiredOffers();
         return alertsJson(listRiderAlerts(rider.id, readAlertCursor(url)));
       }
+      if (key === "POST rider/push-tokens" || key === "DELETE rider/push-tokens") {
+        return await riderPushTokens(request, rider.id, method === "DELETE");
+      }
       if (method === "GET" && parts[1] === "orders" && parts[2] && !parts[3]) {
         const job = riderJob(rider.id, num(parts[2]));
         if (!job) return apiError("not_found", "That job is not assigned to you.", 404);
@@ -870,6 +874,39 @@ async function optionalToken(request: Request, cookieName: string): Promise<stri
   } catch {
     return "";
   }
+}
+
+async function riderPushTokens(request: Request, riderId: number, remove: boolean): Promise<Response> {
+  const header = request.headers.get("authorization") || "";
+  if (!/^Bearer\s+\S+/i.test(header)) return apiError("unauthorized", "Rider sign-in required.", 401);
+  if (!rateLimit(`fcm-rider-token:${requestIp(request)}`, 600, 15 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  if (!rateLimit(`fcm-rider-token:account:${riderId}`, 40, 60 * 60 * 1000)) return apiError("rate", "Too many attempts.", 429);
+  let body: Record<string, unknown>;
+  try {
+    body = await readJson(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "too_large") return apiError("payload_too_large", "Request is too large.", 413);
+    return apiError("invalid_json", "Request body must be JSON.", 400);
+  }
+  if (remove) {
+    const token = normalizeFcmToken(body.token);
+    if (!token) return apiError("invalid", "token must be an FCM registration token.", 400);
+    if (body.deviceId != null && body.deviceId !== "" && !parseDeviceId(body.deviceId)) return apiError("invalid", "deviceId must be a UUID.", 400);
+    const removed = removeFcmToken({ token, staffId: null, riderId, app: "rider" });
+    return apiOk({ removed });
+  }
+  const parsed = parseRegisterBody(body, "rider");
+  if (!parsed.ok) return apiError("invalid", parsed.error, 400);
+  const saved = saveFcmToken({
+    ...parsed.value,
+    staffId: null,
+    riderId,
+    storeId: 0,
+    cityId: 0,
+  });
+  if (!saved.ok) return apiError(saved.code, saved.error, saved.code === "unauthorized" ? 401 : 400);
+  return apiOk({ app: "rider", platform: "android", transport: "fcm", deviceId: parsed.value.deviceId, riderId });
 }
 
 async function pushTokenRoute(request: Request, remove: boolean): Promise<Response> {

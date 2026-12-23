@@ -35,6 +35,7 @@ import {
 } from "../db/schema";
 import { audit, notifyOrder } from "../notify";
 import { scheduleOrderStatusPush } from "../push";
+import { scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
 import { lowestCustomEstimate } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { parseRupees, rupeesToPaise } from "../money";
@@ -840,6 +841,7 @@ export async function acceptOrder(formData: FormData) {
   getDb().insert(orderEvents).values({ orderId: id, status: "confirmed", note: "Accepted at store", actor: user.email, createdAt: nowIso() }).run();
   audit(user.id, "order.accept", "order", String(id), order.number);
   scheduleOrderStatusPush(id, "confirmed");
+  scheduleStaffHooterStopIfPlaced(id, "placed", "confirmed", true);
   const { dispatchAfterConfirm } = await import("../confirm-dispatch");
   dispatchAfterConfirm(id, user.email);
   await notifyOrder(id);

@@ -334,6 +334,33 @@ export const pushTokens = sqliteTable(
   (table) => [index("push_tokens_customer").on(table.customerId), index("push_tokens_rider").on(table.riderId)],
 );
 
+export const fcmPushTokens = sqliteTable(
+  "fcm_push_tokens",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    token: text("token").notNull().unique(),
+    app: text("app").notNull(),
+    platform: text("platform").notNull(),
+    transport: text("transport").notNull(),
+    deviceId: text("device_id").notNull(),
+    staffId: integer("staff_id"),
+    riderId: integer("rider_id"),
+    storeId: integer("store_id").notNull().default(0),
+    cityId: integer("city_id").notNull().default(0),
+    hooterCapable: integer("hooter_capable", { mode: "boolean" }).notNull().default(true),
+    channels: text("channels").notNull().default("[]"),
+    appVersion: text("app_version").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("fcm_push_tokens_admin_account_device").on(table.staffId, table.deviceId),
+    uniqueIndex("fcm_push_tokens_rider_account_device").on(table.riderId, table.deviceId),
+    index("fcm_push_tokens_staff").on(table.staffId),
+    index("fcm_push_tokens_rider").on(table.riderId),
+  ],
+);
+
 export const staff = sqliteTable("staff", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),

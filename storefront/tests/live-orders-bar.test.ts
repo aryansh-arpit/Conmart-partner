@@ -92,6 +92,16 @@ test("home and account use the collapsed live-orders bar, and chrome owns one sh
   const pill = fs.readFileSync(path.join(process.cwd(), "src/components/live-order-pill.tsx"), "utf8");
   assert.match(pill, /data-live-pill="1"/);
   assert.match(pill, /cm-live-dot/);
+  assert.match(pill, /top: 0/);
+  assert.match(pill, /rounded-t-md/);
+  assert.equal(pill.includes("100% + 42px"), false);
+  assert.equal(pill.includes("bottom: \"11px\""), false);
+  assert.match(chrome, /<LiveOrderPill lang=\{lang\} loggedIn=\{loggedIn\} \/>/);
+  assert.match(chrome, /relative z-20 flex w-\[76px\][\s\S]*<LiveOrderPill/);
+  const css = fs.readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+  assert.match(css, /data-live-pill="1"/);
+  assert.match(css, /8rem/);
+  assert.match(css, /main > div/);
 });
 
 test("collapsed live-orders markup starts closed", async () => {

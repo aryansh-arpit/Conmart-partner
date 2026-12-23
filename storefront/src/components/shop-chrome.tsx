@@ -289,7 +289,6 @@ function ShopChromeInner({
         </PageContainer>
         {checkoutOpen ? null : <nav aria-label="Primary" className="cm-tabbar no-print fixed inset-x-0 z-40 px-3 md:hidden" style={{ bottom: "calc(8px + env(safe-area-inset-bottom, 0px))" }} data-shop-tabbar>
           <ul className="relative mx-auto flex h-14 max-w-[390px] items-stretch overflow-visible rounded-full shadow-[0_2px_21px_rgba(0,0,0,.1)]">
-            <LiveOrderPill lang={lang} loggedIn={loggedIn} />
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/60 bg-white/80 backdrop-blur" />
             <li className="relative z-10 flex min-w-0 flex-1">
               <Link href="/" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Home</Link>
@@ -298,6 +297,7 @@ function ShopChromeInner({
               <Link href="/categories" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold">Categories</Link>
             </li>
             <li className="relative z-20 flex w-[76px] shrink-0 flex-col items-center justify-end pb-1">
+              <LiveOrderPill lang={lang} loggedIn={loggedIn} />
               <span className="absolute -top-6">
                 <ListOrderTrigger fab onClick={() => setListOpen(true)} />
               </span>

@@ -288,7 +288,10 @@ body { background: #f5f6f4; color: #252525; font-size: 14px; }
 }
 .cm-tabbar a, .cm-tabbar button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 @media (max-width: 767px) {
-  .cm-shop:has([data-live-pill="1"]) .cm-page { padding-bottom: 2.25rem; }
+  .cm-shop:has([data-live-pill="1"]) .cm-page,
+  .cm-shop:has([data-live-pill="1"]) main > div {
+    padding-bottom: calc(8rem + env(safe-area-inset-bottom, 0px) + 16px);
+  }
 }
 .cm-live-dot {
   width: 7px;

@@ -22,6 +22,7 @@ import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
 import { ShadePicker, type SelectedShade } from "@/components/shade-picker";
 import type { ShadeCard } from "@/lib/paint-shades";
+import type { CityProfile } from "@/lib/city-ui";
 
 export type PdpCartLine = { variantId: number; itemId: number; qty: number; unitPaise: number; shadeCode?: string };
 
@@ -41,8 +42,7 @@ export function PdpInteractive({
   shadePicker = "",
   shadeRequired = false,
   shades = [],
-  cityName,
-  radiusKm,
+  city,
   deliveryMinutes,
   whatsapp,
   productUrl,
@@ -63,8 +63,7 @@ export function PdpInteractive({
   shadePicker?: string;
   shadeRequired?: boolean;
   shades?: ShadeCard[];
-  cityName: string;
-  radiusKm: number;
+  city: CityProfile;
   deliveryMinutes: string;
   whatsapp: string;
   productUrl: string;
@@ -148,7 +147,7 @@ export function PdpInteractive({
           {group ? <ProductGroupSelector group={group} currentProductId={productId} /> : null}
           {!group && !custom && variants.length > 1 ? <VariantSelector axes={axes} variants={variants} selected={selected} onSelect={onSelectOption} /> : null}
           {shadePicker ? <ShadePicker catalog={shadePicker} shades={shades} selected={shade} required={shadeRequired} onSelect={setShade} onClear={() => setShade(null)} /> : null}
-          <PdpTrustStrip cityName={cityName} radiusKm={radiusKm} deliveryMinutes={deliveryMinutes} />
+          <PdpTrustStrip city={city} deliveryMinutes={deliveryMinutes} />
           {children}
         </div>
       </div>

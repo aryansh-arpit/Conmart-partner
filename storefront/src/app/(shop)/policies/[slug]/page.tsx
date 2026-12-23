@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ContactEmailBlock } from "@/components/contact-emails";
+import { cityProfile, shippingPolicyLead } from "@/lib/city-ui";
+import { bootstrap } from "@/lib/bootstrap";
+import { getSqlite } from "@/lib/db";
 import { loadCms } from "@/lib/phase23-read";
 import { resolveCms } from "@/lib/phase23";
+import { lookupPin } from "@/lib/read";
+import { readPin } from "@/lib/auth";
 
 const PAGES: Record<string, { title: string; body: string[] }> = {
   privacy: {
@@ -43,7 +48,7 @@ const PAGES: Record<string, { title: string; body: string[] }> = {
     title: "Shipping and delivery",
     body: [
       "Draft for Arpit Agarwal to review. This is placeholder text, not a finished legal policy.",
-      "Delivery is inside a 20 km service area of the Lucknow dark store, and only for pincodes the city desk has switched on. Each pincode has its own ETA. Nearby pincodes aim for about 45 minutes. Farther pincodes inside the radius aim for 60 to 120 minutes. The time you see after checking a pincode is the one that applies.",
+      shippingPolicyLead("{city}"),
       "The ETA is an aim, not a guarantee, and can move if the site is hard to reach, the order is very heavy, or the store is outside 7:00 to 21:00.",
       "A delivery fee is calculated from the city slab, distance and weight. Large orders can qualify for free delivery. The fee is recomputed at checkout.",
       "Custom fabrication is not 60-minute delivery. Lead time is agreed on the quote.",
@@ -70,16 +75,42 @@ export function policyPaths(): string[] {
   return Object.keys(PAGES).map((slug) => `/policies/${slug}`);
 }
 
+function policyFallback(slug: string, cityName: string): { title: string; body: string[] } | undefined {
+  const fallback = PAGES[slug];
+  if (!fallback) return undefined;
+  if (slug !== "shipping") return fallback;
+  return {
+    ...fallback,
+    body: fallback.body.map((paragraph, index) => (index === 1 ? shippingPolicyLead(cityName) : paragraph)),
+  };
+}
+
+async function liveCityName(): Promise<string> {
+  bootstrap();
+  try {
+    const pinRaw = await readPin();
+    if (pinRaw) {
+      const pin = lookupPin(pinRaw);
+      if (pin.status === "ok" || pin.status === "soon") return pin.cityName;
+    }
+  } catch {
+    // Rendering outside a request has no cookie jar.
+  }
+  const live = getSqlite().prepare("SELECT slug, name FROM cities WHERE enabled = 1 ORDER BY id LIMIT 1").get() as { slug: string; name: string } | undefined;
+  if (live?.name) return live.name;
+  return cityProfile(live?.slug || "lucknow").name;
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const slug = (await params).slug;
-  const fallback = PAGES[slug];
+  const fallback = policyFallback(slug, await liveCityName());
   const resolved = resolveCms(loadCms(slug), fallback || { title: "Policy", body: [] });
   return { title: resolved.seoTitle, description: resolved.description || "Draft policy for Arpit Agarwal to review." };
 }
 
 export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {
   const slug = (await params).slug;
-  const fallback = PAGES[slug];
+  const fallback = policyFallback(slug, await liveCityName());
   if (!fallback) notFound();
   const page = resolveCms(loadCms(slug), fallback);
   return (

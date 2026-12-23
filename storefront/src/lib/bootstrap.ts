@@ -4,11 +4,12 @@ import { hashPassword } from "./passwords";
 import { applyCatalog } from "./catalog-seed";
 import { applyBuiltSeed } from "./seed-apply";
 import type { CatalogFile } from "./catalog-types";
-import { getDb, nowIso } from "./db";
+import { getDb, getSqlite, nowIso } from "./db";
 import { banners, cities, coupons, notificationTemplates, pincodes, products, settings, staff, stores } from "./db/schema";
 import { seedPhase2 } from "./phase2-seed";
 import { SETTING_DEFAULTS } from "./settings";
 import { ensurePaintCatalog } from "./paint-shades";
+import { rewriteDeliveryRadiusCopy } from "./delivery-copy-migrate";
 
 type CitySeed = {
   slug: string;
@@ -192,6 +193,7 @@ export function bootstrap(): void {
     }
   }
   ensurePaintCatalog();
+  rewriteDeliveryRadiusCopy(getSqlite());
   // Demo warehouses, demo riders and demo godown stock are for local development only.
   // Never seed them on a staging or production database (live is ENV=staging).
   if ((process.env.ENV || "development").trim().toLowerCase() === "development") seedPhase2();

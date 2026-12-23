@@ -34,6 +34,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       pin={pin}
       count={shop.count}
       loggedIn={Boolean(shop.customer)}
+      lang={shop.lang}
       categories={shop.categories.map((category) => ({ slug: category.slug, name: category.name }))}
       footer={
         <footer className="cm-foot border-t border-line text-sm text-steel">

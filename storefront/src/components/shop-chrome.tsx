@@ -16,6 +16,7 @@ import { checkPincode } from "@/lib/actions/store";
 import { deliveryAcrossCopy, noticeText, type CityProfile, type CopyLang } from "@/lib/city-ui";
 import { localizedTiming } from "@/lib/checkout-copy";
 import { formatInr } from "@/lib/money";
+import { t } from "@/lib/i18n";
 
 export type PinSummary = { code: string; status: "invalid" | "unknown" | "soon" | "ok"; cityName: string; timing: string } | null;
 type WeatherKind = "rain" | "hot" | "cold" | "clear" | "loading";
@@ -217,6 +218,7 @@ function ShopChromeInner({
               <p className="text-sm font-extrabold leading-tight">{delivery}</p>
               {pin?.status === "ok" ? <p className="text-xs leading-tight text-steel">{pin.code}</p> : <p className="text-xs leading-tight text-steel">{lang === "hi" ? "पिनकोड" : "Pincode"}</p>}
             </div>
+            <Link href="/track" className="grid h-11 shrink-0 place-items-center rounded-lg px-1.5 text-[11px] font-semibold text-navy md:hidden" data-track-entry="header-mobile">{t(lang, "track_nav")}</Link>
             <HeaderAccount compact />
             <div className="flex shrink-0 items-center gap-0.5 md:hidden">
               <ClearCartButton />
@@ -229,6 +231,7 @@ function ShopChromeInner({
             <div className="hidden md:block"><ListOrderTrigger onClick={() => setListOpen(true)} /></div>
             {VOICE_ORDER_ENABLED ? <div className="hidden md:block"><VoiceOrderTrigger onClick={() => setVoiceOpen(true)} /></div> : null}
             <Link href="/search" className="hidden text-sm font-semibold md:inline">Filter</Link>
+            <Link href="/track" className="hidden h-10 shrink-0 items-center rounded-lg px-2 text-sm font-semibold text-navy md:inline-flex" data-track-entry="header-desktop">{t(lang, "track_nav")}</Link>
             <HeaderAccount />
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
               <ClearCartButton />
@@ -275,6 +278,9 @@ function ShopChromeInner({
                 {count > 0 ? <span className="mt-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-navy px-1 text-[10px] text-white">{count}</span> : null}
               </Link>
             </li>
+            <li className="relative z-10 flex min-w-0 flex-1">
+              <Link href="/track" className="flex min-h-11 w-full flex-col items-center justify-center px-0.5 text-[11px] font-semibold" data-track-entry="bottom-nav">{t(lang, "track_tab")}</Link>
+            </li>
             <li className="relative z-10 flex min-w-0 flex-1"><AccountTab /></li>
           </ul>
         </nav>}
@@ -296,7 +302,7 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /all over|anywhere|poore|kahin bhi|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kab|kitni|time|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
   { test: /order placed|order confirmation|order confirm|order ho gaya/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the address, the bill total, and cash on delivery. Track order is on that page. The order ID is a small line for support." },
-  { test: /track|order|status/i, answer: "Open Account, then My orders. Each order shows the first product, the status, and the delivery aim or date." },
+  { test: /track|order|status/i, answer: "Tap Track Order in the header, or open /track. Enter the order number and the mobile used on the order." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },

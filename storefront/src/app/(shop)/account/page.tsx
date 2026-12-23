@@ -7,6 +7,7 @@ import { checkoutText } from "@/lib/checkout-copy";
 import { t } from "@/lib/i18n";
 import { listAddressDtos } from "@/lib/saved-addresses";
 import { shopContext } from "@/lib/shop-context";
+import { LiveOrdersStrip } from "@/components/live-orders-strip";
 
 export const metadata: Metadata = { robots: "noindex,follow" };
 
@@ -28,7 +29,11 @@ export default async function AccountPage() {
       </div>
       <p className="text-sm text-steel">{shop.customer.name || "Customer"} · {shop.customer.phone}</p>
       <p className="text-sm">{checkoutText(lang, "account_profile")}: {shop.customer.email || "—"} {shop.customer.gstin ? `· ${shop.customer.gstin}` : ""}</p>
-      <Link href="/account/orders" className="inline-flex h-11 items-center text-sm font-medium text-navy">{t(shop.lang, "my_orders")}</Link>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/track" className="inline-flex h-11 items-center text-sm font-semibold text-navy">{t(shop.lang, "track_nav")}</Link>
+        <Link href="/account/orders" className="inline-flex h-11 items-center text-sm font-medium text-navy">{t(shop.lang, "my_orders")}</Link>
+      </div>
+      <LiveOrdersStrip lang={shop.lang} loggedIn />
       <AccountAddresses lang={lang} addresses={listAddressDtos(shop.customer.id)} />
     </div>
   );

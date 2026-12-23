@@ -11,6 +11,7 @@ import { loadHomeShelves } from "@/lib/home-shelf";
 import { cityProfile } from "@/lib/city-ui";
 import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata, websiteJsonLd } from "@/lib/seo";
 import { shopContext } from "@/lib/shop-context";
+import { LiveOrdersStrip } from "@/components/live-orders-strip";
 
 export const metadata: Metadata = pageMetadata({
   title: HOME_TITLE,
@@ -36,6 +37,7 @@ export default async function HomePage() {
     <div className="pb-8">
       <h1 className="mt-1 text-[15px] font-extrabold leading-5 text-navy md:text-2xl">Construction Materials Delivered to Your Site in Lucknow</h1>
       <JsonLd data={websiteJsonLd()} />
+      <LiveOrdersStrip lang={shop.lang} loggedIn={Boolean(shop.customer)} />
       <GrowthShelves citySlug={citySlug} cart={shop.lines.map((line) => ({ variantId: line.variantId, qty: line.qty, itemId: line.itemId }))} />
       {promos.banners.length ? (
         <section className="mt-1" data-home-hero="1">

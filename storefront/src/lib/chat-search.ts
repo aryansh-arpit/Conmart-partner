@@ -16,6 +16,7 @@ import {
   type ChatShadeHit,
   type ChatTurn,
 } from "./chat-paint";
+import { chatOrderStatusReply } from "./order-tracking";
 
 export const CHAT_SYSTEM_PROMPT = catalogSearchPrompt();
 export const CHAT_PRODUCT_LIMIT = 10;
@@ -25,7 +26,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
-  { test: /track|order|status/i, answer: "Open Account, then My orders. Each order shows the first product, the status, and the delivery aim or date. Open it to track the delivery. The order ID is a small line for support." },
+  { test: /track|order|status/i, answer: "Tap Track Order in the header, or open /track. Guests enter the order number and the mobile used on the order. Logged-in customers also see live orders on Home and Account." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
@@ -74,7 +75,14 @@ export type ChatAnswerOptions = {
   rain?: boolean;
   history?: ChatTurn[];
   messages?: ChatTurn[];
+  customerId?: number | null;
 };
+
+const ORDER_TRACK_QUESTION = /\btrack\b|order status|where is my order|mera order|order kahan|ऑर्डर.{0,12}(कहाँ|कहां|स्टेटस)|live orders?|\bmy orders?\b/i;
+
+export function isOrderTrackQuestion(question: string): boolean {
+  return ORDER_TRACK_QUESTION.test(question);
+}
 
 const DELIVERY_TIME_QUESTION = /delivery time|how long.{0,20}deliver|deliver.{0,20}how long|kitni der|delivery kab|kab tak|डिलीवरी.{0,12}(कब|कितनी)|कितनी देर|delivery kitni/i;
 
@@ -265,6 +273,35 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
       actions: [],
     };
   }
+  if (isOrderTrackQuestion(trimmed)) {
+    const lang = chatReplyLang(trimmed, options?.lang);
+    const trackLabel = lang === "hi" ? "ऑर्डर ट्रैक करें" : "Track Order";
+    if (options?.customerId) {
+      const live = chatOrderStatusReply(options.customerId, lang);
+      return {
+        reply: live.reply,
+        products: [],
+        cleanedQuery: cleaned,
+        expandedTerms: [],
+        prompt: CHAT_SYSTEM_PROMPT,
+        actions: [{ type: "view_all", label: trackLabel, href: live.href }],
+      };
+    }
+    const guest =
+      lang === "hi"
+        ? "हेडर में Track Order दबाएँ, या /track खोलें। ऑर्डर नंबर और ऑर्डर वाला मोबाइल डालें। लॉगिन के बाद Home और Account पर चालू ऑर्डर दिखते हैं।"
+        : lang === "hinglish"
+          ? "Header mein Track Order dabayein, ya /track kholo. Order number aur order wala mobile daalo. Login ke baad Home aur Account par live orders dikhte hain."
+          : "Tap Track Order in the header, or open /track. Enter the order number and the mobile used on the order. After login, live orders also show on Home and Account.";
+    return {
+      reply: guest,
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: CHAT_SYSTEM_PROMPT,
+      actions: [{ type: "view_all", label: trackLabel, href: "/track" }],
+    };
+  }
   const productish = Boolean(cleaned) && !/^(delivery|pincode|order|payment|refund|return)s?$/.test(cleaned);
   if (productish) {
     const searched = searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history);
@@ -288,7 +325,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
-  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim())) return result;
+  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim()) || isOrderTrackQuestion(question.trim())) return result;
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;

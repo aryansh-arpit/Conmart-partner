@@ -25,6 +25,9 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   maintenance_mode: "false",
   maintenance_message: "",
   order_seq: "10000",
+  bike_max_load_kg: "50",
+  bike_max_cement_bags: "1",
+  unassigned_alert_ring_minutes: "10",
 };
 
 export function allSettings(): Record<string, string> {

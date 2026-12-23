@@ -1,5 +1,6 @@
-import { getSqlite, nowIso } from "./db";
+import { dbOpened, getSqlite, nowIso } from "./db";
 import { fillOrderDrop } from "./drop-point";
+import { getSetting } from "./settings";
 
 export const VEHICLES = ["bike", "e_rickshaw", "loader", "tempo", "tractor"] as const;
 export type VehicleType = (typeof VEHICLES)[number];
@@ -12,13 +13,30 @@ export const VEHICLE_LABELS: Record<VehicleType, string> = {
   tractor: "Tractor",
 };
 
-/** Class ceilings. A heavier load steps up to the next class. Tractor is anything above 3000 kg. */
+/** Class ceilings. A heavier load steps up to the next class. Tractor is anything above 3000 kg.
+ * Bike default is 50 kg so one 50 kg cement bag can ride a bike; city/global settings can override. */
 export const VEHICLE_MAX_KG: Record<VehicleType, number> = {
-  bike: 30,
+  bike: 50,
   e_rickshaw: 250,
   loader: 1000,
   tempo: 3000,
   tractor: 8000,
+};
+
+export const DEFAULT_BIKE_MAX_LOAD_KG = 50;
+export const DEFAULT_BIKE_MAX_CEMENT_BAGS = 1;
+export const CEMENT_BAG_KG = 50;
+
+export type CarryContext = {
+  cityId?: number | null;
+  cementBags?: number;
+  bikeMaxLoadKg?: number;
+  bikeMaxCementBags?: number;
+};
+
+export type BikeCarryLimits = {
+  maxLoadKg: number;
+  maxCementBags: number;
 };
 
 export function isVehicle(value: string): value is VehicleType {
@@ -29,8 +47,85 @@ export function vehicleRank(vehicle: VehicleType): number {
   return VEHICLES.indexOf(vehicle);
 }
 
-export function vehicleForLoadKg(kg: number): VehicleType {
-  if (kg <= 30) return "bike";
+function readNumericSetting(key: string): number | null {
+  try {
+    // Settings live in SQLite. Skip the lookup until a database is already open so
+    // pure fleet helpers stay usable without pinning the process-wide connection.
+    if (!dbOpened()) return null;
+    const raw = getSetting(key);
+    if (raw == null || String(raw).trim() === "") return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function citySlugFor(cityId: number): string {
+  try {
+    if (!dbOpened()) return "";
+    const row = getSqlite().prepare("SELECT slug FROM cities WHERE id = ?").get(cityId) as { slug: string } | undefined;
+    return row?.slug || "";
+  } catch {
+    return "";
+  }
+}
+
+function cityOrGlobalNumber(baseKey: string, cityId: number | null | undefined, fallback: number, min: number, max: number): number {
+  if (cityId && cityId > 0) {
+    const slug = citySlugFor(cityId);
+    if (slug) {
+      const cityValue = readNumericSetting(`city.${slug}.${baseKey}`);
+      if (cityValue != null && cityValue >= min && cityValue <= max) return cityValue;
+    }
+    const idValue = readNumericSetting(`city.${cityId}.${baseKey}`);
+    if (idValue != null && idValue >= min && idValue <= max) return idValue;
+  }
+  const globalValue = readNumericSetting(baseKey);
+  if (globalValue != null && globalValue >= min && globalValue <= max) return globalValue;
+  return fallback;
+}
+
+/** Per-city bike limits, falling back to global settings, then the approved defaults. */
+export function bikeCarryLimits(cityId?: number | null, override?: Pick<CarryContext, "bikeMaxLoadKg" | "bikeMaxCementBags">): BikeCarryLimits {
+  const maxLoadKg =
+    override?.bikeMaxLoadKg != null && Number.isFinite(override.bikeMaxLoadKg)
+      ? override.bikeMaxLoadKg
+      : cityOrGlobalNumber("bike_max_load_kg", cityId, DEFAULT_BIKE_MAX_LOAD_KG, 0, 250);
+  const maxCementBags =
+    override?.bikeMaxCementBags != null && Number.isFinite(override.bikeMaxCementBags)
+      ? override.bikeMaxCementBags
+      : cityOrGlobalNumber("bike_max_cement_bags", cityId, DEFAULT_BIKE_MAX_CEMENT_BAGS, 0, 20);
+  return { maxLoadKg, maxCementBags };
+}
+
+export function cementBagCount(items: { name: string; qty: number; weightGrams?: number | null }[]): number {
+  let bags = 0;
+  for (const item of items) {
+    if (!/cement/i.test(item.name || "")) continue;
+    const qty = Number.isFinite(item.qty) ? Math.max(0, item.qty) : 0;
+    const grams = item.weightGrams || 0;
+    if (grams > 0) bags += (grams * qty) / (CEMENT_BAG_KG * 1000);
+    else bags += qty;
+  }
+  return bags;
+}
+
+export function orderCementBags(orderId: number): number {
+  try {
+    const items = getSqlite()
+      .prepare("SELECT name, qty, weight_grams as weightGrams FROM order_items WHERE order_id = ?")
+      .all(orderId) as { name: string; qty: number; weightGrams: number }[];
+    return cementBagCount(items);
+  } catch {
+    return 0;
+  }
+}
+
+export function vehicleForLoadKg(kg: number, cityId?: number | null, cementBags = 0): VehicleType {
+  const bike = bikeCarryLimits(cityId);
+  const bags = Number.isFinite(cementBags) ? Math.max(0, cementBags) : 0;
+  if (kg <= bike.maxLoadKg && bags <= bike.maxCementBags + 1e-9) return "bike";
   if (kg <= 250) return "e_rickshaw";
   if (kg <= 1000) return "loader";
   if (kg <= 3000) return "tempo";
@@ -60,10 +155,22 @@ export function lineKilograms(input: { name: string; unit?: string; qty: number;
   return each * qty;
 }
 
-export function canCarry(vehicle: VehicleType, maxLoadKg: number, loadKg: number): boolean {
+export function canCarry(vehicle: VehicleType, maxLoadKg: number, loadKg: number, ctx?: CarryContext): boolean {
   if (!Number.isFinite(loadKg) || loadKg < 0) return false;
   if (maxLoadKg + 1e-9 < loadKg) return false;
-  return vehicleRank(vehicle) >= vehicleRank(vehicleForLoadKg(loadKg));
+  const cityId = ctx?.cityId;
+  const cementBags = ctx?.cementBags ?? 0;
+  if (vehicle === "bike") {
+    const bike = bikeCarryLimits(cityId, ctx);
+    if (loadKg > bike.maxLoadKg + 1e-9) return false;
+    if (cementBags > bike.maxCementBags + 1e-9) return false;
+    return true;
+  }
+  return vehicleRank(vehicle) >= vehicleRank(vehicleForLoadKg(loadKg, cityId, cementBags));
+}
+
+export function requiredVehicleForLoad(loadKg: number, ctx?: CarryContext): VehicleType {
+  return vehicleForLoadKg(loadKg, ctx?.cityId, ctx?.cementBags ?? 0);
 }
 
 export type WarehouseChoice = {
@@ -172,7 +279,7 @@ export function saveOrderPlan(orderId: number): OrderPlan | null {
     .all(orderId) as { name: string; qty: number; weightGrams: number; productId: number | null }[];
   const kg = items.reduce((sum, item) => sum + lineKilograms({ name: item.name, qty: item.qty, weightGrams: item.weightGrams }), 0);
   const grams = Math.round(kg * 1000);
-  const vehicle = vehicleForLoadKg(kg);
+  const vehicle = vehicleForLoadKg(kg, order.cityId, cementBagCount(items));
   const warehouse = routeWarehouse({
     cityId: order.cityId,
     pincode: order.pincode,
@@ -210,7 +317,7 @@ export type RiderCandidate = {
   active: number;
 };
 
-export function pickRider(input: { cityId: number; loadKg: number; warehouseId: number | null; onlineOnly: boolean; testOnly?: boolean }): RiderCandidate | null {
+export function pickRider(input: { cityId: number; loadKg: number; warehouseId: number | null; onlineOnly: boolean; testOnly?: boolean; cementBags?: number }): RiderCandidate | null {
   const sqlite = getSqlite();
   const rows = sqlite
     .prepare(
@@ -219,8 +326,9 @@ export function pickRider(input: { cityId: number; loadKg: number; warehouseId: 
        FROM riders WHERE active = 1 AND city_id = ? AND (? = 0 OR online = 1) AND COALESCE(is_test, 0) = ?`,
     )
     .all(input.cityId, input.onlineOnly ? 1 : 0, input.testOnly ? 1 : 0) as RiderCandidate[];
-  const needed = vehicleForLoadKg(input.loadKg);
-  const eligible = rows.filter((rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg));
+  const cementBags = input.cementBags ?? 0;
+  const needed = vehicleForLoadKg(input.loadKg, input.cityId, cementBags);
+  const eligible = rows.filter((rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg, { cityId: input.cityId, cementBags }));
   eligible.sort((a, b) => {
     const classGap = vehicleRank(a.vehicleType) - vehicleRank(needed) - (vehicleRank(b.vehicleType) - vehicleRank(needed));
     if (classGap !== 0) return classGap;
@@ -267,8 +375,9 @@ export function nearestFreeRider(input: {
     ).map((row) => row.riderId),
   );
   const exclude = input.exclude || new Set<number>();
+  const cementBags = orderCementBags(input.orderId);
   const ranked = rows
-    .filter((rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg) && !busy.has(rider.id) && !exclude.has(rider.id))
+    .filter((rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg, { cityId: input.cityId, cementBags }) && !busy.has(rider.id) && !exclude.has(rider.id))
     .map((rider) => {
       const lat = rider.lastLat ?? rider.baseLat;
       const lon = rider.lastLon ?? rider.baseLon;

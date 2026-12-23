@@ -2,8 +2,8 @@ import { eq } from "drizzle-orm";
 import { buildInvoice, isIntraState } from "./admin-phase1";
 import { getDb, getSqlite, nowIso } from "./db";
 import { seedPincodeCentres } from "./drop-point";
-import { assignRider } from "./delivery";
-import { saveOrderPlan, haversineKm } from "./fleet";
+import { assignRider, recordUnassigned } from "./delivery";
+import { saveOrderPlan, haversineKm, orderCementBags } from "./fleet";
 import { audit } from "./notify";
 import { parseCsv } from "./tabular";
 import { coupons } from "./db/schema";
@@ -367,6 +367,8 @@ export function runAutoDispatch(orderId: number, actor: string): { ok: boolean; 
     maxRadiusKm: rule.maxRadiusKm,
     maxActiveOrders: rule.maxActiveOrders,
     matchVehicle: Boolean(rule.matchVehicle),
+    cityId: plan.cityId,
+    cementBags: orderCementBags(orderId),
     riders: riders
       .filter((rider) => Boolean(rider.isTest) === Boolean(order.isTest))
       .map((rider) => ({
@@ -380,7 +382,10 @@ export function runAutoDispatch(orderId: number, actor: string): { ok: boolean; 
         activeOrders: activeCount(rider.id),
       })),
   });
-  if (!choice) return { ok: false, detail: "No online rider matched the radius, load, and capacity rules." };
+  if (!choice) {
+    const reason = recordUnassigned(orderId, actor);
+    return { ok: false, detail: reason.note };
+  }
   const mode = rule.assignmentMode === "send_request" ? "auto" : "manual";
   const assigned = assignRider(orderId, choice.id, actor, mode, { distanceKm: choice.distanceKm });
   if (!assigned.ok) return { ok: false, detail: assigned.error };
@@ -498,6 +503,7 @@ export function autoAssignTask(id: number): { ok: true; detail: string } | { ok:
     maxRadiusKm: rule.maxRadiusKm,
     maxActiveOrders: rule.maxActiveOrders,
     matchVehicle: Boolean(rule.matchVehicle),
+    cityId: task.cityId,
     riders: riders.map((rider) => ({ ...rider, online: Boolean(rider.online), active: Boolean(rider.active), activeOrders: activeCount(rider.id) })),
   });
   if (!choice) return { ok: false, error: "No rider matched." };

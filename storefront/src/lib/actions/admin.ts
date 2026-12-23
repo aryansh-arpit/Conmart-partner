@@ -34,9 +34,8 @@ import {
   cityPrices,
 } from "../db/schema";
 import { audit, notifyOrder } from "../notify";
-import { offerNextRider } from "../delivery";
 import { scheduleOrderStatusPush } from "../push";
-import { scheduleStaffHooterStop, scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
+import { scheduleStaffHooterStopIfPlaced } from "../fcm-hooter";
 import { lowestCustomEstimate } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
 import { parseRupees, rupeesToPaise } from "../money";
@@ -50,16 +49,8 @@ import { setSetting } from "../settings";
 import { uniqueSlug } from "../slug";
 import { syncProductPaintShade } from "../paint-shades";
 import { importCatalogRows, parseCsv, parseWorkbook } from "../tabular";
-import { cancelOrderRecord, safeAdminPath, saveCategoryRecord } from "../admin-phase1";
+import { safeAdminPath, saveCategoryRecord } from "../admin-phase1";
 import { setStoreInventory } from "../admin-stock";
-
-function offerToNearestRider(orderId: number, actor: string) {
-  try {
-    offerNextRider(orderId, actor);
-  } catch (error) {
-    console.error("auto-assign failed", error instanceof Error ? error.message : "error");
-  }
-}
 
 function safeReturn(value: FormDataEntryValue | null, fallback: string) {
   return safeAdminPath(value) || fallback;
@@ -156,37 +147,24 @@ export async function setOrderStatus(formData: FormData) {
   const id = Number(formData.get("id"));
   const status = String(formData.get("status") || "") as OrderStatus;
   const note = String(formData.get("note") || "").slice(0, 300);
-  const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
-  if (!order) redirect("/admin/orders?error=missing");
-  if (user.role === "store_manager" && user.storeId && order.storeId !== user.storeId) redirect("/admin/orders?error=not-allowed");
-  if (!allowedTargets(order.status as OrderStatus, user.role).includes(status)) redirect(`/admin/orders/${id}?error=status`);
-  if (status === "cancelled") {
-    if (!note.trim()) redirect(`/admin/orders/${id}?error=${encodeURIComponent("Add a cancel reason.")}`);
-    const cancelled = cancelOrderRecord(id, user.email, note);
-    if (!cancelled.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(cancelled.error)}`);
-    audit(user.id, "order.status", "order", String(id), `${order.status} -> cancelled`);
-    scheduleOrderStatusPush(id, "cancelled");
-    await notifyOrder(id);
-    go(`/admin/orders/${id}`, "Order cancelled");
+  const { readCheckoutLang } = await import("../auth");
+  const { applyStaffOrderStatus } = await import("../admin-order-status");
+  const result = await applyStaffOrderStatus({
+    orderId: id,
+    status,
+    note,
+    actor: user.email,
+    staffId: user.id,
+    role: user.role,
+    storeId: user.storeId,
+    lang: await readCheckoutLang(),
+  });
+  if (!result.ok) {
+    if (result.error === "missing") redirect("/admin/orders?error=missing");
+    if (result.error === "not-allowed") redirect("/admin/orders?error=not-allowed");
+    redirect(`/admin/orders/${id}?error=${encodeURIComponent(result.error)}`);
   }
-  const previousStatus = order.status;
-  getDb()
-    .update(orders)
-    .set({
-      status,
-      cancelReason: status === "cancelled" ? note : order.cancelReason,
-      paymentStatus: status === "delivered" && order.paymentMethod === "cod" ? "paid" : order.paymentStatus,
-      updatedAt: nowIso(),
-    })
-    .where(eq(orders.id, id))
-    .run();
-  getDb().insert(orderEvents).values({ orderId: id, status, note, actor: user.email, createdAt: nowIso() }).run();
-  audit(user.id, "order.status", "order", String(id), `${order.status} -> ${status}`);
-  scheduleOrderStatusPush(id, status);
-  scheduleStaffHooterStopIfPlaced(id, previousStatus, status);
-  if (status === "confirmed") offerToNearestRider(id, user.email);
-  await notifyOrder(id);
-  go(`/admin/orders/${id}`, "Status updated");
+  go(`/admin/orders/${id}`, result.status === "cancelled" ? "Order cancelled" : "Status updated");
 }
 
 export async function assignRider(formData: FormData) {
@@ -864,9 +842,8 @@ export async function acceptOrder(formData: FormData) {
   audit(user.id, "order.accept", "order", String(id), order.number);
   scheduleOrderStatusPush(id, "confirmed");
   scheduleStaffHooterStopIfPlaced(id, "placed", "confirmed", true);
-  const { ruleFor, runAutoDispatch } = await import("../phase23-data");
-  if (ruleFor(order.cityId, order.storeId || 0)?.enabled) runAutoDispatch(id, user.email);
-  else offerToNearestRider(id, user.email);
+  const { dispatchAfterConfirm } = await import("../confirm-dispatch");
+  dispatchAfterConfirm(id, user.email);
   await notifyOrder(id);
   go("/desk", "Order accepted");
 }
@@ -878,6 +855,10 @@ export async function riderStatus(formData: FormData) {
   const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
   if (!order || order.riderId !== user.id) redirect("/rider?error=not-allowed");
   if (!allowedTargets(order.status as OrderStatus, "rider").includes(status)) redirect("/rider?error=status");
+  const { riderRequiredBlock, riderRequiredMessage } = await import("../rider-required");
+  const { readCheckoutLang } = await import("../auth");
+  const riderGate = riderRequiredBlock(id, status);
+  if (!riderGate.ok) redirect(`/rider?error=${encodeURIComponent(riderRequiredMessage(await readCheckoutLang()))}`);
   getDb()
     .update(orders)
     .set({

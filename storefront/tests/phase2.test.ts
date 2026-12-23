@@ -38,7 +38,8 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
 
   const fleet = await import("../src/lib/fleet");
   assert.equal(fleet.vehicleForLoadKg(30), "bike");
-  assert.equal(fleet.vehicleForLoadKg(30.1), "e_rickshaw");
+  assert.equal(fleet.vehicleForLoadKg(50), "bike");
+  assert.equal(fleet.vehicleForLoadKg(50.1), "e_rickshaw");
   assert.equal(fleet.vehicleForLoadKg(250), "e_rickshaw");
   assert.equal(fleet.vehicleForLoadKg(251), "loader");
   assert.equal(fleet.vehicleForLoadKg(1000), "loader");
@@ -50,6 +51,8 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   assert.equal(fleet.lineKilograms({ name: "Door hinge", qty: 4, weightGrams: 0 }), 4);
   assert.equal(fleet.canCarry("bike", 30, 30), true);
   assert.equal(fleet.canCarry("bike", 30, 31), false);
+  assert.equal(fleet.canCarry("bike", 100, 50), true);
+  assert.equal(fleet.canCarry("bike", 100, 51), false);
   assert.equal(fleet.canCarry("loader", 1000, 500), true);
 
   const { bootstrap } = await import("../src/lib/bootstrap");

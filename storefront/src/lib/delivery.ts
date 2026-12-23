@@ -2,12 +2,14 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import { otpDevMode } from "./auth";
 import { getSqlite, nowIso } from "./db";
 import { fillOrderDrop } from "./drop-point";
-import { canCarry, haversineKm, isVehicle, nearestFreeRider, saveOrderPlan } from "./fleet";
+import { assignFailure, type AssignFailure } from "./assign-errors";
+import { riderRequiredBlock, riderRequiredMessage } from "./rider-required";
+import { canCarry, haversineKm, isVehicle, nearestFreeRider, orderCementBags, requiredVehicleForLoad, saveOrderPlan } from "./fleet";
 import { rankAutoAssign } from "./phase23";
 import { cityEtaProfile, travelMinutes } from "./travel-eta";
 import { storeMedia } from "./media";
 import { scheduleOrderStatusPush, scheduleRiderAssignmentPush } from "./push";
-import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop } from "./fcm-hooter";
+import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop, scheduleStaffHooterStopIfAssigned } from "./fcm-hooter";
 import { loadRider } from "./rider-auth";
 import { guardOrderPickup, recordDeliveredSideEffects } from "./phase23-hooks";
 import { loadOrderCard } from "./order-display";
@@ -169,29 +171,37 @@ export function assignRider(
   actor: string,
   mode: "manual" | "auto",
   extra?: { distanceKm?: number | null; offerMs?: number; onlyIfOpen?: boolean },
-): { ok: true; riderName: string } | { ok: false; error: string } {
+): { ok: true; riderName: string } | AssignFailure {
   const plan = saveOrderPlan(orderId);
-  if (!plan) return { ok: false, error: "Order not found." };
+  if (!plan) return assignFailure("ORDER_NOT_FOUND");
   const order = readOrder(orderId);
-  if (!order) return { ok: false, error: "Order not found." };
+  if (!order) return assignFailure("ORDER_NOT_FOUND");
   if (order.status === "cancelled" || order.status === "delivered" || order.deliveryStatus === "DELIVERED") {
-    return { ok: false, error: "This order is already finished." };
+    return assignFailure("ORDER_FINISHED");
   }
   if (order.deliveryStatus && !["", "ASSIGNED", "ACCEPTED", "FAILED"].includes(order.deliveryStatus)) {
-    return { ok: false, error: "Unassign is only available before pickup. Mark the delivery failed first." };
+    return assignFailure("ASSIGN_FAILED", undefined, "Unassign is only available before pickup. Mark the delivery failed first.");
   }
   const rider = loadRider(riderId);
-  if (!rider || !rider.active) return { ok: false, error: "That rider is not active." };
-  if (rider.cityId !== plan.cityId) return { ok: false, error: "Rider must be assigned in the same city as the order." };
-  if (!canCarry(rider.vehicleType, rider.maxLoadKg, plan.kg)) {
-    return { ok: false, error: `This load needs a ${plan.vehicle} (${formatLoad(plan.kg)}). That rider cannot carry it.` };
+  if (!rider || !rider.active) return assignFailure("RIDER_INACTIVE");
+  if (rider.cityId !== plan.cityId) return assignFailure("RIDER_WRONG_CITY");
+  const cementBags = orderCementBags(orderId);
+  const carry = { cityId: plan.cityId, cementBags };
+  if (!canCarry(rider.vehicleType, rider.maxLoadKg, plan.kg, carry)) {
+    const requiredVehicle = requiredVehicleForLoad(plan.kg, carry);
+    return assignFailure(
+      "RIDER_CANNOT_CARRY",
+      { requiredVehicle, riderVehicle: rider.vehicleType, loadKg: plan.kg },
+      `This load needs a ${requiredVehicle} (${formatLoad(plan.kg)}). That rider cannot carry it.`,
+    );
   }
-  if (mode === "auto" && !rider.online) return { ok: false, error: "Auto-assign only uses riders who are online." };
+  if (mode === "auto" && !rider.online) return assignFailure("RIDER_OFFLINE", undefined, "Auto-assign only uses riders who are online.");
   if (Boolean(order.isTest) !== rider.test) {
-    return {
-      ok: false,
-      error: order.isTest ? "Test orders can only be assigned to a test rider." : "Live orders cannot be assigned to a test rider.",
-    };
+    return assignFailure(
+      "RIDER_TEST_MISMATCH",
+      undefined,
+      order.isTest ? "Test orders can only be assigned to a test rider." : "Live orders cannot be assigned to a test rider.",
+    );
   }
   const sqlite = getSqlite();
   const now = nowIso();
@@ -200,10 +210,10 @@ export function assignRider(
   const previousAttempt = previousRiderId ? currentRiderAttempt(orderId, previousRiderId) : 0;
   const assigned = inWriteTx(() => {
     const current = readOrder(orderId);
-    if (!current) return { ok: false as const, error: "Order not found." };
-    if (current.status === "cancelled") return { ok: false as const, error: "This order is already finished." };
+    if (!current) return assignFailure("ORDER_NOT_FOUND");
+    if (current.status === "cancelled") return assignFailure("ORDER_FINISHED");
     if (extra?.onlyIfOpen && current.deliveryStatus && !["", "FAILED"].includes(current.deliveryStatus)) {
-      return { ok: false as const, error: "This order already has a rider offer." };
+      return assignFailure("ORDER_ALREADY_ASSIGNED");
     }
     const attemptRow = sqlite.prepare("SELECT COALESCE(MAX(attempt), 0) as n FROM rider_offers WHERE order_id = ?").get(orderId) as { n: number };
     const attempt = attemptRow.n + 1;
@@ -227,7 +237,7 @@ export function assignRider(
              accepted_at = NULL, updated_at = ? WHERE id = ? AND status != 'cancelled'`,
           )
           .run(riderId, plan.warehouseId, mode, attempt, distanceKm, now, expires, now, orderId);
-    if (updated.changes !== 1) return { ok: false as const, error: "This order already has a rider offer." };
+    if (updated.changes !== 1) return assignFailure("ORDER_ALREADY_ASSIGNED");
     sqlite
       .prepare(
         `INSERT INTO rider_offers (order_id, rider_id, attempt, distance_km, mode, offered_at, expires_at, outcome, reason)
@@ -246,6 +256,7 @@ export function assignRider(
   }
   scheduleRiderAssignmentPush(orderId, riderId);
   scheduleRiderHooterStart(orderId, riderId);
+  scheduleStaffHooterStopIfAssigned(orderId);
   return assigned;
 }
 
@@ -272,6 +283,48 @@ function excludedRiders(orderId: number): Set<number> {
   return new Set(rows.map((row) => row.riderId));
 }
 
+export type UnassignedReason = {
+  code: "no_fitting_vehicle" | "no_rider_online" | "all_riders_busy";
+  note: string;
+};
+
+export function diagnoseUnassigned(orderId: number): UnassignedReason {
+  const order = readOrder(orderId);
+  if (!order) return { code: "no_rider_online", note: "no_rider_online: No online free rider with a fitting vehicle." };
+  const plan = order.loadGrams > 0 ? { cityId: order.cityId, kg: order.loadGrams / 1000 } : saveOrderPlan(orderId);
+  if (!plan) return { code: "no_rider_online", note: "no_rider_online: No online free rider with a fitting vehicle." };
+  const sqlite = getSqlite();
+  const cementBags = orderCementBags(orderId);
+  const riders = sqlite
+    .prepare(
+      `SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, is_test as isTest
+       FROM riders WHERE city_id = ? AND active = 1`,
+    )
+    .all(plan.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; isTest: number }[];
+  const pool = riders.filter((rider) => Boolean(rider.isTest) === Boolean(order.isTest));
+  const online = pool.filter((rider) => rider.online === 1);
+  if (!online.length) {
+    return { code: "no_rider_online", note: "no_rider_online: No online rider in this city." };
+  }
+  const fitting = online.filter(
+    (rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, plan.kg, { cityId: plan.cityId, cementBags }),
+  );
+  if (!fitting.length) {
+    return { code: "no_fitting_vehicle", note: "no_fitting_vehicle: No online rider has a vehicle that can carry this load." };
+  }
+  const free = fitting.filter((rider) => riderActiveCount(rider.id) === 0);
+  if (!free.length) {
+    return { code: "all_riders_busy", note: "all_riders_busy: Every fitting online rider is already on a delivery." };
+  }
+  return { code: "no_fitting_vehicle", note: "no_fitting_vehicle: No online free rider matched the radius, load, and capacity rules." };
+}
+
+export function recordUnassigned(orderId: number, actor: string): UnassignedReason {
+  const reason = diagnoseUnassigned(orderId);
+  addEvent(orderId, "UNASSIGNED", reason.note, actor, null);
+  return reason;
+}
+
 export function offerNextRider(orderId: number, actor: string): { ok: true; riderId: number; riderName: string } | { ok: false; error: string } {
   const plan = saveOrderPlan(orderId);
   if (!plan) return { ok: false, error: "Order not found." };
@@ -292,8 +345,9 @@ export function offerNextRider(orderId: number, actor: string): { ok: true; ride
     testOnly: order.isTest === 1,
   });
   if (!rider) {
-    addEvent(orderId, "UNASSIGNED", "No online free rider with a fitting vehicle.", actor, null);
-    return { ok: false, error: "No online rider in this city has enough load capacity." };
+    const reason = diagnoseUnassigned(orderId);
+    addEvent(orderId, "UNASSIGNED", reason.note, actor, null);
+    return { ok: false, error: reason.note };
   }
   const assigned = assignRider(orderId, rider.id, actor, "auto", { distanceKm: rider.distanceKm, onlyIfOpen: true });
   if (!assigned.ok) return assigned;
@@ -328,6 +382,8 @@ function offerNextByRule(orderId: number, actor: string, rule: DispatchRule): { 
     maxRadiusKm: rule.maxRadiusKm,
     maxActiveOrders: rule.maxActiveOrders,
     matchVehicle: Boolean(rule.matchVehicle),
+    cityId: plan.cityId,
+    cementBags: orderCementBags(orderId),
     riders: riders
       .filter((rider) => Boolean(rider.isTest) === Boolean(order.isTest) && !exclude.has(rider.id))
       .map((rider) => ({
@@ -342,8 +398,9 @@ function offerNextByRule(orderId: number, actor: string, rule: DispatchRule): { 
       })),
   });
   if (!choice) {
-    addEvent(orderId, "UNASSIGNED", "No online rider matched the radius, load, and capacity rules.", actor, null);
-    return { ok: false, error: "No online rider matched the radius, load, and capacity rules." };
+    const reason = diagnoseUnassigned(orderId);
+    addEvent(orderId, "UNASSIGNED", reason.note, actor, null);
+    return { ok: false, error: reason.note };
   }
   const mode = rule.assignmentMode === "send_request" ? "auto" : "manual";
   const offerMs = Math.max(15, rule.requestTimeoutSec || 45) * 1000;
@@ -451,6 +508,8 @@ export function transitionDelivery(
   if (!order) return { ok: false, error: "Order not found." };
   if (order.status === "cancelled") return cancelledOrder();
   if (order.riderId !== riderId) return { ok: false, error: "This order is not assigned to you." };
+  const riderGate = riderRequiredBlock(orderId, next);
+  if (!riderGate.ok) return { ok: false, error: riderRequiredMessage("en") };
   const allowed = RIDER_NEXT[order.deliveryStatus] || [];
   if (!allowed.includes(next)) return { ok: false, error: "That status change is not available." };
   const reason = (input.reason || "").trim().slice(0, 300);
@@ -727,7 +786,7 @@ function mapRiderJob(
     items,
     loadGrams: order.loadGrams,
     vehicleClass: vehicle,
-    fits: canCarry(rider.vehicleType, rider.maxLoadKg, order.loadGrams / 1000),
+    fits: canCarry(rider.vehicleType, rider.maxLoadKg, order.loadGrams / 1000, { cityId: rider.cityId, cementBags: orderCementBags(order.id) }),
     etaMinutes: order.etaMinutes,
     failureReason: order.failureReason,
     offerExpiresAt: order.offerExpiresAt,

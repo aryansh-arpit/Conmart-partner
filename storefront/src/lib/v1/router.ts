@@ -58,6 +58,19 @@ import { chatAbsoluteImageUrl } from "../product-image";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
 import { alertsJson, listRiderAlerts, readAlertCursor } from "../order-alerts";
+import { requestLang } from "../api-lang";
+import { pinNotServiceableMessage, validateAddressBody, validateCheckoutFields, validateProfilePatch, validateQuotePin } from "../checkout-validate";
+import {
+  createAddress,
+  customerProfile,
+  deleteAddress,
+  getAddressDto,
+  listAddressDtos,
+  patchCustomerProfile,
+  setDefaultAddress,
+  updateAddress,
+  ADDRESS_LIMIT,
+} from "../saved-addresses";
 
 function apiOk(data: unknown, status = 200) {
   return NextResponse.json({ ok: true, data }, { status });
@@ -65,6 +78,36 @@ function apiOk(data: unknown, status = 200) {
 
 function apiError(code: string, message: string, status = 400) {
   return NextResponse.json({ ok: false, error: { code, message } }, { status });
+}
+
+function apiValidation(error: string, fieldErrors: Record<string, string>) {
+  return NextResponse.json(
+    {
+      ok: false,
+      error,
+      code: "VALIDATION",
+      fieldErrors,
+      message: error,
+    },
+    { status: 400 },
+  );
+}
+
+function apiPinBlocked(error: string) {
+  return NextResponse.json(
+    {
+      ok: false,
+      error,
+      code: "PIN_NOT_SERVICEABLE",
+      fieldErrors: { pincode: error },
+      message: error,
+    },
+    { status: 422 },
+  );
+}
+
+function sent(body: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(body, key) && body[key] != null && String(body[key]).trim() !== "";
 }
 
 function apiRateLimited(key: string, message: string) {
@@ -337,11 +380,17 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const city = cityBySlug(requested || null);
       if ("error" in city) return apiError("city", city.error, 404);
       const history = readChatTurns(body.messages || body.history);
+      const cookiePin = (request.headers.get("cookie") || "").match(/(?:^|;\s*)cm_pin=([^;]+)/);
+      const pinRaw = String(body.pincode || url.searchParams.get("pincode") || (cookiePin ? decodeURIComponent(cookiePin[1]) : ""));
+      const judged = pinRaw ? lookupPin(pinRaw) : null;
       const result = await answerChatQuestionLive(q, {
         citySlug: city.slug,
         cityName: city.name,
         rain: body.rain === true,
         history,
+        lang: await requestLang(request),
+        etaTiming: judged?.status === "ok" ? judged.timing : "",
+        etaPin: judged?.status === "ok" ? judged.code : "",
       });
       return apiOk({
         reply: result.reply,
@@ -411,7 +460,73 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     if (key === "GET auth/me") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
-      return apiOk({ customer });
+      return apiOk({ customer, profile: customerProfile(customer.id), addresses: listAddressDtos(customer.id) });
+    }
+    if (key === "PATCH me/profile") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      const lang = await requestLang(request);
+      const body = await readJson(request);
+      const parsed = validateProfilePatch(body, lang);
+      if (!parsed.ok) return apiValidation(parsed.error, parsed.fieldErrors);
+      const profile = patchCustomerProfile(customer.id, parsed.data);
+      return NextResponse.json({ profile });
+    }
+    if (key === "GET me/addresses") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      return NextResponse.json({ addresses: listAddressDtos(customer.id), max: ADDRESS_LIMIT });
+    }
+    if (key === "POST me/addresses") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      const lang = await requestLang(request);
+      const body = await readJson(request);
+      const parsed = validateAddressBody(body, { lang });
+      if (!parsed.ok) return apiValidation(parsed.error, parsed.fieldErrors);
+      const created = createAddress(customer.id, {
+        label: parsed.data.label,
+        name: parsed.data.name || "",
+        phone: parsed.data.phone || "",
+        address: parsed.data.address || "",
+        area: parsed.data.area,
+        landmark: parsed.data.landmark,
+        pincode: parsed.data.pincode || "",
+        lat: parsed.data.lat,
+        lon: parsed.data.lon,
+        isDefault: parsed.data.isDefault,
+      });
+      if (!created.ok && created.code === "ADDRESS_LIMIT") {
+        return NextResponse.json({ error: created.error, code: "ADDRESS_LIMIT" }, { status: 409 });
+      }
+      if (!created.ok) return apiValidation(created.error, {});
+      return NextResponse.json({ address: created.address }, { status: 201 });
+    }
+    if (parts[0] === "me" && parts[1] === "addresses" && parts[2]) {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      const id = num(parts[2]);
+      const lang = await requestLang(request);
+      if (method === "PATCH" && parts.length === 3) {
+        const current = getAddressDto(id, customer.id);
+        if (!current) return apiError("not_found", "That address was not found.", 404);
+        const body = await readJson(request);
+        const parsed = validateAddressBody(body, { lang, partial: true, current: { name: current.name, phone: current.phone, address: current.address, pincode: current.pincode } });
+        if (!parsed.ok) return apiValidation(parsed.error, parsed.fieldErrors);
+        const updated = updateAddress(id, customer.id, parsed.data);
+        if (!updated.ok) return apiError("not_found", updated.error, 404);
+        return NextResponse.json({ address: updated.address });
+      }
+      if (method === "DELETE" && parts.length === 3) {
+        const removed = deleteAddress(id, customer.id);
+        if (!removed.ok) return apiError("not_found", removed.error, 404);
+        return NextResponse.json({ ok: true });
+      }
+      if (method === "POST" && parts[3] === "default") {
+        const updated = setDefaultAddress(id, customer.id);
+        if (!updated.ok) return apiError("not_found", updated.error, 404);
+        return NextResponse.json({ address: updated.address });
+      }
     }
     if (key === "POST auth/logout") {
       const token = await tokenFrom(request, "cm_customer");
@@ -451,9 +566,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
 
     if (key === "POST checkout/quote") {
       const body = await readJson(request);
-      const { cartId } = await cartContext(request, body);
-      const prepared = prepareCheckout({ cartId, pinRaw: String(body.pincode || ""), couponCode: String(body.coupon || "") });
+      const lang = await requestLang(request);
+      const pinCheck = validateQuotePin(String(body.pincode || ""), lang);
+      if (!pinCheck.ok) return apiValidation(pinCheck.error, pinCheck.fieldErrors);
+      const judged = lookupPin(pinCheck.pincode);
+      if (judged.status !== "ok") return apiPinBlocked(pinNotServiceableMessage(pinCheck.pincode, lang));
+      const { cartId, customer } = await cartContext(request, body);
+      const prepared = prepareCheckout({ cartId, pinRaw: pinCheck.pincode, couponCode: String(body.coupon || ""), customerId: customer?.id });
       const acceptOrders = ordersAccepted();
+      const prefill = customer ? { profile: customerProfile(customer.id), addresses: listAddressDtos(customer.id) } : { profile: null, addresses: [] };
       return apiOk({
         acceptOrders,
         closedMessage: acceptOrders ? "" : ORDERS_CLOSED_MESSAGE,
@@ -462,6 +583,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         lines: prepared.ok ? prepared.lines : [],
         pin: prepared.ok ? { code: prepared.pin.code, cityName: prepared.pin.cityName, timing: prepared.pin.timing } : null,
         error: prepared.ok ? "" : prepared.error,
+        profile: prefill.profile,
+        addresses: prefill.addresses,
       });
     }
 
@@ -473,39 +596,77 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     if (key === "POST orders") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const body = await readJson(request);
+      const lang = await requestLang(request);
+      let name = String(body.name || customer?.name || "");
+      let phone = String(body.phone || customer?.phone || "");
+      let address = String(body.address || "");
+      let area = String(body.area || "");
+      let landmark = String(body.landmark || "");
+      let pincode = String(body.pincode || "");
+      let dropLat = coord(body.dropLat);
+      let dropLon = coord(body.dropLon);
+      if (customer && body.addressId != null && body.addressId !== "") {
+        const saved = getAddressDto(num(body.addressId), customer.id);
+        if (!saved) return apiValidation("Choose a saved address that belongs to this account.", { addressId: "Choose a saved address that belongs to this account." });
+        if (!sent(body, "name")) name = saved.name || name;
+        if (!sent(body, "phone")) phone = saved.phone || phone;
+        if (!sent(body, "address")) address = saved.address;
+        if (!sent(body, "area")) area = saved.area;
+        if (!sent(body, "landmark")) landmark = saved.landmark;
+        if (!sent(body, "pincode") || (saved.serviceable && lookupPin(String(body.pincode || "")).status !== "ok")) pincode = saved.pincode;
+        if (dropLat == null && saved.lat != null) dropLat = saved.lat;
+        if (dropLon == null && saved.lon != null) dropLon = saved.lon;
+      }
+      const checked = validateCheckoutFields(
+        { ...body, name, phone, address, area, landmark, pincode, payment: body.payment || body.paymentMethod || "cod" },
+        { lang, allowUpi: true },
+      );
+      if (!checked.ok) return apiValidation(checked.error, checked.fieldErrors);
+      const judged = lookupPin(checked.data.pincode);
+      if (judged.status !== "ok") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
+      const saveAddress = customer ? body.saveAddress !== false && body.saveAddress !== "false" : false;
       if (body.cartId || (!body.lines && customer)) {
         const { cartId } = await cartContext(request, body);
         const placed = await placeCartOrder({
           cartId,
           customerId: customer?.id,
-          name: String(body.name || customer?.name || ""),
-          phone: String(body.phone || customer?.phone || ""),
-          address: String(body.address || ""),
-          area: String(body.area || ""),
-          landmark: String(body.landmark || ""),
-          pincode: String(body.pincode || ""),
-          coupon: String(body.coupon || ""),
-          note: String(body.note || ""),
-          payment: String(body.payment || body.paymentMethod || "cod"),
-          dropLat: coord(body.dropLat),
-          dropLon: coord(body.dropLon),
+          name: checked.data.name,
+          phone: checked.data.phone,
+          address: checked.data.address,
+          area: checked.data.area,
+          landmark: checked.data.landmark,
+          pincode: checked.data.pincode,
+          coupon: checked.data.coupon,
+          note: checked.data.note,
+          payment: checked.data.payment,
+          email: checked.data.email,
+          gstin: checked.data.gstin,
+          dropLat,
+          dropLon,
+          saveAddress,
         });
-        if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+        if (!placed.ok) {
+          if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
+          return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+        }
         return apiOk(placed, 201);
       }
       const lines = Array.isArray(body.lines) ? body.lines : [];
       const placed = await createApiOrder({
         customerId: customer?.id,
-        name: String(body.name || ""),
-        phone: String(body.phone || ""),
-        address: String(body.address || ""),
-        area: String(body.area || ""),
-        landmark: String(body.landmark || ""),
-        pincode: String(body.pincode || ""),
-        note: String(body.note || ""),
-        payment: String(body.payment || body.paymentMethod || "cod"),
-        dropLat: coord(body.dropLat),
-        dropLon: coord(body.dropLon),
+        name: checked.data.name,
+        phone: checked.data.phone,
+        address: checked.data.address,
+        area: checked.data.area,
+        landmark: checked.data.landmark,
+        pincode: checked.data.pincode,
+        note: checked.data.note,
+        payment: checked.data.payment,
+        email: checked.data.email,
+        gstin: checked.data.gstin,
+        dropLat,
+        dropLon,
+        saveAddress,
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
           return {
@@ -518,7 +679,10 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           };
         }),
       });
-      if (!placed.ok) return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+      if (!placed.ok) {
+        if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
+        return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
+      }
       return apiOk(placed, 201);
     }
     if (method === "GET" && parts[0] === "orders" && parts[2] === "track") {

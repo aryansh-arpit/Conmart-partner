@@ -56,7 +56,8 @@ export function seedPhase2(): void {
   const now = nowIso();
   const cityId = (slug: string) => (sqlite.prepare("SELECT id FROM cities WHERE slug = ?").get(slug) as { id: number } | undefined)?.id ?? null;
   const warehouseCount = sqlite.prepare("SELECT COUNT(*) as n FROM warehouses").get() as { n: number };
-  if (warehouseCount.n === 0) {
+  const createdWarehouses = warehouseCount.n === 0;
+  if (createdWarehouses) {
     const insert = sqlite.prepare(
       `INSERT INTO warehouses (city_id, name, code, address, lat, lon, pincodes, zones, active, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
@@ -84,7 +85,7 @@ export function seedPhase2(): void {
     }
   }
   const stockCount = sqlite.prepare("SELECT COUNT(*) as n FROM warehouse_inventory").get() as { n: number };
-  if (stockCount.n === 0) {
+  if (stockCount.n === 0 && createdWarehouses) {
     const products = sqlite.prepare("SELECT id FROM products WHERE enabled = 1 ORDER BY id LIMIT 24").all() as { id: number }[];
     const warehouses = sqlite.prepare("SELECT id FROM warehouses WHERE active = 1").all() as { id: number }[];
     const insert = sqlite.prepare(

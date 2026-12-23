@@ -34,7 +34,7 @@ export function CustomBuilder({
   return (
     <form action={placeCustomOrder} className="space-y-3 rounded-2xl border border-line bg-white p-4">
       <input type="hidden" name="productId" value={productId} />
-      <p className="text-sm text-steel">Made to order. Not 60-minute delivery. Fitting is extra. {config.confirmed ? "Rates are confirmed." : "These are default rates and must be confirmed before you rely on them."}</p>
+      <p className="text-sm text-steel">Made to order. Not part of the pincode delivery aim. Fitting is extra. {config.confirmed ? "Rates are confirmed." : "These are default rates and must be confirmed before you rely on them."}</p>
       <label className="block text-sm font-semibold">Material / option
         <select name="rate" defaultValue={rate?.code} className="mt-1 h-11 w-full rounded-xl border border-line px-3 font-normal">
           {config.rates.map((item) => (

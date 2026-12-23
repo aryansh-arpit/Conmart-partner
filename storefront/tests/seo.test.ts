@@ -33,7 +33,7 @@ import {
 
 const HANDWRITTEN: Record<string, { title: string; description: string }> = {
   "/": {
-    title: "Construction Materials in Lucknow, 60-Min Delivery | Conmart",
+    title: "Construction Materials in Lucknow, Fast Delivery | Conmart",
     description:
       "Order cement, CPVC pipes, plumbing, electrical, paints, plywood & hardware online in Lucknow. GST invoice. *In serviceable Lucknow pincodes, for in-stock items.",
   },

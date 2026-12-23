@@ -4,11 +4,13 @@ import { hashPassword } from "./passwords";
 import { applyCatalog } from "./catalog-seed";
 import { applyBuiltSeed } from "./seed-apply";
 import type { CatalogFile } from "./catalog-types";
-import { getDb, nowIso } from "./db";
+import { getDb, getSqlite, nowIso } from "./db";
 import { banners, cities, coupons, notificationTemplates, pincodes, products, settings, staff, stores } from "./db/schema";
 import { seedPhase2 } from "./phase2-seed";
 import { SETTING_DEFAULTS } from "./settings";
 import { ensurePaintCatalog } from "./paint-shades";
+import { seedPincodeCentres } from "./drop-point";
+import { rewriteDeliveryRadiusCopy } from "./delivery-copy-migrate";
 
 type CitySeed = {
   slug: string;
@@ -58,6 +60,15 @@ const CITY_SEEDS: CitySeed[] = [
 
 let started = false;
 let bootError: string | null = null;
+
+function shouldSeedDemoWarehouses(): boolean {
+  if ((process.env.SEED_DEMO_WAREHOUSES || "").trim().toLowerCase() === "true") return true;
+  const sqlite = getSqlite();
+  const count = (table: string) => (sqlite.prepare(`SELECT COUNT(*) as n FROM ${table}`).get() as { n: number }).n;
+  const has = (table: string) => Boolean(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+  if (!has("products") || !has("warehouses") || !has("orders")) return false;
+  return count("warehouses") === 0 && count("orders") === 0;
+}
 
 export function bootProblem(): string | null {
   return bootError;
@@ -110,10 +121,9 @@ export function bootstrap(): void {
     }
   }
 
-  if (db.select().from(settings).all().length === 0) {
-    for (const [key, value] of Object.entries(SETTING_DEFAULTS)) {
-      db.insert(settings).values({ key, value }).run();
-    }
+  const existingSettings = new Set(db.select().from(settings).all().map((row) => row.key));
+  for (const [key, value] of Object.entries(SETTING_DEFAULTS)) {
+    if (!existingSettings.has(key)) db.insert(settings).values({ key, value }).run();
   }
 
   if (!db.select().from(coupons).all().length) {
@@ -192,7 +202,9 @@ export function bootstrap(): void {
     }
   }
   ensurePaintCatalog();
-  // Demo warehouses, demo riders and demo godown stock are for local development only.
-  // Never seed them on a staging or production database (live is ENV=staging).
-  if ((process.env.ENV || "development").trim().toLowerCase() === "development") seedPhase2();
+  seedPincodeCentres(getSqlite());
+  // Demo warehouses, riders, and godown stock must not land in an existing database.
+  // Seed only a brand-new empty database, or when SEED_DEMO_WAREHOUSES=true.
+  if (shouldSeedDemoWarehouses()) seedPhase2();
+  rewriteDeliveryRadiusCopy(getSqlite());
 }

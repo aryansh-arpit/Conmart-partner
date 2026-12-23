@@ -68,7 +68,7 @@ export function CartPageHeading({ title }: { title: string }) {
   const { count } = useCartClear();
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <h1 className="display min-w-0 truncate text-4xl">{title}</h1>
+      <h1 className="min-w-0 truncate text-2xl font-medium">{title}</h1>
       {count > 0 ? (
         <span data-testid="cart-heading-count" className="grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-navy px-2 text-sm font-bold text-white">
           {count}

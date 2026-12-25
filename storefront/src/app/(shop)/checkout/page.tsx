@@ -19,7 +19,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const defaultAddress = addresses.find((row) => row.isDefault) || addresses[0] || null;
   const addressPin = defaultAddress?.serviceable ? defaultAddress.pincode : "";
   const pinRaw = addressPin || (shop.pin?.status === "ok" ? shop.pin.code : defaultAddress?.pincode || "");
-  const preview = prepareCheckout({ cartId: shop.cartId, pinRaw, couponCode: coupon, customerId: shop.customer?.id, slotId });
+  const preview = prepareCheckout({ cartId: shop.cartId, pinRaw, couponCode: coupon, customerId: shop.customer?.id, slotId, dropLat: defaultAddress?.lat, dropLon: defaultAddress?.lon });
   const cityId = preview.ok ? preview.pin.cityId : shop.pin?.status === "ok" ? shop.pin.cityId : 0;
   const flags = cityId ? paymentFlags(cityId) : { cod: true, online: false };
   const slots = cityId
@@ -76,7 +76,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         cod={flags.cod}
         ordersOpen={ordersAccepted()}
         closedMessage={ORDERS_CLOSED_MESSAGE}
-        bill={preview.ok ? { subtotalPaise: preview.quote.subtotalPaise, deliveryPaise: preview.quote.deliveryPaise, discountPaise: preview.quote.discountPaise, totalPaise: preview.quote.totalPaise, taxPaise: preview.quote.taxPaise } : null}
+        bill={preview.ok ? { subtotalPaise: preview.quote.subtotalPaise, deliveryPaise: preview.quote.deliveryPaise, discountPaise: preview.quote.discountPaise, totalPaise: preview.quote.totalPaise, taxPaise: preview.quote.taxPaise, engineEnabled: preview.deliveryFee.engineEnabled, isMaximum: preview.deliveryFee.isMaximum } : null}
         pinMessage={pinMessage}
         deliveryTiming={preview.ok ? localizedTiming(lang, preview.pin.timing) : ""}
       />

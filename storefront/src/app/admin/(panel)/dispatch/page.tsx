@@ -33,6 +33,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h1 className="display text-4xl">Dispatch</h1>
+        <a className="text-sm font-semibold underline" href="/admin/dispatch/trips">Delivery trips</a>
         <a className="text-sm font-semibold underline" href="/admin/auto-dispatch">Auto-dispatch</a>
       </div>
       {query.ok ? <p className="text-sm">{query.ok}</p> : null}

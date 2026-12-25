@@ -7,6 +7,7 @@ import { createCustomRequest } from "../custom-request";
 import { customerFromToken, requestCustomerOtp, revokeCustomerToken, verifyCustomerOtp } from "../customer-api";
 import { bootstrap } from "../bootstrap";
 import { prepareCheckout } from "../checkout";
+import { feeContractFromQuote } from "../delivery-fee";
 import fs from "node:fs";
 import { getSqlite } from "../db";
 import { adminFromBearer } from "../admin-api-auth";
@@ -636,8 +637,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const cart = await cartContext(request, body);
       if (!cart.ok) return cartDenied(request);
       const { cartId, customer } = cart;
-      const prepared = prepareCheckout({ cartId, pinRaw: pinCheck.pincode, couponCode: String(body.coupon || ""), customerId: customer?.id, slotId: num(body.slotId || body.slot) || null, slotDate: String(body.slotDate || body.date || "") });
+      const prepared = prepareCheckout({ cartId, pinRaw: pinCheck.pincode, couponCode: String(body.coupon || ""), customerId: customer?.id, slotId: num(body.slotId || body.slot) || null, slotDate: String(body.slotDate || body.date || ""), dropLat: coord(body.dropLat), dropLon: coord(body.dropLon) });
       if (!prepared.ok && prepared.code === "SLOT_INVALID") return apiLangError("SLOT_INVALID", SLOT_INVALID, 400, lang);
+      if (!prepared.ok && prepared.code === "LOAD_NOT_SERVICEABLE" && prepared.messages) return apiLangError("LOAD_NOT_SERVICEABLE", prepared.messages, 422, lang);
       const acceptOrders = ordersAccepted();
       const prefill = customer ? { profile: customerProfile(customer.id), addresses: listAddressDtos(customer.id) } : { profile: null, addresses: [] };
       return apiOk({
@@ -645,6 +647,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         closedMessage: acceptOrders ? "" : ORDERS_CLOSED_MESSAGE,
         cartId,
         quote: prepared.ok ? prepared.quote : null,
+        deliveryFee: prepared.ok ? feeContractFromQuote(prepared.deliveryFee) : null,
         lines: prepared.ok ? prepared.lines : [],
         pin: prepared.ok ? { code: prepared.pin.code, cityName: prepared.pin.cityName, timing: prepared.pin.timing } : null,
         error: prepared.ok ? "" : prepared.error,
@@ -768,6 +771,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
           if (placed.code === "PAYMENT_METHOD_UNAVAILABLE") return apiLangError(placed.code, PAYMENT_METHOD_UNAVAILABLE, 400, lang);
           if (placed.code === "SLOT_INVALID") return apiLangError(placed.code, SLOT_INVALID, 400, lang);
+          if (placed.code === "LOAD_NOT_SERVICEABLE" && "messages" in placed && placed.messages) return apiLangError(placed.code, placed.messages, 422, lang);
           return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
         }
         return apiOk(placed, 201);
@@ -808,6 +812,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
         if (placed.code === "PAYMENT_METHOD_UNAVAILABLE") return apiLangError(placed.code, PAYMENT_METHOD_UNAVAILABLE, 400, lang);
         if (placed.code === "SLOT_INVALID") return apiLangError(placed.code, SLOT_INVALID, 400, lang);
+        if (placed.code === "LOAD_NOT_SERVICEABLE" && placed.messages) return apiLangError(placed.code, placed.messages, 422, lang);
         return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
       }
       return apiOk(placed, 201);

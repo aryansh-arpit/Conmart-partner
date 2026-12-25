@@ -10,7 +10,7 @@ import type { AddressDto } from "@/lib/saved-addresses";
 
 type Step = "address" | "add" | "pay";
 
-type Bill = { subtotalPaise: number; deliveryPaise: number; discountPaise: number; totalPaise: number; taxPaise: number } | null;
+type Bill = { subtotalPaise: number; deliveryPaise: number; discountPaise: number; totalPaise: number; taxPaise: number; engineEnabled?: boolean; isMaximum?: boolean } | null;
 
 export function CheckoutFlow({
   lang,
@@ -532,7 +532,9 @@ function PlaceOrderStep({
         <div className="space-y-1 rounded-2xl border border-line bg-white p-3 text-sm" data-testid="checkout-bill">
           <p className="font-medium">{copy("bill_details")}</p>
           <p className="flex justify-between"><span>Subtotal</span><span>{formatInr(bill.subtotalPaise)}</span></p>
-          <p className="flex justify-between"><span>Delivery charge</span><span>{formatInr(bill.deliveryPaise)}</span></p>
+          <p className="flex justify-between"><span>{bill.engineEnabled ? "Delivery charge (maximum)" : "Delivery charge"}</span><span>{formatInr(bill.deliveryPaise)}</span></p>
+          {bill.engineEnabled ? <p className="text-xs text-steel">Delivery charge (maximum) {formatInr(bill.deliveryPaise)}. If your order is delivered together with nearby orders, this can be lower and your cash amount will be reduced.</p> : null}
+          {bill.engineEnabled ? <p className="text-xs text-steel">Delivery across Lucknow</p> : null}
           <p className="flex justify-between"><span>Other charges</span><span>{formatInr(0)}</span></p>
           {bill.discountPaise ? <p className="flex justify-between"><span>Discount</span><span>{formatInr(bill.discountPaise)}</span></p> : null}
           <p className="flex justify-between font-medium"><span>{copy("grand_total")}</span><span>{formatInr(bill.totalPaise)}</span></p>

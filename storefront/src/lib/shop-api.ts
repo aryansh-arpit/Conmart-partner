@@ -25,7 +25,7 @@ export function storeConfig() {
     closedMessage: acceptOrders ? "" : ORDERS_CLOSED_MESSAGE,
     storeName: getSetting("store_name"),
     tagline: getSetting("tagline"),
-    phone: "",
+    phone: getSetting("phone"),
     deliveryTiming: getSetting("delivery_timing"),
     ...(awaitOpsConfig()),
   };

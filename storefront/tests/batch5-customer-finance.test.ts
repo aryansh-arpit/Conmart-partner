@@ -243,11 +243,10 @@ test("two simultaneous orders for the last unit: only one succeeds on a DB copy"
   const { sqlite } = await ready;
   sqlite.pragma("wal_checkpoint(TRUNCATE)");
   const copy = path.join(dir, "race.db");
-  fs.copyFileSync(dbFile, copy);
-  for (const suffix of ["-wal", "-shm"]) {
-    const extra = `${dbFile}${suffix}`;
-    if (fs.existsSync(extra)) fs.copyFileSync(extra, `${copy}${suffix}`);
+  for (const file of [copy, `${copy}-wal`, `${copy}-shm`]) {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
   }
+  fs.copyFileSync(dbFile, copy);
   const copyDb = (await import("better-sqlite3")).default(copy);
   const lucknow = copyDb.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
   const store = copyDb.prepare("SELECT id FROM stores WHERE city_id = ? AND enabled = 1 ORDER BY id LIMIT 1").get(lucknow.id) as { id: number };
@@ -255,12 +254,32 @@ test("two simultaneous orders for the last unit: only one succeeds on a DB copy"
   const variantId = Number(copyDb.prepare(`INSERT INTO variants (product_id, sku, name, brand, size, grade, price_paise, enabled) VALUES (?, 'B5-LAST', 'Standard', 'Test', '', '', 50000, 1)`).run(Number(product.lastInsertRowid)).lastInsertRowid);
   copyDb.prepare(`INSERT INTO inventory (variant_id, store_id, qty, in_stock) VALUES (?, ?, 1, 1)`).run(variantId, store.id);
   copyDb.prepare("UPDATE settings SET value = 'true' WHERE key = 'accept_orders'").run();
+  copyDb.pragma("busy_timeout = 15000");
+  const { seedPincodeCentres } = await import("../src/lib/drop-point");
+  seedPincodeCentres(copyDb);
+  copyDb.pragma("wal_checkpoint(TRUNCATE)");
   copyDb.close();
-  const envBase = { ...process.env, DATABASE_URL: `file:${copy}`, ENV: "development", ADMIN_PASSWORD: "test-admin-password", SECRET_KEY: "test-secret", VARIANT_ID: String(variantId) };
-  const [a, b] = await Promise.all([
-    runWorker({ ...envBase, PHONE: "9876502611" }),
-    runWorker({ ...envBase, PHONE: "9876502612" }),
-  ]);
+  const goFile = path.join(dir, "race.go");
+  const readyA = path.join(dir, "race-a.ready");
+  const readyB = path.join(dir, "race-b.ready");
+  for (const file of [goFile, readyA, readyB]) {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
+  const envBase = { ...process.env, DATABASE_URL: `file:${copy}`, ENV: "development", ADMIN_PASSWORD: "test-admin-password", SECRET_KEY: "test-secret", VARIANT_ID: String(variantId), GO_FILE: goFile };
+  const workerA = runWorker({ ...envBase, PHONE: "9876502611", READY_FILE: readyA });
+  const startedA = Date.now();
+  while (!fs.existsSync(readyA)) {
+    if (Date.now() - startedA > 20000) throw new Error("Worker A did not finish startup seeding.");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const workerB = runWorker({ ...envBase, PHONE: "9876502612", READY_FILE: readyB });
+  const startedB = Date.now();
+  while (!fs.existsSync(readyB)) {
+    if (Date.now() - startedB > 20000) throw new Error("Worker B did not finish startup seeding.");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  fs.writeFileSync(goFile, "1");
+  const [a, b] = await Promise.all([workerA, workerB]);
   const wins = [a, b].filter((row) => row.ok).length;
   assert.equal(wins, 1, JSON.stringify({ a, b }));
 });

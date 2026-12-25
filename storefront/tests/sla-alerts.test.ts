@@ -256,6 +256,26 @@ test("is_test orders are skipped", async () => {
   assert.deepEqual(openKinds(sqlite, orderId), []);
 });
 
+test("missing SMTP stays dry-run even if SLA emails are switched on", async () => {
+  const { mailer, settings } = await ready;
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASS;
+  delete process.env.ALERT_FROM_EMAIL;
+  settings.setSetting("sla_alert_emails_enabled", "true");
+  mailer.clearSlaDryRunLog();
+  const result = await mailer.sendSlaMail({
+    to: ["dispatch@example.com"],
+    cc: ["support@example.com"],
+    subject: "[Conmart ALERT] dry-run",
+    text: "dry-run",
+    html: "<p>dry-run</p>",
+  });
+  assert.equal(result.mode, "dry_run");
+  assert.equal(mailer.smtpConfigured(), false);
+  settings.setSetting("sla_alert_emails_enabled", "false");
+});
+
 test("dry-run without SMTP does not send and digest groups many alerts", async () => {
   const { db, engine, mailer, settings } = await ready;
   const sqlite = db.getSqlite();
@@ -316,11 +336,13 @@ test("admin order payload includes slaAlerts and customer tracking does not", as
   assert.equal(trackText.includes("sla_not_accepted"), false);
 });
 
-test("journal records additive SLA migration 0031", () => {
+test("journal records additive SLA migration 0030", () => {
   const journal = JSON.parse(fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8")) as {
-    entries: { tag: string }[];
+    entries: { tag: string; idx: number }[];
   };
-  assert.equal(journal.entries.some((entry) => entry.tag === "0031_sla_alerts"), true);
-  const sql = fs.readFileSync(path.join(process.cwd(), "drizzle/0031_sla_alerts.sql"), "utf8");
+  assert.equal(journal.entries.at(-1)?.tag, "0030_sla_alerts");
+  assert.equal(journal.entries.some((entry) => entry.tag === "0029_customer_finance_notifications"), true);
+  const sql = fs.readFileSync(path.join(process.cwd(), "drizzle/0030_sla_alerts.sql"), "utf8");
   assert.equal(/DROP\s+TABLE/i.test(sql), false);
+  assert.equal(/ALTER TABLE `orders`/i.test(sql), false);
 });

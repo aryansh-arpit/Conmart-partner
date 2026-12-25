@@ -1,6 +1,5 @@
 -- Live-order SLA alerts. Additive. Reuses ops_exceptions for the alert record.
--- Wallet PR #83 uses 0030. Concurrent Kaarigar share-link or late-fee-waiver
--- branches may also take 0031; renumber this file on rebase if needed.
+-- Next sequential migration after 0029 on staging/prod. Does not alter orders.
 
 ALTER TABLE `ops_exceptions` ADD COLUMN `last_notified_at` text;
 --> statement-breakpoint

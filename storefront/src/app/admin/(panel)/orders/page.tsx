@@ -91,6 +91,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           <option value="">Any payment status</option>
           <option value="pending">Pending</option>
           <option value="paid">Paid</option>
+          <option value="collected">Collected</option>
           <option value="refunded">Refunded</option>
           <option value="partially_refunded">Partially refunded</option>
           <option value="failed">Failed</option>

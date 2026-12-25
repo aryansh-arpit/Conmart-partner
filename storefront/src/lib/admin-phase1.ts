@@ -694,7 +694,7 @@ function orderFilters(query: OrderListQuery) {
   }
   if (query.payment === "cod") filters.push("o.payment_method = 'cod'");
   if (query.payment === "online") filters.push("o.payment_method != 'cod'");
-  if (["pending", "paid", "refunded", "partially_refunded", "failed"].includes(query.paymentStatus)) {
+  if (["pending", "paid", "collected", "refunded", "partially_refunded", "failed"].includes(query.paymentStatus)) {
     params.pay = query.paymentStatus;
     filters.push("o.payment_status = @pay");
   }

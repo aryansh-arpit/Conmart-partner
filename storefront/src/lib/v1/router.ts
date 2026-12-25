@@ -930,9 +930,16 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
             if (saved.code === "POD_PHOTO_TOO_LARGE" || saved.code === "POD_PHOTO_INVALID") {
               return apiPodPhotoError(request, new PodPhotoError(saved.code));
             }
+            if (saved.messages && saved.code) {
+              const lang = await requestLang(request);
+              return NextResponse.json(
+                { ok: false, error: { code: saved.code, message: saved.messages[lang] || saved.messages.en, messages: saved.messages } },
+                { status: 400 },
+              );
+            }
             return apiError("invalid", saved.error, 400);
           }
-          return apiOk({ status: "DELIVERED" });
+          return apiOk({ status: "DELIVERED", paymentStatus: saved.paymentStatus, collectedPaise: saved.collectedPaise, mismatch: saved.mismatch });
         } catch (error) {
           if (isPodPhotoError(error)) return apiPodPhotoError(request, error);
           if (error instanceof Error && error.message === "too_large") return apiPodPhotoError(request, new PodPhotoError("POD_PHOTO_TOO_LARGE"));
@@ -1069,7 +1076,7 @@ async function saveDevice(
   return apiOk({ app, platform: input.platform, citySlug: saved.citySlug, customerId: saved.customerId, riderId: saved.riderId });
 }
 
-async function readPod(request: Request): Promise<{ otp: string; recipient: string; note: string; photo: { bytes: Buffer; contentType: string; filename: string } }> {
+async function readPod(request: Request): Promise<{ otp: string; recipient: string; note: string; collectedPaise: number | null; collectedAmount: number | null; photo: { bytes: Buffer; contentType: string; filename: string } }> {
   const declared = Number(request.headers.get("content-length") || 0);
   if (Number.isFinite(declared) && declared > 0) assertPodBodySize(declared);
   const type = request.headers.get("content-type") || "";
@@ -1088,6 +1095,8 @@ async function readPod(request: Request): Promise<{ otp: string; recipient: stri
       otp: String(body.otp || ""),
       recipient: String(body.recipient || ""),
       note: String(body.note || ""),
+      collectedPaise: body.collectedPaise == null || body.collectedPaise === "" ? null : num(body.collectedPaise),
+      collectedAmount: body.collectedAmount == null || body.collectedAmount === "" ? (body.amount == null || body.amount === "" ? null : num(body.amount)) : num(body.collectedAmount),
       photo: { bytes, contentType: String(body.contentType || "image/jpeg"), filename: "pod.jpg" },
     };
   }
@@ -1098,10 +1107,14 @@ async function readPod(request: Request): Promise<{ otp: string; recipient: stri
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!bytes.length) throw new PodPhotoError("POD_PHOTO_INVALID");
   assertPodImageSize(bytes.length);
+  const collectedPaiseRaw = form.get("collectedPaise");
+  const collectedAmountRaw = form.get("collectedAmount") || form.get("amount");
   return {
     otp: String(form.get("otp") || ""),
     recipient: String(form.get("recipient") || ""),
     note: String(form.get("note") || ""),
+    collectedPaise: collectedPaiseRaw == null || String(collectedPaiseRaw) === "" ? null : num(collectedPaiseRaw),
+    collectedAmount: collectedAmountRaw == null || String(collectedAmountRaw) === "" ? null : num(collectedAmountRaw),
     photo: { bytes, contentType: file.type || "image/jpeg", filename: file.name || "pod.jpg" },
   };
 }

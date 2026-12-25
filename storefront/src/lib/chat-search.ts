@@ -28,7 +28,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order." },
   { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
-  { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
+  { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. The rider records the cash collected at delivery. The delivery OTP is required to complete the drop. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
   { test: /bulk|contractor|bada order/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];

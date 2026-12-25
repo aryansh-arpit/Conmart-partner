@@ -148,6 +148,13 @@
       "when": 1795034000000,
       "tag": "0019_fcm_push_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795035000000,
+      "tag": "0020_cod_collection",
+      "breakpoints": true
     }
   ]
 }

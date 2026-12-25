@@ -26,6 +26,8 @@ import { adminScopeFromLogin, parseDeviceId, parseRegisterBody, removeFcmToken, 
 import { clientIpFromHeaders, rateLimit } from "../security";
 import { ORDER_STATUSES, type OrderStatus, allowedTargets } from "../permissions";
 import { cashInHand } from "../phase23";
+import { markCodSettled, riderCashRows } from "../cod-collection";
+import { requestLang } from "../api-lang";
 import {
   fleetRows,
   gstReport,
@@ -219,8 +221,11 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "categories" && parts.length === 2 && method === "PATCH") return patchCategory(user, positiveId(parts[1]), await readJson(request));
   if (head === "riders" && parts.length === 1 && method === "GET") return riderList(user, url);
   if (head === "riders" && parts.length === 1 && method === "POST") return riderCreate(user, await readJson(request));
+  if (head === "riders" && parts[1] === "settlements" && parts.length === 2 && method === "GET") return riderSettlements(user, url);
   if (head === "riders" && parts.length === 2 && method === "PATCH") return riderPatch(user, positiveId(parts[1]), await readJson(request));
   if (head === "riders" && parts[2] === "pin" && method === "POST") return riderPin(user, positiveId(parts[1]), await readJson(request));
+  if (head === "riders" && parts[2] === "settle" && method === "POST") return riderSettle(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "riders" && parts[2] === "cod-ledger" && method === "GET") return riderCodLedger(user, positiveId(parts[1]));
   if (head === "auto-dispatch" && parts.length === 1 && method === "GET") return autoDispatchGet(user, url);
   if (head === "auto-dispatch" && parts.length === 1 && method === "PATCH") return autoDispatchPatch(user, url, await readJson(request));
   if (head === "kaarigar" && parts.length === 1 && method === "GET") return kaarigarList(user, url);
@@ -527,7 +532,7 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
     .prepare(
       `UPDATE orders SET status = ?, cancel_reason = ?, payment_status = ?, updated_at = ? WHERE id = ? AND status = ?`,
     )
-    .run(status, order.cancelReason, status === "delivered" && order.paymentMethod === "cod" ? "paid" : order.paymentStatus, now, id, order.status);
+    .run(status, order.cancelReason, status === "delivered" && order.paymentMethod === "cod" && order.paymentStatus !== "paid" ? "collected" : order.paymentStatus, now, id, order.status);
   sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, status, note, gate.email, now);
   logChange(gate, "order.status", "order", String(id), `${order.status} -> ${status}`);
   syncFromCommerce(id, { actor: gate.email, staffId: gate.id, note, source: "commerce" });
@@ -777,6 +782,50 @@ function patchCategory(user: AdminPrincipal, id: number, body: Record<string, un
     )
     .get(id);
   return ok({ category });
+}
+
+function riderSettlements(user: AdminPrincipal, url: URL) {
+  const gate = guard(user, "riders.manage");
+  if (isResponse(gate)) return gate;
+  const scope = resolveScope(url);
+  if (scopeError(scope)) return fail("city", scope.error, scope.status);
+  return ok({ riders: riderCashRows(scope.cityId) });
+}
+
+async function riderSettle(user: AdminPrincipal, riderId: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "riders.manage");
+  if (isResponse(gate)) return gate;
+  if (!riderId) return fail("invalid", "Rider id is required.", 400);
+  const rider = getSqlite().prepare("SELECT id FROM riders WHERE id = ?").get(riderId);
+  if (!rider) return fail("not_found", "That rider was not found.", 404);
+  const amountPaise = body.amountPaise != null ? Math.round(num(body.amountPaise)) : parseRupees(String(body.amount || "")) ?? 0;
+  const settled = markCodSettled({
+    riderId,
+    amountPaise,
+    note: String(body.note || "Cash deposited"),
+    actor: gate.email,
+    staffId: gate.id,
+  });
+  if (!settled.ok) {
+    const lang = await requestLang(request);
+    const messages = {
+      en: settled.error,
+      hi: settled.code === "COD_SETTLE_OVER" ? "यह राशि राइडर के पास बाकी नकद से अधिक है।" : "जमा की गई नकद राशि दर्ज करें।",
+      hinglish: settled.code === "COD_SETTLE_OVER" ? "Yeh amount rider ke paas pending cash se zyada hai." : "Deposit ki gayi cash amount daalein.",
+    };
+    return NextResponse.json({ ok: false, error: { code: settled.code, message: messages[lang], messages } }, { status: 400 });
+  }
+  logChange(gate, "rider.cod_settle", "rider", String(riderId), String(amountPaise));
+  return ok({ riderId, pendingCashPaise: settled.pendingCashPaise, settledPaise: amountPaise });
+}
+
+function riderCodLedger(user: AdminPrincipal, riderId: number) {
+  const gate = guard(user, "riders.manage");
+  if (isResponse(gate)) return gate;
+  if (!riderId) return fail("invalid", "Rider id is required.", 400);
+  const row = riderCashRows(0).find((item) => item.id === riderId);
+  if (!row) return fail("not_found", "That rider was not found.", 404);
+  return ok({ rider: row });
 }
 
 function riderList(user: AdminPrincipal, url: URL) {

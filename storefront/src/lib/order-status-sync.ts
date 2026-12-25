@@ -185,7 +185,7 @@ function applyCommerce(
   if (row.status === "cancelled" || row.status === "delivered") return false;
   if (commerceRank(next) < commerceRank(row.status) && next !== "cancelled") return false;
   const sqlite = getSqlite();
-  const payment = next === "delivered" && row.paymentMethod === "cod" ? "paid" : row.paymentStatus;
+  const payment = next === "delivered" && row.paymentMethod === "cod" && row.paymentStatus !== "paid" ? "collected" : row.paymentStatus;
   const deliveredAt = next === "delivered" ? stamp : row.deliveredAt;
   sqlite
     .prepare(
@@ -304,7 +304,7 @@ export function syncFromCommerce(
       changed = applyDelivery(row, "DELIVERED", actor, note, stamp, true) || changed;
     }
     if (!row.deliveredAt) {
-      getSqlite().prepare("UPDATE orders SET delivered_at = COALESCE(delivered_at, ?), payment_status = CASE WHEN payment_method = 'cod' THEN 'paid' ELSE payment_status END, updated_at = ? WHERE id = ?").run(stamp, stamp, orderId);
+      getSqlite().prepare("UPDATE orders SET delivered_at = COALESCE(delivered_at, ?), payment_status = CASE WHEN payment_method = 'cod' AND payment_status NOT IN ('paid', 'collected') THEN 'collected' ELSE payment_status END, updated_at = ? WHERE id = ?").run(stamp, stamp, orderId);
       row.deliveredAt = stamp;
       changed = true;
     }
@@ -478,7 +478,7 @@ export function applyStatusRepair(plan: RepairPlanRow[], actor = "repair-status-
       if (row.nextStatus !== row.status) {
         sqlite
           .prepare(
-            `UPDATE orders SET status = ?, payment_status = CASE WHEN ? = 'delivered' AND payment_method = 'cod' THEN 'paid' ELSE payment_status END,
+            `UPDATE orders SET status = ?, payment_status = CASE WHEN ? = 'delivered' AND payment_method = 'cod' AND payment_status NOT IN ('paid', 'collected') THEN 'collected' ELSE payment_status END,
              delivered_at = CASE WHEN ? = 'delivered' THEN COALESCE(delivered_at, ?) ELSE delivered_at END, updated_at = ? WHERE id = ?`,
           )
           .run(row.nextStatus, row.nextStatus, row.nextStatus, stamp, stamp, row.orderId);

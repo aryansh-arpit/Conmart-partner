@@ -54,6 +54,10 @@ const COLUMNS: [string, string, string][] = [
   ["customer_addresses", "last_used_at", "ALTER TABLE customer_addresses ADD COLUMN last_used_at text"],
   ["customer_addresses", "updated_at", "ALTER TABLE customer_addresses ADD COLUMN updated_at text NOT NULL DEFAULT ''"],
   ["customer_addresses", "deleted_at", "ALTER TABLE customer_addresses ADD COLUMN deleted_at text"],
+  ["orders", "cod_collected_paise", "ALTER TABLE orders ADD COLUMN cod_collected_paise integer"],
+  ["orders", "cod_collected_at", "ALTER TABLE orders ADD COLUMN cod_collected_at text"],
+  ["orders", "cod_collected_rider_id", "ALTER TABLE orders ADD COLUMN cod_collected_rider_id integer"],
+  ["orders", "cod_mismatch", "ALTER TABLE orders ADD COLUMN cod_mismatch integer NOT NULL DEFAULT 0"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";

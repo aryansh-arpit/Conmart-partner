@@ -10,7 +10,7 @@ process.env.ENV = "development";
 process.env.SECRET_KEY = "chat-track-secret";
 delete process.env.GEMINI_API_KEY;
 
-test("Ask Conmart points order-status questions at Track Order and live status", async () => {
+test("Ask Conmart asks guests to log in and logged-in customers to pick an order", async () => {
   const { bootstrap } = await import("../src/lib/bootstrap");
   bootstrap();
   const { answerChatQuestion, isOrderTrackQuestion } = await import("../src/lib/chat-search");
@@ -20,26 +20,10 @@ test("Ask Conmart points order-status questions at Track Order and live status",
   assert.equal(isOrderTrackQuestion("order status"), true);
 
   const guest = answerChatQuestion("where is my order", { lang: "en" });
-  assert.match(guest.reply, /Track icon at the top/);
-  assert.match(guest.reply, /Track tab/);
-  assert.match(guest.reply, /\/track/);
-  assert.match(guest.reply, /every live order/);
-  assert.match(guest.reply, /No order number is needed/);
-  assert.equal(/clock/i.test(guest.reply), false);
+  assert.match(guest.reply, /log in/i);
 
-  const guestEnFromHinglishQuestion = answerChatQuestion("mera order kahan hai", { lang: "en" });
-  assert.match(guestEnFromHinglishQuestion.reply, /Tap the Track icon at the top/);
-  assert.match(guestEnFromHinglishQuestion.reply, /No order number is needed/);
-  assert.equal(/dabao|kahan|abhi/i.test(guestEnFromHinglishQuestion.reply), false);
-
-  const guestHi = answerChatQuestion("mera order kahan hai", { lang: "hi" });
-  assert.match(guestHi.reply, /ऊपर Track आइकन दबाएँ/);
-  assert.match(guestHi.reply, /ऑर्डर नंबर लिखने की ज़रूरत नहीं/);
-  assert.equal(/dabao|Tap the Track/i.test(guestHi.reply), false);
-
-  const guestHinglish = answerChatQuestion("where is my order", { lang: "hinglish" });
-  assert.match(guestHinglish.reply, /Upar Track icon dabao/);
-  assert.match(guestHinglish.reply, /Order number likhne ki zarurat nahi/);
+  const guestHi = answerChatQuestion("मेरा ऑर्डर कहाँ है", { lang: "en" });
+  assert.match(guestHi.reply, /लॉगिन/);
 
   const sqlite = getSqlite();
   const city = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
@@ -51,41 +35,19 @@ test("Ask Conmart points order-status questions at Track Order and live status",
        VALUES ('CMCHAT1', 'tok-chat', ?, 'Chat Buyer', '919811100077', ?, 'Site', '226001', 'out_for_delivery', 'cod', 'pending', 10000, 10000, ?, ?, 'OUT_FOR_DELIVERY')`,
     )
     .run(customerId, city.id, stamp, stamp);
+  sqlite.prepare("INSERT INTO order_items (order_id, name, qty, unit_paise) VALUES ((SELECT id FROM orders WHERE number = 'CMCHAT1'), 'UltraTech Cement', 1, 10000)").run();
+
   const live = answerChatQuestion("where is my order", { lang: "en", customerId });
+  assert.match(live.reply, /Which order should I check/);
   assert.match(live.reply, /CMCHAT1/);
-  assert.match(live.reply, /Out for delivery|out for delivery/i);
-  assert.match(live.reply, /Tap the Track tab/);
-  assert.match(live.reply, /All live orders are there/);
-  assert.match(live.reply, /No order number is needed/);
-  assert.equal(/log ?in|logged-in/i.test(live.reply), false);
-  assert.equal(live.reply.includes("CM10004"), false);
+  assert.equal(/No order number is needed/.test(live.reply), false);
+  assert.equal(live.blocks?.some((block) => block.type === "order_choices"), true);
 
-  const liveHi = answerChatQuestion("mera order kahan hai", { lang: "hi", customerId });
-  assert.match(liveHi.reply, /CMCHAT1/);
-  assert.match(liveHi.reply, /Track टैब दबाएँ, सारे लाइव ऑर्डर वहीं हैं/);
-  assert.match(liveHi.reply, /ऑर्डर नंबर लिखने की ज़रूरत नहीं/);
-  assert.equal(/लॉगिन|login|dabao/i.test(liveHi.reply), false);
+  const picked = answerChatQuestion("CMCHAT1", { lang: "en", customerId, history: [{ role: "user", text: "where is my order" }, { role: "assistant", text: live.reply }], state: live.state });
+  assert.match(picked.reply, /CMCHAT1/);
+  assert.match(picked.reply, /Out for delivery|out for delivery/i);
+  assert.equal(picked.blocks?.some((block) => block.type === "order_card"), true);
 
-  const liveHinglish = answerChatQuestion("mera order kahan hai", { lang: "hinglish", customerId });
-  assert.match(liveHinglish.reply, /Track tab dabao, saare live orders wahin hain/);
-  assert.match(liveHinglish.reply, /Order number likhne ki zarurat nahi/);
-  assert.equal(/login ho to/i.test(liveHinglish.reply), false);
-  assert.match(guestHinglish.reply, /Login nahi ho to OTP se login karo/);
-
-  const { POST } = await import("../src/app/api/chat/route");
-  for (const [lang, needle] of [
-    ["en", "No order number is needed"],
-    ["hi", "ऑर्डर नंबर लिखने की ज़रूरत नहीं"],
-    ["hinglish", "Order number likhne ki zarurat nahi"],
-  ] as const) {
-    const response = await POST(
-      new Request("http://127.0.0.1/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: `cm_lang=${lang}` },
-        body: JSON.stringify({ q: "mera order kahan hai", city: "lucknow" }),
-      }),
-    );
-    const body = (await response.json()) as { reply: string };
-    assert.match(body.reply, new RegExp(needle));
-  }
+  const liveHinglish = answerChatQuestion("mera order kahan hai", { lang: "en", customerId });
+  assert.match(liveHinglish.reply, /Kaunsa order/);
 });

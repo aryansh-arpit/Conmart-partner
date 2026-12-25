@@ -22,6 +22,8 @@ import { intSetting } from "./settings";
 import { resolveShadeChoice } from "./paint-shades";
 import { scheduleStaffHooterStart } from "./fcm-hooter";
 import { loadOrderCard, shortProductName } from "./order-display";
+import { facingStatusForOrderId } from "./order-tracking";
+import type { UiLang } from "./i18n";
 import { allocateLineDiscounts, snapshotFields } from "./order-snapshot";
 import { checkoutOpsBlock } from "./store-ops-settings";
 import { enqueueOrderNotifications, processNotificationOutbox } from "./notification-outbox";
@@ -376,7 +378,7 @@ function replayPlacedOrder(orderId: number):
   };
 }
 
-export function listCustomerOrders(customerId: number) {
+export function listCustomerOrders(customerId: number, lang: UiLang = "en") {
   const sqlite = getSqlite();
   const orders = sqlite
     .prepare(
@@ -395,10 +397,14 @@ export function listCustomerOrders(customerId: number) {
   return orders.map((order) => {
     const card = loadOrderCard(order.id, { absoluteImages: true });
     const first = card.items[0];
+    const facing = facingStatusForOrderId(order.id, lang);
     return {
       ...order,
       itemsSummary: card.itemsSummary,
-      etaText: card.etaText,
+      statusLabel: facing?.statusLabel || "",
+      etaText: facing?.etaText || "",
+      etaState: facing?.etaState || "none",
+      isLate: Boolean(facing?.isLate),
       firstItemName: first ? shortProductName(first.name) : "",
       firstItemImage: first?.imageUrl || null,
       moreCount: Math.max(0, card.items.length - 1),

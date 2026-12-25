@@ -6,7 +6,8 @@ import { readCheckoutLang } from "@/lib/auth";
 import { t } from "@/lib/i18n";
 import { formatInr, formatWhen } from "@/lib/money";
 import { getSqlite } from "@/lib/db";
-import { arrivingText, loadOrderCard, orderStillArriving } from "@/lib/order-display";
+import { loadOrderCard } from "@/lib/order-display";
+import { facingStatusForOrderId } from "@/lib/order-tracking";
 import { shopContext } from "@/lib/shop-context";
 
 export default async function OrdersPage() {
@@ -33,15 +34,16 @@ export default async function OrdersPage() {
       {rows.map((order) => {
         const card = loadOrderCard(order.id);
         const photo = card.items[0]?.imageUrl || null;
-        const when = orderStillArriving(order.status, order.deliveryStatus) && card.timing
-          ? arrivingText(lang, card.timing)
-          : formatWhen(order.createdAt);
+        const facing = facingStatusForOrderId(order.id, lang);
+        const statusLabel = facing?.statusLabel || order.status.replaceAll("_", " ");
+        const eta = facing?.etaText || "";
+        const when = eta || formatWhen(order.createdAt);
         return (
           <Link key={order.number} href={`/orders/${order.id}/track?t=${order.token}`} className="flex gap-3 rounded-2xl border border-line bg-white p-3">
             <OrderThumb src={photo} alt={card.itemsSummary || order.number} />
             <span className="min-w-0 flex-1">
               <span className="block break-words font-semibold">{card.itemsSummary || t(lang, "my_orders")}</span>
-              <span className="mt-0.5 block text-sm text-steel">{order.status.replaceAll("_", " ")} · {when}</span>
+              <span className="mt-0.5 block text-sm text-steel">{statusLabel}{eta ? ` · ${eta}` : ` · ${when}`}</span>
               <span className="mt-0.5 block text-sm">{formatInr(order.totalPaise)}</span>
               <span className="mt-1 block text-xs text-steel">{t(lang, "order_id")}: {order.number}</span>
             </span>

@@ -343,7 +343,7 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /double tap|place.?order twice|two orders|duplicate order/i, answer: "Double tapping Place order will not create two orders." },
   { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
   { test: /pay|paisa|cod|upi|card/i, answer: "For cash on delivery, pay the rider in cash at delivery. The rider records the amount. Online payment shows only when it is switched on." },
-  { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
+  { test: /cancel/i, answer: "Log in to cancel an order that has not been handed to the rider. Open Need help on the order if it is already on the way." },
   { test: /bulk|contractor|bada/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];
 
@@ -357,7 +357,32 @@ type HelpProduct = {
   inStock?: boolean;
   qty?: number;
 };
-type HelpAction = { type?: string; label?: string; href?: string; query?: string; categorySlug?: string | null; total?: number };
+type HelpAction = { type?: string; label?: string; href?: string; query?: string; categorySlug?: string | null; total?: number; orderId?: number };
+type HelpOrderChoice = {
+  id: number;
+  number: string;
+  itemsSummary: string;
+  imageUrl?: string | null;
+  placedAtLabel: string;
+  amountLabel: string;
+  statusLabel: string;
+  eligible?: boolean;
+  ineligibleReason?: string;
+};
+type HelpOrderCard = HelpOrderChoice & {
+  firstItemName?: string;
+  etaText?: string;
+  riderStatus?: string;
+  trackPath?: string;
+  isLate?: boolean;
+};
+type HelpBlock =
+  | { type: "text"; text: string }
+  | { type: "order_choices"; orders: HelpOrderChoice[] }
+  | { type: "order_card"; order: HelpOrderCard }
+  | { type: "confirm_cancel"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
+  | { type: "need_help"; orderId: number; href: string; label: string };
+type HelpState = { intent?: string | null; selectedOrderId?: number | null; pendingCancelOrderId?: number | null; lang?: string | null };
 
 function chatActionHref(action: HelpAction): string {
   if (action.href) return action.href;
@@ -367,7 +392,13 @@ function chatActionHref(action: HelpAction): string {
 }
 
 function chatActionIsPrompt(action: HelpAction): boolean {
-  return action.type === "prompt" || (action.type !== "category" && action.type !== "view_all" && !action.href && !action.categorySlug);
+  return (
+    action.type === "prompt" ||
+    action.type === "select_order" ||
+    action.type === "confirm_cancel" ||
+    action.type === "decline_cancel" ||
+    (action.type !== "category" && action.type !== "view_all" && action.type !== "need_help" && !action.href && !action.categorySlug)
+  );
 }
 
 function ChatActionChip({ action, pending, onPrompt }: { action: HelpAction; pending: boolean; onPrompt: (text: string) => void }) {
@@ -394,7 +425,69 @@ function ChatActionChip({ action, pending, onPrompt }: { action: HelpAction; pen
     </Link>
   );
 }
-type HelpMessage = { from: "bot" | "me"; text: string; products?: HelpProduct[]; actions?: HelpAction[] };
+type HelpMessage = { from: "bot" | "me"; text: string; products?: HelpProduct[]; actions?: HelpAction[]; blocks?: HelpBlock[] };
+
+function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pending: boolean; onPick: (action: HelpAction) => void }) {
+  return (
+    <div className="mt-2 space-y-2" data-chat-blocks="1">
+      {blocks.map((block, index) => {
+        if (block.type === "order_choices") {
+          return (
+            <div key={`choices-${index}`} className="space-y-1.5" data-chat-order-choices="1">
+              {block.orders.map((order) => (
+                <button
+                  key={order.id}
+                  type="button"
+                  disabled={pending || order.eligible === false}
+                  onClick={() => onPick({ type: "select_order", label: order.number, query: order.number, orderId: order.id })}
+                  className="flex w-full items-center gap-2 rounded-xl border border-line bg-white p-2 text-left disabled:opacity-60"
+                  data-chat-order-choice={order.number}
+                >
+                  {order.imageUrl ? <img src={order.imageUrl} alt="" className="h-10 w-10 rounded-lg object-contain" /> : <span className="grid h-10 w-10 place-items-center rounded-lg bg-paper text-xs text-navy/40">C</span>}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold text-navy">{order.itemsSummary}</span>
+                    <span className="block text-[11px] text-steel">{order.number} · {order.placedAtLabel} · {order.amountLabel}</span>
+                    <span className="block text-[11px] text-steel">{order.statusLabel}{order.eligible === false && order.ineligibleReason ? ` · ${order.ineligibleReason}` : ""}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          );
+        }
+        if (block.type === "order_card") {
+          const order = block.order;
+          return (
+            <div key={`card-${order.id}`} className="flex gap-2 rounded-xl border border-line bg-white p-2" data-chat-order-card={order.number}>
+              {order.imageUrl ? <img src={order.imageUrl} alt="" className="h-12 w-12 rounded-lg object-contain" /> : <span className="grid h-12 w-12 place-items-center rounded-lg bg-paper text-xs text-navy/40">C</span>}
+              <span className="min-w-0 flex-1 text-xs">
+                <span className="block font-semibold text-navy">{order.itemsSummary}</span>
+                <span className="block text-steel">{order.number} · {order.placedAtLabel} · {order.amountLabel}</span>
+                <span className="block text-steel">{order.statusLabel}{order.etaText ? ` · ${order.etaText}` : ""}</span>
+                {order.riderStatus ? <span className="block text-steel">{order.riderStatus}</span> : null}
+              </span>
+            </div>
+          );
+        }
+        if (block.type === "confirm_cancel") {
+          return (
+            <div key={`confirm-${block.orderId}`} className="flex gap-2" data-chat-confirm-cancel={block.number}>
+              <button type="button" disabled={pending} onClick={() => onPick({ type: "confirm_cancel", label: block.confirmLabel, query: block.confirmLabel, orderId: block.orderId })} className="rounded-full bg-navy px-3 py-1.5 text-xs font-semibold text-white">{block.confirmLabel}</button>
+              <button type="button" disabled={pending} onClick={() => onPick({ type: "decline_cancel", label: block.declineLabel, query: block.declineLabel, orderId: block.orderId })} className="rounded-full border border-navy px-3 py-1.5 text-xs font-semibold text-navy">{block.declineLabel}</button>
+            </div>
+          );
+        }
+        if (block.type === "need_help") {
+          return (
+            <a key={`help-${block.orderId}`} href={block.href} className="inline-flex rounded-full border border-navy px-3 py-1.5 text-xs font-semibold text-navy" data-chat-need-help="1">
+              {block.label}
+            </a>
+          );
+        }
+        return null;
+      })}
+    </div>
+  );
+}
 
 function cleanHelpReply(text: string): string {
   return text
@@ -439,11 +532,12 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
   ]);
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
+  const [chatState, setChatState] = useState<HelpState | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, pending]);
-  async function reply(question: string) {
+  async function reply(question: string, action?: HelpAction) {
     setMessages((rows) => [...rows, { from: "me", text: question }]);
     setPending(true);
     try {
@@ -460,17 +554,20 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
           rain,
           lang,
           messages: [...history, { role: "user", text: question }],
+          state: chatState,
+          action: action ? { type: action.type, orderId: action.orderId, query: action.query } : undefined,
         }),
       });
-      const payload = (await response.json()) as { reply?: string; products?: HelpProduct[]; actions?: HelpAction[] };
-      const answer = cleanHelpReply(payload.reply || "I'll connect you to our team. Call the store number in the footer.");
+      const payload = (await response.json()) as { reply?: string; products?: HelpProduct[]; actions?: HelpAction[]; blocks?: HelpBlock[]; state?: HelpState | null };
+      const answer = cleanHelpReply(payload.reply || "Ask about a product, delivery, pincode, order, or payment.");
+      setChatState(payload.state || null);
       setMessages((rows) => [
         ...rows,
-        { from: "bot", text: answer, products: (payload.products || []).slice(0, 10), actions: payload.actions || [] },
+        { from: "bot", text: answer, products: (payload.products || []).slice(0, 10), actions: payload.actions || [], blocks: payload.blocks || [] },
       ]);
     } catch {
       const hit = REPLIES.find((row) => row.test.test(question));
-      const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "I'll connect you to our team. Call the store number in the footer.";
+      const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "Ask about a product, delivery, pincode, order, or payment.";
       setMessages((rows) => [...rows, { from: "bot", text: answer }]);
     } finally {
       setPending(false);
@@ -495,14 +592,15 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
                 ))}
               </div>
             ) : null}
-            {message.actions?.length ? (
+            {message.blocks?.length ? <ChatOrderBlocks blocks={message.blocks} pending={pending} onPick={(next) => { if (!pending) void reply(next.query || next.label || "", next); }} /> : null}
+            {message.actions?.length && !message.blocks?.some((block) => block.type !== "text") ? (
               <div className="mt-2 flex flex-wrap gap-1.5" data-chat-actions="1">
                 {message.actions.map((action) => (
                   <ChatActionChip
                     key={`${action.type || "chip"}-${action.label}-${action.query || action.href || action.categorySlug || ""}`}
                     action={action}
                     pending={pending}
-                    onPrompt={(text) => { if (!pending) void reply(text); }}
+                    onPrompt={(text) => { if (!pending) void reply(text, action); }}
                   />
                 ))}
               </div>

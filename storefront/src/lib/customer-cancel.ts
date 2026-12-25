@@ -30,6 +30,8 @@ export function customerCanCancel(orderId: number): boolean {
   if (getSetting("customer_cancel_before_handover") !== "true") return false;
   const order = getSqlite().prepare(`SELECT status FROM orders WHERE id = ?`).get(orderId) as { status: string } | undefined;
   if (!order || order.status === "cancelled" || order.status === "delivered") return false;
+  const delivery = getSqlite().prepare(`SELECT COALESCE(delivery_status, '') as deliveryStatus FROM orders WHERE id = ?`).get(orderId) as { deliveryStatus: string } | undefined;
+  if (delivery && ["DELIVERED", "CANCELLED", "FAILED"].includes(delivery.deliveryStatus.toUpperCase())) return false;
   return !handedOver(orderId);
 }
 

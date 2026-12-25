@@ -14,6 +14,7 @@ import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop,
 import { loadRider } from "./rider-auth";
 import { guardOrderPickup } from "./phase23-hooks";
 import { loadOrderCard } from "./order-display";
+import { facingStatusForOrderId } from "./order-tracking";
 import { ACTIVE_DELIVERY_SQL, syncFromDelivery } from "./order-status-sync";
 import { assignmentPoint } from "./gps";
 import { intSetting } from "./settings";
@@ -964,6 +965,7 @@ export type TrackPayload = {
   deliveryOtp?: string;
   itemsSummary: string;
   etaText: string;
+  isLate: boolean;
   items: { name: string; imageUrl: string | null; qty: number; price: number }[];
 };
 
@@ -1073,11 +1075,13 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
   const riderLocation = locationVisible && rider?.lat != null && rider.lon != null && rider.ping ? { lat: rider.lat, lon: rider.lon, at: rider.ping } : null;
   const customerOwns = Boolean(auth.customerId && order.customerId && auth.customerId === order.customerId);
   const card = loadOrderCard(order.id, { absoluteImages: true });
+  const facing = facingStatusForOrderId(order.id, "en");
   const data: TrackPayload = {
     id: order.id,
     number: order.number,
     itemsSummary: card.itemsSummary,
-    etaText: card.etaText,
+    etaText: facing?.etaText || "",
+    isLate: Boolean(facing?.isLate),
     items: card.items.map((item) => ({ name: item.name, imageUrl: item.imageUrl, qty: item.qty, price: item.price })),
     status:
       order.status === "cancelled" || order.deliveryStatus === "CANCELLED"

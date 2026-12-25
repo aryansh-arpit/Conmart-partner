@@ -66,7 +66,7 @@ import { suggestCatalog, type SuggestProduct } from "../search-suggest";
 import { searchIndexHttpResponse } from "../search-index";
 import { readSuggestQuery, runSuggestQuery } from "../suggest-api";
 import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
-import { answerChatQuestionLive, latestChatQuestion, readChatTurns } from "../chat-search";
+import { answerChatQuestionLive, latestChatQuestion, readChatAction, readChatState, readChatTurns } from "../chat-search";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
 import { buildGoogleRss, buildMetaCsv, FEED_CACHE_CONTROL, loadCatalogFeedItems } from "../catalog-feeds";
@@ -458,6 +458,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         etaTiming: judged?.status === "ok" ? judged.timing : "",
         etaPin: judged?.status === "ok" ? judged.code : "",
         customerId: chatCustomer?.id ?? null,
+        state: readChatState(body.state),
+        action: readChatAction(body.action),
       });
       return apiOk({
         reply: result.reply,
@@ -474,6 +476,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         }),
         shades: result.shades || [],
         actions: result.actions || [],
+        blocks: result.blocks || [],
+        state: result.state || null,
         cleanedQuery: result.cleanedQuery,
         expandedTerms: result.expandedTerms,
         city: { id: city.id, slug: city.slug, name: city.name },
@@ -665,7 +669,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     if (key === "GET orders" || key === "GET me/orders") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
-      return apiOk({ orders: listCustomerOrders(customer.id).map((order) => ({ ...order, trackPath: `/orders/${order.id}/track?t=${order.token}` })) });
+      return apiOk({ orders: listCustomerOrders(customer.id, await requestLang(request)).map((order) => ({ ...order, trackPath: `/orders/${order.id}/track?t=${order.token}` })) });
     }
     if (key === "GET me/orders/active") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
@@ -878,6 +882,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         steps: detail?.steps || [],
         step: detail?.step || "",
         statusLabel: detail?.statusLabel || "",
+        etaText: detail?.etaText || data.etaText,
+        etaState: detail?.etaState || "none",
+        isLate: Boolean(detail?.isLate),
         riderCall,
         pollSeconds: 25,
       });

@@ -171,3 +171,12 @@ export function overdueEtaText(lang: UiLang): string {
   if (lang === "hinglish") return "Thodi der — jaldi pahunch raha hai";
   return "Running late — arriving soon";
 }
+
+/** Late copy is only for an order that is already out for delivery. */
+export function showsLateDeliveryCopy(status: string, deliveryStatus = ""): boolean {
+  const orderStatus = status.trim().toLowerCase();
+  const delivery = deliveryStatus.trim().toUpperCase();
+  if (orderStatus === "cancelled" || orderStatus === "delivered") return false;
+  if (delivery === "DELIVERED" || delivery === "CANCELLED" || delivery === "FAILED") return false;
+  return orderStatus === "out_for_delivery" || delivery === "OUT_FOR_DELIVERY";
+}

@@ -71,7 +71,7 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
     "A refund is never more than what was paid.",
     "You can cancel your order from Track until it is handed to the rider.",
     "Some products may not have a photo yet; the details and price are correct.",
-    "For help with an order, open the order and tap Need help.",
+    "For help with an order, open the order and tap Need help. Do not share a support phone number.",
     "Delivery across Lucknow, anywhere.",
     "GST invoice will be available once billing details are finalised.",
     "If an item is short at the warehouse, our team will contact you; we do not send partial orders.",

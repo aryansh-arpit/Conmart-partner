@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bootstrap } from "@/lib/bootstrap";
-import { answerChatQuestionLive, chatSystemPrompt, latestChatQuestion, readChatTurns } from "@/lib/chat-search";
+import { answerChatQuestionLive, chatSystemPrompt, latestChatQuestion, readChatAction, readChatState, readChatTurns } from "@/lib/chat-search";
 import { clientIp, rateLimit } from "@/lib/security";
 import { lookupPin } from "@/lib/read";
 import { requestLang } from "@/lib/api-lang";
@@ -44,7 +44,17 @@ export async function POST(request: Request) {
   const history = readChatTurns(body.messages || body.history);
   const bodyLang = String(body.lang || "").trim().toLowerCase();
   const lang = bodyLang === "en" || bodyLang === "hi" || bodyLang === "hinglish" ? bodyLang : await requestLang(request);
-  const result = await answerChatQuestionLive(q, { citySlug: city, cityName, rain, history, lang, customerId: customerIdFromRequest(request), ...pinEta(request) });
+  const result = await answerChatQuestionLive(q, {
+    citySlug: city,
+    cityName,
+    rain,
+    history,
+    lang,
+    customerId: customerIdFromRequest(request),
+    state: readChatState(body.state),
+    action: readChatAction(body.action),
+    ...pinEta(request),
+  });
   return NextResponse.json({
     ok: true,
     reply: result.reply,
@@ -53,6 +63,8 @@ export async function POST(request: Request) {
     expandedTerms: result.expandedTerms,
     shades: result.shades || [],
     actions: result.actions || [],
+    blocks: result.blocks || [],
+    state: result.state || null,
     prompt: chatSystemPrompt(city),
   });
 }
@@ -71,5 +83,7 @@ export async function GET(request: Request) {
     expandedTerms: result.expandedTerms,
     shades: result.shades || [],
     actions: result.actions || [],
+    blocks: result.blocks || [],
+    state: result.state || null,
   });
 }

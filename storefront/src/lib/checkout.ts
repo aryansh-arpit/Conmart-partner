@@ -11,6 +11,7 @@ import { getSqlite } from "./db";
 import { deliveryFeeEngineOn as cityEngineOn, quoteCheckoutFee, type DeliveryFeeQuote } from "./delivery-fee";
 import type { LangMessages } from "./api-errors";
 import { checkoutOpsBlock } from "./store-ops-settings";
+import { pickCheckoutDiscount, resolveAttribution, type DiscountPick, type KaarigarAttribution } from "./kaarigar";
 
 /** Immediate transaction so two last-unit checkouts cannot both reserve the same unit. */
 export function inCheckoutTx<T>(fn: () => T): T {
@@ -27,6 +28,8 @@ export type ReadyCheckout = {
   coupon: { id: number; code: string; spec: CouponSpec } | null;
   quote: Extract<ReturnType<typeof quote>, { ok: true }>;
   deliveryFee: DeliveryFeeQuote;
+  attribution: KaarigarAttribution | null;
+  discountPick: DiscountPick;
 };
 
 export function loadCoupon(code: string, cityId: number, customerId?: number | null): { coupon: { id: number; code: string; spec: CouponSpec } | null; error?: string } {
@@ -102,7 +105,7 @@ export function chargedDeliveryPaise(input: {
   return deliveryFee({ subtotalPaise: input.subtotalPaise, weightGrams: input.weightGrams, distanceKm: input.distanceKm, city: input.city }) + slot;
 }
 
-export function prepareCheckout(input: { cartId: string | null; pinRaw: string; couponCode: string; customerId?: number | null; slotId?: number | null; slotDate?: string; dropLat?: number | null; dropLon?: number | null }): ReadyCheckout | { ok: false; error: string; code?: string; messages?: LangMessages } {
+export function prepareCheckout(input: { cartId: string | null; pinRaw: string; couponCode: string; customerId?: number | null; slotId?: number | null; slotDate?: string; dropLat?: number | null; dropLon?: number | null; kaarigarCode?: string; quoteToken?: string }): ReadyCheckout | { ok: false; error: string; code?: string; messages?: LangMessages } {
   const pin = lookupPin(input.pinRaw);
   if (pin.status === "invalid") return { ok: false, error: "Enter a 6-digit pincode we can check." };
   if (pin.status === "unknown") return { ok: false, error: "That pincode is outside our delivery map." };
@@ -126,8 +129,17 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
   }
   const store = fulfillingStore(pin.cityId, lines);
   if (!store) return { ok: false, error: "No single dark store can cover this cart. Reduce quantities or split the order." };
+  const attribution = resolveAttribution({
+    cityId: pin.cityId,
+    cartId: input.cartId,
+    kaarigarCode: input.kaarigarCode,
+    quoteToken: input.quoteToken,
+    couponCode: input.couponCode,
+  });
   const loaded = loadCoupon(input.couponCode, pin.cityId, input.customerId);
-  if (loaded.error) return { ok: false, error: loaded.error };
+  if (loaded.error && !attribution) return { ok: false, error: loaded.error };
+  const couponLooksLikeKaarigar = Boolean(attribution && loaded.coupon && attribution.partner.code.toUpperCase() === loaded.coupon.code.toUpperCase());
+  if (loaded.error && attribution && !couponLooksLikeKaarigar && input.couponCode.trim()) return { ok: false, error: loaded.error };
   const quoteLines = lines.map((line) => ({
     unitPaise: line.unitPaise,
     qty: line.qty,
@@ -158,16 +170,24 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
         cityId: pin.cityId,
         slotFeePaise: slot.fee,
       });
+  const pick = pickCheckoutDiscount({
+    subtotalPaise,
+    attribution,
+    coupon: loaded.coupon,
+    couponError: loaded.error,
+  });
+  if (pick.couponError && !pick.discountPaise) return { ok: false, error: pick.couponError };
   const priced = quote({
     lines: quoteLines,
-    coupon: loaded.coupon?.spec ?? null,
+    coupon: pick.coupon?.spec ?? null,
     city: pin.charge,
     distanceKm: pin.distanceKm,
     deliveryGstBps: intSetting("delivery_gst_bps", 1800),
     deliveryPaise,
+    discountPaise: pick.discountPaise,
   });
   if (!priced.ok) return priced;
-  return { ok: true, pin, lines, store, coupon: loaded.coupon, quote: priced, deliveryFee: quoted.fee };
+  return { ok: true, pin, lines, store, coupon: pick.coupon, quote: priced, deliveryFee: quoted.fee, attribution: pick.attribution, discountPick: pick };
 }
 
 export function assertStock(storeId: number, lines: { variantId: number; qty: number }[]) {

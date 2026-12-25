@@ -961,6 +961,12 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
         /* tracking expiry is additive */
       }
       sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'cancelled', ?, ?, ?)`).run(orderId, trimmed, actor.slice(0, 120), now);
+      try {
+        const { reverseCommission } = require("./kaarigar") as typeof import("./kaarigar");
+        reverseCommission(orderId, "Cancelled");
+      } catch {
+        /* kaarigar ledger is additive */
+      }
       syncFromCommerce(orderId, { actor, note: trimmed, source: "commerce" });
       try {
         opsAfterOrderCancelled(orderId, actor);

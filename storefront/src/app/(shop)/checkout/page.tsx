@@ -77,7 +77,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         cod={flags.cod}
         ordersOpen={ordersAccepted()}
         closedMessage={ORDERS_CLOSED_MESSAGE}
-        bill={preview.ok ? { subtotalPaise: preview.quote.subtotalPaise, deliveryPaise: preview.quote.deliveryPaise, discountPaise: preview.quote.discountPaise, totalPaise: preview.quote.totalPaise, taxPaise: preview.quote.taxPaise, engineEnabled: preview.deliveryFee.engineEnabled, isMaximum: preview.deliveryFee.isMaximum } : null}
+        bill={preview.ok ? { subtotalPaise: preview.quote.subtotalPaise, deliveryPaise: preview.quote.deliveryPaise, discountPaise: preview.quote.discountPaise, totalPaise: preview.quote.totalPaise, taxPaise: preview.quote.taxPaise, engineEnabled: preview.deliveryFee.engineEnabled, isMaximum: preview.deliveryFee.isMaximum, kaarigarDiscountPaise: preview.discountPick.kaarigarDiscountPaise, kaarigarName: preview.attribution?.partner.name || "", discountApplied: preview.discountPick.applied } : null}
         pinMessage={pinMessage}
         deliveryTiming={preview.ok ? localizedTiming(lang, preview.pin.timing) : ""}
         unloadingNoteEnabled={unloadingNoteEnabled()}

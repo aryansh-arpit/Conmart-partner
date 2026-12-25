@@ -150,5 +150,13 @@ export async function recordRefund(input: {
     return Number(row.lastInsertRowid);
   }).immediate();
   audit(input.staffId ?? null, "order.refund", "order", String(input.orderId), `${input.amountPaise} ${status} ${input.reason}`.slice(0, 240));
+  if (status !== "failed") {
+    try {
+      const { adjustCommissionAfterRefund } = require("./kaarigar") as typeof import("./kaarigar");
+      adjustCommissionAfterRefund(input.orderId);
+    } catch {
+      /* kaarigar ledger is additive */
+    }
+  }
   return { ok: true, replayed: false, refundPaise: nextRefund, paymentStatus, refundId: inserted };
 }

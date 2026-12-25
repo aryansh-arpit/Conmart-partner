@@ -121,6 +121,12 @@ export function setCartQty(cartId: string, itemId: number, qty: number): { ok: t
 export function clearCart(cartId: string): void {
   getSqlite().prepare("DELETE FROM cart_items WHERE cart_id = ?").run(cartId);
   getSqlite().prepare("UPDATE carts SET updated_at = ? WHERE id = ?").run(nowIso(), cartId);
+  try {
+    const { clearCartAttribution } = require("./kaarigar") as typeof import("./kaarigar");
+    clearCartAttribution(cartId);
+  } catch {
+    /* attribution columns are additive */
+  }
 }
 
 function readCustom(slug: string): { product: { id: number; name: string; slug: string; sku: string; hsn: string; gstRateBps: number }; config: CustomConfig } | { error: string } {
@@ -269,9 +275,11 @@ export async function placeCartOrder(input: {
   idempotencyKey?: string;
   slotId?: number | null;
   slotDate?: string;
+  kaarigarCode?: string;
+  quoteToken?: string;
 }) {
   if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
-  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId, slotId: input.slotId, slotDate: input.slotDate, dropLat: input.dropLat, dropLon: input.dropLon });
+  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId, slotId: input.slotId, slotDate: input.slotDate, dropLat: input.dropLat, dropLon: input.dropLon, kaarigarCode: input.kaarigarCode, quoteToken: input.quoteToken });
   if (!prepared.ok) return { ok: false as const, code: prepared.code || "invalid", error: prepared.error, messages: prepared.messages };
   const placed = await createApiOrder({
     customerId: input.customerId,
@@ -292,6 +300,9 @@ export async function placeCartOrder(input: {
     coupon: input.coupon,
     slotId: input.slotId,
     slotDate: input.slotDate,
+    kaarigarCode: input.kaarigarCode,
+    quoteToken: input.quoteToken,
+    cartId: input.cartId,
     lines: prepared.lines.map((line) => ({
       variantId: line.variantId,
       qty: line.qty,

@@ -334,6 +334,11 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
 
     if (parts[0] === "admin") return handleAdminApi(request, parts.slice(1));
     if (parts[0] === "ops") return handleOpsApi(request, parts.slice(1));
+    if (parts[0] === "kaarigar" || parts[0] === "quotes" || parts[0] === "k") {
+      const { handleKaarigarApi } = await import("./kaarigar");
+      const handled = await handleKaarigarApi(request, parts);
+      if (handled) return handled;
+    }
 
     if (key === "GET config") return apiOk(storeConfig());
     if (key === "GET cities") return apiOk({ cities: listCities().map((city) => ({ ...city, enabled: city.enabled === 1 })) });
@@ -643,7 +648,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const cart = await cartContext(request, body);
       if (!cart.ok) return cartDenied(request);
       const { cartId, customer } = cart;
-      const prepared = prepareCheckout({ cartId, pinRaw: pinCheck.pincode, couponCode: String(body.coupon || ""), customerId: customer?.id, slotId: num(body.slotId || body.slot) || null, slotDate: String(body.slotDate || body.date || ""), dropLat: coord(body.dropLat), dropLon: coord(body.dropLon) });
+      const prepared = prepareCheckout({ cartId, pinRaw: pinCheck.pincode, couponCode: String(body.coupon || ""), customerId: customer?.id, slotId: num(body.slotId || body.slot) || null, slotDate: String(body.slotDate || body.date || ""), dropLat: coord(body.dropLat), dropLon: coord(body.dropLon), kaarigarCode: String(body.kaarigarCode || ""), quoteToken: String(body.quoteToken || "") });
       if (!prepared.ok && prepared.code === "SLOT_INVALID") return apiLangError("SLOT_INVALID", SLOT_INVALID, 400, lang);
       if (!prepared.ok && prepared.code === "LOAD_NOT_SERVICEABLE" && prepared.messages) return apiLangError("LOAD_NOT_SERVICEABLE", prepared.messages, 422, lang);
       const acceptOrders = ordersAccepted();
@@ -653,6 +658,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         closedMessage: acceptOrders ? "" : ORDERS_CLOSED_MESSAGE,
         cartId,
         quote: prepared.ok ? prepared.quote : null,
+        kaarigarDiscountPaise: prepared.ok ? prepared.discountPick.kaarigarDiscountPaise : 0,
+        kaarigar: prepared.ok && prepared.attribution ? { name: prepared.attribution.partner.name, code: prepared.attribution.partner.code } : null,
+        discountApplied: prepared.ok ? prepared.discountPick.applied : "none",
         deliveryFee: prepared.ok ? feeContractFromQuote(prepared.deliveryFee) : null,
         lines: prepared.ok ? prepared.lines : [],
         pin: prepared.ok ? { code: prepared.pin.code, cityName: prepared.pin.cityName, timing: prepared.pin.timing } : null,
@@ -772,6 +780,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
           slotId: num(body.slotId || body.slot) || null,
           slotDate: String(body.slotDate || body.date || ""),
+          kaarigarCode: String(body.kaarigarCode || ""),
+          quoteToken: String(body.quoteToken || ""),
         });
         if (!placed.ok) {
           if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
@@ -802,6 +812,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         coupon: checked.data.coupon,
         slotId: num(body.slotId || body.slot) || null,
         slotDate: String(body.slotDate || body.date || ""),
+        kaarigarCode: String(body.kaarigarCode || ""),
+        quoteToken: String(body.quoteToken || ""),
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
           return {

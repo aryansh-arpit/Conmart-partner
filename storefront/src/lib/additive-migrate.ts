@@ -75,6 +75,14 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "purchase_event_at", "ALTER TABLE orders ADD COLUMN purchase_event_at text"],
   ["orders", "unloading_note", "ALTER TABLE orders ADD COLUMN unloading_note text NOT NULL DEFAULT ''"],
   ["partner_payouts", "idempotency_key", "ALTER TABLE partner_payouts ADD COLUMN idempotency_key text"],
+  ["kaarigar_ledger", "status", "ALTER TABLE kaarigar_ledger ADD COLUMN status text NOT NULL DEFAULT 'approved'"],
+  ["carts", "kaarigar_code", "ALTER TABLE carts ADD COLUMN kaarigar_code text NOT NULL DEFAULT ''"],
+  ["carts", "kaarigar_quote_token", "ALTER TABLE carts ADD COLUMN kaarigar_quote_token text NOT NULL DEFAULT ''"],
+  ["orders", "kaarigar_partner_id", "ALTER TABLE orders ADD COLUMN kaarigar_partner_id integer"],
+  ["orders", "kaarigar_code", "ALTER TABLE orders ADD COLUMN kaarigar_code text NOT NULL DEFAULT ''"],
+  ["orders", "kaarigar_quote_id", "ALTER TABLE orders ADD COLUMN kaarigar_quote_id integer"],
+  ["orders", "kaarigar_discount_paise", "ALTER TABLE orders ADD COLUMN kaarigar_discount_paise integer NOT NULL DEFAULT 0"],
+  ["orders", "kaarigar_attribution", "ALTER TABLE orders ADD COLUMN kaarigar_attribution text NOT NULL DEFAULT ''"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";
@@ -212,6 +220,39 @@ const TABLES = [
     created_at text NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS pod_otp_attempt_log_order ON pod_otp_attempt_log (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS kaarigar_quotes (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    partner_id integer NOT NULL,
+    token text NOT NULL,
+    customer_name text NOT NULL DEFAULT '',
+    customer_phone text NOT NULL DEFAULT '',
+    site_note text NOT NULL DEFAULT '',
+    city_id integer,
+    status text NOT NULL DEFAULT 'sent',
+    expires_at text NOT NULL,
+    opened_at text,
+    ordered_at text,
+    order_id integer,
+    created_at text NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS kaarigar_quotes_token ON kaarigar_quotes (token)`,
+  `CREATE INDEX IF NOT EXISTS kaarigar_quotes_partner ON kaarigar_quotes (partner_id, id)`,
+  `CREATE TABLE IF NOT EXISTS kaarigar_quote_items (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    quote_id integer NOT NULL,
+    variant_id integer NOT NULL,
+    product_id integer NOT NULL,
+    qty integer NOT NULL,
+    shade_id integer,
+    shade_code text NOT NULL DEFAULT '',
+    shade_name text NOT NULL DEFAULT '',
+    shade_hex text NOT NULL DEFAULT '',
+    name text NOT NULL DEFAULT '',
+    unit_paise integer NOT NULL DEFAULT 0,
+    mrp_paise integer
+  )`,
+  `CREATE INDEX IF NOT EXISTS kaarigar_quote_items_quote ON kaarigar_quote_items (quote_id, id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {

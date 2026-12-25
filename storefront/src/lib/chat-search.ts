@@ -18,6 +18,7 @@ import {
 } from "./chat-paint";
 import { chatOrderStatusReply } from "./order-tracking";
 import { isOpsSupportQuestion, opsKnowledgeForPrompt, opsSupportReply } from "./chat-ops-knowledge";
+import { isKaarigarQuestion, kaarigarChatReply } from "./chat-kaarigar";
 
 export function chatSystemPrompt(citySlug = "lucknow"): string {
   return `${catalogSearchPrompt()} ${opsKnowledgeForPrompt(citySlug)}`;
@@ -288,6 +289,10 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   if (looksLikeConmartEmailQuestion(trimmed)) {
     return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
+  if (isKaarigarQuestion(trimmed)) {
+    const reply = kaarigarChatReply(trimmed, chatReplyLang(trimmed, options?.lang));
+    if (reply) return { reply, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [{ type: "view_all", label: "Kaarigar portal", href: "/kaarigar" }] };
+  }
   if (!shadeQuestionWins(trimmed, history)) {
     const project = searchProjectGuideForChat(trimmed, citySlug);
     if (project) return withCleanReply(project);
@@ -363,7 +368,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
-  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim()) || isOrderTrackQuestion(question.trim()) || isOpsSupportQuestion(question.trim())) return result;
+  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim()) || isOrderTrackQuestion(question.trim()) || isOpsSupportQuestion(question.trim()) || isKaarigarQuestion(question.trim())) return result;
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;

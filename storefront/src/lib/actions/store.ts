@@ -249,6 +249,8 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
     slotId,
     dropLat: Number.isFinite(dropLatPreview) ? dropLatPreview : null,
     dropLon: Number.isFinite(dropLonPreview) ? dropLonPreview : null,
+    kaarigarCode: String(formData.get("kaarigarCode") || ""),
+    quoteToken: String(formData.get("quoteToken") || ""),
   });
   if (!prepared.ok) return { error: sanitizeCustomerError(prepared.error, lang), fieldErrors: /pincode|deliver|pin/i.test(prepared.error) ? { pincode: checkoutText(lang, "pincode_block") } : undefined };
   await setPin(prepared.pin.code);
@@ -344,7 +346,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
           status: "placed",
           paymentMethod: method,
           paymentStatus,
-          couponCode: prepared.coupon?.code ?? null,
+          couponCode: prepared.coupon?.code ?? (prepared.discountPick.applied === "kaarigar" ? prepared.attribution?.partner.code ?? null : null),
           subtotalPaise: prepared.quote.subtotalPaise,
           discountPaise: prepared.quote.discountPaise,
           deliveryPaise: prepared.quote.deliveryPaise,
@@ -390,6 +392,8 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, idempotencyKey, fingerprint);
       persistOrderFee(orderId, prepared.deliveryFee);
+      const { stampOrderAttribution } = require("../kaarigar") as typeof import("../kaarigar");
+      stampOrderAttribution(orderId, prepared.discountPick, { phone, customerId });
       if (prepared.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, prepared.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();
@@ -412,7 +416,11 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
             .run();
         }
       }
-      if (checkoutCartId) tx.delete(cartItems).where(eq(cartItems.cartId, checkoutCartId)).run();
+      if (checkoutCartId) {
+        tx.delete(cartItems).where(eq(cartItems.cartId, checkoutCartId)).run();
+        const { clearCartAttribution } = require("../kaarigar") as typeof import("../kaarigar");
+        clearCartAttribution(checkoutCartId);
+      }
     });
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };

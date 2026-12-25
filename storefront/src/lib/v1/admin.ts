@@ -28,6 +28,7 @@ import { ORDER_STATUSES, type OrderStatus, allowedTargets } from "../permissions
 import { cashInHand } from "../phase23";
 import { markCodSettled, riderCashRows } from "../cod-collection";
 import { requestLang } from "../api-lang";
+import { listRefunds } from "../refunds";
 import {
   fleetRows,
   gstReport,
@@ -216,6 +217,8 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts.length === 2 && method === "GET") return orderDetail(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "status" && method === "PATCH") return orderStatus(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "assign" && method === "POST") return orderAssign(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "refund" && method === "POST") return orderRefund(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "refunds" && method === "GET") return orderRefunds(user, positiveId(parts[1]));
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
   if (head === "categories" && parts.length === 2 && method === "PATCH") return patchCategory(user, positiveId(parts[1]), await readJson(request));
@@ -552,6 +555,39 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
 
 function adminLang(request: Request): "en" | "hi" | "hinglish" {
   return asCheckoutLang((request.headers.get("x-conmart-lang") || "").trim().toLowerCase());
+}
+
+async function orderRefund(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "orders.refund");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
+  if (!order) return fail("not_found", "That order was not found.", 404);
+  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  const amountPaise = body.amountPaise != null ? Math.round(num(body.amountPaise)) : parseRupees(String(body.amount || "")) ?? 0;
+  const key = String(body.idempotencyKey || request.headers.get("idempotency-key") || "").trim();
+  const { recordRefund } = await import("../refunds");
+  const saved = await recordRefund({
+    orderId: id,
+    amountPaise,
+    reason: String(body.reason || ""),
+    actor: gate.email,
+    staffId: gate.id,
+    idempotencyKey: key,
+  });
+  if (!saved.ok) {
+    const lang = await requestLang(request);
+    return NextResponse.json({ ok: false, error: { code: saved.code, message: saved.messages[lang], messages: saved.messages } }, { status: saved.status });
+  }
+  logChange(gate, "order.refund", "order", String(id), `${amountPaise} ${saved.replayed ? "replay" : "recorded"}`);
+  return ok({ id, refundPaise: saved.refundPaise, paymentStatus: saved.paymentStatus, refundId: saved.refundId, replayed: saved.replayed });
+}
+
+function orderRefunds(user: AdminPrincipal, id: number) {
+  const gate = guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  return ok({ refunds: listRefunds(id) });
 }
 
 function orderAssign(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {

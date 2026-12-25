@@ -10,6 +10,8 @@ import { orderHasAssignedRider, riderRequiredMessage, statusRequiresRider } from
 import { getDb, getSqlite } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
 import { formatInr, formatWhen } from "@/lib/money";
+import { listRefunds } from "@/lib/refunds";
+import { randomId } from "@/lib/passwords";
 import { allowedTargets, can, type OrderStatus } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
 
@@ -25,6 +27,8 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const riders = listDeliveryRiders(order.cityId);
   const city = getSqlite().prepare("SELECT name FROM cities WHERE id = ?").get(order.cityId) as { name: string };
   const delivery = getSqlite().prepare(`SELECT r.name as name, o.delivery_status as deliveryStatus FROM orders o LEFT JOIN riders r ON r.id = o.delivery_rider_id WHERE o.id = ?`).get(order.id) as { name: string | null; deliveryStatus: string };
+  const refunds = listRefunds(order.id);
+  const refundKey = randomId(12);
   const lang = await readCheckoutLang();
   const riderAssigned = orderHasAssignedRider(order.id);
   const targets = allowedTargets(order.status as OrderStatus, user.role).filter((status) => status !== "cancelled");
@@ -130,9 +134,21 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
       {can(user.role, "orders.refund") && order.status !== "cancelled" ? (
         <form action={refundOrder} className="flex flex-wrap gap-2">
           <input type="hidden" name="id" value={order.id} />
+          <input type="hidden" name="idempotencyKey" value={refundKey} />
           <input name="amount" placeholder="Refund ₹" className="h-11 rounded-lg border border-line px-3 text-base" />
+          <input name="reason" placeholder="Reason" className="h-11 min-w-40 flex-1 rounded-lg border border-line px-3 text-base" />
           <button className="h-11 rounded-lg border border-bad px-3 text-sm text-bad">Record refund</button>
         </form>
+      ) : null}
+      {refunds.length ? (
+        <section className="rounded-2xl border border-line bg-white p-4 text-sm">
+          <h2 className="font-semibold">Refund history</h2>
+          <ul className="mt-2 space-y-1 text-steel">
+            {refunds.map((row) => (
+              <li key={row.id}>{formatWhen(row.createdAt)} · {formatInr(row.amountPaise)} · {row.status} · {row.actor} · {row.reason}</li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       <section className="rounded-2xl border border-line bg-white p-4">
         <h2 className="font-semibold">Timeline</h2>

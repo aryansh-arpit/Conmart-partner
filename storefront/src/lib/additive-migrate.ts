@@ -171,6 +171,21 @@ const TABLES = [
   `CREATE UNIQUE INDEX IF NOT EXISTS fcm_push_tokens_rider_account_device ON fcm_push_tokens (rider_id, device_id) WHERE app = 'rider' AND rider_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS fcm_push_tokens_staff ON fcm_push_tokens (staff_id)`,
   `CREATE INDEX IF NOT EXISTS fcm_push_tokens_rider ON fcm_push_tokens (rider_id)`,
+  `CREATE TABLE IF NOT EXISTS order_refunds (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    amount_paise integer NOT NULL,
+    reason text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'recorded',
+    actor text NOT NULL DEFAULT '',
+    staff_id integer,
+    idempotency_key text NOT NULL,
+    detail text NOT NULL DEFAULT '',
+    created_at text NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS order_refunds_idempotency ON order_refunds (idempotency_key)`,
+  `CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (order_id, id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -337,6 +352,9 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec("CREATE INDEX IF NOT EXISTS variants_product_id ON variants (product_id)");
     }
     if (tableExists(sqlite, "orders")) {
+      sqlite.exec(TABLES[16]);
+      sqlite.exec(TABLES[17]);
+      sqlite.exec(TABLES[18]);
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_store_status_id ON orders (store_id, status, id)");
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_city_status_id ON orders (city_id, status, id)");
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_updated_at ON orders (updated_at)");

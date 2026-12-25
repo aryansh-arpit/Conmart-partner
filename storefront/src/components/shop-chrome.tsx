@@ -19,6 +19,7 @@ import { localizedTiming } from "@/lib/checkout-copy";
 import { formatInr } from "@/lib/money";
 import { t } from "@/lib/i18n";
 import { POD_OTP_MAX_ATTEMPTS, podOtpLockMinutes } from "@/lib/pod-otp-limits";
+import { LocationSheet } from "@/components/location-sheet";
 
 export type PinSummary = { code: string; status: "invalid" | "unknown" | "soon" | "ok"; cityName: string; timing: string } | null;
 type WeatherKind = "rain" | "hot" | "cold" | "clear" | "loading";
@@ -210,6 +211,7 @@ function ShopChromeInner({
   const [searchOpen, setSearchOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(!pin);
   const rain = weather === "rain";
   const shortTiming = pin?.timing ? localizedTiming(lang, pin.timing) : "";
   const setPinLabel = lang === "hi" ? "पिनकोड सेट करें" : lang === "hinglish" ? "Pincode set karein" : "Set pincode";
@@ -325,6 +327,7 @@ function ShopChromeInner({
         {help ? <HelpPanel city={city} rain={rain} lang={lang} voiceEnabled onClose={() => setHelp(false)} onPincode={() => { setHelp(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} /> : null}
         {VOICE_ORDER_ENABLED ? <VoiceOrderSheet citySlug={city.slug} open={voiceOpen} onClose={() => setVoiceOpen(false)} /> : null}
         <ListOrderSheet citySlug={city.slug} open={listOpen} onClose={() => setListOpen(false)} />
+        <LocationSheet city={city} lang={lang} open={locationOpen && !checkoutOpen} onClose={() => setLocationOpen(false)} />
         {rain ? <div className="cm-rain" aria-hidden>{Array.from({ length: 22 }, (_, index) => <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${index * 0.07}s` }} />)}</div> : null}
       </div>
   );

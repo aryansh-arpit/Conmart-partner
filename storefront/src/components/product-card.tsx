@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AddStepper } from "@/components/add-stepper";
 import { StorefrontImage } from "@/components/storefront-image";
 import { formatInr } from "@/lib/money";
+import { imageSrcSet, PLACEHOLDER_PATH } from "@/lib/image-renditions";
 
 export function ProductCard({
   id,
@@ -52,11 +53,7 @@ export function ProductCard({
         {outOfStock ? (
           <span className="absolute right-0 top-0 z-10 rounded-bl-lg bg-[#6e726f] px-1.5 py-1 text-[10.5px] font-extrabold text-white">Out of Stock</span>
         ) : null}
-        {image ? (
-          <StorefrontImage src={image} alt={name} width={360} height={360} sizes="(max-width: 768px) 46vw, 180px" priority={priority} className={`aspect-square w-full object-contain ${outOfStock ? "opacity-60" : ""}`} />
-        ) : (
-          <div className="grid aspect-square place-items-center text-2xl font-extrabold text-navy/30">C</div>
-        )}
+        <StorefrontImage src={image || PLACEHOLDER_PATH} alt={name} width={360} height={360} sizes="(max-width: 768px) 46vw, 180px" priority={priority} srcSet={imageSrcSet(image)} className={`aspect-square w-full object-contain ${outOfStock ? "opacity-60" : ""}`} />
       </Link>
       <Link href={`/p/${slug}`} className="mt-2 line-clamp-2 min-h-9 px-1 text-[13px] font-semibold leading-[18px]" data-product-title="1">{name}</Link>
       <div className="mt-auto flex items-end justify-between gap-2 px-1 pb-1 pt-2" data-product-meta="1">

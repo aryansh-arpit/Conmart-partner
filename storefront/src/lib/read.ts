@@ -12,6 +12,7 @@ import { listedFacetValues, type ListingItem } from "./listing";
 import { attachListingGroups, productGroupFor, type ProductGroupView } from "./product-groups";
 import { productShadeView, type ProductShadeView, type ShadeCard } from "./paint-shades";
 import { reservedCitySql, sellableCitySql } from "./sellable";
+import { allLucknowOpen, isLucknowPin } from "./store-ops-settings";
 
 export type PinJudge =
   | { status: "invalid"; code: string }
@@ -29,10 +30,57 @@ export function lookupPin(raw: string): PinJudge {
   if (!/^[1-9]\d{5}$/.test(code)) return { status: "invalid", code };
   const db = getDb();
   const pin = db.select().from(pincodes).where(eq(pincodes.code, code)).get();
-  if (!pin) return { status: "unknown", code };
+  if (!pin) {
+    if (allLucknowOpen() && isLucknowPin(code)) {
+      const lucknow = db.select().from(cities).where(eq(cities.slug, "lucknow")).get();
+      if (lucknow?.enabled) {
+        return {
+          status: "ok",
+          code,
+          cityId: lucknow.id,
+          cityName: lucknow.name,
+          citySlug: lucknow.slug,
+          distanceKm: 0,
+          timing: etaLabel(etaMinutesFor(6, null)),
+          charge: {
+            minOrderPaise: lucknow.minOrderPaise,
+            deliveryBasePaise: lucknow.deliveryBasePaise,
+            freeDeliveryAbovePaise: lucknow.freeDeliveryAbovePaise,
+            perKmPaise: lucknow.perKmPaise,
+            includedKm: lucknow.includedKm,
+            perKgPaise: lucknow.perKgPaise,
+            surgePercent: lucknow.surgePercent,
+          },
+        };
+      }
+    }
+    return { status: "unknown", code };
+  }
   const city = db.select().from(cities).where(eq(cities.id, pin.cityId)).get();
   if (!city) return { status: "unknown", code };
-  if (!city.enabled || !pin.enabled) return { status: "soon", code, cityName: city.name, citySlug: city.slug };
+  if (!city.enabled || !pin.enabled) {
+    if (allLucknowOpen() && city.slug === "lucknow" && city.enabled) {
+      return {
+        status: "ok",
+        code,
+        cityId: city.id,
+        cityName: city.name,
+        citySlug: city.slug,
+        distanceKm: pin.distanceKm,
+        timing: etaLabel(etaMinutesFor(pin.distanceKm, pin.etaMinutes)),
+        charge: {
+          minOrderPaise: city.minOrderPaise,
+          deliveryBasePaise: city.deliveryBasePaise,
+          freeDeliveryAbovePaise: city.freeDeliveryAbovePaise,
+          perKmPaise: city.perKmPaise,
+          includedKm: city.includedKm,
+          perKgPaise: city.perKgPaise,
+          surgePercent: city.surgePercent,
+        },
+      };
+    }
+    return { status: "soon", code, cityName: city.name, citySlug: city.slug };
+  }
   return {
     status: "ok",
     code,
@@ -250,8 +298,8 @@ export function productCards(input: {
       v.id as variantId,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
-      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
-        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
+      (SELECT COALESCE(NULLIF(pi.thumb_url, ''), pi.url) FROM product_images pi
+        WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '' ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
       ${sql.raw(sellableCitySql("v.id", String(city)))} as qty,
       ${sql.raw(sellableCitySql("v.id", String(city)))} as sellable,
       ${sql.raw(reservedCitySql("v.id", String(city)))} as reserved,
@@ -354,7 +402,7 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
   `);
   if (!product) return null;
   const images = many<{ url: string; thumb: string | null }>(sql`
-    SELECT url, thumb_url as thumb FROM product_images WHERE product_id = ${product.id} ORDER BY is_cover DESC, sort_order
+    SELECT url, thumb_url as thumb FROM product_images WHERE product_id = ${product.id} AND TRIM(COALESCE(url, '')) != '' ORDER BY is_cover DESC, sort_order
   `);
   const faqs = many<{ question: string; answer: string }>(sql`
     SELECT question, answer FROM faqs WHERE product_id = ${product.id} ORDER BY sort_order
@@ -426,7 +474,7 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
         cp.price_paise,
         v.price_paise
       ) as unitPaise,
-      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC LIMIT 1) as image,
+      (SELECT COALESCE(NULLIF(pi.thumb_url, ''), pi.url) FROM product_images pi WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '' ORDER BY pi.is_cover DESC LIMIT 1) as image,
       ${sql.raw(sellableCitySql("v.id", String(cityId)))} as stock,
       ${sql.raw(sellableCitySql("v.id", String(cityId)))} as sellable,
       ${sql.raw(reservedCitySql("v.id", String(cityId)))} as reserved,
@@ -515,8 +563,8 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
       v.size as variantSize,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
-      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
-        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
+      (SELECT COALESCE(NULLIF(pi.thumb_url, ''), pi.url) FROM product_images pi
+        WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '' ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
       ${sql.raw(sellableCitySql("v.id", String(city)))} as qty,
       (SELECT c.id FROM product_categories pc
         JOIN categories c ON c.id = pc.category_id
@@ -642,8 +690,8 @@ function relatedCardSelect(cityId: number) {
       v.id as variantId,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
-      (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
-        WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
+      (SELECT COALESCE(NULLIF(pi.thumb_url, ''), pi.url) FROM product_images pi
+        WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '' ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
       ${sql.raw(sellableCitySql("v.id", String(cityId)))} as qty
     FROM products p
     JOIN variants v ON v.id = (
@@ -686,7 +734,7 @@ function relatedFromIds(input: { cityId: number; productId: number; seen: Set<nu
     ORDER BY CASE WHEN (
       ${sql.raw(sellableCitySql("v.id", String(input.cityId)))}
     ) > 0 THEN 0 ELSE 1 END,
-    CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id) THEN 0 ELSE 1 END,
+    CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '') THEN 0 ELSE 1 END,
     p.name
     LIMIT ${input.limit}
   `);
@@ -717,7 +765,7 @@ function relatedByTerm(input: { cityId: number; term: string; seen: Set<number>;
     CASE WHEN (
       ${sql.raw(sellableCitySql("v.id", String(input.cityId)))}
     ) > 0 THEN 0 ELSE 1 END,
-    CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id) THEN 0 ELSE 1 END,
+    CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '') THEN 0 ELSE 1 END,
     p.name
     LIMIT ${input.limit}
   `);

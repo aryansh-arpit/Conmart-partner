@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { gstReport, salesReport } from "@/lib/phase23-data";
+import { financeReport } from "@/lib/finance-reports";
 import { formatInr, formatWhen } from "@/lib/money";
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; city?: string; store?: string; payment?: string }> }) {
@@ -17,10 +18,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const stores = getSqlite().prepare("SELECT id, name FROM stores ORDER BY name").all() as { id: number; name: string }[];
   const sales = salesReport({ from, to, cityId, storeId, payment });
   const gst = gstReport({ from, to, cityId, storeId });
+  const finance = financeReport({ from, to, cityId, storeId });
   const params = new URLSearchParams({ from, to, city: String(cityId), store: String(storeId), payment });
   return (
     <div className="space-y-4">
       <h1 className="display text-4xl">Reports</h1>
+      <p className="text-sm text-steel">Read-only. This page writes nothing. <Link className="underline" href="/admin/reports/reconciliation">Daily reconciliation</Link></p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Ordered GMV</span><span className="font-extrabold">{formatInr(finance.orderedGmvPaise)}</span></p>
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Delivered</span><span className="font-extrabold">{formatInr(finance.deliveredPaise)}</span></p>
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">COD collected / deposited / pending</span><span className="font-extrabold">{formatInr(finance.codCollectedPaise)} / {formatInr(finance.codDepositedPaise)} / {formatInr(finance.codPendingPaise)}</span></p>
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Mismatches / refunds</span><span className="font-extrabold">{finance.mismatchCount} / {formatInr(finance.refundPaise)}</span></p>
+      </div>
       <form className="grid gap-2 md:grid-cols-6">
         <input type="date" name="from" defaultValue={from} className="h-11 rounded-lg border border-line px-2" />
         <input type="date" name="to" defaultValue={to} className="h-11 rounded-lg border border-line px-2" />

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { StorefrontImage } from "@/components/storefront-image";
 import { clampGalleryIndex, nextGalleryIndex, type GalleryImage } from "@/lib/pdp-gallery";
+import { imageSrcSet, PLACEHOLDER_PATH } from "@/lib/image-renditions";
 
 export function ProductGallery({
   images,
@@ -51,8 +52,8 @@ export function ProductGallery({
 
   if (!current) {
     return (
-      <div className="cm-card grid aspect-square place-items-center text-6xl font-extrabold text-navy/20" data-pdp-gallery="empty">
-        C
+      <div className="cm-card overflow-hidden" data-pdp-gallery="empty" data-image-placeholder="1">
+        <StorefrontImage src={PLACEHOLDER_PATH} alt={alt} width={960} height={960} sizes="(max-width: 768px) 100vw, 480px" srcSet={imageSrcSet(null)} className="aspect-square w-full object-contain" />
       </div>
     );
   }
@@ -103,6 +104,7 @@ export function ProductGallery({
             priority
             sizes="(max-width: 768px) 100vw, 50vw"
             className="mx-auto aspect-square w-full object-contain"
+            srcSet={imageSrcSet(current.url)}
           />
         </button>
         {many ? (

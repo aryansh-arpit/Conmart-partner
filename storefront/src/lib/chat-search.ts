@@ -28,7 +28,10 @@ export const CHAT_PRODUCT_LIMIT = 10;
 
 const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /saved address|save[d]? address|address save|save multiple|multiple address|change address|add (a |new )?address|delivery address|mera address|pata badlo|naya pata|pata save|kai pate|कई पते|पता सेव/i, answer: "Yes. Logged-in customers can save more than one delivery address, up to 10. At checkout, tap Change to pick another saved address, or Add a new address. Use current location to fill a Lucknow pincode we deliver to. You can save an address we do not deliver to yet, such as 110001. Checkout keeps your current serviceable address selected and tells you the new address is saved. Edit or delete addresses from Account, and a deleted address stays deleted. A phone number typed without OTP login never fills anyone's saved details." },
-  { test: /all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
+  { test: /all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i, answer: "Yes. Delivery across Lucknow, anywhere." },
+  { test: /photo|picture|image|no photo|bina photo|फ़ोटो|फोटो/i, answer: "Some products may not have a photo yet; the details and price are correct." },
+  { test: /need help|help with (an |my |this )?order|order help|madad|मदद/i, answer: "For help with an order, open the order and tap Need help." },
+  { test: /gst invoice|tax invoice|invoice|bill copy|gstin/i, answer: "GST invoice will be available once billing details are finalised." },
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order. When the order is out for delivery, Track shows the 4-digit delivery OTP. Share that OTP with the rider only at the door." },
@@ -135,10 +138,21 @@ function supportAnswer(question: string, rain: boolean, cityName: string, etaTim
   if (ops) return ops;
   const hit = SUPPORT_REPLIES.find((row) => row.test.test(question));
   if (!hit) return null;
+  if (/gst invoice|tax invoice|invoice|bill copy|gstin/i.test(question)) {
+    let gstin = "";
+    try {
+      const { getSetting } = require("./settings") as typeof import("./settings");
+      gstin = (getSetting("gstin") || "").trim();
+    } catch {
+      gstin = "";
+    }
+    if (!gstin) return "GST invoice will be available once billing details are finalised.";
+    return "A GST invoice is issued after billing details are finalised for that order.";
+  }
   if (rain && /deliver|time|eta|kab/i.test(question)) return `Rain can add 15–30 minutes in ${cityName}. Aim for 75–90 minutes.`;
   if (/all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i.test(question)) {
     const aim = etaTiming ? ` For your pincode the aim is ${etaTiming}.` : " Check your pincode to see the delivery aim for that pin.";
-    return `Yes. We deliver across ${cityName}, anywhere, at the pincodes we serve.${aim}`;
+    return `Yes. Delivery across ${cityName}, anywhere.${aim}`;
   }
   return hit.answer;
 }

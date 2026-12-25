@@ -10,6 +10,8 @@ import { orders } from "@/lib/db/schema";
 import { t } from "@/lib/i18n";
 import { formatInr } from "@/lib/money";
 import { arrivingText, labelText, loadOrderCard, paymentText } from "@/lib/order-display";
+import { claimPurchaseEvent } from "@/lib/purchase-event";
+import { NeedHelp } from "@/components/need-help";
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string }> }) {
   const { number } = await params;
@@ -22,12 +24,14 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const allowed = order.publicToken === query.t || (customer && order.customerId === customer.id) || Boolean(staff);
   if (!allowed) notFound();
   const card = loadOrderCard(order.id);
+  const firePurchase = claimPurchaseEvent(order.id);
   const label = labelText(lang, card.addressLabel);
   const address = [order.addressLine, order.area, order.landmark, order.pincode].filter(Boolean).join(", ");
   return (
     <div className="mx-auto max-w-lg space-y-4 overflow-x-hidden pb-2">
       <PurchaseSignals
         orderId={order.number}
+        fire={firePurchase}
         valuePaise={order.totalPaise}
         items={card.items.map((item) => ({
           id: String(item.variantId || item.id),
@@ -83,6 +87,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           {t(lang, "continue_shopping")}
         </Link>
       </div>
+      <NeedHelp orderId={order.id} token={order.publicToken} />
     </div>
   );
 }

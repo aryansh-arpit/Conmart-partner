@@ -51,6 +51,9 @@ import { allSettings, setSetting } from "../settings";
 import { createTrip, finalizeTrip, listTrips, previewTrip, setDeliveryFeeEngineEnabled } from "../delivery-fee";
 import { autoGroupProducts, autoGroupSummary } from "../catalog/auto-group";
 import { uniqueSlug } from "../slug";
+import { listAdminSupport, updateSupportCase } from "../support-cases";
+import { recordRiderPayout } from "../rider-ledger";
+import { apiLangError } from "../api-errors";
 
 const CMS_PAGES: [string, string][] = [
   ["privacy", "Privacy Policy"],
@@ -90,6 +93,16 @@ const SETTING_KEYS = new Set([
   "delivery_rates_provisional",
   "delivery_min_fee_paise",
   "delivery_round_to_rupee",
+  "served_pin_enforcement",
+  "hours_enforced",
+  "store_hours_open",
+  "store_hours_close",
+  "order_cutoff_text",
+  "capacity_orders_per_hour",
+  "unloading_note_enabled",
+  "sms_notifications",
+  "in_app_notifications",
+  "vehicle_max_length_cm",
 ]);
 
 function ok(data: unknown, status = 200) {
@@ -258,6 +271,9 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "trips" && parts.length === 1 && method === "GET") return tripList(user, url);
   if (head === "trips" && parts.length === 1 && method === "POST") return tripCreate(user, await readJson(request));
   if (head === "trips" && parts[2] === "finalize" && method === "POST") return tripFinalize(user, positiveId(parts[1]));
+  if (head === "support" && parts.length === 1 && method === "GET") return supportList(user);
+  if (head === "support" && parts.length === 2 && method === "POST") return supportUpdate(user, positiveId(parts[1]), await readJson(request));
+  if (head === "riders" && parts[2] === "payout" && method === "POST") return await riderPayout(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "warehouses" && parts.length === 1 && method === "GET") return warehouseList(user);
   if (head === "warehouses" && parts.length === 1 && method === "POST") return warehouseCreate(user, await readJson(request));
 
@@ -1657,4 +1673,33 @@ async function tripFinalize(user: AdminPrincipal, tripId: number) {
   if (!result.ok) return fail("invalid", result.error, 400);
   logChange(gate, "trip.finalize", "delivery_trip", String(tripId), "");
   return ok({ trip: result.trip });
+}
+
+function supportList(user: AdminPrincipal) {
+  const gate = guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  return ok({ cases: listAdminSupport() });
+}
+
+function supportUpdate(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  const updated = updateSupportCase({ id, staffId: gate.id, status: String(body.status || ""), reply: String(body.reply || body.message || "") });
+  if (!updated.ok) return fail(updated.code, updated.messages.en, updated.status);
+  logChange(gate, "support.update", "support_case", String(id), updated.case.status);
+  return ok({ case: updated.case });
+}
+
+async function riderPayout(user: AdminPrincipal, riderId: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "riders.manage");
+  if (isResponse(gate)) return gate;
+  const amountPaise = num(body.amountPaise) || Math.round(Number(body.amount || 0) * 100);
+  const key = String(body.idempotencyKey || request.headers.get("idempotency-key") || "");
+  const saved = recordRiderPayout({ riderId, amountPaise, note: String(body.note || ""), actor: gate.email || "admin", idempotencyKey: key });
+  if (!saved.ok) {
+    const lang = await requestLang(request);
+    return apiLangError(saved.code, saved.messages, saved.code === "PAYOUT_DUPLICATE" ? 409 : 400, lang);
+  }
+  logChange(gate, "rider.payout", "rider", String(riderId), String(amountPaise));
+  return ok({ payoutId: saved.payoutId });
 }

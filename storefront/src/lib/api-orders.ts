@@ -22,6 +22,9 @@ import { intSetting } from "./settings";
 import { resolveShadeChoice } from "./paint-shades";
 import { scheduleStaffHooterStart } from "./fcm-hooter";
 import { loadOrderCard, shortProductName } from "./order-display";
+import { allocateLineDiscounts, snapshotFields } from "./order-snapshot";
+import { checkoutOpsBlock } from "./store-ops-settings";
+import { enqueueOrderNotifications, processNotificationOutbox } from "./notification-outbox";
 
 export type ApiPayment = "cod" | "razorpay" | "upi" | "khata";
 
@@ -79,6 +82,8 @@ export async function createApiOrder(
   if (!input.lines.length || input.lines.length > 30) return { ok: false, code: "invalid", error: "Add between 1 and 30 lines." };
   const pin = lookupPin(input.pincode);
   if (pin.status !== "ok") return { ok: false, code: "pincode", error: "That pincode is not open for delivery." };
+  const ops = checkoutOpsBlock();
+  if (ops) return { ok: false, code: ops.code, error: ops.messages.en, messages: ops.messages };
   const sqlite = getSqlite();
   const pricedLines: {
     variantId: number;
@@ -245,23 +250,30 @@ export async function createApiOrder(
         })
         .run();
       orderId = Number(inserted.lastInsertRowid);
-      for (const line of pricedLines) {
+      const discounts = allocateLineDiscounts(pricedLines, priced.discountPaise);
+      pricedLines.forEach((line, index) => {
+        const snap = snapshotFields(
+          { variantId: line.variantId, productId: line.productId, gstRateBps: line.gstRateBps, unitPaise: line.unitPaise, qty: line.qty },
+          discounts[index] || 0,
+        );
         tx.insert(orderItems)
           .values({
             orderId,
             variantId: line.variantId,
             name: line.variantName && line.variantName !== "Standard" ? `${line.name} · ${line.variantName}` : line.name,
-            sku: "",
+            sku: snap.sku,
             qty: line.qty,
             unitPaise: line.unitPaise,
-            gstRateBps: line.gstRateBps,
+            gstRateBps: snap.gstRateBps,
             weightGrams: line.weightGrams,
             shadeCode: line.shadeCode,
             shadeName: line.shadeName,
             shadeHex: line.shadeHex,
+            hsn: snap.hsn,
+            discountPaise: snap.discountPaise,
           })
           .run();
-      }
+      });
       tx.insert(orderEvents).values({ orderId, status: "placed", note: "api", actor: name, createdAt: nowIso() }).run();
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, input.idempotencyKey || "", fingerprint);
@@ -332,6 +344,8 @@ export async function createApiOrder(
       saveAddress: input.saveAddress !== false,
     });
   }
+  enqueueOrderNotifications(orderId, "placed");
+  void processNotificationOutbox();
   return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId, deliveryFee: feeContractFromQuote(quoted.fee) };
 }
 

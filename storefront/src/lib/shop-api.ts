@@ -25,9 +25,15 @@ export function storeConfig() {
     closedMessage: acceptOrders ? "" : ORDERS_CLOSED_MESSAGE,
     storeName: getSetting("store_name"),
     tagline: getSetting("tagline"),
-    phone: getSetting("phone"),
+    phone: "",
     deliveryTiming: getSetting("delivery_timing"),
+    ...(awaitOpsConfig()),
   };
+}
+
+function awaitOpsConfig() {
+  const { publicOpsConfig } = require("./store-ops-settings") as typeof import("./store-ops-settings");
+  return publicOpsConfig();
 }
 
 export function listCities() {
@@ -117,10 +123,10 @@ export function clearCart(cartId: string): void {
   getSqlite().prepare("UPDATE carts SET updated_at = ? WHERE id = ?").run(nowIso(), cartId);
 }
 
-function readCustom(slug: string): { product: { id: number; name: string; slug: string; sku: string; gstRateBps: number }; config: CustomConfig } | { error: string } {
+function readCustom(slug: string): { product: { id: number; name: string; slug: string; sku: string; hsn: string; gstRateBps: number }; config: CustomConfig } | { error: string } {
   const product = getSqlite()
-    .prepare("SELECT id, name, slug, sku, gst_rate_bps as gstRateBps, listing, custom_config as customConfig FROM products WHERE slug = ? AND enabled = 1 AND deleted_at IS NULL")
-    .get(slug) as { id: number; name: string; slug: string; sku: string; gstRateBps: number; listing: string; customConfig: string } | undefined;
+    .prepare("SELECT id, name, slug, sku, COALESCE(hsn, '') as hsn, gst_rate_bps as gstRateBps, listing, custom_config as customConfig FROM products WHERE slug = ? AND enabled = 1 AND deleted_at IS NULL")
+    .get(slug) as { id: number; name: string; slug: string; sku: string; hsn: string; gstRateBps: number; listing: string; customConfig: string } | undefined;
   if (!product || product.listing !== "custom" || !product.customConfig) return { error: "That made-to-order product was not found." };
   const config = JSON.parse(product.customConfig) as CustomConfig;
   return { product, config };
@@ -229,6 +235,8 @@ export function placeCustomApiOrder(input: {
       unitPaise: totalPaise,
       gstRateBps: loaded.product.gstRateBps,
       weightGrams: 0,
+      hsn: loaded.product.hsn || "",
+      discountPaise: 0,
     })
     .run();
   db.insert(orderEvents).values({ orderId, status: input.intent === "quote" ? "quote" : "placed", note, actor: name, createdAt: nowIso() }).run();

@@ -117,7 +117,11 @@ export function collapseGroupedListings<T extends ListingItem>(items: T[]): T[] 
     collapsed.push({
       ...pick,
       name: pick.groupName || pick.name,
-      pricePaise: Math.min(...members.map((member) => member.pricePaise)),
+      pricePaise: (() => {
+        const available = members.filter((member) => member.qty > 0);
+        const pool = available.length ? available : members;
+        return Math.min(...pool.map((member) => member.pricePaise));
+      })(),
       qty: members.some((member) => member.qty > 0) ? Math.max(...members.map((member) => member.qty)) : 0,
       optionCount: members.length,
       groupId: item.groupId,

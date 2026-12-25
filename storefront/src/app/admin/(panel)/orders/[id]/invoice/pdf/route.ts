@@ -13,7 +13,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!assertOrderScope(user, { id: loaded.order.id, storeId: loaded.order.storeId }).ok) return new NextResponse("Not found", { status: 404 });
   const slip = new URL(request.url).searchParams.get("slip") === "1";
   const pdf = textPdf(invoicePdfLines(loaded, slip));
-  const name = slip ? `${loaded.order.number}-packing-slip.pdf` : `${loaded.order.invoiceNumber}.pdf`;
+  const name = slip ? `${loaded.order.number}-packing-slip.pdf` : `${loaded.order.invoiceNumber || loaded.order.number}-invoice.pdf`;
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "content-type": "application/pdf",

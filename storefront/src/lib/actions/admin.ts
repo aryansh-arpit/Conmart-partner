@@ -830,6 +830,16 @@ export async function saveSettings(formData: FormData) {
   setSetting("accept_orders", wantOrders ? "true" : "false");
   setSetting("maintenance_mode", formData.get("maintenance_mode") === "on" ? "true" : "false");
   setSetting("maintenance_message", String(formData.get("maintenance_message") || "").slice(0, 400));
+  setSetting("served_pin_enforcement", String(formData.get("served_pin_enforcement") || "all_lucknow") === "listed" ? "listed" : "all_lucknow");
+  setSetting("hours_enforced", formData.get("hours_enforced") === "on" ? "true" : "false");
+  setSetting("store_hours_open", String(formData.get("store_hours_open") || "").slice(0, 5));
+  setSetting("store_hours_close", String(formData.get("store_hours_close") || "").slice(0, 5));
+  setSetting("order_cutoff_text", String(formData.get("order_cutoff_text") || "").slice(0, 200));
+  setSetting("capacity_orders_per_hour", String(Math.max(0, Number(formData.get("capacity_orders_per_hour") || 0) || 0)));
+  setSetting("unloading_note_enabled", formData.get("unloading_note_enabled") === "on" ? "true" : "false");
+  setSetting("in_app_notifications", formData.get("in_app_notifications") === "on" ? "true" : "false");
+  setSetting("sms_notifications", "false");
+  setSetting("vehicle_max_length_cm", String(formData.get("vehicle_max_length_cm") || "").slice(0, 400));
   audit(user.id, "settings.save", "settings", "store", getSettingSafe());
   go("/admin/settings", "Settings saved");
 }
@@ -858,6 +868,11 @@ export async function acceptOrder(formData: FormData) {
   const { dispatchAfterConfirm } = await import("../confirm-dispatch");
   dispatchAfterConfirm(id, user.email);
   await notifyOrder(id);
+  const { claimPurchaseEvent } = await import("../purchase-event");
+  claimPurchaseEvent(id);
+  const { enqueueOrderNotifications, processNotificationOutbox } = await import("../notification-outbox");
+  enqueueOrderNotifications(id, "confirmed");
+  await processNotificationOutbox();
   go("/desk", "Order accepted");
 }
 

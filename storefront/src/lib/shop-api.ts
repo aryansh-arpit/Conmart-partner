@@ -15,6 +15,8 @@ import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
 import { getSetting } from "./settings";
 import { scheduleStaffHooterStart } from "./fcm-hooter";
+import { CART_NOT_FOUND } from "./api-messages";
+import type { LangMessages } from "./api-errors";
 
 export function storeConfig() {
   const acceptOrders = ordersAccepted();
@@ -46,11 +48,19 @@ export function listCities() {
   }[];
 }
 
-export function ensureApiCart(input: { cartId?: string | null; customerId?: number | null }): string {
+export function ensureApiCart(input: { cartId?: string | null; customerId?: number | null }):
+  | { ok: true; cartId: string }
+  | { ok: false; code: "CART_NOT_FOUND"; messages: LangMessages } {
   const sqlite = getSqlite();
+  if (input.cartId) {
+    const requested = sqlite.prepare("SELECT id, customer_id as customerId FROM carts WHERE id = ?").get(input.cartId) as { id: string; customerId: number | null } | undefined;
+    if (requested?.customerId && requested.customerId !== input.customerId) {
+      return { ok: false, code: "CART_NOT_FOUND", messages: CART_NOT_FOUND };
+    }
+  }
   if (input.customerId) {
     const owned = sqlite.prepare("SELECT id FROM carts WHERE customer_id = ? ORDER BY updated_at DESC LIMIT 1").get(input.customerId) as { id: string } | undefined;
-    if (owned) return owned.id;
+    if (owned) return { ok: true, cartId: owned.id };
   }
   if (input.cartId) {
     const row = sqlite.prepare("SELECT id, customer_id as customerId FROM carts WHERE id = ?").get(input.cartId) as { id: string; customerId: number | null } | undefined;
@@ -58,12 +68,12 @@ export function ensureApiCart(input: { cartId?: string | null; customerId?: numb
       if (input.customerId && !row.customerId) {
         sqlite.prepare("UPDATE carts SET customer_id = ?, updated_at = ? WHERE id = ?").run(input.customerId, nowIso(), row.id);
       }
-      return row.id;
+      return { ok: true, cartId: row.id };
     }
   }
   const id = randomId(16);
   sqlite.prepare("INSERT INTO carts (id, customer_id, updated_at) VALUES (?, ?, ?)").run(id, input.customerId ?? null, nowIso());
-  return id;
+  return { ok: true, cartId: id };
 }
 
 export function addCartItem(
@@ -249,9 +259,11 @@ export async function placeCartOrder(input: {
   dropLon?: number;
   saveAddress?: boolean;
   idempotencyKey?: string;
+  slotId?: number | null;
+  slotDate?: string;
 }) {
   if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
-  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId });
+  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId, slotId: input.slotId, slotDate: input.slotDate });
   if (!prepared.ok) return { ok: false as const, code: "invalid", error: prepared.error };
   const placed = await createApiOrder({
     customerId: input.customerId,
@@ -269,6 +281,9 @@ export async function placeCartOrder(input: {
     dropLon: input.dropLon,
     saveAddress: input.saveAddress,
     idempotencyKey: input.idempotencyKey,
+    coupon: input.coupon,
+    slotId: input.slotId,
+    slotDate: input.slotDate,
     lines: prepared.lines.map((line) => ({
       variantId: line.variantId,
       qty: line.qty,

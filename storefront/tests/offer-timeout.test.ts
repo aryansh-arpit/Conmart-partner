@@ -46,9 +46,9 @@ function onlineRiders(sqlite: ReturnType<typeof import("../src/lib/db/index").ge
   const bike = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000001'").get() as { id: number };
   const rickshaw = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000004'").get() as { id: number };
   const loader = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000002'").get() as { id: number };
-  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ? WHERE id = ?").run(gomti.lat + 0.01, gomti.lon, rickshaw.id);
-  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ? WHERE id = ?").run(gomti.lat + 0.2, gomti.lon, bike.id);
-  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ? WHERE id = ?").run(gomti.lat + 0.4, gomti.lon, loader.id);
+  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(gomti.lat + 0.01, gomti.lon, new Date().toISOString(), rickshaw.id);
+  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(gomti.lat + 0.2, gomti.lon, new Date().toISOString(), bike.id);
+  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(gomti.lat + 0.4, gomti.lon, new Date().toISOString(), loader.id);
   sqlite.prepare("UPDATE riders SET online = 0 WHERE id NOT IN (?, ?, ?)").run(rickshaw.id, bike.id, loader.id);
   return { gomti, bike: bike.id, rickshaw: rickshaw.id, loader: loader.id };
 }
@@ -259,9 +259,9 @@ test("enabled auto-dispatch rule is respected on re-offer for radius, max active
     restrictPickup: false,
     requestTimeoutSec: 20,
   });
-  sqlite.prepare("UPDATE riders SET last_lat = ?, last_lon = ? WHERE id = ?").run(riders.gomti.lat + 0.005, riders.gomti.lon, riders.rickshaw);
-  sqlite.prepare("UPDATE riders SET last_lat = ?, last_lon = ? WHERE id = ?").run(riders.gomti.lat + 0.03, riders.gomti.lon, riders.bike);
-  sqlite.prepare("UPDATE riders SET last_lat = ?, last_lon = ? WHERE id = ?").run(riders.gomti.lat + 1.5, riders.gomti.lon, riders.loader);
+  sqlite.prepare("UPDATE riders SET last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(riders.gomti.lat + 0.005, riders.gomti.lon, new Date().toISOString(), riders.rickshaw);
+  sqlite.prepare("UPDATE riders SET last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(riders.gomti.lat + 0.03, riders.gomti.lon, new Date().toISOString(), riders.bike);
+  sqlite.prepare("UPDATE riders SET last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(riders.gomti.lat + 1.5, riders.gomti.lon, new Date().toISOString(), riders.loader);
   const busyOrder = insertOrder(sqlite, lucknow.id, "CM-BUSY");
   sqlite
     .prepare("UPDATE orders SET delivery_rider_id = ?, delivery_status = 'ACCEPTED', assignment_mode = 'manual' WHERE id = ?")

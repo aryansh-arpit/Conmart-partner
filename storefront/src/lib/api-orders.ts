@@ -6,13 +6,16 @@ import { getDb, getSqlite, nowIso } from "./db";
 import { inCheckoutTx } from "./checkout";
 import { sweepExpiredRazorpayOrders } from "./payment-expiry";
 import { setExplicitDrop } from "./drop-point";
-import { customers, khataEntries, orderEvents, orderItems, orders } from "./db/schema";
+import { coupons, customers, khataEntries, orderEvents, orderItems, orders } from "./db/schema";
 import { saveOrderPlan } from "./fleet";
 import { createRazorpayOrder, razorpayCheckout, type RazorpayCheckout } from "./payments";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
 import { opsAfterOrderPlaced } from "./ops/reservations";
 import { quote } from "./pricing";
+import { loadCoupon, chargedDeliveryPaise } from "./checkout";
+import { resolveSlotFee } from "./phase23-read";
+import { PAYMENT_METHOD_UNAVAILABLE } from "./api-messages";
 import { lookupPin } from "./read";
 import { intSetting } from "./settings";
 import { resolveShadeChoice } from "./paint-shades";
@@ -38,6 +41,9 @@ export type ApiOrderInput = {
   saveAddress?: boolean;
   lines: { variantId: number; qty: number; shadeId?: number | null; shadeCode?: string; shadeName?: string; shadeHex?: string }[];
   idempotencyKey?: string;
+  coupon?: string;
+  slotId?: number | null;
+  slotDate?: string;
 };
 
 function paymentOf(value: string | undefined): ApiPayment | null {
@@ -141,12 +147,23 @@ export async function createApiOrder(
   if (duplicate) return replayPlacedOrder(duplicate.orderId);
   const flags = paymentFlags(pin.cityId);
   if ((method === "cod" || method === "upi") && !flags.cod) return { ok: false, code: "payment", error: "Cash on delivery is turned off for this city." };
-  if (method === "razorpay" && !flags.online) return { ok: false, code: "payment", error: "Online payment is turned off for this city." };
-  const { deliveryCharge } = await import("./phase23");
-  const { loadSlabs } = await import("./phase23-read");
+  if ((method === "razorpay" || method === "upi") && !flags.online) {
+    return { ok: false, code: "PAYMENT_METHOD_UNAVAILABLE", error: PAYMENT_METHOD_UNAVAILABLE.en };
+  }
   const subtotalPaise = pricedLines.reduce((sum, line) => sum + line.unitPaise * line.qty, 0);
   const weightGrams = pricedLines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
-  const customDelivery = deliveryCharge({ subtotalPaise, weightGrams, distanceKm: pin.distanceKm, city: pin.charge, slabs: loadSlabs(pin.cityId) });
+  const slot = resolveSlotFee(input.slotId, pin.cityId, input.slotDate);
+  if (!slot.ok) return { ok: false, code: "SLOT_INVALID", error: slot.messages.en };
+  const loadedCoupon = loadCoupon(input.coupon || "", pin.cityId, input.customerId);
+  if (loadedCoupon.error) return { ok: false, code: "invalid", error: loadedCoupon.error };
+  const deliveryPaise = chargedDeliveryPaise({
+    subtotalPaise,
+    weightGrams,
+    distanceKm: pin.distanceKm,
+    city: pin.charge,
+    cityId: pin.cityId,
+    slotFeePaise: slot.fee,
+  });
   const priced = quote({
     lines: pricedLines.map((line) => ({
       unitPaise: line.unitPaise,
@@ -154,11 +171,11 @@ export async function createApiOrder(
       gstRateBps: line.gstRateBps,
       weightGrams: line.weightGrams,
     })),
-    coupon: null,
+    coupon: loadedCoupon.coupon?.spec ?? null,
     city: pin.charge,
     distanceKm: pin.distanceKm,
     deliveryGstBps: intSetting("delivery_gst_bps", 1800),
-    deliveryPaise: customDelivery ?? undefined,
+    deliveryPaise,
   });
   if (!priced.ok) return { ok: false, code: "invalid", error: priced.error };
   const db = getDb();
@@ -215,6 +232,8 @@ export async function createApiOrder(
           deliveryPaise: priced.deliveryPaise,
           taxPaise: priced.taxPaise,
           totalPaise: priced.totalPaise,
+          couponCode: loadedCoupon.coupon?.code || null,
+          deliverySlotId: input.slotId || null,
           note: (input.note || "").slice(0, 400),
           isTest: isTestPhone(phone),
           createdAt: nowIso(),
@@ -242,6 +261,10 @@ export async function createApiOrder(
       tx.insert(orderEvents).values({ orderId, status: "placed", note: "api", actor: name, createdAt: nowIso() }).run();
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, input.idempotencyKey || "", fingerprint);
+      if (loadedCoupon.coupon) {
+        const row = tx.select().from(coupons).where(eq(coupons.id, loadedCoupon.coupon.id)).get();
+        if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();
+      }
       if (method === "khata" && khataCustomer) {
         const account = tx.select().from(customers).where(eq(customers.id, khataCustomer.id)).get();
         if (account) {

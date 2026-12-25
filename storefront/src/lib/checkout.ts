@@ -1,11 +1,11 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb, many, one } from "./db";
 import { coupons, inventory } from "./db/schema";
-import { quote, type CouponSpec } from "./pricing";
+import { deliveryFee, quote, type CouponSpec } from "./pricing";
 import { cartLines, lookupPin, type CartLine, type PinJudge } from "./read";
-import { intSetting } from "./settings";
+import { flag, getSetting, intSetting } from "./settings";
 import { BLOCKED_MESSAGE, couponDecision, deliveryCharge } from "./phase23";
-import { customerBlocked, customerCouponUses, loadSlabs, maintenanceState, slotFeePaise } from "./phase23-read";
+import { customerBlocked, customerCouponUses, loadSlabs, maintenanceState, resolveSlotFee } from "./phase23-read";
 import { sellableForStore } from "./sellable";
 import { getSqlite } from "./db";
 
@@ -70,7 +70,33 @@ export function fulfillingStore(cityId: number, lines: { variantId: number; qty:
   return null;
 }
 
-export function prepareCheckout(input: { cartId: string | null; pinRaw: string; couponCode: string; customerId?: number | null; slotId?: number | null }): ReadyCheckout | { ok: false; error: string } {
+export function distanceFeeEngineOn(): boolean {
+  return getSetting("distance_fee_engine") === "true" || flag("distance_fee_engine");
+}
+
+export function chargedDeliveryPaise(input: {
+  subtotalPaise: number;
+  weightGrams: number;
+  distanceKm: number;
+  city: { minOrderPaise: number; deliveryBasePaise: number; freeDeliveryAbovePaise: number | null; perKmPaise: number; includedKm: number; perKgPaise: number; surgePercent: number };
+  cityId: number;
+  slotFeePaise?: number;
+}): number {
+  const slot = Math.max(0, Math.round(input.slotFeePaise || 0));
+  if (!distanceFeeEngineOn()) return Math.max(0, input.city.deliveryBasePaise) + slot;
+  const custom = deliveryCharge({
+    subtotalPaise: input.subtotalPaise,
+    weightGrams: input.weightGrams,
+    distanceKm: input.distanceKm,
+    city: input.city,
+    slabs: loadSlabs(input.cityId),
+    slotFeePaise: slot,
+  });
+  if (custom != null) return custom;
+  return deliveryFee({ subtotalPaise: input.subtotalPaise, weightGrams: input.weightGrams, distanceKm: input.distanceKm, city: input.city }) + slot;
+}
+
+export function prepareCheckout(input: { cartId: string | null; pinRaw: string; couponCode: string; customerId?: number | null; slotId?: number | null; slotDate?: string }): ReadyCheckout | { ok: false; error: string; code?: string } {
   const pin = lookupPin(input.pinRaw);
   if (pin.status === "invalid") return { ok: false, error: "Enter a 6-digit pincode we can check." };
   if (pin.status === "unknown") return { ok: false, error: "That pincode is outside our delivery map." };
@@ -102,13 +128,15 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
   }));
   const subtotalPaise = quoteLines.reduce((sum, line) => sum + line.unitPaise * line.qty, 0);
   const weightGrams = quoteLines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
-  const customDelivery = deliveryCharge({
+  const slot = resolveSlotFee(input.slotId, pin.cityId, input.slotDate);
+  if (!slot.ok) return { ok: false, error: slot.messages.en, code: "SLOT_INVALID" };
+  const deliveryPaise = chargedDeliveryPaise({
     subtotalPaise,
     weightGrams,
     distanceKm: pin.distanceKm,
     city: pin.charge,
-    slabs: loadSlabs(pin.cityId),
-    slotFeePaise: slotFeePaise(input.slotId),
+    cityId: pin.cityId,
+    slotFeePaise: slot.fee,
   });
   const priced = quote({
     lines: quoteLines,
@@ -116,7 +144,7 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
     city: pin.charge,
     distanceKm: pin.distanceKm,
     deliveryGstBps: intSetting("delivery_gst_bps", 1800),
-    deliveryPaise: customDelivery ?? undefined,
+    deliveryPaise,
   });
   if (!priced.ok) return priced;
   return { ok: true, pin, lines, store, coupon: loaded.coupon, quote: priced };

@@ -158,9 +158,9 @@ test("home feed, rider offers, catalog gaps, and tracking payload", async () => 
   const rickshaw = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000004'").get() as { id: number };
   const loader = sqlite.prepare("SELECT id FROM riders WHERE phone = '919000000002'").get() as { id: number };
   const gomti = sqlite.prepare("SELECT lat, lon FROM warehouses WHERE code = 'LKO-GOMTI'").get() as { lat: number; lon: number };
-  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ? WHERE id = ?").run(gomti.lat + 0.2, gomti.lon, bike.id);
-  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ? WHERE id = ?").run(gomti.lat, gomti.lon, rickshaw.id);
-  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ? WHERE id = ?").run(gomti.lat + 0.5, gomti.lon, loader.id);
+  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(gomti.lat + 0.2, gomti.lon, new Date().toISOString(), bike.id);
+  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(gomti.lat, gomti.lon, new Date().toISOString(), rickshaw.id);
+  sqlite.prepare("UPDATE riders SET online = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(gomti.lat + 0.5, gomti.lon, new Date().toISOString(), loader.id);
   const { offerNextRider, rejectRiderOffer, transitionDelivery, recordRiderLocation } = await import("../src/lib/delivery");
   const { getDb, nowIso } = await import("../src/lib/db/index");
   const schema = await import("../src/lib/db/schema");
@@ -301,9 +301,8 @@ test("home feed, rider offers, catalog gaps, and tracking payload", async () => 
     body: JSON.stringify({ name: "Site Lead", phone: "9811111111", address: "12 Gomti Nagar site", pincode: "226010", payment: "upi", lines: [{ variantId: khataVariant.id, qty: 2 }] }),
   }), ["orders"]);
   const upiBody = await upi.json() as { ok: boolean; data?: { paymentMethod: string; razorpay: null }; error?: { message: string } };
-  assert.equal(upiBody.ok, true, upiBody.error?.message);
-  assert.equal(upiBody.data?.paymentMethod, "upi");
-  assert.equal(upiBody.data?.razorpay, null);
+  assert.equal(upiBody.ok, false);
+  assert.equal((upiBody as { error?: { code?: string } }).error?.code, "PAYMENT_METHOD_UNAVAILABLE");
 
   const riderOut = await handleV1(new Request("http://127.0.0.1/api/v1/rider/logout", { method: "POST", headers: { authorization: `Bearer ${riderSession.data?.token}` } }), ["rider", "logout"]);
   assert.equal(riderOut.status, 200);

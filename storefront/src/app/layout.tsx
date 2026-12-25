@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Noto_Sans_Devanagari } from "next/font/google";
+import localFont from "next/font/local";
 import { Pwa } from "@/components/pwa";
 import { HOME_DESCRIPTION, HOME_TITLE, SITE_ORIGIN } from "@/lib/seo";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const hindi = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: "500", variable: "--font-devanagari", display: "swap", preload: false });
+const inter = localFont({ src: "./fonts/Inter-Variable.ttf", variable: "--font-inter", display: "swap" });
+const hindi = localFont({ src: "./fonts/NotoSansDevanagari-Variable.ttf", weight: "500", variable: "--font-devanagari", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),

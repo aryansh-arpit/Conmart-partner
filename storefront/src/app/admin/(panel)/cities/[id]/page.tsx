@@ -28,7 +28,7 @@ export default async function CityPage({ params, searchParams }: { params: Promi
       <label className="flex gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={Boolean(city.enabled)} /> City is live</label>
       <input name="min_order" defaultValue={rupee(city.min_order_paise)} className="h-11 w-full rounded-lg border border-line px-3" />
       <input name="delivery_base" defaultValue={rupee(city.delivery_base_paise)} className="h-11 w-full rounded-lg border border-line px-3" />
-      <input name="free_above" defaultValue={city.free_delivery_above_paise ? rupee(city.free_delivery_above_paise) : ""} placeholder="Free delivery above ₹" className="h-11 w-full rounded-lg border border-line px-3" />
+      <p className="text-sm text-steel">Every order pays the delivery fee. There is no free-delivery threshold.</p>
       <input name="per_km" defaultValue={rupee(city.per_km_paise)} placeholder="₹ per extra km" className="h-11 w-full rounded-lg border border-line px-3" />
       <input name="included_km" defaultValue={String(city.included_km)} placeholder="Included km" className="h-11 w-full rounded-lg border border-line px-3" />
       <input name="per_kg" defaultValue={rupee(city.per_kg_paise)} placeholder="₹ per kg" className="h-11 w-full rounded-lg border border-line px-3" />

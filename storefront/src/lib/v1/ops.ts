@@ -53,6 +53,10 @@ export async function handleOpsApi(request: Request, parts: string[]): Promise<R
     if (!link || !order.storeId || order.storeId !== link.storeId) {
       return fail("forbidden", "That order is outside your warehouse.", 403);
     }
+    const { assertOrderScope } = await import("../order-scope");
+    if (!assertOrderScope({ storeId: link.storeId }, { storeId: order.storeId }).ok) {
+      return fail("forbidden", "That order is outside your warehouse.", 403);
+    }
     const riderId = Number(body.riderId) || order.riderId || 0;
     const saved = handoverOrder({
       orderId,

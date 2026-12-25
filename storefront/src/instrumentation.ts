@@ -5,4 +5,6 @@ export async function register() {
   bootstrap();
   const { startOfferSweepTimer } = await import("./lib/offer-sweep");
   startOfferSweepTimer();
+  const { runRetentionJob } = await import("./lib/retention");
+  runRetentionJob();
 }

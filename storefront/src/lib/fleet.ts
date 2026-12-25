@@ -1,6 +1,7 @@
 import { dbOpened, getSqlite, nowIso } from "./db";
 import { fillOrderDrop } from "./drop-point";
 import { getSetting } from "./settings";
+import { assignmentPoint } from "./gps";
 
 export const VEHICLES = ["bike", "e_rickshaw", "loader", "tempo", "tractor"] as const;
 export type VehicleType = (typeof VEHICLES)[number];
@@ -356,12 +357,12 @@ export function nearestFreeRider(input: {
   const rows = sqlite
     .prepare(
       `SELECT r.id, r.name, r.phone, r.city_id as cityId, r.warehouse_id as warehouseId, r.vehicle_type as vehicleType,
-              r.max_load_kg as maxLoadKg, r.online, r.active, r.last_lat as lastLat, r.last_lon as lastLon,
+              r.max_load_kg as maxLoadKg, r.online, r.active, r.last_lat as lastLat, r.last_lon as lastLon, r.last_ping_at as lastPing,
               w.lat as baseLat, w.lon as baseLon
        FROM riders r LEFT JOIN warehouses w ON w.id = r.warehouse_id
        WHERE r.active = 1 AND r.online = 1 AND r.city_id = ? AND COALESCE(r.is_test, 0) = ?`,
     )
-    .all(input.cityId, input.testOnly ? 1 : 0) as (RiderCandidate & { lastLat: number | null; lastLon: number | null; baseLat: number | null; baseLon: number | null })[];
+    .all(input.cityId, input.testOnly ? 1 : 0) as (RiderCandidate & { lastLat: number | null; lastLon: number | null; lastPing: string | null; baseLat: number | null; baseLon: number | null })[];
   const busy = new Set(
     (
       sqlite
@@ -380,8 +381,9 @@ export function nearestFreeRider(input: {
   const ranked = rows
     .filter((rider) => isVehicle(rider.vehicleType) && canCarry(rider.vehicleType, rider.maxLoadKg, input.loadKg, { cityId: input.cityId, cementBags }) && !busy.has(rider.id) && !exclude.has(rider.id))
     .map((rider) => {
-      const lat = rider.lastLat ?? rider.baseLat;
-      const lon = rider.lastLon ?? rider.baseLon;
+      const point = assignmentPoint(rider.lastLat, rider.lastLon, rider.lastPing, rider.baseLat, rider.baseLon);
+      const lat = point?.lat ?? null;
+      const lon = point?.lon ?? null;
       const distanceKm =
         lat != null && lon != null && target?.lat != null && target.lon != null ? haversineKm(lat, lon, target.lat, target.lon) : 9999;
       return { ...rider, distanceKm };

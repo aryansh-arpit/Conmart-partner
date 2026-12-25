@@ -96,9 +96,11 @@ export async function handoverOpsAction(formData: FormData) {
   const { handoverOrder } = await import("../handover");
   const { warehouseLink } = await import("./reservations");
   const { getSqlite } = await import("../db");
+  const { assertOrderScope } = await import("../order-scope");
   const link = warehouseLink(session.warehouseId);
   const order = getSqlite().prepare("SELECT store_id as storeId FROM orders WHERE id = ?").get(orderId) as { storeId: number | null } | undefined;
   if (!link || !order || order.storeId !== link.storeId) go("/ops/handover", "warehouse");
+  if (!assertOrderScope({ storeId: link?.storeId ?? null }, { storeId: order?.storeId ?? null }).ok) go("/ops/handover", "warehouse");
   const saved = handoverOrder({
     orderId,
     riderId,

@@ -142,6 +142,8 @@ export async function adjustWarehouseStock(formData: FormData) {
 export async function dispatchAssign(formData: FormData) {
   const user = await requireStaff("orders.assign");
   const orderId = Number(formData.get("orderId") || 0);
+  const { assertOrderScope } = await import("../order-scope");
+  if (!assertOrderScope(user, orderId).ok) fail("/admin/dispatch", "That order is outside your store.");
   const mode = String(formData.get("mode") || "manual");
   const result = mode === "auto" ? autoAssignRider(orderId, user.email) : assignRider(orderId, Number(formData.get("riderId") || 0), user.email, "manual");
   if (!result.ok) fail("/admin/dispatch", result.error);

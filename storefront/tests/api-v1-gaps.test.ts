@@ -235,6 +235,7 @@ test("sandbox orders are marked, excluded, and delivered by a test rider", async
   const { sqlite, handleV1 } = await ready;
   const { setSetting } = await import("../src/lib/settings");
   setSetting("accept_orders", "false");
+  setSetting("api_guest_checkout", "true");
   delete process.env.SANDBOX_ORDERS;
   process.env.TEST_PHONE_NUMBERS = "9810000011";
   process.env.TEST_OTP_CODE = "424242";
@@ -286,8 +287,8 @@ test("sandbox orders are marked, excluded, and delivered by a test rider", async
   const riders = sqlite.prepare("SELECT id FROM riders WHERE city_id = ? ORDER BY id LIMIT 2").all(city.id) as { id: number }[];
   assert.equal(riders.length, 2);
   sqlite.prepare("UPDATE riders SET online = 0").run();
-  sqlite.prepare("UPDATE riders SET is_test = 1, online = 1, active = 1, vehicle_type = 'tractor', max_load_kg = 20000, city_id = ?, last_lat = ?, last_lon = ? WHERE id = ?").run(city.id, warehouse.lat + 0.2, warehouse.lon, riders[0].id);
-  sqlite.prepare("UPDATE riders SET is_test = 0, online = 1, active = 1, vehicle_type = 'tractor', max_load_kg = 20000, city_id = ?, last_lat = ?, last_lon = ? WHERE id = ?").run(city.id, warehouse.lat, warehouse.lon, riders[1].id);
+  sqlite.prepare("UPDATE riders SET is_test = 1, online = 1, active = 1, vehicle_type = 'tractor', max_load_kg = 20000, city_id = ?, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(city.id, warehouse.lat + 0.2, warehouse.lon, new Date().toISOString(), riders[0].id);
+  sqlite.prepare("UPDATE riders SET is_test = 0, online = 1, active = 1, vehicle_type = 'tractor', max_load_kg = 20000, city_id = ?, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(city.id, warehouse.lat, warehouse.lon, new Date().toISOString(), riders[1].id);
   const { offerNextRider, assignRider, transitionDelivery, completePod } = await import("../src/lib/delivery");
   const offered = offerNextRider(orderId, "sandbox");
   assert.equal(offered.ok, true, offered.ok ? "" : offered.error);
@@ -336,5 +337,6 @@ test("sandbox orders are marked, excluded, and delivered by a test rider", async
   assert.equal(liveOffer.ok, true, liveOffer.ok ? "" : liveOffer.error);
   if (liveOffer.ok) assert.equal(liveOffer.riderId, riders[1].id);
   setSetting("accept_orders", "false");
+  setSetting("api_guest_checkout", "true");
 });
 });

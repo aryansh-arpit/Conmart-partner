@@ -509,6 +509,7 @@ export const orders = sqliteTable(
     invoiceNumber: text("invoice_number"),
     invoiceIssuedAt: text("invoice_issued_at"),
     deliverySlotId: integer("delivery_slot_id"),
+    publicTokenExpiresAt: text("public_token_expires_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

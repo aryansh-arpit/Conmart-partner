@@ -33,7 +33,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order. When the order is out for delivery, Track shows the 4-digit delivery OTP. Share that OTP with the rider only at the door." },
   { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
-  { test: /pay|paisa|cod|upi|card/i, answer: "For cash on delivery, pay the rider in cash at delivery. The rider records the amount. Online payment shows only when it is switched on." },
+  { test: /pay|paisa|cod|upi|card/i, answer: "Payment is cash on delivery for now." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
   { test: /bulk|contractor|bada order/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];
@@ -102,17 +102,27 @@ function chatReplyLang(question: string, lang?: string): "en" | "hi" | "hinglish
   return "en";
 }
 
+function liveDeliveryTiming(): string {
+  try {
+    const { getSetting } = require("./settings") as typeof import("./settings");
+    return getSetting("delivery_timing") || "Fast delivery";
+  } catch {
+    return "Fast delivery";
+  }
+}
+
 function deliveryTimeReply(cityName: string, lang: "en" | "hi" | "hinglish", etaTiming: string, etaPin: string): string {
   const cityHi = cityName === "Lucknow" ? "लखनऊ" : cityName;
+  const timing = etaTiming || liveDeliveryTiming();
   if (lang === "hi") {
-    const aim = etaTiming && etaPin ? ` ${etaPin} के लिए ${etaTiming.replace(/minutes?/i, "मिनट")}।` : " समय देखने के लिए पिनकोड बताएँ।";
+    const aim = etaPin ? ` ${etaPin} के लिए ${timing.replace(/minutes?/i, "मिनट")}।` : ` समय: ${timing}।`;
     return `हम पूरे ${cityHi} में, सर्विस वाले पिनकोड पर डिलीवरी करते हैं। समय पिनकोड पर निर्भर करता है।${aim}`;
   }
   if (lang === "hinglish") {
-    const aim = etaTiming && etaPin ? ` ${etaPin} ke liye ${etaTiming}.` : " Time dekhne ke liye pincode bataiye.";
+    const aim = etaPin ? ` ${etaPin} ke liye ${timing}.` : ` Time: ${timing}.`;
     return `Hum poore ${cityName} mein, service wale pincode par delivery karte hain. Time pincode par depend karta hai.${aim}`;
   }
-  const aim = etaTiming && etaPin ? ` ${etaTiming} for ${etaPin}.` : " Enter your pincode to see the delivery time.";
+  const aim = etaPin ? ` ${timing} for ${etaPin}.` : ` ${timing}.`;
   return `We deliver across ${cityName}, anywhere, at the pincodes we serve. The time depends on the pincode.${aim}`;
 }
 

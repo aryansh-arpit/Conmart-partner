@@ -50,9 +50,9 @@ const PAGES: Record<string, { title: string; body: string[] }> = {
       "Draft for Arpit Agarwal to review. This is placeholder text, not a finished legal policy.",
       shippingPolicyLead("{city}"),
       "The ETA is an aim, not a guarantee, and can move if the site is hard to reach, the order is very heavy, or the store is outside 7:00 to 21:00.",
-      "A delivery fee is calculated from the city slab, distance and weight. Large orders can qualify for free delivery. The fee is recomputed at checkout.",
+      "A delivery fee is calculated from the city slab, distance and weight. A delivery charge applies to every order. The fee is recomputed at checkout.",
       "Custom fabrication is not part of the pincode delivery aim. Lead time is agreed on the quote.",
-      "Kanpur, Gurgaon, Ayodhya and Gorakhpur stay closed until the city desk enables them. Arpit should confirm the ETA bands and the free-delivery threshold before launch.",
+      "Kanpur, Gurgaon, Ayodhya and Gorakhpur stay closed until the city desk enables them. Arpit should confirm the ETA bands before launch. A delivery charge applies to every order.",
     ],
   },
   about: {

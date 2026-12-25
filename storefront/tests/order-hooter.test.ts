@@ -550,7 +550,7 @@ test("a rider whose orders were cancelled gets the next offer, a live job still 
     sqlite.prepare("UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL").run();
     sqlite.prepare("UPDATE rider_offers SET outcome = 'reassigned', resolved_at = ? WHERE outcome = 'pending'").run(stamp);
     sqlite.prepare("UPDATE riders SET online = 0").run();
-    sqlite.prepare("UPDATE riders SET online = 1, active = 1, last_lat = ?, last_lon = ? WHERE id = ?").run(warehouse.lat, warehouse.lon, rider.id);
+    sqlite.prepare("UPDATE riders SET online = 1, active = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id = ?").run(warehouse.lat, warehouse.lon, new Date().toISOString(), rider.id);
   }
 
   function enableRule() {
@@ -596,7 +596,7 @@ test("a rider whose orders were cancelled gets the next offer, a live job still 
 
   sqlite.prepare("DELETE FROM auto_dispatch_rules").run();
   sqlite.prepare("UPDATE orders SET delivery_rider_id = NULL, delivery_status = '', offer_expires_at = NULL WHERE id IN (?, ?)").run(openId, ruleOpenId);
-  sqlite.prepare("UPDATE riders SET online = 1, active = 1, last_lat = ?, last_lon = ? WHERE id IN (?, ?)").run(warehouse.lat, warehouse.lon, rider.id, other.id);
+  sqlite.prepare("UPDATE riders SET online = 1, active = 1, last_lat = ?, last_lon = ?, last_ping_at = ? WHERE id IN (?, ?)").run(warehouse.lat, warehouse.lon, new Date().toISOString(), rider.id, other.id);
   sqlite.prepare("UPDATE riders SET online = 0 WHERE id = ?").run(loader.id);
   const liveId = place("CM-BUSY-LIVE");
   assert.equal(delivery.assignRider(liveId, rider.id, "test", "manual").ok, true);

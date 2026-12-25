@@ -89,12 +89,12 @@ export function bootstrap(): void {
           enabled: city.enabled,
           minOrderPaise: 49900,
           deliveryBasePaise: 4900,
-          freeDeliveryAbovePaise: 149900,
+          freeDeliveryAbovePaise: null,
           perKmPaise: 1000,
           includedKm: 5,
           perKgPaise: 0,
           surgePercent: 0,
-          deliveryTimeText: "60 minutes",
+          deliveryTimeText: "Fast delivery",
           serviceRadiusKm: 20,
         })
         .run();

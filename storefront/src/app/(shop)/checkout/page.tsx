@@ -21,7 +21,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const pinRaw = addressPin || (shop.pin?.status === "ok" ? shop.pin.code : defaultAddress?.pincode || "");
   const preview = prepareCheckout({ cartId: shop.cartId, pinRaw, couponCode: coupon, customerId: shop.customer?.id, slotId });
   const cityId = preview.ok ? preview.pin.cityId : shop.pin?.status === "ok" ? shop.pin.cityId : 0;
-  const flags = cityId ? paymentFlags(cityId) : { cod: true, online: true };
+  const flags = cityId ? paymentFlags(cityId) : { cod: true, online: false };
   const slots = cityId
     ? (getSqlite().prepare("SELECT id, name, start_time as start, end_time as end, fee_paise as fee FROM delivery_slots WHERE city_id = ? AND enabled = 1 ORDER BY sort_order, id").all(cityId) as { id: number; name: string; start: string; end: string; fee: number }[])
     : [];
@@ -71,7 +71,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         headerPin={shop.pin && shop.pin.status !== "invalid" ? shop.pin.code : ""}
         coupon={coupon}
         slotId={slot}
-        razorpay={razorpayEnabled() && flags.online}
+        razorpay={flags.online}
         khata={khata}
         cod={flags.cod}
         ordersOpen={ordersAccepted()}

@@ -6,6 +6,8 @@ import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { ensureAdditive } from "../additive-migrate";
 import { rewriteDeliveryRadiusCopy } from "../delivery-copy-migrate";
+import { migrateTimingCopy } from "../timing-copy-migrate";
+import { clearFreeDeliveryThresholds } from "../free-delivery-migrate";
 import { ensurePhase2 } from "../phase2-migrate";
 import * as schema from "./schema";
 
@@ -84,6 +86,10 @@ export function getDb(): DB {
     console.error("pod security migrate", error instanceof Error ? error.message : "error");
   }
   rewriteDeliveryRadiusCopy(sqlite);
+  migrateTimingCopy(sqlite);
+  clearFreeDeliveryThresholds(sqlite);
+  shipGuestCheckoutDefault(sqlite);
+  rewriteShippingFreeDeliveryCopy(sqlite);
   wrapCatalogWrites(sqlite);
   globalForDb.conmartSqlite = sqlite;
   globalForDb.conmartDb = db;
@@ -103,6 +109,26 @@ export function getDb(): DB {
 function tableExists(sqlite: Database.Database, table: string): boolean {
   const row = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { name: string } | undefined;
   return Boolean(row);
+}
+
+/** One-time: this release ships api_guest_checkout on. Later admin changes are kept. */
+function shipGuestCheckoutDefault(sqlite: Database.Database): void {
+  if (!tableExists(sqlite, "settings")) return;
+  const marker = sqlite.prepare("SELECT value FROM settings WHERE key = ?").get("api_guest_checkout_default_true_v1") as { value: string } | undefined;
+  if (marker?.value === "done") return;
+  sqlite.prepare("INSERT INTO settings (key, value) VALUES ('api_guest_checkout', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'").run();
+  sqlite.prepare("INSERT INTO settings (key, value) VALUES ('api_guest_checkout_default_true_v1', 'done') ON CONFLICT(key) DO UPDATE SET value = 'done'").run();
+}
+
+/** Replace only the shipping free-delivery sentences if that CMS page is stored. */
+function rewriteShippingFreeDeliveryCopy(sqlite: Database.Database): void {
+  if (!tableExists(sqlite, "cms_pages")) return;
+  const row = sqlite.prepare("SELECT body FROM cms_pages WHERE slug = 'shipping'").get() as { body: string } | undefined;
+  if (!row?.body) return;
+  const next = row.body
+    .replace(/Large orders can qualify for free delivery\./g, "A delivery charge applies to every order.")
+    .replace(/Arpit should confirm the ETA bands and the free-delivery threshold before launch\./g, "Arpit should confirm the ETA bands before launch. A delivery charge applies to every order.");
+  if (next !== row.body) sqlite.prepare("UPDATE cms_pages SET body = ? WHERE slug = 'shipping'").run(next);
 }
 
 export function dbOpened(): boolean {

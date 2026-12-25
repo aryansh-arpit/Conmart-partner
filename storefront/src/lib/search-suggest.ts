@@ -4,6 +4,7 @@ import { getSqlite } from "./db";
 import { getSearchIndexPayload } from "./search-index";
 import { querySearchIndex } from "./search-index-query";
 import { listCustomSynonymGroups } from "./search-synonym-store";
+import { consistentComparePaise } from "./mrp-display";
 import {
   allowsPrefixMatch,
   expandSearchTerms as expandBuiltinSearchTerms,
@@ -31,6 +32,10 @@ export type SuggestProduct = {
   qty?: number;
   sellable?: number;
   reserved?: number;
+  variantId?: number;
+  shadeRequired?: boolean;
+  optionCount?: number;
+  listing?: string;
 };
 
 export type SearchPlanWithCustom = SearchPlan;
@@ -185,12 +190,16 @@ export function suggestCatalog(
       brand: product.brand,
       image: product.image,
       pricePaise: product.pricePaise,
-      comparePaise: product.mrpPaise,
+      comparePaise: consistentComparePaise(product.pricePaise, product.mrpPaise),
       categoryName: product.categoryName,
       inStock: product.inStock,
       qty: product.qty,
       sellable: product.qty,
       reserved: product.reserved || 0,
+      variantId: product.variantId,
+      shadeRequired: product.shadeRequired,
+      optionCount: product.optionCount,
+      listing: product.listing,
     })),
     total: found.total,
     expandedTerms: found.plan.terms.map((term) => term.text),

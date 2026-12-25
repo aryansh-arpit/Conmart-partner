@@ -216,12 +216,24 @@ test("alerts auto-resolve when the order moves past the stage", async () => {
   const sqlite = db.getSqlite();
   const t0 = new Date("2026-12-25T14:00:00.000Z");
   const orderId = insertOrder(sqlite, { number: "CMSLA9", status: "placed", createdAt: isoMinutesAgo(8, t0.getTime()) });
-  await engine.runSlaTick({ now: t0, holder: "test-resolve" });
+  const opened = await engine.runSlaTick({ now: t0, holder: "test-resolve" });
+  assert.equal(opened.ran, true);
+  assert.equal(opened.skippedLock, false);
   assert.deepEqual(openKinds(sqlite, orderId), ["sla_not_accepted"]);
   sqlite.prepare(`UPDATE orders SET status = 'confirmed', updated_at = ? WHERE id = ?`).run(t0.toISOString(), orderId);
   sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'confirmed', '', 'desk', ?)`).run(orderId, t0.toISOString());
   await engine.runSlaTick({ now: new Date(t0.getTime() + 60_000), holder: "test-resolve" });
   assert.equal(openKinds(sqlite, orderId).includes("sla_not_accepted"), false);
+});
+
+test("releasing the scheduler lock lets the next worker run immediately", async () => {
+  const { engine } = await ready;
+  const holderA = "lock-a";
+  const holderB = "lock-b";
+  assert.equal(engine.acquireSlaLock(holderA), true);
+  engine.releaseSlaLock(holderA);
+  assert.equal(engine.acquireSlaLock(holderB), true);
+  engine.releaseSlaLock(holderB);
 });
 
 test("single-runner guard skips a second worker", async () => {

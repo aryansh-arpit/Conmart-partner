@@ -449,15 +449,16 @@ export function acquireSlaLock(holder: string, now = new Date(), leaseMs = 90_00
   ensureSlaDefaults();
   const until = new Date(now.getTime() + leaseMs).toISOString();
   const result = getSqlite()
-    .prepare(`UPDATE sla_scheduler_lock SET holder = ?, locked_until = ? WHERE id = 1 AND (locked_until = '' OR locked_until < ? OR holder = ?)`)
+    .prepare(`UPDATE sla_scheduler_lock SET holder = ?, locked_until = ? WHERE id = 1 AND (locked_until = '' OR locked_until <= ? OR holder = ?)`)
     .run(holder, until, now.toISOString(), holder);
   return result.changes === 1;
 }
 
 export function releaseSlaLock(holder: string, now = new Date()): void {
+  void now;
   getSqlite()
-    .prepare(`UPDATE sla_scheduler_lock SET locked_until = ? WHERE id = 1 AND holder = ?`)
-    .run(now.toISOString(), holder);
+    .prepare(`UPDATE sla_scheduler_lock SET holder = '', locked_until = '' WHERE id = 1 AND holder = ?`)
+    .run(holder);
 }
 
 export async function runSlaTick(clock: Clock = {}): Promise<SlaTickResult> {

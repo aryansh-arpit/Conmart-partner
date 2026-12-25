@@ -1176,6 +1176,8 @@ export function loadInvoice(orderId: number) {
       `SELECT o.id, o.number, o.invoice_number as invoiceNumber, o.invoice_issued_at as issuedAt, o.guest_name as guestName, o.guest_phone as guestPhone,
               o.gstin, o.address_line as addressLine, o.area, o.landmark, o.pincode, o.subtotal_paise as subtotalPaise, o.discount_paise as discountPaise,
               o.delivery_paise as deliveryPaise, o.total_paise as totalPaise, COALESCE(o.wallet_paid_paise, 0) as walletPaidPaise, o.created_at as createdAt, o.is_test as isTest, o.payment_method as paymentMethod,
+              COALESCE(o.delivery_fee_waived_paise, 0) as deliveryFeeWaivedPaise, COALESCE(o.delivery_fee_waiver_reason, '') as deliveryFeeWaiverReason,
+              o.delivery_fee_waived_at as deliveryFeeWaivedAt, COALESCE(o.delivery_fee_original_paise, o.delivery_paise) as deliveryFeeOriginalPaise,
               c.name as cityName, c.state_code as stateCode, o.store_id as storeId
        FROM orders o JOIN cities c ON c.id = o.city_id WHERE o.id = ?`,
     )
@@ -1200,6 +1202,10 @@ export function loadInvoice(orderId: number) {
         createdAt: string;
         isTest: number;
         paymentMethod: string;
+        deliveryFeeWaivedPaise: number;
+        deliveryFeeWaiverReason: string;
+        deliveryFeeWaivedAt: string | null;
+        deliveryFeeOriginalPaise: number;
         cityName: string;
         stateCode: string | null;
         storeId: number | null;
@@ -1225,7 +1231,7 @@ export function loadInvoice(orderId: number) {
       name: item.shadeCode ? `${item.name} · Shade: ${item.shadeCode} ${item.shadeName}` : item.name,
     })),
     discountPaise: order.discountPaise,
-    deliveryPaise: order.deliveryPaise,
+    deliveryPaise: Math.max(0, (order.deliveryFeeOriginalPaise || order.deliveryPaise) - (order.deliveryFeeWaivedPaise || 0)),
     deliveryGstBps: Number(settings.delivery_gst_bps || 1800) || 0,
     intraState,
   });
@@ -1321,6 +1327,9 @@ export function invoicePdfLines(loaded: NonNullable<ReturnType<typeof loadInvoic
   lines.push("", `Taxable ${(invoice.taxablePaise / 100).toFixed(2)}`);
   lines.push(`CGST ${(invoice.cgstPaise / 100).toFixed(2)}  SGST ${(invoice.sgstPaise / 100).toFixed(2)}  IGST ${(invoice.igstPaise / 100).toFixed(2)}`);
   lines.push(`Grand total ${(invoice.grandPaise / 100).toFixed(2)}`);
+  if ("deliveryFeeWaivedPaise" in order && order.deliveryFeeWaivedPaise) {
+    lines.push(`Delivery fee waived${order.deliveryFeeWaiverReason === "late" ? " because the order is late" : ""}: original ${((order.deliveryFeeOriginalPaise || 0) / 100).toFixed(2)}, billed 0.00`);
+  }
   if (order.walletPaidPaise) lines.push(`Paid from Conmart Wallet ₹${(order.walletPaidPaise / 100).toFixed(order.walletPaidPaise % 100 === 0 ? 0 : 2)}`);
   lines.push(invoice.words);
   return lines;

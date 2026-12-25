@@ -36,6 +36,9 @@ export type LiveOrderCard = {
   etaText: string;
   itemCount: number;
   totalPaise: number;
+  deliveryFeeWaivedPaise: number;
+  deliveryFeeWaiverReason: string | null;
+  deliveryFeeWaivedAt: string | null;
   itemsSummary: string;
   firstItemName: string;
   firstItemImage: string | null;
@@ -87,6 +90,12 @@ export type CustomerTrackDetail = {
   canCancel: boolean;
   onHold: boolean;
   holdReason: string;
+  deliveryPaise: number;
+  deliveryFeeOriginalPaise: number;
+  deliveryFeeWaivedPaise: number;
+  deliveryFeeWaiverReason: string | null;
+  deliveryFeeWaivedAt: string | null;
+  duePaise: number;
 };
 
 type OrderRow = {
@@ -112,6 +121,7 @@ type OrderRow = {
   createdAt: string;
   updatedAt: string;
   confirmedAt: string | null;
+  promisedEtaAt: string | null;
 };
 
 type EventRow = { status: string; at: string };
@@ -123,7 +133,8 @@ const ORDER_SQL = `SELECT o.id, o.number, o.status, COALESCE(o.delivery_status, 
        o.payment_method as paymentMethod, o.total_paise as totalPaise, COALESCE(o.wallet_paid_paise, 0) as walletPaidPaise, o.address_line as addressLine, COALESCE(o.area, '') as area,
        COALESCE(o.landmark, '') as landmark, o.pincode, o.city_id as cityId, COALESCE(ci.name, '') as cityName,
        o.eta_minutes as etaMinutes, o.delivery_rider_id as riderId, o.created_at as createdAt, o.updated_at as updatedAt,
-       (SELECT e.created_at FROM order_events e WHERE e.order_id = o.id AND e.status = 'confirmed' ORDER BY e.id LIMIT 1) as confirmedAt
+       (SELECT e.created_at FROM order_events e WHERE e.order_id = o.id AND e.status = 'confirmed' ORDER BY e.id LIMIT 1) as confirmedAt,
+       o.promised_eta_at as promisedEtaAt
   FROM orders o
   LEFT JOIN customers c ON c.id = o.customer_id
   LEFT JOIN cities ci ON ci.id = o.city_id`;
@@ -245,16 +256,20 @@ export function pincodeEtaMinutes(pincode: string, cityId: number): number | nul
 }
 
 export function computeEtaState(
-  order: { status: string; deliveryStatus: string; createdAt: string; confirmedAt?: string | null; pincode: string; cityId: number },
+  order: { status: string; deliveryStatus: string; createdAt: string; confirmedAt?: string | null; pincode: string; cityId: number; promisedEtaAt?: string | null },
   now = Date.now(),
 ): { etaMinutes: number | null; etaState: EtaState; dueAt: number | null } {
   if (!isActiveCustomerOrder(order.status, order.deliveryStatus)) return { etaMinutes: null, etaState: "none", dueAt: null };
-  const minutes = pincodeEtaMinutes(order.pincode, order.cityId);
-  if (!minutes) return { etaMinutes: null, etaState: "none", dueAt: null };
-  const startIso = (order.confirmedAt || "").trim() || order.createdAt;
-  const start = Date.parse(startIso);
-  if (!Number.isFinite(start)) return { etaMinutes: null, etaState: "none", dueAt: null };
-  const dueAt = start + minutes * 60_000;
+  const promised = (order.promisedEtaAt || "").trim();
+  let dueAt = promised ? Date.parse(promised) : NaN;
+  if (!Number.isFinite(dueAt)) {
+    const minutes = pincodeEtaMinutes(order.pincode, order.cityId);
+    if (!minutes) return { etaMinutes: null, etaState: "none", dueAt: null };
+    const startIso = (order.confirmedAt || "").trim() || order.createdAt;
+    const start = Date.parse(startIso);
+    if (!Number.isFinite(start)) return { etaMinutes: null, etaState: "none", dueAt: null };
+    dueAt = start + minutes * 60_000;
+  }
   const remaining = Math.max(0, Math.ceil((dueAt - now) / 60_000));
   if (remaining <= 0) return { etaMinutes: null, etaState: "overdue", dueAt };
   return { etaMinutes: remaining, etaState: "on_time", dueAt };
@@ -321,6 +336,15 @@ export function toLiveOrderCard(order: OrderRow, lang: UiLang = "en"): LiveOrder
     etaText: eta.etaText,
     itemCount,
     totalPaise: order.totalPaise,
+    ...(() => {
+      try {
+        const { waiverApiFields } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+        const fresh = getSqlite().prepare("SELECT total_paise as totalPaise FROM orders WHERE id = ?").get(order.id) as { totalPaise: number } | undefined;
+        return { totalPaise: fresh?.totalPaise ?? order.totalPaise, ...waiverApiFields(order.id) };
+      } catch {
+        return { deliveryFeeWaivedPaise: 0, deliveryFeeWaiverReason: null, deliveryFeeWaivedAt: null };
+      }
+    })(),
     itemsSummary: card.itemsSummary,
     firstItemName: first ? shortProductName(first.name) : "",
     firstItemImage: first?.imageUrl || null,
@@ -387,6 +411,17 @@ export function customerTrackDetail(
 ): CustomerTrackDetail {
   const lang = opts.lang || "en";
   const guest = Boolean(opts.guest);
+  try {
+    const { maybeEvaluateLateFee } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    maybeEvaluateLateFee(order.id);
+    const fresh = getSqlite().prepare("SELECT total_paise as totalPaise, COALESCE(wallet_paid_paise, 0) as walletPaidPaise FROM orders WHERE id = ?").get(order.id) as { totalPaise: number; walletPaidPaise: number } | undefined;
+    if (fresh) {
+      order.totalPaise = fresh.totalPaise;
+      order.walletPaidPaise = fresh.walletPaidPaise;
+    }
+  } catch {
+    /* waiver is best-effort on read; the minute scheduler still applies it */
+  }
   const card = loadOrderCard(order.id, { absoluteImages: true });
   const eta = etaFor(order, lang);
   const events = loadOrderEvents(order.id);
@@ -420,7 +455,31 @@ export function customerTrackDetail(
     canCancel: customerCanCancelSafe(order.id),
     onHold: order.status === "on_hold",
     holdReason: holdReasonFor(order.id),
+    ...waiverFields(order.id, order.totalPaise, order.walletPaidPaise, order.paymentMethod),
   };
+}
+
+function waiverFields(orderId: number, totalPaise: number, walletPaidPaise: number, paymentMethod: string) {
+  let deliveryPaise = 0;
+  let deliveryFeeOriginalPaise = 0;
+  let deliveryFeeWaivedPaise = 0;
+  let deliveryFeeWaiverReason: string | null = null;
+  let deliveryFeeWaivedAt: string | null = null;
+  try {
+    const row = getSqlite().prepare("SELECT delivery_paise as deliveryPaise FROM orders WHERE id = ?").get(orderId) as { deliveryPaise: number } | undefined;
+    deliveryPaise = row?.deliveryPaise || 0;
+    const { waiverView } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    const view = waiverView(orderId);
+    deliveryFeeOriginalPaise = view.deliveryFeeOriginalPaise || deliveryPaise;
+    deliveryFeeWaivedPaise = view.deliveryFeeWaivedPaise;
+    deliveryFeeWaiverReason = view.deliveryFeeWaiverReason;
+    deliveryFeeWaivedAt = view.deliveryFeeWaivedAt;
+    deliveryPaise = view.billedDeliveryPaise;
+  } catch {
+    deliveryFeeOriginalPaise = deliveryPaise;
+  }
+  const duePaise = paymentMethod === "cod" ? Math.max(0, totalPaise - (walletPaidPaise || 0)) : 0;
+  return { deliveryPaise, deliveryFeeOriginalPaise, deliveryFeeWaivedPaise, deliveryFeeWaiverReason, deliveryFeeWaivedAt, duePaise };
 }
 
 function customerCanCancelSafe(orderId: number): boolean {
@@ -484,12 +543,21 @@ export function chatOrderStatusReply(customerId: number, lang: UiLang = "en"): {
   const first = active[0];
   const eta = first.etaText ? ` ${first.etaText}.` : "";
   const late = first.etaState === "overdue" ? (lang === "hi" ? " डिलीवरी में देरी है।" : lang === "hinglish" ? " Delivery late hai." : " The delivery is running late.") : "";
+  let waived = "";
+  if (first.etaState === "overdue") {
+    try {
+      const { lateWaiverChatNote } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+      waived = lateWaiverChatNote(first.id, lang);
+    } catch {
+      waived = "";
+    }
+  }
   const more = active.length > 1 ? (lang === "hi" ? ` और ${active.length - 1} लाइव ऑर्डर हैं।` : lang === "hinglish" ? ` Aur ${active.length - 1} live order hain.` : ` ${active.length - 1} more live order${active.length === 2 ? "" : "s"}.`) : "";
   const reply =
     lang === "hi"
-      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${late}${more} ${tap}`
+      ? `ऑर्डर ${first.number} अभी ${first.statusLabel} है।${eta}${late}${waived}${more} ${tap}`
       : lang === "hinglish"
-        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${late}${more} ${tap}`
-        : `Order ${first.number} is ${first.statusLabel}.${eta}${late}${more} ${tap}`;
+        ? `Order ${first.number} abhi ${first.statusLabel} hai.${eta}${late}${waived}${more} ${tap}`
+        : `Order ${first.number} is ${first.statusLabel}.${eta}${late}${waived}${more} ${tap}`;
   return { reply, href: active.length === 1 ? first.trackPath : "/track" };
 }

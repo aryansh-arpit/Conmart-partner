@@ -55,6 +55,8 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   in_app_notifications: "true",
   vehicle_max_length_cm: "",
   wallet_enabled: "true",
+  late_fee_waiver_enabled: "true",
+  late_fee_waiver_grace_min: "0",
 };
 
 export function allSettings(): Record<string, string> {

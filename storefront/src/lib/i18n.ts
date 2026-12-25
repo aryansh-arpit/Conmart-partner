@@ -130,6 +130,8 @@ const en: Record<string, string> = {
   wallet_applied: "Wallet",
   amount_due: "Amount due",
   refund_wallet: "{amount} added to your Conmart Wallet",
+  delivery_fee: "Delivery fee",
+  delivery_fee_waived_late: "Delivery fee waived because your order is late. Sorry!",
   empty_orders: "No orders on this number yet.",
   footer_line: "Genuine brands · GST invoice · Site delivery",
   delivery_note: "Delivery across Lucknow, anywhere, at the pincodes we serve. Other cities stay off until we open them.",
@@ -275,6 +277,8 @@ const hi: Record<string, string> = {
   wallet_applied: "वॉलेट",
   amount_due: "देय राशि",
   refund_wallet: "{amount} आपके कॉनमार्ट वॉलेट में जोड़ दिए गए",
+  delivery_fee: "डिलीवरी शुल्क",
+  delivery_fee_waived_late: "आपका ऑर्डर देर से है, इसलिए डिलीवरी शुल्क माफ कर दिया गया है। माफ़ कीजिए!",
   empty_orders: "इस नंबर पर अभी कोई ऑर्डर नहीं।",
   footer_line: "असली ब्रांड · GST बिल · साइट डिलीवरी",
   delivery_note: "पूरे लखनऊ में, सर्विस वाले पिनकोड पर डिलीवरी। बाकी शहर तब तक बंद जब तक हम खोलें।",
@@ -370,6 +374,8 @@ const hinglish: Record<string, string> = {
   wallet_applied: "Wallet",
   amount_due: "Amount due",
   refund_wallet: "{amount} aapke Conmart Wallet mein add ho gaye",
+  delivery_fee: "Delivery fee",
+  delivery_fee_waived_late: "Aapka order late hai, isliye delivery fee waive kar di gayi hai. Sorry!",
 };
 
 const DICT: Record<UiLang, Record<string, string>> = { en, hi, hinglish: { ...en, ...hinglish } };

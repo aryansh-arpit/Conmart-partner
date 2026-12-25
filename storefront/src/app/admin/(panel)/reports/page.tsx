@@ -29,6 +29,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Delivered</span><span className="font-extrabold">{formatInr(finance.deliveredPaise)}</span></p>
         <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">COD collected / deposited / pending</span><span className="font-extrabold">{formatInr(finance.codCollectedPaise)} / {formatInr(finance.codDepositedPaise)} / {formatInr(finance.codPendingPaise)}</span></p>
         <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Mismatches / refunds</span><span className="font-extrabold">{finance.mismatchCount} / {formatInr(finance.refundPaise)}</span></p>
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Delivery fees waived</span><span className="font-extrabold">{formatInr(finance.waivedPaise)} · {finance.waivedCount} orders</span></p>
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Original delivery fees</span><span className="font-extrabold">{formatInr(finance.originalDeliveryPaise)}</span></p>
       </div>
       <form className="grid gap-2 md:grid-cols-6">
         <input type="date" name="from" defaultValue={from} className="h-11 rounded-lg border border-line px-2" />

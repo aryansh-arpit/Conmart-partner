@@ -76,6 +76,14 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "unloading_note", "ALTER TABLE orders ADD COLUMN unloading_note text NOT NULL DEFAULT ''"],
   ["partner_payouts", "idempotency_key", "ALTER TABLE partner_payouts ADD COLUMN idempotency_key text"],
   ["orders", "wallet_paid_paise", "ALTER TABLE orders ADD COLUMN wallet_paid_paise integer NOT NULL DEFAULT 0"],
+  ["orders", "promised_eta_at", "ALTER TABLE orders ADD COLUMN promised_eta_at text"],
+  ["orders", "delivery_fee_waived_paise", "ALTER TABLE orders ADD COLUMN delivery_fee_waived_paise integer NOT NULL DEFAULT 0"],
+  ["orders", "delivery_fee_waiver_reason", "ALTER TABLE orders ADD COLUMN delivery_fee_waiver_reason text NOT NULL DEFAULT ''"],
+  ["orders", "delivery_fee_waived_at", "ALTER TABLE orders ADD COLUMN delivery_fee_waived_at text"],
+  ["orders", "delivery_fee_original_paise", "ALTER TABLE orders ADD COLUMN delivery_fee_original_paise integer"],
+  ["orders", "delivery_fee_waiver_wallet_paise", "ALTER TABLE orders ADD COLUMN delivery_fee_waiver_wallet_paise integer NOT NULL DEFAULT 0"],
+  ["orders", "delivery_fee_waiver_wallet_paid_reduced_paise", "ALTER TABLE orders ADD COLUMN delivery_fee_waiver_wallet_paid_reduced_paise integer NOT NULL DEFAULT 0"],
+  ["orders", "delivery_fee_waiver_reversed_at", "ALTER TABLE orders ADD COLUMN delivery_fee_waiver_reversed_at text"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";
@@ -434,6 +442,25 @@ export function ensureAdditive(sqlite: Database.Database): void {
     }
     if (tableExists(sqlite, "settings")) {
       sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('wallet_enabled', 'true')").run();
+      sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('late_fee_waiver_enabled', 'true')").run();
+      sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('late_fee_waiver_grace_min', '0')").run();
+    }
+    if (tableExists(sqlite, "orders")) {
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS delivery_fee_adjustments (
+        id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+        order_id integer NOT NULL,
+        kind text NOT NULL,
+        amount_paise integer NOT NULL,
+        reason text NOT NULL,
+        note text NOT NULL DEFAULT '',
+        staff_id integer,
+        wallet_credited_paise integer NOT NULL DEFAULT 0,
+        wallet_paid_reduced_paise integer NOT NULL DEFAULT 0,
+        previous_total_paise integer NOT NULL DEFAULT 0,
+        next_total_paise integer NOT NULL DEFAULT 0,
+        created_at text NOT NULL
+      )`);
+      sqlite.exec("CREATE INDEX IF NOT EXISTS delivery_fee_adjustments_order ON delivery_fee_adjustments (order_id, id)");
     }
     if (tableExists(sqlite, "customer_addresses") && columnNames(sqlite, "customer_addresses").has("updated_at")) {
       sqlite.exec("UPDATE customer_addresses SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = ''");

@@ -28,6 +28,8 @@ export function storeConfig() {
     phone: getSetting("phone"),
     deliveryTiming: getSetting("delivery_timing"),
     walletEnabled: getSetting("wallet_enabled") !== "false",
+    lateFeeWaiverEnabled: getSetting("late_fee_waiver_enabled") !== "false",
+    lateFeeWaiverGraceMin: Math.max(0, Number(getSetting("late_fee_waiver_grace_min") || 0) || 0),
     ...(awaitOpsConfig()),
   };
 }

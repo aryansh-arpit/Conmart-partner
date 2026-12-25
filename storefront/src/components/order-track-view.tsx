@@ -137,6 +137,22 @@ export function OrderTrackView({
           <span>{t(lang, "payment")}</span>
           <span className="font-semibold">{detail.paymentLabel}</span>
         </li>
+        <li className="border-t border-line pt-2">
+          <div className="flex justify-between gap-3 text-sm" data-testid="track-delivery-fee">
+            <span>{t(lang, "delivery_fee")}</span>
+            {detail.deliveryFeeWaivedPaise > 0 ? (
+              <span className="font-semibold">
+                <s className="mr-2 text-steel">{formatInr(detail.deliveryFeeOriginalPaise)}</s>
+                {formatInr(0)}
+              </span>
+            ) : (
+              <span className="font-semibold">{formatInr(detail.deliveryFeeOriginalPaise || detail.deliveryPaise)}</span>
+            )}
+          </div>
+          {detail.deliveryFeeWaivedPaise > 0 && detail.deliveryFeeWaiverReason === "late" ? (
+            <p className="mt-1 text-sm font-medium text-ok">{t(lang, "delivery_fee_waived_late")}</p>
+          ) : null}
+        </li>
         <li className="flex justify-between gap-3 text-sm">
           <span>{t(lang, "bill_total")}</span>
           <span className="font-semibold">{formatInr(detail.totalPaise)}</span>

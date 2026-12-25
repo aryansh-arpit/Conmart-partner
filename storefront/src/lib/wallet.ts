@@ -2,7 +2,7 @@ import { getSqlite, nowIso } from "./db";
 import { getSetting } from "./settings";
 import type { LangMessages } from "./api-errors";
 
-export const WALLET_REASONS = ["refund", "order_payment", "admin_adjust", "reversal"] as const;
+export const WALLET_REASONS = ["refund", "order_payment", "admin_adjust", "reversal", "late_delivery_fee_refund"] as const;
 export type WalletReason = (typeof WALLET_REASONS)[number];
 export type WalletType = "credit" | "debit";
 

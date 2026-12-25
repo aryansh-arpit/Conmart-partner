@@ -27,6 +27,8 @@ export function RiderAssignedJobs({ jobs }: { jobs: RiderJob[] }) {
           <p className="text-sm">Drop {job.customerName}: {job.dropAddress}</p>
           <a className="text-sm font-semibold text-navy" href={`tel:${job.phone}`}>{job.phone}</a>
           <ul className="text-sm">{job.items.map((item) => <li key={item.name}>{item.qty} × {item.name}</li>)}</ul>
+          {job.paymentMethod === "cod" ? <p className="text-sm font-semibold" data-testid="rider-collect-due">Collect ₹{(job.collectDuePaise / 100).toFixed(0)}</p> : null}
+          {job.deliveryFeeNote ? <p className="text-sm font-medium text-ok" data-testid="rider-fee-waived">{job.deliveryFeeNote}</p> : null}
           {job.cancelled ? null : job.deliveryStatus === "ASSIGNED" && job.offerExpiresAt ? (
             <p className="text-sm font-semibold">Offer expires {job.offerExpiresAt}</p>
           ) : null}

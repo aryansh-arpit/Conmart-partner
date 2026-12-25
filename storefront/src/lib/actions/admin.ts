@@ -857,6 +857,8 @@ export async function saveSettings(formData: FormData) {
   setSetting("sms_notifications", "false");
   setSetting("vehicle_max_length_cm", String(formData.get("vehicle_max_length_cm") || "").slice(0, 400));
   setSetting("wallet_enabled", formData.get("wallet_enabled") === "on" ? "true" : "false");
+  setSetting("late_fee_waiver_enabled", formData.get("late_fee_waiver_enabled") === "on" ? "true" : "false");
+  setSetting("late_fee_waiver_grace_min", String(Math.max(0, Math.floor(Number(formData.get("late_fee_waiver_grace_min") || 0) || 0))));
   audit(user.id, "settings.save", "settings", "store", getSettingSafe());
   go("/admin/settings", "Settings saved");
 }

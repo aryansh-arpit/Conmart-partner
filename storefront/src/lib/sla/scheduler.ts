@@ -1,4 +1,4 @@
-import { runSlaTick } from "./engine";
+import { releaseSlaLock, runSlaTick } from "./engine";
 
 const SLA_MS = 60_000;
 
@@ -33,7 +33,7 @@ export function startSlaAlertTimer(options?: { force?: boolean; intervalMs?: num
   const tick = () => {
     if (state.running) return;
     state.running = true;
-    void runSlaTick({ holder: `pid-${process.pid}` })
+    void runSlaTick({ holder: slaSchedulerHolder() })
       .catch((error) => {
         console.error("sla sweep", error instanceof Error ? error.message : "error");
       })
@@ -59,4 +59,27 @@ export function stopSlaAlertTimer(): void {
   clearInterval(state.timer);
   state.timer = null;
   state.running = false;
+}
+
+export function slaSchedulerHolder(): string {
+  return `pid-${process.pid}`;
+}
+
+let shutdownHooked = false;
+
+/** Clear the SLA timer and release the DB lock so systemd can stop the process promptly. */
+export function installSlaShutdownHooks(): void {
+  if (shutdownHooked) return;
+  shutdownHooked = true;
+  const stop = () => {
+    stopSlaAlertTimer();
+    try {
+      releaseSlaLock(slaSchedulerHolder());
+    } catch (error) {
+      console.error("sla shutdown", error instanceof Error ? error.message : "error");
+    }
+    process.exit(0);
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
 }

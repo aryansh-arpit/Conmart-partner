@@ -7,8 +7,9 @@ export async function register() {
   startOfferSweepTimer();
   const { startLateFeeWaiverTimer } = await import("./lib/late-fee-sweep");
   startLateFeeWaiverTimer();
-  const { startSlaAlertTimer } = await import("./lib/sla/scheduler");
+  const { startSlaAlertTimer, installSlaShutdownHooks } = await import("./lib/sla/scheduler");
   startSlaAlertTimer();
+  installSlaShutdownHooks();
   const { runRetentionJob } = await import("./lib/retention");
   runRetentionJob();
 }

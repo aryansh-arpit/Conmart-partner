@@ -106,10 +106,9 @@ export default async function PackDetailPage({
             <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="mt-1 block min-h-14 w-full text-lg" />
           </label>
           {shorts.length ? (
-            <label className="flex min-h-14 items-center gap-3 rounded-2xl border-2 border-[#9d2c1a] bg-[#fff1ee] px-3 text-lg font-bold">
-              <input type="checkbox" name="shortAck" value="1" className="h-7 w-7" />
-              {shorts.length} item kam hai. Supervisor ko bata diya, aise hi pack karo.
-            </label>
+            <p className="rounded-2xl border-2 border-[#9d2c1a] bg-[#fff1ee] px-3 py-3 text-lg font-bold">
+              {shorts.length} item kam hai. Order hold par hai. Short pack nahi hoga.
+            </p>
           ) : null}
           <p className="text-lg">
             {f.order.paymentMethod.toUpperCase()} · order total {formatInr(f.order.totalPaise)}

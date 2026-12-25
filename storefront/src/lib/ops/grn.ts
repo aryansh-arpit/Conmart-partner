@@ -15,6 +15,9 @@ import { OpsError } from "./errors";
 import { accessDecision, type OpsRole } from "./roles";
 import { warehouseLink } from "./reservations";
 import { postMovementBatch, type MovementInput } from "./stock";
+import { getSetting } from "../settings";
+import { poReceiptRoom } from "./procurement";
+import { receiveToQuarantine } from "./quarantine";
 
 export type Actor = {
   staffId: number;
@@ -40,6 +43,19 @@ function parseQty(value: number): number | null {
   return value;
 }
 
+function existingQtyOnGrn(grnId: number, variantId: number): number {
+  const row = getSqlite()
+    .prepare(`SELECT COALESCE(SUM(qty_received + qty_damaged), 0) as qty FROM ops_grn_lines WHERE grn_id = ? AND variant_id = ?`)
+    .get(grnId, variantId) as { qty: number };
+  return row.qty;
+}
+
+function assertPoReceipt(poId: number, variantId: number, extra: number): void {
+  const room = poReceiptRoom(poId, variantId);
+  if (!room) throw new OpsError("GRN_SKU_NOT_ON_PO");
+  if (room.received + extra > room.ordered) throw new OpsError("GRN_OVER_RECEIPT");
+}
+
 export function createGrn(actor: Actor, input: { supplierId: number; poId: number | null }): Ok<{ id: number }> | Fail {
   const denied = deny(actor, "receive");
   if (denied) return { ok: false, error: denied };
@@ -53,6 +69,8 @@ export function createGrn(actor: Actor, input: { supplierId: number; poId: numbe
     if (po.supplierId !== supplier.id) return { ok: false, error: "supplier" };
     if (po.status !== "open" && po.status !== "partial") return { ok: false, error: "status" };
     poId = po.id;
+  } else if (getSetting("grn_without_po") !== "true") {
+    return { ok: false, error: "GRN_PO_REQUIRED" };
   }
   const createdAt = nowIso();
   const inserted = db
@@ -71,7 +89,7 @@ export function createGrn(actor: Actor, input: { supplierId: number; poId: numbe
   const id = Number(inserted.lastInsertRowid);
   const number = `GRN-${id}`;
   db.update(opsGrns).set({ number }).where(eq(opsGrns.id, id)).run();
-  opsAudit(actor.staffId, actor.warehouseId, "grn.create", "grn", String(id), number);
+  opsAudit(actor.staffId, actor.warehouseId, "grn.create", "grn", String(id), poId ? number : `${number} without PO`);
   return { ok: true, id };
 }
 
@@ -100,7 +118,12 @@ export function addGrnLine(
       .from(opsPurchaseOrderLines)
       .where(and(eq(opsPurchaseOrderLines.poId, grn.poId), eq(opsPurchaseOrderLines.variantId, variant.id)))
       .get();
-    poLineId = poLine?.id ?? null;
+    if (!poLine) return { ok: false, error: "GRN_SKU_NOT_ON_PO" };
+    poLineId = poLine.id;
+    const incoming = qtyReceived + qtyDamaged;
+    const room = poReceiptRoom(grn.poId, variant.id);
+    const alreadyOnThisGrn = existingQtyOnGrn(grn.id, variant.id);
+    if (!room || room.received + alreadyOnThisGrn + incoming > room.ordered) return { ok: false, error: "GRN_OVER_RECEIPT" };
   }
   const existing = db
     .select()
@@ -177,11 +200,19 @@ export function approveGrn(actor: Actor, input: { grnId: number; locationId: num
       const grn = db.select().from(opsGrns).where(eq(opsGrns.id, input.grnId)).get();
       if (!grn || grn.warehouseId !== actor.warehouseId) throw new OpsError("missing");
       if (grn.status !== "submitted") throw new OpsError("status");
+      if (getSetting("grn_approver_must_differ") === "true" && grn.createdBy === actor.staffId) throw new OpsError("GRN_APPROVER_IS_RECEIVER");
+      if (!grn.poId && getSetting("grn_without_po") !== "true") throw new OpsError("GRN_PO_REQUIRED");
       if (!warehouseLink(grn.warehouseId)) throw new OpsError("no_store");
       const location = db.select().from(opsLocations).where(eq(opsLocations.id, input.locationId)).get();
       if (!location || !location.active || location.warehouseId !== grn.warehouseId) throw new OpsError("location");
       const lines = db.select().from(opsGrnLines).where(eq(opsGrnLines.grnId, grn.id)).all();
       if (!lines.length) throw new OpsError("empty");
+      if (grn.poId) {
+        for (const line of lines) {
+          if (!line.poLineId) throw new OpsError("GRN_SKU_NOT_ON_PO");
+          assertPoReceipt(grn.poId, line.variantId, line.qtyReceived + line.qtyDamaged);
+        }
+      }
       const approvedAt = nowIso();
       const moves: MovementInput[] = lines
         .filter((line) => line.qtyReceived > 0)
@@ -199,8 +230,20 @@ export function approveGrn(actor: Actor, input: { grnId: number; locationId: num
         }));
       if (moves.length) postMovementBatch(moves);
       for (const line of lines) {
-        if (line.poLineId && line.qtyReceived > 0) {
-          sqlite.prepare("UPDATE ops_purchase_order_lines SET qty_received = qty_received + ? WHERE id = ?").run(line.qtyReceived, line.poLineId);
+        if (line.qtyDamaged > 0) {
+          receiveToQuarantine({
+            warehouseId: grn.warehouseId,
+            variantId: line.variantId,
+            qty: line.qtyDamaged,
+            staffId: actor.staffId,
+            reason: "grn_quarantine",
+            referenceType: "grn",
+            referenceId: String(grn.id),
+            note: `damaged ${line.qtyDamaged}`,
+          });
+        }
+        if (line.poLineId && line.qtyReceived + line.qtyDamaged > 0) {
+          sqlite.prepare("UPDATE ops_purchase_order_lines SET qty_received = qty_received + ? WHERE id = ?").run(line.qtyReceived + line.qtyDamaged, line.poLineId);
         }
       }
       if (grn.poId) {
@@ -229,7 +272,7 @@ export function approveGrn(actor: Actor, input: { grnId: number; locationId: num
         "grn.approve",
         "grn",
         String(grn.id),
-        `location ${location.code}; lines ${lines.map((line) => `${line.variantId}:${line.qtyReceived}`).join(",")}`,
+        `location ${location.code}; lines ${lines.map((line) => `${line.variantId}:${line.qtyReceived}+q${line.qtyDamaged}`).join(",")}${grn.poId ? "" : "; without PO"}`,
       );
     });
     run.immediate();

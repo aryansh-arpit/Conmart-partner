@@ -4,7 +4,7 @@ import { getSqlite, nowIso } from "./db";
 import { fillOrderDrop } from "./drop-point";
 import { assignFailure, type AssignFailure } from "./assign-errors";
 import { riderRequiredBlock, riderRequiredMessage } from "./rider-required";
-import { canCarry, haversineKm, isVehicle, nearestFreeRider, orderCementBags, requiredVehicleForLoad, saveOrderPlan } from "./fleet";
+import { canCarry, haversineKm, isVehicle, nearestFreeRider, orderCementBags, pickupCoords, requiredVehicleForLoad, saveOrderPlan } from "./fleet";
 import { rankAutoAssign } from "./phase23";
 import { cityEtaProfile, travelMinutes } from "./travel-eta";
 import { storeMedia } from "./media";
@@ -249,7 +249,6 @@ export function assignRider(
 }
 
 function distanceForRider(riderId: number, warehouseId: number | null): number | null {
-  if (!warehouseId) return null;
   const sqlite = getSqlite();
   const rider = sqlite
     .prepare(
@@ -257,7 +256,8 @@ function distanceForRider(riderId: number, warehouseId: number | null): number |
        FROM riders r LEFT JOIN warehouses w ON w.id = r.warehouse_id WHERE r.id = ?`,
     )
     .get(riderId) as { lat: number | null; lon: number | null; ping: string | null; baseLat: number | null; baseLon: number | null } | undefined;
-  const warehouse = sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(warehouseId) as { lat: number | null; lon: number | null } | undefined;
+  const riderCity = sqlite.prepare("SELECT city_id as cityId FROM riders WHERE id = ?").get(riderId) as { cityId: number } | undefined;
+  const warehouse = pickupCoords(warehouseId, riderCity?.cityId || 0);
   const pointNow = assignmentPoint(rider?.lat, rider?.lon, rider?.ping, rider?.baseLat, rider?.baseLon);
   const lat = pointNow?.lat ?? null;
   const lon = pointNow?.lon ?? null;
@@ -355,9 +355,8 @@ function offerNextByRule(orderId: number, actor: string, rule: DispatchRule): { 
     return { ok: false, error: "This order already has a rider offer." };
   }
   const sqlite = getSqlite();
-  const pickup = plan.warehouseId
-    ? (sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(plan.warehouseId) as { lat: number | null; lon: number | null } | undefined)
-    : undefined;
+  const pickup = pickupCoords(plan.warehouseId, plan.cityId);
+
   const exclude = excludedRiders(orderId);
   const riders = sqlite
     .prepare(
@@ -569,7 +568,17 @@ export function transitionDelivery(
   }
   addEvent(orderId, next, next === "FAILED" ? reason : "", input.actor, riderId);
   if (next === "FAILED" && order.deliveryStatus === "ASSIGNED") scheduleRiderHooterStop(orderId, riderId, "rejected");
-  if (next === "FAILED") stampTrackingExpiry(orderId);
+  if (next === "FAILED") {
+    stampTrackingExpiry(orderId);
+    try {
+      const { openException } = require("./ops/exceptions") as typeof import("./ops/exceptions");
+      const { startReturnForFailedDelivery } = require("./ops/returns") as typeof import("./ops/returns");
+      openException(orderId, "failed_delivery", reason);
+      startReturnForFailedDelivery(orderId);
+    } catch (error) {
+      console.error("failed delivery exception", error instanceof Error ? error.message : "error");
+    }
+  }
   mirrorCommerce(orderId, input.actor);
   refreshEtaForRider(riderId);
   return { ok: true };
@@ -776,6 +785,8 @@ export type RiderJob = {
   paymentStatus: string;
   totalPaise: number;
   collectDuePaise: number;
+  onHold: boolean;
+  holdReason: string;
 };
 
 function mapRiderJob(
@@ -806,6 +817,8 @@ function mapRiderJob(
     paymentMethod?: string;
     paymentStatus?: string;
     totalPaise?: number;
+    onHold?: number;
+    holdReason?: string;
   },
 ): RiderJob {
   const sqlite = getSqlite();
@@ -835,6 +848,8 @@ function mapRiderJob(
     paymentStatus: order.paymentStatus || "",
     totalPaise: order.totalPaise || 0,
     collectDuePaise: order.paymentMethod === "cod" ? order.totalPaise || 0 : 0,
+    onHold: Boolean(order.onHold),
+    holdReason: order.holdReason || "",
   };
 }
 
@@ -843,8 +858,13 @@ const RIDER_JOB_SQL = `SELECT o.id, o.number, o.status, o.delivery_status as del
               o.eta_minutes as etaMinutes, o.failure_reason as failureReason, o.offer_expires_at as offerExpiresAt,
               o.drop_lat as dropLat, o.drop_lon as dropLon, o.accepted_at as acceptedAt,
               o.payment_method as paymentMethod, o.payment_status as paymentStatus, o.total_paise as totalPaise,
-              COALESCE(w.name, '') as pickupName, COALESCE(w.address, '') as pickupAddress, w.lat as pickupLat, w.lon as pickupLon
-       FROM orders o LEFT JOIN warehouses w ON w.id = o.warehouse_id`;
+              COALESCE(ow.name, w.name, '') as pickupName, COALESCE(ow.address, w.address, '') as pickupAddress,
+              COALESCE(w.lat, (SELECT lat FROM warehouses WHERE city_id = o.city_id AND lat IS NOT NULL ORDER BY id LIMIT 1)) as pickupLat,
+              COALESCE(w.lon, (SELECT lon FROM warehouses WHERE city_id = o.city_id AND lon IS NOT NULL ORDER BY id LIMIT 1)) as pickupLon,
+              CASE WHEN o.status = 'on_hold' THEN 1 ELSE 0 END as onHold, COALESCE(o.hold_reason, '') as holdReason
+       FROM orders o
+       LEFT JOIN ops_warehouses ow ON ow.id = o.warehouse_id
+       LEFT JOIN warehouses w ON w.id = o.warehouse_id`;
 
 export function listRiderJobs(riderId: number): RiderJob[] {
   sweepExpiredOffers();
@@ -889,6 +909,8 @@ export function listRiderJobs(riderId: number): RiderJob[] {
       paymentMethod: string;
       paymentStatus: string;
       totalPaise: number;
+      onHold: number;
+      holdReason: string;
     }[];
   return orders.map((order) => mapRiderJob(rider, order));
 }
@@ -954,8 +976,14 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
               o.assignment_mode as assignmentMode, o.assignment_attempt as assignmentAttempt,
               o.assignment_distance_km as distanceKm, o.offered_at as offeredAt, o.accepted_at as acceptedAt,
               c.name as cityName, c.slug as citySlug,
-              w.id as warehouseId, w.code as warehouseCode, w.name as warehouseName, w.address as warehouseAddress, w.lat as warehouseLat, w.lon as warehouseLon
+              COALESCE(ow.id, w.id, (SELECT id FROM warehouses WHERE city_id = o.city_id AND active = 1 ORDER BY id LIMIT 1)) as warehouseId,
+              COALESCE(ow.code, w.code, (SELECT code FROM warehouses WHERE city_id = o.city_id AND active = 1 ORDER BY id LIMIT 1)) as warehouseCode,
+              COALESCE(ow.name, w.name, (SELECT name FROM warehouses WHERE city_id = o.city_id AND active = 1 ORDER BY id LIMIT 1)) as warehouseName,
+              COALESCE(ow.address, w.address, (SELECT address FROM warehouses WHERE city_id = o.city_id AND active = 1 ORDER BY id LIMIT 1)) as warehouseAddress,
+              COALESCE(w.lat, (SELECT lat FROM warehouses WHERE city_id = o.city_id AND lat IS NOT NULL ORDER BY id LIMIT 1)) as warehouseLat,
+              COALESCE(w.lon, (SELECT lon FROM warehouses WHERE city_id = o.city_id AND lon IS NOT NULL ORDER BY id LIMIT 1)) as warehouseLon
        FROM orders o JOIN cities c ON c.id = o.city_id
+       LEFT JOIN ops_warehouses ow ON ow.active = 1 AND (ow.store_id = o.store_id OR ow.id = o.warehouse_id)
        LEFT JOIN warehouses w ON w.id = o.warehouse_id
        WHERE o.id = ?`,
     )

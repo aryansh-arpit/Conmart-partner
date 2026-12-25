@@ -3,7 +3,7 @@ import { buildInvoice, isIntraState } from "./admin-phase1";
 import { getDb, getSqlite, nowIso } from "./db";
 import { seedPincodeCentres } from "./drop-point";
 import { assignRider, recordUnassigned } from "./delivery";
-import { saveOrderPlan, haversineKm, orderCementBags } from "./fleet";
+import { saveOrderPlan, haversineKm, orderCementBags, pickupCoords } from "./fleet";
 import { audit } from "./notify";
 import { markCodSettled } from "./cod-collection";
 import { parseCsv } from "./tabular";
@@ -354,9 +354,7 @@ export function runAutoDispatch(orderId: number, actor: string): { ok: boolean; 
   if (!triggerMatches(order.status, fulfil, rule.triggerStatus)) return { ok: false, detail: `Waiting until the order is ${rule.triggerStatus}.` };
   const plan = saveOrderPlan(orderId);
   if (!plan) return { ok: false, detail: "Order not found." };
-  const pickup = plan.warehouseId
-    ? (sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(plan.warehouseId) as { lat: number | null; lon: number | null } | undefined)
-    : undefined;
+  const pickup = pickupCoords(plan.warehouseId, order.cityId);
   const riders = sqlite
     .prepare(
       `SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon, last_ping_at as ping, is_test as isTest

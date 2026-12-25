@@ -80,6 +80,7 @@ export type NavItem = { href: string; label: string; perm: string; group: string
 export const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", perm: "dashboard", group: "Overview" },
   { href: "/admin/orders", label: "Orders", perm: "orders.read", group: "Orders" },
+  { href: "/admin/exceptions", label: "Exceptions", perm: "orders.read", group: "Orders" },
   { href: "/admin/dispatch", label: "Dispatch", perm: "orders.assign", group: "Orders" },
   { href: "/desk", label: "Store Desk", perm: "ops", group: "Orders" },
   { href: "/ops", label: "Warehouse Ops", perm: "dashboard", group: "Orders" },
@@ -122,6 +123,7 @@ export const ORDER_STATUSES = [
   "out_for_delivery",
   "delivered",
   "cancelled",
+  "on_hold",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -136,6 +138,7 @@ const NEXT: Record<OrderStatus, OrderStatus[]> = {
   out_for_delivery: ["delivered", "cancelled"],
   delivered: [],
   cancelled: [],
+  on_hold: ["cancelled"],
 };
 
 export function allowedTargets(from: OrderStatus, role: Role): OrderStatus[] {

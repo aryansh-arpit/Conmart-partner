@@ -225,22 +225,23 @@ test("GRN approval posts stock through the ledger in one transaction", async () 
   assert.equal(view?.lines[0]?.qtyReceived, 11);
   assert.equal(view?.lines[0]?.qtyDamaged, 2);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.locationId), 11);
-  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.qty, 11);
+  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.qty, 13);
+  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.quarantineQty, 2);
   const moves = fx.db.select().from(fx.schema.opsStockMovements).where(eq(fx.schema.opsStockMovements.referenceId, String(created.id))).all();
-  assert.equal(moves.length, 1);
+  assert.equal(moves.length, 2);
   assert.equal(moves[0]?.reason, "grn_receive");
   assert.equal(moves[0]?.beforeQty, 0);
   assert.equal(moves[0]?.afterQty, 11);
   assert.equal(moves[0]?.qtyDelta, 11);
   assert.equal(moves[0]?.staffId, supervisor.staffId);
   const poLine = fx.db.select().from(fx.schema.opsPurchaseOrderLines).where(eq(fx.schema.opsPurchaseOrderLines.id, poLineId)).get();
-  assert.equal(poLine?.qtyReceived, 11);
+  assert.equal(poLine?.qtyReceived, 13);
   const po = fx.db.select().from(fx.schema.opsPurchaseOrders).where(eq(fx.schema.opsPurchaseOrders.id, poId)).get();
   assert.equal(po?.status, "partial");
   const afterIncoming = fx.stock.incomingForVariant(fx.variantId, fx.warehouseId);
-  assert.equal(afterIncoming.po, 9);
+  assert.equal(afterIncoming.po, 7);
   assert.equal(afterIncoming.transit, 4);
-  assert.equal(afterIncoming.total, 13);
+  assert.equal(afterIncoming.total, 11);
 
   const second = fx.grn.createGrn(receiver, { supplierId: fx.supplierId, poId: null });
   assert.equal(second.ok, true);
@@ -252,7 +253,7 @@ test("GRN approval posts stock through the ledger in one transaction", async () 
   assert.equal(more[0]?.beforeQty, 11);
   assert.equal(more[0]?.afterQty, 16);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.locationId), 16);
-  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.qty, 16);
+  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.qty, 18);
 
   assert.throws(() => {
     fx.dbMod.getSqlite().prepare("UPDATE ops_stock SET on_hand = 999 WHERE variant_id = ? AND location_id = ?").run(fx.variantId, fx.locationId);
@@ -298,6 +299,7 @@ test("GRN approval posts stock through the ledger in one transaction", async () 
   assert.equal(rejection.ok, true);
   assert.equal(fx.grn.getGrn(rejected.id)?.status, "rejected");
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.locationId), 16);
+  assert.equal(fx.db.select().from(fx.schema.inventory).where(eq(fx.schema.inventory.variantId, fx.variantId)).get()?.qty, 18);
   assert.equal(fx.db.select().from(fx.schema.opsStockMovements).where(eq(fx.schema.opsStockMovements.referenceId, String(rejected.id))).all().length, 0);
 
   const hit = fx.catalog.lookupBarcode(`CEM-${fx.cityId}`);
@@ -305,7 +307,7 @@ test("GRN approval posts stock through the ledger in one transaction", async () 
   if (!hit.ok) return;
   assert.equal(hit.variantId, fx.variantId);
   const report = fx.catalog.productStockReport(fx.productId, fx.warehouseId);
-  assert.equal(report?.variants.find((variant) => variant.id === fx.variantId)?.onHand, 16);
+  assert.equal(report?.variants.find((variant) => variant.id === fx.variantId)?.onHand, 18);
   assert.equal(report?.variants.find((variant) => variant.id === fx.variantId)?.incoming, fx.stock.incomingForVariant(fx.variantId, fx.warehouseId).total);
   const otherReport = fx.catalog.productStockReport(fx.productId, fx.otherWarehouseId);
   assert.equal(otherReport?.variants.find((variant) => variant.id === fx.variantId)?.onHand, 0);

@@ -83,6 +83,9 @@ export type CustomerTrackDetail = {
   placedAt: string;
   updatedAt: string;
   pollSeconds: number;
+  canCancel: boolean;
+  onHold: boolean;
+  holdReason: string;
 };
 
 type OrderRow = {
@@ -411,7 +414,28 @@ export function customerTrackDetail(
     placedAt: order.createdAt,
     updatedAt: order.updatedAt,
     pollSeconds: POLL_SECONDS,
+    canCancel: customerCanCancelSafe(order.id),
+    onHold: order.status === "on_hold",
+    holdReason: holdReasonFor(order.id),
   };
+}
+
+function customerCanCancelSafe(orderId: number): boolean {
+  try {
+    const { customerCanCancel } = require("./customer-cancel") as typeof import("./customer-cancel");
+    return customerCanCancel(orderId);
+  } catch {
+    return false;
+  }
+}
+
+function holdReasonFor(orderId: number): string {
+  try {
+    const row = (require("./db") as typeof import("./db")).getSqlite().prepare(`SELECT COALESCE(hold_reason, '') as reason FROM orders WHERE id = ?`).get(orderId) as { reason: string } | undefined;
+    return row?.reason || "";
+  } catch {
+    return "";
+  }
 }
 
 export function trackDetailForCustomer(orderId: number, customerId: number, lang: UiLang = "en"): CustomerTrackDetail | null {

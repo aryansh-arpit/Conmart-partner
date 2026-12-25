@@ -45,7 +45,7 @@ export function onHandInWarehouse(warehouseId: number, variantId: number): numbe
     .prepare(
       `SELECT COALESCE(SUM(s.on_hand), 0) as qty
        FROM ops_stock s JOIN ops_locations l ON l.id = s.location_id
-       WHERE l.warehouse_id = ? AND l.active = 1 AND s.variant_id = ?`,
+       WHERE l.warehouse_id = ? AND l.active = 1 AND COALESCE(l.quarantine, 0) = 0 AND s.variant_id = ?`,
     )
     .get(warehouseId, variantId) as { qty: number };
   return row.qty;

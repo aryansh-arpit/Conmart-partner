@@ -21,6 +21,12 @@ export default async function OpsAdminPage({ searchParams }: { searchParams: Pro
         <TapLink href="/ops/admin/warehouses" tone="primary" className="min-h-32 text-2xl">
           Warehouse
         </TapLink>
+        <TapLink href="/ops/admin/suppliers" tone="primary" className="min-h-32 text-2xl">
+          Suppliers
+        </TapLink>
+        <TapLink href="/ops/admin/purchase-orders" tone="primary" className="min-h-32 text-2xl">
+          Purchase orders
+        </TapLink>
       </div>
     </PageMain>
   );

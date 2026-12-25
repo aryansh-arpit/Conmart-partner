@@ -33,6 +33,11 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   gps_retention_days: "30",
   gps_stale_minutes: "15",
   distance_fee_engine: "false",
+  grn_without_po: "true",
+  grn_approver_must_differ: "false",
+  customer_cancel_before_handover: "true",
+  exception_unassigned_minutes: "15",
+  exception_due_minutes: "60",
 };
 
 export function allSettings(): Record<string, string> {

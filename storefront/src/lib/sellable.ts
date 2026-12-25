@@ -21,9 +21,11 @@ const RESERVED_SQL = `COALESCE((
   WHERE w.store_id = inv.store_id AND r.variant_id = inv.variant_id
 ), 0)`;
 
+const QUARANTINE_SQL = `COALESCE(inv.quarantine_qty, 0)`;
+
 /** City sellable qty. variantExpr and cityExpr are SQL fragments already bound by the caller. */
 export function sellableCitySql(variantExpr: string, cityExpr: string): string {
-  return `(SELECT COALESCE(SUM(CASE WHEN inv.qty - ${RESERVED_SQL} > 0 THEN inv.qty - ${RESERVED_SQL} ELSE 0 END), 0)
+  return `(SELECT COALESCE(SUM(CASE WHEN inv.qty - ${RESERVED_SQL} - ${QUARANTINE_SQL} > 0 THEN inv.qty - ${RESERVED_SQL} - ${QUARANTINE_SQL} ELSE 0 END), 0)
     FROM inventory inv JOIN stores s ON s.id = inv.store_id
     WHERE inv.variant_id = ${variantExpr} AND s.city_id = ${cityExpr} AND s.enabled = 1 AND inv.in_stock = 1)`;
 }
@@ -59,8 +61,20 @@ export function onHandForStore(storeId: number, variantId: number): number {
   return Math.max(0, Number(row.qty || 0));
 }
 
+export function quarantineForStore(storeId: number, variantId: number): number {
+  try {
+    const row = getSqlite()
+      .prepare(`SELECT COALESCE(quarantine_qty, 0) as qty FROM inventory WHERE variant_id = ? AND store_id = ?`)
+      .get(variantId, storeId) as { qty: number } | undefined;
+    return Math.max(0, Number(row?.qty || 0));
+  } catch {
+    return 0;
+  }
+}
+
+/** sellable = on-hand minus active reservations minus quarantine. */
 export function sellableForStore(storeId: number, variantId: number): number {
-  return Math.max(0, onHandForStore(storeId, variantId) - reservedForStore(storeId, variantId));
+  return Math.max(0, onHandForStore(storeId, variantId) - reservedForStore(storeId, variantId) - quarantineForStore(storeId, variantId));
 }
 
 export function sellableForCity(cityId: number, variantId: number): number {

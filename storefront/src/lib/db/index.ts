@@ -91,7 +91,8 @@ export function getDb(): DB {
     const { backfillHandoverAndStock } = require("../handover") as typeof import("../handover");
     backfillHandoverAndStock(sqlite);
     sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key ON orders (idempotency_key) WHERE idempotency_key IS NOT NULL AND idempotency_key != ''");
-    const { backfillOpenReservations } = require("../ops/reservations") as typeof import("../ops/reservations");
+    const { backfillOpenReservations, closeLegacyDeductedReservations } = require("../ops/reservations") as typeof import("../ops/reservations");
+    closeLegacyDeductedReservations(sqlite);
     backfillOpenReservations();
   } catch (error) {
     console.error("handover migrate", error instanceof Error ? error.message : "error");

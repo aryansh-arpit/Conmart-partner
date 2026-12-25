@@ -1,5 +1,5 @@
 -- Late delivery fee waiver. Additive.
--- Old orders keep promised_eta_at NULL; late checks fall back to the same ETA clock as etaState.
+-- Old orders keep promised_eta_at NULL and are never auto-waived. Manual admin waive still works.
 -- Concurrent branches (Ask AI #82, Kaarigar link, SLA alerts) may also take 0030/0031; renumber on rebase if needed.
 
 ALTER TABLE `orders` ADD COLUMN `promised_eta_at` text;

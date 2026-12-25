@@ -175,6 +175,9 @@ export function promisedDueAt(order: {
 export function orderIsLateForWaiver(orderId: number, now = Date.now()): boolean {
   const order = loadOrder(orderId);
   if (!order || isCancelled(order)) return false;
+  // Automatic waiver applies only to orders placed after this ships, which store promised_eta_at.
+  // Old orders with a null promised ETA stay on the bill they were placed with.
+  if (!(order.promisedEtaAt || "").trim()) return false;
   const dueAt = promisedDueAt(order);
   if (dueAt == null) return false;
   const graceMs = lateFeeWaiverGraceMin() * 60_000;
@@ -537,6 +540,7 @@ export function sweepLateFeeWaivers(now = Date.now()): number {
          AND COALESCE(delivery_status, '') != 'CANCELLED'
          AND COALESCE(delivery_fee_waived_paise, 0) = 0
          AND COALESCE(delivery_fee_waiver_reversed_at, '') = ''
+         AND promised_eta_at IS NOT NULL AND TRIM(promised_eta_at) != ''
          AND COALESCE(delivery_paise, 0) > 0
        ORDER BY id DESC LIMIT 400`,
     )

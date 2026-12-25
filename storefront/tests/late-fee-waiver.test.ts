@@ -293,3 +293,57 @@ test("promised ETA is stored at placement and the minute sweep uses the DB lock"
   assert.equal(blocked, 0);
   sqlite.prepare("DELETE FROM settings WHERE key = 'late_fee_waiver_lock'").run();
 });
+
+test("orders with null promised_eta_at are skipped by the scheduler and on delivery", async () => {
+  const { sqlite } = await ready;
+  const waiver = await import("../src/lib/late-fee-waiver");
+  const sweep = await import("../src/lib/late-fee-sweep");
+  const { syncFromCommerce } = await import("../src/lib/order-status-sync");
+  const buyer = customer(sqlite, "919800011108");
+  const placed = new Date(Date.now() - 4 * 60 * 60_000).toISOString();
+  const live = place(sqlite, {
+    number: "CMLATE-OLD",
+    customerId: buyer,
+    paymentMethod: "cod",
+    paymentStatus: "pending",
+    deliveryPaise: 4900,
+    totalPaise: 14900,
+    promisedEtaAt: null,
+    status: "out_for_delivery",
+  });
+  sqlite.prepare("UPDATE orders SET promised_eta_at = NULL, created_at = ?, delivery_status = 'OUT_FOR_DELIVERY' WHERE id = ?").run(placed, live);
+  assert.equal(waiver.orderIsLateForWaiver(live), false);
+  sweep.runLateFeeWaiverTick();
+  waiver.maybeEvaluateLateFee(live);
+  const liveRow = sqlite.prepare("SELECT total_paise as total, delivery_fee_waived_paise as waived, delivery_paise as fee FROM orders WHERE id = ?").get(live) as {
+    total: number;
+    waived: number;
+    fee: number;
+  };
+  assert.equal(liveRow.waived, 0);
+  assert.equal(liveRow.total, 14900);
+  assert.equal(liveRow.fee, 4900);
+
+  const delivered = place(sqlite, {
+    number: "CMLATE-OLD-DEL",
+    customerId: buyer,
+    paymentMethod: "cod",
+    paymentStatus: "pending",
+    deliveryPaise: 4900,
+    totalPaise: 14900,
+    promisedEtaAt: null,
+    status: "out_for_delivery",
+  });
+  sqlite.prepare("UPDATE orders SET promised_eta_at = NULL, created_at = ?, delivery_status = 'OUT_FOR_DELIVERY' WHERE id = ?").run(placed, delivered);
+  sqlite.prepare("UPDATE orders SET status = 'delivered', delivery_status = 'DELIVERED', delivered_at = ?, payment_status = 'collected' WHERE id = ?").run(new Date().toISOString(), delivered);
+  syncFromCommerce(delivered, { actor: "test", note: "delivered late without promised eta", source: "commerce" });
+  waiver.maybeEvaluateLateFee(delivered);
+  const deliveredRow = sqlite.prepare("SELECT total_paise as total, delivery_fee_waived_paise as waived FROM orders WHERE id = ?").get(delivered) as { total: number; waived: number };
+  assert.equal(deliveredRow.waived, 0);
+  assert.equal(deliveredRow.total, 14900);
+
+  const staff = sqlite.prepare("SELECT id FROM staff ORDER BY id LIMIT 1").get() as { id: number };
+  const manual = waiver.waiveDeliveryFeeManual({ orderId: live, reason: "Goodwill on an older order", staffId: staff.id });
+  assert.equal(manual.ok, true);
+  assert.equal((sqlite.prepare("SELECT delivery_fee_waived_paise as waived, total_paise as total FROM orders WHERE id = ?").get(live) as { waived: number; total: number }).waived, 4900);
+});

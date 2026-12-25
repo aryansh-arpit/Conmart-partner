@@ -337,6 +337,6 @@ test("sandbox orders are marked, excluded, and delivered by a test rider", async
   assert.equal(liveOffer.ok, true, liveOffer.ok ? "" : liveOffer.error);
   if (liveOffer.ok) assert.equal(liveOffer.riderId, riders[1].id);
   setSetting("accept_orders", "false");
-  setSetting("api_guest_checkout", "false");
+  setSetting("api_guest_checkout", "true");
 });
 });

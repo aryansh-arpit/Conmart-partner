@@ -1,7 +1,7 @@
 -- Security scope, tracking retention, guest checkout, and GPS settings. Additive.
 ALTER TABLE `orders` ADD COLUMN `public_token_expires_at` text;
 --> statement-breakpoint
-INSERT OR IGNORE INTO `settings` (`key`, `value`) VALUES ('api_guest_checkout', 'false');
+INSERT OR IGNORE INTO `settings` (`key`, `value`) VALUES ('api_guest_checkout', 'true');
 --> statement-breakpoint
 INSERT OR IGNORE INTO `settings` (`key`, `value`) VALUES ('tracking_token_days_after_close', '7');
 --> statement-breakpoint

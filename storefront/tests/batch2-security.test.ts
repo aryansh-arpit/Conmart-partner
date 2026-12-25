@@ -72,20 +72,33 @@ test("a cart owned by another customer is denied", async () => {
   assert.ok(body.error.messages.hinglish);
 });
 
-test("a guest API order is denied by default", async () => {
+test("a guest API order is allowed by default and denied when api_guest_checkout is false", async () => {
   const { handleV1, sqlite } = await ready;
+  const { getSetting, setSetting } = await import("../src/lib/settings");
   const variant = pricedVariant(sqlite);
+  assert.equal(getSetting("api_guest_checkout"), "true");
   const guest = await handleV1(
     new Request("http://127.0.0.1/api/v1/orders", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "Guest", phone: "9810000303", address: "12 Hazratganj Market Road", pincode: "226010", payment: "cod", lines: [{ variantId: variant.id, qty: 2 }] }),
+      body: JSON.stringify({ name: "Guest", phone: "9810000303", address: "12 Hazratganj Market Road", pincode: "226010", payment: "cod", lines: [{ variantId: variant.id, qty: 4 }] }),
     }),
     ["orders"],
   );
-  assert.equal(guest.status, 401);
-  const body = (await guest.json()) as { error: { code: string } };
+  assert.equal(guest.status, 201);
+  setSetting("api_guest_checkout", "false");
+  const denied = await handleV1(
+    new Request("http://127.0.0.1/api/v1/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Guest Two", phone: "9810000302", address: "12 Hazratganj Market Road", pincode: "226010", payment: "cod", lines: [{ variantId: variant.id, qty: 4 }] }),
+    }),
+    ["orders"],
+  );
+  assert.equal(denied.status, 401);
+  const body = (await denied.json()) as { error: { code: string } };
   assert.equal(body.error.code, "LOGIN_REQUIRED");
+  setSetting("api_guest_checkout", "true");
 });
 
 test("a razorpay order is refused without keys", async () => {

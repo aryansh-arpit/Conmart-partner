@@ -28,7 +28,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   bike_max_load_kg: "50",
   bike_max_cement_bags: "1",
   unassigned_alert_ring_minutes: "10",
-  api_guest_checkout: "false",
+  api_guest_checkout: "true",
   tracking_token_days_after_close: "7",
   gps_retention_days: "30",
   gps_stale_minutes: "15",

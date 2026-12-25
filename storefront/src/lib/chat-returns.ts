@@ -19,9 +19,12 @@ import {
   withinReturnWindow,
   type ReturnReasonId,
 } from "./return-policy";
+import { answerReturnPolicyChat, isReturnPolicyQuestion } from "./chat-return-policy";
+
+export { answerReturnPolicyChat, isActionableReturnRequest, isReturnPolicyQuestion, returnPolicyChatReply } from "./chat-return-policy";
 
 const RETURN_ASK =
-  /\breturn\b|returns?\s*&\s*refunds?|wapas|वापस|रिटर्न|galat maal|गलत माल|wrong item|damaged|damage|quality issue|extra.?not needed|not needed|refund kab|रिफंड कब|return status|return ka status|mera return/i;
+  /\breturn\b|returns?\s*&\s*refunds?|wapas|वापस|रिटर्न|galat maal|गलत माल|wrong item|damaged|damage|quality issue|extra.?not needed|not needed|refund kab|रिफंड कब|return status|return ka status|mera return|exchange karna|want to exchange|exchange my/i;
 const RETURN_STATUS_ASK = /return status|return ka status|mera return|refund kab|रिफंड कब|status of (my )?return/i;
 const REASON_IDS: ReturnReasonId[] = ["damaged", "quality_issue", "extra_not_needed", "other"];
 
@@ -502,10 +505,12 @@ function matchItem(orderId: number, question: string, action?: ChatClientAction 
 }
 
 export function detectReturnIntent(question: string): boolean {
+  if (isReturnPolicyQuestion(question)) return false;
   return RETURN_ASK.test(question);
 }
 
 export function isReturnAgentQuestion(question: string, history: ChatTurn[] = [], state?: ChatOrderState | null, action?: ChatClientAction | null): boolean {
+  if (isReturnPolicyQuestion(question) && !(action?.type && /return/.test(action.type))) return false;
   if (detectReturnIntent(question)) return true;
   if (state?.intent === "return") return true;
   if (action?.type && /return/.test(action.type)) return true;
@@ -526,6 +531,8 @@ export function answerReturnChat(input: {
   const history = input.history || [];
   const state: ChatOrderState = { ...(input.state || {}) };
   const action = input.action || null;
+  const policy = answerReturnPolicyChat({ question: input.question, lang: input.lang, customerId: input.customerId, action });
+  if (policy) return policy;
   if (!isReturnAgentQuestion(input.question, history, state, action)) return null;
   if (/\bcancel\b|radd|रद्द/i.test(input.question)) return null;
 

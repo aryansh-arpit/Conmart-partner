@@ -9,6 +9,7 @@ import type { ChatTurn } from "./chat-paint";
 import { detectChatLang, type ChatLang } from "./chat-lang";
 import type { ChatAction, ChatClientAction, ChatOrderChoice, ChatOrderResult, ChatOrderState } from "./chat-orders";
 import { returnWindowCopy, walletEnabled } from "./return-policy";
+import { isReturnPolicyQuestion } from "./chat-return-policy";
 
 const REFUND_ASK =
   /\brefund\b|paisa wapas|paise wapas|paise kab|refund kaise|refund kab|procedure|kab milega|रिफंड|पैसे वापस|वापसी|refund milega|refund kaise milega/i;
@@ -61,6 +62,7 @@ function historyLooksLikeRefund(history: ChatTurn[]): boolean {
 
 export function isRefundAgentQuestion(question: string, history: ChatTurn[] = [], state?: ChatOrderState | null): boolean {
   if (state?.intent === "return") return false;
+  if (isReturnPolicyQuestion(question)) return false;
   if (REFUND_ASK.test(question)) return true;
   if ((state?.intent === "refund" || historyLooksLikeRefund(history)) && (FOLLOW_UP.test(question) || /\bCM[A-Z0-9]{3,}\b/i.test(question) || RETURN_START.test(question))) {
     return true;

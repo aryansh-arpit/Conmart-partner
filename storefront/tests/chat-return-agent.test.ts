@@ -159,3 +159,102 @@ test("Hinglish return stays Hinglish and cement change of mind is blocked", asyn
   assert.match(done.reply, /return case khula|team ke paas review/);
   assert.match(done.reply, /Conmart Wallet/);
 });
+
+function assertPolicyReply(reply: string) {
+  assert.match(reply, /12/);
+  assert.match(reply, /72|3 din|3 days|3 दिन/);
+  assert.match(reply, /₹49|Rs\.?\s*49|49/);
+  assert.match(reply, /Conmart Wallet/);
+  assert.match(reply, /photo|फ़ोटो|फोटो/i);
+  assert.match(reply, /QC/);
+  assert.match(reply, /Need help/);
+  assert.equal(/20\s*km/i.test(reply), false);
+  assert.equal(/8417900834|\+91/.test(reply), false);
+  assert.equal(/Return start karne ke liye OTP se login karo\.?$/.test(reply.trim()), false);
+  assert.equal(/^Please log in with OTP to start a return\.?$/.test(reply.trim()), false);
+}
+
+test("logged-out policy questions explain return and exchange rules instead of asking for OTP first", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  bootstrap();
+  const { answerChatQuestion } = await import("../src/lib/chat-search");
+  const { isReturnPolicyQuestion, isActionableReturnRequest } = await import("../src/lib/chat-return-policy");
+  const { setSetting } = await import("../src/lib/settings");
+
+  for (const question of [
+    "Return aur exchange policy kya hai?",
+    "What is your return policy?",
+    "Exchange kitne din me hota hai?",
+    "refund kaise milta hai",
+    "Returns & refunds",
+  ]) {
+    assert.equal(isReturnPolicyQuestion(question), true, question);
+    assert.equal(isActionableReturnRequest(question), false, question);
+    const guest = answerChatQuestion(question, { lang: "en" });
+    assertPolicyReply(guest.reply);
+    assert.equal(guest.blocks?.some((block) => block.type === "order_choices"), false);
+  }
+
+  const hinglish = answerChatQuestion("Return aur exchange policy kya hai?", { lang: "en" });
+  assert.match(hinglish.reply, /OTP se login karo/);
+  assert.match(hinglish.reply, /12 ghante/);
+  assert.match(hinglish.reply, /3 din/);
+
+  const english = answerChatQuestion("What is your return policy?", { lang: "en" });
+  assert.match(english.reply, /sign in with OTP/i);
+  assert.match(english.reply, /12 hours/);
+  assert.match(english.reply, /3 days/);
+
+  setSetting("return_damage_window_hours", "18");
+  setSetting("return_change_of_mind_window_hours", "48");
+  setSetting("exchange_rider_fee_paise", "5900");
+  const live = answerChatQuestion("What is your return policy?", { lang: "en" });
+  assert.match(live.reply, /18 hours/);
+  assert.match(live.reply, /48 hours/);
+  assert.match(live.reply, /₹59/);
+  setSetting("return_damage_window_hours", "12");
+  setSetting("return_change_of_mind_window_hours", "72");
+  setSetting("exchange_rider_fee_paise", "4900");
+});
+
+test("logged-out return-start requests still ask for OTP login", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  bootstrap();
+  const { answerChatQuestion } = await import("../src/lib/chat-search");
+  const { isReturnPolicyQuestion, isActionableReturnRequest } = await import("../src/lib/chat-return-policy");
+
+  for (const question of [
+    "Mera order damaged aaya hai, return karna hai",
+    "I want to return my order",
+    "exchange karna hai",
+    "mera order wapas karna hai",
+  ]) {
+    assert.equal(isActionableReturnRequest(question), true, question);
+    assert.equal(isReturnPolicyQuestion(question), false, question);
+    const guest = answerChatQuestion(question, { lang: "en" });
+    assert.match(guest.reply, /OTP|log in/i);
+    assert.equal(/12 hours of delivery|12 ghante ke andar photo/i.test(guest.reply), false);
+  }
+
+  const hinglish = answerChatQuestion("Mera order damaged aaya hai, return karna hai", { lang: "en" });
+  assert.match(hinglish.reply, /Return start karne ke liye OTP se login karo/);
+});
+
+test("logged-in policy questions still explain the policy and do not start a return", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  bootstrap();
+  const { getSqlite } = await import("../src/lib/db");
+  const { answerChatQuestion } = await import("../src/lib/chat-search");
+  const sqlite = getSqlite();
+  const city = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const customerId = Number(sqlite.prepare("INSERT INTO customers (phone, name, created_at) VALUES ('919811100191', 'Policy Buyer', datetime('now'))").run().lastInsertRowid);
+  insertOrder(sqlite, { number: "CM30110", customerId, cityId: city.id, status: "delivered", deliveryStatus: "DELIVERED", minutesAgo: 20, items: [{ name: "Switch", qty: 1 }] });
+
+  const policy = answerChatQuestion("What is your return policy?", { lang: "en", customerId });
+  assertPolicyReply(policy.reply);
+  assert.match(policy.reply, /guided return flow/i);
+  assert.equal(policy.blocks?.some((block) => block.type === "order_choices"), false);
+
+  const start = answerChatQuestion("I want to return", { lang: "en", customerId });
+  assert.match(start.displayText || start.reply, /Which order should I return/);
+});

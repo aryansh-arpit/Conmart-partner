@@ -1,5 +1,5 @@
 import { getSqlite } from "./db";
-import { formatInr } from "./money";
+import { formatChatWhen, formatInr } from "./money";
 import { loadOrderCard } from "./order-display";
 import { isDeliveredCustomerOrder, statusChipLabel } from "./order-tracking";
 import { listSupportCasesForOrder } from "./support-cases";
@@ -90,7 +90,7 @@ function choiceFrom(order: OrderRow, lang: ChatLang): ChatOrderChoice {
     imageUrl: card.items[0]?.imageUrl || null,
     imageUrl320: card.items[0]?.imageUrl || null,
     placedAt: order.createdAt,
-    placedAtLabel: order.createdAt,
+    placedAtLabel: formatChatWhen(order.createdAt, lang),
     totalPaise: order.totalPaise,
     amountLabel: formatInr(order.totalPaise),
     status: order.status,
@@ -146,7 +146,7 @@ function explain(lang: ChatLang, order: OrderRow): ChatOrderResult {
     imageUrl: card.items[0]?.imageUrl || null,
     imageUrl320: card.items[0]?.imageUrl || null,
     placedAt: order.createdAt,
-    placedAtLabel: order.createdAt,
+    placedAtLabel: formatChatWhen(order.createdAt, lang),
     totalPaise: order.totalPaise,
     amountLabel: formatInr(order.totalPaise),
     status: order.status,
@@ -197,14 +197,11 @@ function explain(lang: ChatLang, order: OrderRow): ChatOrderResult {
       : copy(lang, "There is no return request on this order yet.", "इस ऑर्डर पर अभी कोई रिटर्न अनुरोध नहीं है।", "Is order par abhi koi return request nahi hai.");
     displayText = copy(
       lang,
-      `${order.number} was delivered and paid in cash. Step 1: raise a return with reason and quantity. Step 2: pickup with a QC check. Step 3: the refund. ${returnWindowCopy("en")} ${method} ${statusLine}`,
-      `${order.number} डिलीवर हो चुका है और नकद भुगतान हुआ। स्टेप 1: वजह और मात्रा के साथ रिटर्न। स्टेप 2: QC जाँच के साथ पिकअप। स्टेप 3: रिफंड। ${returnWindowCopy("hi")} ${method} ${statusLine}`,
-      `${order.number} deliver ho chuka hai aur cash pay hua. Step 1: reason aur qty ke saath return. Step 2: QC check ke saath pickup. Step 3: refund. ${returnWindowCopy("hinglish")}. ${method} ${statusLine}`,
+      `${order.number} was delivered and paid in cash. Step 1: raise a return with reason and quantity. Step 2: pickup with a QC check. Step 3: the refund.\n${returnWindowCopy("en")}\n${method} ${statusLine}`,
+      `${order.number} डिलीवर हो चुका है और नकद भुगतान हुआ। स्टेप 1: वजह और मात्रा के साथ रिटर्न। स्टेप 2: QC जाँच के साथ पिकअप। स्टेप 3: रिफंड।\n${returnWindowCopy("hi")}\n${method} ${statusLine}`,
+      `${order.number} deliver ho chuka hai aur cash pay hua. Step 1: reason aur qty ke saath return. Step 2: QC check ke saath pickup. Step 3: refund.\n${returnWindowCopy("hinglish")}\n${method} ${statusLine}`,
     );
-    actions.push(
-      { type: "prompt", label: copy(lang, "Return shuru karo", "रिटर्न शुरू करें", "Return shuru karo"), query: `return ${order.number}`, orderId: order.id },
-      { type: "need_help", label: "Need help", href: `/orders/${order.id}/track`, orderId: order.id },
-    );
+    actions.push({ type: "prompt", label: copy(lang, "Return shuru karo", "रिटर्न शुरू करें", "Return shuru karo"), query: `return ${order.number}`, orderId: order.id });
     blocks.push({ type: "need_help", orderId: order.id, href: `/orders/${order.id}/track`, label: "Need help" });
   }
 

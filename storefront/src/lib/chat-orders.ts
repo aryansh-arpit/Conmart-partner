@@ -1,6 +1,6 @@
 import { customerCanCancel, customerCancelOrder, customerCanOpenCancelSheet, cancelPreview, keepLateOrder, orderIsLate } from "./customer-cancel";
 import { getSqlite } from "./db";
-import { formatInr, formatWhen, istDay } from "./money";
+import { formatChatWhen, formatInr, istDay } from "./money";
 import { loadOrderCard, shortProductName } from "./order-display";
 import { computeEtaState, customerFacingEta, isActiveCustomerOrder, isDeliveredCustomerOrder, pincodeEtaMinutes, statusChipLabel } from "./order-tracking";
 import { imageContract } from "./image-renditions";
@@ -267,7 +267,7 @@ function choiceFrom(order: OrderRow, lang: ChatLang, forCancel: boolean): ChatOr
     imageUrl: photos.imageUrl,
     imageUrl320: photos.imageUrl320,
     placedAt: order.createdAt,
-    placedAtLabel: formatWhen(order.createdAt),
+    placedAtLabel: formatChatWhen(order.createdAt, lang),
     totalPaise: order.totalPaise,
     amountLabel: formatInr(order.totalPaise),
     status: order.status,
@@ -303,7 +303,7 @@ function orderCard(order: OrderRow, lang: ChatLang): ChatOrderCard {
     imageUrl: photos.imageUrl,
     imageUrl320: photos.imageUrl320,
     placedAt: order.createdAt,
-    placedAtLabel: formatWhen(order.createdAt),
+    placedAtLabel: formatChatWhen(order.createdAt, lang),
     totalPaise: order.totalPaise,
     amountLabel: formatInr(order.totalPaise),
     status: order.status,
@@ -844,7 +844,7 @@ export function answerOrderChat(input: {
       reasonCode: state.cancelReasonCode,
       reasonText: state.cancelReasonText || "",
       comment: state.cancelComment || "",
-      confirmExchange: state.cancelReasonCode === "wrong_material",
+      confirmExchange: state.cancelReasonCode === "wrong_material" || state.cancelReasonCode === "wrong_item",
       confirmAddress: false,
     });
     if (!cancelled.ok) {

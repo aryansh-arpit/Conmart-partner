@@ -45,12 +45,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <select name="reason" defaultValue={reason} className="h-11 rounded-lg border border-line px-2">
           <option value="">All cancel reasons</option>
           <option value="late">Late ho gaya</option>
-          <option value="wrong_item">Galat item/quantity</option>
+          <option value="wrong_item">Galat material/quantity</option>
           <option value="plan_change">Plan change</option>
           <option value="cheaper">Sasta mil gaya</option>
           <option value="wrong_address">Address galat</option>
-          <option value="wrong_material">Galat material</option>
-          <option value="wrong_location">Location galat</option>
           <option value="other">Other</option>
         </select>
         <button className="h-11 rounded-lg bg-navy text-sm text-white">Run</button>

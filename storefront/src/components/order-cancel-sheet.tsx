@@ -181,12 +181,12 @@ export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lan
               <div data-testid="cancel-confirm">
                 <p className="font-semibold text-navy">{copy(lang, "Confirm", "पुष्टि करें", "Confirm karo")}</p>
                 <p className="mt-2 text-sm">{guidance || preview?.confirmNote}</p>
-                {reasonCode === "wrong_material" ? <p className="mt-2 text-sm font-semibold">Rider fee ₹{Math.round((preview?.exchangeFeePaise || 4900) / 100)}</p> : null}
+                {reasonCode === "wrong_material" || reasonCode === "wrong_item" ? <p className="mt-2 text-sm font-semibold">Rider fee ₹{Math.round((preview?.exchangeFeePaise || 4900) / 100)}</p> : null}
                 <button
                   type="button"
                   disabled={busy}
                   className="mt-3 h-11 w-full rounded-xl bg-coral text-sm font-semibold text-white"
-                  onClick={() => void submit(reasonCode === "wrong_material" ? { confirmExchange: true } : {})}
+                  onClick={() => void submit(reasonCode === "wrong_material" || reasonCode === "wrong_item" ? { confirmExchange: true } : {})}
                 >
                   {copy(lang, "Confirm", "पुष्टि करें", "Confirm")}
                 </button>

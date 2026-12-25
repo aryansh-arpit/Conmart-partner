@@ -41,7 +41,7 @@ test("damage window, change-of-mind exchange, and outside-window attempt log", a
 
   assert.equal(returnWindowHours("damage"), 12);
   assert.equal(returnWindowHours("change_of_mind"), 72);
-  assert.equal(returnWindowCopy("hinglish"), "3 din ke andar exchange; damage 12 ghante ke andar report karein");
+  assert.equal(returnWindowCopy("hinglish"), "3 din ke andar exchange; damage 12 ghante ke andar report karein.");
   assert.match(returnWindowCopy("en"), /Exchange within 3 days/);
   assert.match(returnWindowCopy("hi"), /3 दिन के अंदर एक्सचेंज/);
   assert.ok(listDeliveredReturnItems(customerId).some((row) => row.orderNumber === "CM50001"));

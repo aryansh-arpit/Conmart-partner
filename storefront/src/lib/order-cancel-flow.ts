@@ -21,6 +21,23 @@ export const CANCEL_REASON_CODES = [
   "wrong_location",
 ] as const;
 
+export const CANCEL_REASON_CHIPS = ["late", "wrong_item", "plan_change", "cheaper", "wrong_address", "other"] as const;
+
+export function canonicalCancelReason(code: string): CancelReasonCode | null {
+  const raw = code.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (raw === "wrong_material") return "wrong_item";
+  if (raw === "wrong_location") return "wrong_address";
+  return (CANCEL_REASON_CODES as readonly string[]).includes(raw) ? (raw as CancelReasonCode) : null;
+}
+
+export function isWrongMaterialReason(code: string): boolean {
+  return code === "wrong_item" || code === "wrong_material";
+}
+
+export function isWrongAddressReason(code: string): boolean {
+  return code === "wrong_address" || code === "wrong_location";
+}
+
 export type CancelReasonCode = (typeof CANCEL_REASON_CODES)[number];
 
 export const CANCEL_REASON_REQUIRED: LangMessages = {
@@ -148,15 +165,15 @@ export function customerCanOpenCancelSheet(orderId: number): boolean {
 export function cancelReasonChips(lang: UiLang = "hinglish") {
   const labels: Record<CancelReasonCode, LangMessages> = {
     late: { en: "It got late", hi: "लेट हो गया", hinglish: "Late ho gaya" },
-    wrong_item: { en: "Wrong item or quantity", hi: "गलत आइटम या मात्रा", hinglish: "Galat item/quantity" },
+    wrong_item: { en: "Wrong material/quantity", hi: "गलत मटेरियल या मात्रा", hinglish: "Galat material/quantity" },
     plan_change: { en: "Plan changed", hi: "प्लान बदल गया", hinglish: "Plan change" },
     cheaper: { en: "Found it cheaper", hi: "सस्ता मिल गया", hinglish: "Sasta mil gaya" },
     wrong_address: { en: "Wrong address", hi: "पता गलत", hinglish: "Address galat" },
     other: { en: "Other (write)", hi: "अन्य (लिखें)", hinglish: "Other (likho)" },
-    wrong_material: { en: "I chose the wrong material", hi: "गलत मटेरियल चुन लिया", hinglish: "Galat material choose kar liya" },
-    wrong_location: { en: "I chose the wrong location", hi: "लोकेशन गलत चुन ली", hinglish: "Location galat choose kar li" },
+    wrong_material: { en: "Wrong material/quantity", hi: "गलत मटेरियल या मात्रा", hinglish: "Galat material/quantity" },
+    wrong_location: { en: "Wrong address", hi: "पता गलत", hinglish: "Address galat" },
   };
-  return CANCEL_REASON_CODES.map((code) => ({ code, label: labels[code][lang] || labels[code].hinglish }));
+  return CANCEL_REASON_CHIPS.map((code) => ({ code, label: labels[code][lang] || labels[code].hinglish }));
 }
 
 export function parseCancelReason(input: { reasonCode?: string; reason?: string; reasonText?: string; comment?: string }):
@@ -164,10 +181,9 @@ export function parseCancelReason(input: { reasonCode?: string; reason?: string;
   | { ok: false; code: string; messages: LangMessages; status: number } {
   const rawCode = String(input.reasonCode || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   const legacy = String(input.reason || "").trim();
-  let reasonCode = (CANCEL_REASON_CODES as readonly string[]).includes(rawCode) ? (rawCode as CancelReasonCode) : null;
+  let reasonCode = canonicalCancelReason(rawCode);
   if (!reasonCode && legacy) {
-    const mapped = CANCEL_REASON_CODES.find((code) => code === legacy.toLowerCase().replace(/[\s-]+/g, "_"));
-    reasonCode = mapped || "other";
+    reasonCode = canonicalCancelReason(legacy) || "other";
   }
   if (!reasonCode) return { ok: false, code: "CANCEL_REASON_REQUIRED", messages: CANCEL_REASON_REQUIRED, status: 400 };
   const reasonText = String(input.reasonText || (reasonCode === "other" ? legacy : "") || "").trim().slice(0, 300);
@@ -311,14 +327,14 @@ export function keepLateOrder(orderId: number): { ok: true; waivedPaise: number;
 
 function guidanceFor(reasonCode: CancelReasonCode, lang: UiLang, feePaise: number): LangMessages {
   const fee = `₹${Math.round(feePaise / 100)}`;
-  if (reasonCode === "wrong_material") {
+  if (isWrongMaterialReason(reasonCode)) {
     return {
       en: `Please accept this delivery. We will send the correct material tomorrow. An extra rider fee of ${fee} applies for the extra trip. The wrong material is picked up when the replacement is delivered.`,
       hi: `कृपया यह डिलीवरी ले लें। सही मटेरियल कल भेजेंगे। अतिरिक्त ट्रिप के लिए राइडर शुल्क ${fee} लगेगा। गलत मटेरियल रिप्लेसमेंट डिलीवरी पर पिकअप होगा।`,
       hinglish: `Yeh delivery accept kar lo. Sahi material kal bhejenge. Extra trip ke liye rider fee ${fee} lagegi. Galat material replacement delivery par pickup hoga.`,
     };
   }
-  if (reasonCode === "wrong_location") {
+  if (isWrongAddressReason(reasonCode)) {
     return {
       en: `The order is not cancelled. Enter a corrected Lucknow address. An extra rider fee of ${fee} applies for the extra trip.`,
       hi: `ऑर्डर रद्द नहीं होगा। लखनऊ का सही पता लिखें। अतिरिक्त ट्रिप के लिए राइडर शुल्क ${fee} लगेगा।`,
@@ -447,8 +463,8 @@ export function submitCancelRequest(
   }
 
   if (dispatchedOnTime(orderId)) {
-    const fee = parsed.reasonCode === "wrong_material" ? extraTripFeePaise(order, "exchange") : parsed.reasonCode === "wrong_location" ? extraTripFeePaise(order, "address", input.pincode) : 0;
-    if (parsed.reasonCode === "wrong_material") {
+    const fee = isWrongMaterialReason(parsed.reasonCode) ? extraTripFeePaise(order, "exchange") : isWrongAddressReason(parsed.reasonCode) ? extraTripFeePaise(order, "address", input.pincode) : 0;
+    if (isWrongMaterialReason(parsed.reasonCode)) {
       if (!input.confirmExchange) {
         const guidance = guidanceFor("wrong_material", "hinglish", fee);
         return { ok: true, replayed: false, cancelled: false, outcome: "exchange_preview", guidance, riderFeePaise: fee, walletCreditPaise: 0, codCollectPaise: 0 };
@@ -457,7 +473,7 @@ export function submitCancelRequest(
       if (!done.ok) return done;
       return { ok: true, replayed: done.replayed, cancelled: false, outcome: "exchange", guidance: guidanceFor("wrong_material", "hinglish", done.riderFeePaise), riderFeePaise: done.riderFeePaise, walletCreditPaise: 0, codCollectPaise: 0, exchangeId: done.exchangeId };
     }
-    if (parsed.reasonCode === "wrong_location") {
+    if (isWrongAddressReason(parsed.reasonCode)) {
       if (!input.confirmAddress) {
         return { ok: true, replayed: false, cancelled: false, outcome: "address_preview", guidance: guidanceFor("wrong_location", "hinglish", fee), riderFeePaise: fee, walletCreditPaise: 0, codCollectPaise: 0 };
       }

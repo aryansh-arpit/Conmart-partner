@@ -1,7 +1,7 @@
 import { customerCanCancel } from "./customer-cancel";
 import { getSqlite } from "./db";
-import { formatInr, formatWhen } from "./money";
-import { loadOrderCard, shortProductName } from "./order-display";
+import { formatChatWhen, formatInr } from "./money";
+import { loadOrderCard, resolveOrderItemImage, shortProductName } from "./order-display";
 import { isActiveCustomerOrder, isDeliveredCustomerOrder, statusChipLabel } from "./order-tracking";
 import { imageContract } from "./image-renditions";
 import { createSupportCase, listSupportCasesForOrder } from "./support-cases";
@@ -65,18 +65,15 @@ function loadCustomerOrders(customerId: number): OrderRow[] {
 }
 
 function loadItems(orderId: number): ItemRow[] {
-  return getSqlite()
+  const rows = getSqlite()
     .prepare(
-      `SELECT oi.id, oi.name, oi.qty,
-              (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
-                WHERE pi.product_id = v.product_id
-                ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as imageUrl
+      `SELECT oi.id, oi.name, oi.qty, oi.variant_id as variantId
        FROM order_items oi
-       LEFT JOIN variants v ON v.id = oi.variant_id
        WHERE oi.order_id = ?
        ORDER BY oi.id`,
     )
-    .all(orderId) as ItemRow[];
+    .all(orderId) as { id: number; name: string; qty: number; variantId: number | null }[];
+  return rows.map((row) => ({ id: row.id, name: row.name, qty: row.qty, imageUrl: resolveOrderItemImage(row.variantId, row.name) }));
 }
 
 function extractOrderToken(question: string): string | null {
@@ -139,7 +136,7 @@ function choiceFrom(order: OrderRow, lang: ChatLang): ChatOrderChoice {
     imageUrl: photos.imageUrl,
     imageUrl320: photos.imageUrl320,
     placedAt: order.createdAt,
-    placedAtLabel: formatWhen(order.createdAt),
+    placedAtLabel: formatChatWhen(order.createdAt, lang),
     totalPaise: order.totalPaise,
     amountLabel: formatInr(order.totalPaise),
     status: order.status,
@@ -268,7 +265,7 @@ function askMore(lang: ChatLang, order: OrderRow, state: ChatOrderState): ChatOr
 
 function askReason(lang: ChatLang, order: OrderRow, state: ChatOrderState): ChatOrderResult {
   const reasons = REASON_IDS.map((id) => ({ id, label: reasonLabel(lang, id) }));
-  const displayText = `${copy(lang, "What is the reason for the return?", "रिटर्न की वजह क्या है?", "Return ki wajah kya hai?")} ${returnWindowCopy(lang)}`;
+  const displayText = `${copy(lang, "What is the reason for the return?", "रिटर्न की वजह क्या है?", "Return ki wajah kya hai?")}\n${returnWindowCopy(lang)}`;
   return {
     reply: `${displayText}\n${reasons.map((reason) => reason.label).join(" · ")}`,
     displayText,
@@ -415,9 +412,9 @@ function startOrder(lang: ChatLang, order: OrderRow, customerId: number, questio
     logReturnAttempt({ orderId: order.id, customerId, reason: "return", note: "outside window" });
     const reason = copy(
       lang,
-      `${order.number} is outside the return window after delivery. ${returnWindowCopy(lang)}`,
-      `${order.number} डिलीवरी के बाद की रिटर्न विंडो से बाहर है। ${returnWindowCopy(lang)}`,
-      `${order.number} delivery ke baad ki return window ke bahar hai. ${returnWindowCopy(lang)}`,
+      `${order.number} is outside the return window after delivery.\n${returnWindowCopy(lang)}`,
+      `${order.number} डिलीवरी के बाद की रिटर्न विंडो से बाहर है।\n${returnWindowCopy(lang)}`,
+      `${order.number} delivery ke baad ki return window ke bahar hai.\n${returnWindowCopy(lang)}`,
     );
     return ineligible(lang, order, reason, false);
   }
@@ -441,9 +438,9 @@ function afterReason(lang: ChatLang, order: OrderRow, reason: ReturnReasonId, st
     const hours = returnWindowHours(windowKind);
     const closed = copy(
       lang,
-      `${order.number} is outside the ${hours}-hour window after delivery, so this request is not eligible. ${returnWindowCopy(lang)}`,
-      `${order.number} डिलीवरी के ${hours} घंटे की विंडो से बाहर है, इसलिए यह अनुरोध पात्र नहीं है। ${returnWindowCopy(lang)}`,
-      `${order.number} delivery ke ${hours} ghante ki window ke bahar hai, isliye yeh request eligible nahi. ${returnWindowCopy(lang)}`,
+      `${order.number} is outside the ${hours}-hour window after delivery, so this request is not eligible.\n${returnWindowCopy(lang)}`,
+      `${order.number} डिलीवरी के ${hours} घंटे की विंडो से बाहर है, इसलिए यह अनुरोध पात्र नहीं है।\n${returnWindowCopy(lang)}`,
+      `${order.number} delivery ke ${hours} ghante ki window ke bahar hai, isliye yeh request eligible nahi.\n${returnWindowCopy(lang)}`,
     );
     logReturnAttempt({ orderId: order.id, itemId: state.returnItems?.[0]?.itemId, customerId: order.customerId, reason, note: "outside window" });
     return ineligible(lang, order, closed, false);

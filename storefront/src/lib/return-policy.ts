@@ -97,8 +97,8 @@ export function returnWindowCopy(lang: "en" | "hi" | "hinglish"): string {
   }
   if (lang === "hinglish") {
     return days === 3 && damage === 12
-      ? "3 din ke andar exchange; damage 12 ghante ke andar report karein"
-      : `${days ? `${days} din` : `${change} ghante`} ke andar exchange; damage ${damage} ghante ke andar report karein`;
+      ? "3 din ke andar exchange; damage 12 ghante ke andar report karein."
+      : `${days ? `${days} din` : `${change} ghante`} ke andar exchange; damage ${damage} ghante ke andar report karein.`;
   }
   return days
     ? `Exchange within ${days} days; report damage within ${damage} hours.`

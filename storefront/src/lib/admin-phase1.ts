@@ -1319,13 +1319,18 @@ export function invoicePdfLines(loaded: NonNullable<ReturnType<typeof loadInvoic
     lines.push("", "Prices are not printed on the packing slip.");
     return lines;
   }
-  lines.push(invoice.intraState ? "Tax split: CGST + SGST" : "Tax split: IGST");
-  lines.push("Item | HSN | Qty | Rate | Taxable | CGST | SGST | IGST | Amount");
+  const showTax = !loaded.gstPending && invoice.cgstPaise + invoice.sgstPaise + invoice.igstPaise > 0;
+  if (showTax) lines.push(invoice.intraState ? "Tax split: CGST + SGST" : "Tax split: IGST");
+  lines.push(showTax ? "Item | HSN | Qty | Rate | Taxable | CGST | SGST | IGST | Amount" : "Item | HSN | Qty | Rate | Taxable | Amount");
   for (const line of invoice.lines) {
-    lines.push(`${line.name} | ${line.hsn} | ${line.qty} | ${(line.ratePaise / 100).toFixed(2)} | ${(line.taxablePaise / 100).toFixed(2)} | ${(line.cgstPaise / 100).toFixed(2)} | ${(line.sgstPaise / 100).toFixed(2)} | ${(line.igstPaise / 100).toFixed(2)} | ${(line.totalPaise / 100).toFixed(2)}`);
+    lines.push(
+      showTax
+        ? `${line.name} | ${line.hsn} | ${line.qty} | ${(line.ratePaise / 100).toFixed(2)} | ${(line.taxablePaise / 100).toFixed(2)} | ${(line.cgstPaise / 100).toFixed(2)} | ${(line.sgstPaise / 100).toFixed(2)} | ${(line.igstPaise / 100).toFixed(2)} | ${(line.totalPaise / 100).toFixed(2)}`
+        : `${line.name} | ${line.hsn} | ${line.qty} | ${(line.ratePaise / 100).toFixed(2)} | ${(line.taxablePaise / 100).toFixed(2)} | ${(line.totalPaise / 100).toFixed(2)}`,
+    );
   }
   lines.push("", `Taxable ${(invoice.taxablePaise / 100).toFixed(2)}`);
-  lines.push(`CGST ${(invoice.cgstPaise / 100).toFixed(2)}  SGST ${(invoice.sgstPaise / 100).toFixed(2)}  IGST ${(invoice.igstPaise / 100).toFixed(2)}`);
+  if (showTax) lines.push(`CGST ${(invoice.cgstPaise / 100).toFixed(2)}  SGST ${(invoice.sgstPaise / 100).toFixed(2)}  IGST ${(invoice.igstPaise / 100).toFixed(2)}`);
   lines.push(`Grand total ${(invoice.grandPaise / 100).toFixed(2)}`);
   if ("deliveryFeeWaivedPaise" in order && order.deliveryFeeWaivedPaise) {
     lines.push(`Delivery fee waived${order.deliveryFeeWaiverReason === "late" ? " because the order is late" : ""}: original ${((order.deliveryFeeOriginalPaise || 0) / 100).toFixed(2)}, billed 0.00`);

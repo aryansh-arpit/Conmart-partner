@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type ReturnItem = { itemId: number; orderId: number; name: string; qty: number; imageUrl: string | null };
+type ReturnItem = { itemId: number; orderId: number; name: string; qty: number; imageUrl: string | null; deliveredAtLabel?: string };
 
 const REASONS = [
   { code: "damaged", en: "Damaged/toota-phoota", hi: "डैमेज / टूटा-फूटा", hinglish: "Damaged/toota-phoota" },
@@ -32,7 +32,7 @@ export function NeedHelp({
   delivered?: boolean;
   loggedIn?: boolean;
 }) {
-  const line = policy || "3 din ke andar exchange; damage 12 ghante ke andar report karein";
+  const line = policy || "3 din ke andar exchange; damage 12 ghante ke andar report karein.";
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("");
@@ -117,7 +117,7 @@ export function NeedHelp({
             {items.map((item) => (
               <button key={item.itemId} type="button" onClick={() => setItemId(item.itemId)} className={`flex w-full items-center gap-2 rounded-xl border p-2 text-left text-sm ${itemId === item.itemId ? "border-navy" : "border-line"}`}>
                 {item.imageUrl ? <img src={item.imageUrl} alt="" className="h-10 w-10 rounded-lg object-contain" /> : <span className="grid h-10 w-10 place-items-center rounded-lg bg-paper text-xs">C</span>}
-                <span>{item.name} × {item.qty}</span>
+                <span>{item.name} × {item.qty}{item.deliveredAtLabel ? <span className="block text-[11px] text-steel">{item.deliveredAtLabel}</span> : null}</span>
               </button>
             ))}
           </div>

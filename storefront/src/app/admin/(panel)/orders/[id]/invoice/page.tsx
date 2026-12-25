@@ -37,7 +37,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <p>Order {order.number}{order.isTest ? " · TEST" : ""}</p>
           <p>{formatWhen(order.issuedAt || order.createdAt)}</p>
           <p>Place of supply: {order.cityName}</p>
-          {!slip ? <p>{invoice.intraState ? "Intra-state · CGST + SGST" : "Inter-state · IGST"}</p> : null}
+          {!slip && !loaded.gstPending && invoice.cgstPaise + invoice.sgstPaise + invoice.igstPaise > 0 ? <p>{invoice.intraState ? "Intra-state · CGST + SGST" : "Inter-state · IGST"}</p> : null}
         </div>
       </div>
       <div className="mt-4">
@@ -51,7 +51,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <thead>
             <tr className="border-b border-line text-left">
               <th className="py-2">Item</th><th>HSN</th><th>Qty</th>
-              {slip ? null : <><th>Rate</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th><th className="text-right">Amount</th></>}
+              {slip ? null : <><th>Rate</th><th>Taxable</th>{!loaded.gstPending && invoice.cgstPaise + invoice.sgstPaise + invoice.igstPaise > 0 ? <><th>CGST</th><th>SGST</th><th>IGST</th></> : null}<th className="text-right">Amount</th></>}
             </tr>
           </thead>
           <tbody>
@@ -64,9 +64,13 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                   <>
                     <td>{formatInr(line.ratePaise)}</td>
                     <td>{formatInr(line.taxablePaise)}</td>
-                    <td>{formatInr(line.cgstPaise)}</td>
-                    <td>{formatInr(line.sgstPaise)}</td>
-                    <td>{formatInr(line.igstPaise)}</td>
+                    {!loaded.gstPending && invoice.cgstPaise + invoice.sgstPaise + invoice.igstPaise > 0 ? (
+                      <>
+                        <td>{formatInr(line.cgstPaise)}</td>
+                        <td>{formatInr(line.sgstPaise)}</td>
+                        <td>{formatInr(line.igstPaise)}</td>
+                      </>
+                    ) : null}
                     <td className="text-right">{formatInr(line.totalPaise)}</td>
                   </>
                 )}
@@ -78,9 +82,13 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       {slip ? null : (
         <div className="ml-auto mt-3 w-full max-w-xs space-y-1">
           <p className="flex justify-between"><span>Taxable value</span><span>{formatInr(invoice.taxablePaise)}</span></p>
-          <p className="flex justify-between"><span>CGST</span><span>{formatInr(invoice.cgstPaise)}</span></p>
-          <p className="flex justify-between"><span>SGST</span><span>{formatInr(invoice.sgstPaise)}</span></p>
-          <p className="flex justify-between"><span>IGST</span><span>{formatInr(invoice.igstPaise)}</span></p>
+          {!loaded.gstPending && invoice.cgstPaise + invoice.sgstPaise + invoice.igstPaise > 0 ? (
+            <>
+              <p className="flex justify-between"><span>CGST</span><span>{formatInr(invoice.cgstPaise)}</span></p>
+              <p className="flex justify-between"><span>SGST</span><span>{formatInr(invoice.sgstPaise)}</span></p>
+              <p className="flex justify-between"><span>IGST</span><span>{formatInr(invoice.igstPaise)}</span></p>
+            </>
+          ) : null}
           <p className="flex justify-between"><span>Discount</span><span>{formatInr(invoice.discountPaise)}</span></p>
           {order.deliveryFeeWaivedPaise ? (
             <p className="text-sm" data-testid="invoice-fee-waived">

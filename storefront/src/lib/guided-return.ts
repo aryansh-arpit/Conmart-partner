@@ -5,6 +5,8 @@ import { randomId } from "./passwords";
 import { recordRefundSync } from "./refunds";
 import { createSupportCase } from "./support-cases";
 import { deliveredStamp, returnWindowHours, withinReturnWindow } from "./return-policy";
+import { resolveOrderItemImage } from "./order-display";
+import { formatChatWhen } from "./money";
 import { startWarehouseReturn } from "./ops/returns";
 import { extraTripFeePaise } from "./order-cancel-flow";
 import { refundMethodCopy } from "./chat-refunds";
@@ -26,11 +28,10 @@ function reasonKind(reason: GuidedReason): "damage" | "change_of_mind" {
 }
 
 export function listDeliveredReturnItems(customerId: number) {
-  return getSqlite()
+  const rows = getSqlite()
     .prepare(
       `SELECT oi.id as itemId, oi.order_id as orderId, o.number as orderNumber, oi.name, oi.qty, oi.unit_paise as unitPaise, oi.variant_id as variantId,
-              COALESCE(o.delivered_at, o.updated_at) as deliveredAt,
-              (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi JOIN variants v ON v.product_id = pi.product_id WHERE v.id = oi.variant_id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as imageUrl
+              COALESCE(o.delivered_at, o.updated_at) as deliveredAt
        FROM order_items oi JOIN orders o ON o.id = oi.order_id
        WHERE o.customer_id = ? AND (o.status = 'delivered' OR o.delivery_status = 'DELIVERED')
        ORDER BY o.id DESC, oi.id LIMIT 40`,
@@ -46,6 +47,11 @@ export function listDeliveredReturnItems(customerId: number) {
     deliveredAt: string;
     imageUrl: string | null;
   }[];
+  return rows.map((row) => ({
+    ...row,
+    imageUrl: resolveOrderItemImage(row.variantId, row.name),
+    deliveredAtLabel: formatChatWhen(row.deliveredAt, "hinglish"),
+  }));
 }
 
 export function logReturnAttempt(input: { orderId: number; itemId?: number | null; customerId?: number | null; reason: string; reasonText?: string; note: string }) {

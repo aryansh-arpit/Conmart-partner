@@ -81,7 +81,8 @@ test("refund intent in Hinglish asks for an order, keeps follow-up context, and 
   assert.match(delivered.reply, /Step 3/);
   assert.match(delivered.reply, /Conmart Wallet/);
   assert.equal(delivered.actions.some((action) => /Return shuru karo/.test(action.label)), true);
-  assert.equal(delivered.actions.some((action) => action.type === "need_help"), true);
+  assert.equal(delivered.blocks?.filter((block) => block.type === "need_help").length, 1);
+  assert.equal(delivered.actions.some((action) => action.type === "need_help"), false);
   assert.equal(/8417900834|\+91|original payment method|bank account/i.test(delivered.reply), false);
 
   const started = answerChatQuestion("return CM40004", { lang: "hinglish", customerId, state: delivered.state });

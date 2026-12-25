@@ -72,7 +72,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
             {` · original ${formatInr(waiver.deliveryFeeOriginalPaise)}`}
           </p>
         ) : null}
-        <p className="font-semibold">Total {formatInr(order.totalPaise)} · GST included {formatInr(order.taxPaise)}{order.walletPaidPaise ? ` · Paid from Conmart Wallet ${formatInr(order.walletPaidPaise)}` : ""}{order.refundPaise ? ` · Refunded ${formatInr(order.refundPaise)} to wallet` : ""}</p>
+        <p className="font-semibold">Total {formatInr(order.totalPaise)}{order.gstin && order.taxPaise > 0 ? ` · GST included ${formatInr(order.taxPaise)}` : ""}{order.walletPaidPaise ? ` · Paid from Conmart Wallet ${formatInr(order.walletPaidPaise)}` : ""}{order.refundPaise ? ` · Refunded ${formatInr(order.refundPaise)} to wallet` : ""}</p>
         {delivery.name ? <p>Delivery partner {delivery.name}</p> : null}
         {delivery.handoverStaff ? <p>Handed over by {delivery.handoverStaff}</p> : null}
         {delivery.otpLockedUntil && delivery.otpLockedUntil > new Date().toISOString() ? <p className="text-bad">Delivery OTP locked until {formatWhen(delivery.otpLockedUntil)} after {delivery.otpAttempts} wrong tries.</p> : null}

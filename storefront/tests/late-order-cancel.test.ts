@@ -153,6 +153,9 @@ test("wrong material and address change on a dispatched on-time order", async ()
   const { customerCancelOrder } = await import("../src/lib/customer-cancel");
   const customerId = customer(sqlite, "919800022206");
   const materialId = place(sqlite, { number: "CM-LC-6", customerId, promisedEtaAt: new Date(Date.now() + 3600_000).toISOString(), handedOver: true });
+  const { cancelReasonChips } = await import("../src/lib/order-cancel-flow");
+  assert.deepEqual(cancelReasonChips("hinglish").map((row) => row.code), ["late", "wrong_item", "plan_change", "cheaper", "wrong_address", "other"]);
+  assert.equal(cancelReasonChips("hinglish").find((row) => row.code === "wrong_item")?.label, "Galat material/quantity");
   const preview = customerCancelOrder(materialId, `customer:${customerId}`, { reasonCode: "wrong_material" });
   assert.equal(preview.ok, true);
   if (preview.ok) assert.equal(preview.outcome, "exchange_preview");

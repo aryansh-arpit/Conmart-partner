@@ -76,6 +76,13 @@ export function getDb(): DB {
   migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   ensurePhase2(sqlite);
   ensureAdditive(sqlite);
+  try {
+    const { hashExistingPodOtps, migratePublicPodFiles } = require("../pod-security") as typeof import("../pod-security");
+    hashExistingPodOtps(sqlite);
+    migratePublicPodFiles(sqlite);
+  } catch (error) {
+    console.error("pod security migrate", error instanceof Error ? error.message : "error");
+  }
   rewriteDeliveryRadiusCopy(sqlite);
   wrapCatalogWrites(sqlite);
   globalForDb.conmartSqlite = sqlite;

@@ -107,7 +107,8 @@ async function openDrop(): Promise<{ orderId: number; otp: string; riderId: numb
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
-  const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string }).otp;
+  const { revealPodOtp } = await import("../src/lib/pod-security");
+  const otp = revealPodOtp(orderId);
   return { orderId, otp, riderId: rider.id };
 }
 
@@ -162,9 +163,11 @@ describe("rider POD photo uploads", { concurrency: false }, () => {
     assert.equal(body.data?.status, "DELIVERED");
     const saved = sqlite.prepare("SELECT pod_photo_url as url, delivery_status as status FROM orders WHERE id = ?").get(drop.orderId) as { url: string; status: string };
     assert.equal(saved.status, "DELIVERED");
-    assert.match(saved.url, /^\/uploads\/pod\//);
-    const file = path.join(process.env.UPLOAD_DIR || "", saved.url.replace(/^\/uploads\//, ""));
-    const stored = fs.readFileSync(file);
+    assert.match(saved.url, /^pod-private:/);
+    const { resolvePrivatePod } = await import("../src/lib/pod-security");
+    const located = resolvePrivatePod(saved.url);
+    assert.ok(located);
+    const stored = fs.readFileSync(located!.file);
     assert.ok(stored.length < photo.bytes.length);
     const sharp = (await import("sharp")).default;
     const meta = await sharp(stored).metadata();

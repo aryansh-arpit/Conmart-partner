@@ -7,7 +7,11 @@ import { createCustomRequest } from "../custom-request";
 import { customerFromToken, requestCustomerOtp, revokeCustomerToken, verifyCustomerOtp } from "../customer-api";
 import { bootstrap } from "../bootstrap";
 import { prepareCheckout } from "../checkout";
+import fs from "node:fs";
 import { getSqlite } from "../db";
+import { adminFromBearer } from "../admin-api-auth";
+import { currentStaff } from "../auth";
+import { publicPodUrl, resolvePrivatePod } from "../pod-security";
 import {
   completePod,
   isDeliveryStatus,
@@ -283,6 +287,10 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
   try {
     const url = new URL(request.url);
     const key = `${method} ${parts.join("/")}`;
+
+    if (method === "GET" && parts[0] === "pod" && parts[1]) {
+      return servePodPhoto(request, num(parts[1]), url);
+    }
 
     if (method === "GET" && parts.length === 2 && parts[0] === "feeds" && (parts[1] === "google.xml" || parts[1] === "meta.csv")) {
       try {
@@ -932,9 +940,10 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
             }
             if (saved.messages && saved.code) {
               const lang = await requestLang(request);
+              const status = saved.code === "POD_OTP_LOCKED" ? 429 : 400;
               return NextResponse.json(
                 { ok: false, error: { code: saved.code, message: saved.messages[lang] || saved.messages.en, messages: saved.messages } },
-                { status: 400 },
+                { status },
               );
             }
             return apiError("invalid", saved.error, 400);
@@ -1117,4 +1126,40 @@ async function readPod(request: Request): Promise<{ otp: string; recipient: stri
     collectedAmount: collectedAmountRaw == null || String(collectedAmountRaw) === "" ? null : num(collectedAmountRaw),
     photo: { bytes, contentType: file.type || "image/jpeg", filename: file.name || "pod.jpg" },
   };
+}
+
+async function servePodPhoto(request: Request, orderId: number, url: URL): Promise<Response> {
+  if (!orderId) return apiError("not_found", "That photo was not found.", 404);
+  const order = getSqlite()
+    .prepare("SELECT id, customer_id as customerId, delivery_rider_id as riderId, public_token as publicToken, pod_photo_url as photo FROM orders WHERE id = ?")
+    .get(orderId) as { id: number; customerId: number | null; riderId: number | null; publicToken: string; photo: string } | undefined;
+  if (!order?.photo) return apiError("not_found", "That photo was not found.", 404);
+  let staff: { id: number } | null = adminFromBearer(request);
+  if (!staff) {
+    try {
+      staff = await currentStaff();
+    } catch {
+      staff = null;
+    }
+  }
+  const rider = riderFromToken(await tokenFrom(request, "cm_rider"));
+  const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+  const token = url.searchParams.get("token") || url.searchParams.get("t") || "";
+  const allowed =
+    Boolean(staff) ||
+    Boolean(rider && order.riderId === rider.id) ||
+    Boolean(customer && order.customerId === customer.id) ||
+    Boolean(token && token === order.publicToken);
+  if (!allowed) return apiError("unauthorized", "Sign in to view this delivery photo.", 401);
+  let file = resolvePrivatePod(order.photo);
+  if (!file && order.photo.startsWith("/uploads/pod/")) {
+    const { migratePublicPodFiles } = await import("../pod-security");
+    migratePublicPodFiles();
+    const refreshed = getSqlite().prepare("SELECT pod_photo_url as photo FROM orders WHERE id = ?").get(orderId) as { photo: string };
+    file = resolvePrivatePod(refreshed.photo);
+  }
+  if (!file) return apiError("not_found", "That photo was not found.", 404);
+  return new NextResponse(fs.readFileSync(file.file), {
+    headers: { "content-type": file.contentType, "cache-control": "private, no-store", "x-content-type-options": "nosniff" },
+  });
 }

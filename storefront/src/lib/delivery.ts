@@ -507,8 +507,12 @@ export function transitionDelivery(
   if (next === "OUT_FOR_DELIVERY") {
     const otp = String(randomInt(1000, 10000));
     const moved = sqlite
-      .prepare("UPDATE orders SET delivery_status = ?, pod_otp = ?, failure_reason = '', updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ?")
-      .run(next, otp, now, orderId, riderId);
+      .prepare("UPDATE orders SET delivery_status = ?, failure_reason = '', updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ?")
+      .run(next, now, orderId, riderId);
+    if (moved.changes === 1) {
+      const { issuePodOtp } = require("./pod-security") as typeof import("./pod-security");
+      issuePodOtp(orderId, otp);
+    }
     if (moved.changes !== 1) return readOrder(orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   } else if (next === "FAILED") {
     const moved = sqlite
@@ -583,8 +587,9 @@ export async function completePod(input: {
   if (order.deliveryStatus !== "OUT_FOR_DELIVERY") return { ok: false, error: "Start the drop before collecting proof of delivery." };
   const recipient = input.recipient.trim().slice(0, 80);
   if (recipient.length < 2) return { ok: false, error: "Add the recipient's name." };
-  const otp = input.otp.replace(/\D/g, "");
-  if (!codesMatch(otp, order.podOtp)) return { ok: false, error: "That delivery OTP does not match." };
+  const { verifyPodOtp } = await import("./pod-security");
+  const otpCheck = verifyPodOtp(input.orderId, input.otp, input.actor);
+  if (!otpCheck.ok) return { ok: false, error: otpCheck.messages.en, code: otpCheck.code, messages: otpCheck.messages };
   const { parseCollectedPaise, recordCodCollection } = await import("./cod-collection");
   const cash = parseCollectedPaise(order.totalPaise, order.paymentMethod, {
     collectedPaise: input.collectedPaise,
@@ -594,8 +599,8 @@ export async function completePod(input: {
   let photoUrl = "";
   try {
     const prepared = await preparePodPhoto(input.photo.bytes, input.photo.contentType);
-    const stored = await storeMedia({ bytes: prepared.bytes, contentType: prepared.contentType, folder: "pod", filename: prepared.filename });
-    photoUrl = stored.url;
+    const { storePrivatePod } = await import("./pod-security");
+    photoUrl = storePrivatePod(prepared.bytes, prepared.contentType).url;
   } catch (error) {
     if (isPodPhotoError(error)) return { ok: false, error: podPhotoMessage(error.code, "en"), code: error.code };
     return { ok: false, error: error instanceof Error ? error.message : "Could not store the photo." };
@@ -1052,12 +1057,16 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
         }
       : null,
     timeline,
-    pod: order.podVerifiedAt ? { recipient: order.podRecipient, note: order.podNote, photoUrl: order.podPhoto, verifiedAt: order.podVerifiedAt } : null,
+    pod: order.podVerifiedAt ? { recipient: order.podRecipient, note: order.podNote, photoUrl: order.podPhoto ? `/api/v1/pod/${order.id}` : "", verifiedAt: order.podVerifiedAt } : null,
     failureReason: order.deliveryStatus === "FAILED" ? order.failureReason : "",
   };
   if (toWarehouse) data.etaToWarehouseMinutes = minutes;
   if (toDrop) data.etaToDropMinutes = minutes;
-  if (customerOwns && order.deliveryStatus === "OUT_FOR_DELIVERY" && order.podOtp) data.deliveryOtp = order.podOtp;
+  if (customerOwns && order.deliveryStatus === "OUT_FOR_DELIVERY") {
+    const { revealPodOtp } = require("./pod-security") as typeof import("./pod-security");
+    const otp = revealPodOtp(order.id);
+    if (otp) data.deliveryOtp = otp;
+  }
   return { ok: true, data };
 }
 

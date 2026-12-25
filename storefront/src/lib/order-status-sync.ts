@@ -167,9 +167,12 @@ function writeAudit(staffId: number | null | undefined, orderId: number, detail:
 }
 
 function ensurePodOtp(orderId: number, current: string): string {
-  if (current && current.length === 4) return current;
+  const { revealPodOtp, issuePodOtp } = require("./pod-security") as typeof import("./pod-security");
+  const existing = revealPodOtp(orderId);
+  if (existing) return existing;
+  if (current && current.length > 4) return current;
   const otp = String(randomInt(1000, 10000));
-  getSqlite().prepare("UPDATE orders SET pod_otp = ? WHERE id = ? AND (pod_otp IS NULL OR pod_otp = '')").run(otp, orderId);
+  issuePodOtp(orderId, otp);
   return otp;
 }
 

@@ -58,6 +58,9 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "cod_collected_at", "ALTER TABLE orders ADD COLUMN cod_collected_at text"],
   ["orders", "cod_collected_rider_id", "ALTER TABLE orders ADD COLUMN cod_collected_rider_id integer"],
   ["orders", "cod_mismatch", "ALTER TABLE orders ADD COLUMN cod_mismatch integer NOT NULL DEFAULT 0"],
+  ["orders", "pod_otp_sealed", "ALTER TABLE orders ADD COLUMN pod_otp_sealed text NOT NULL DEFAULT ''"],
+  ["orders", "pod_otp_attempts", "ALTER TABLE orders ADD COLUMN pod_otp_attempts integer NOT NULL DEFAULT 0"],
+  ["orders", "pod_otp_locked_until", "ALTER TABLE orders ADD COLUMN pod_otp_locked_until text"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";
@@ -186,6 +189,15 @@ const TABLES = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS order_refunds_idempotency ON order_refunds (idempotency_key)`,
   `CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS pod_otp_attempt_log (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    actor text NOT NULL DEFAULT '',
+    ok integer NOT NULL DEFAULT 0,
+    result text NOT NULL DEFAULT '',
+    created_at text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS pod_otp_attempt_log_order ON pod_otp_attempt_log (order_id, id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -355,6 +367,8 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec(TABLES[16]);
       sqlite.exec(TABLES[17]);
       sqlite.exec(TABLES[18]);
+      sqlite.exec(TABLES[19]);
+      sqlite.exec(TABLES[20]);
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_store_status_id ON orders (store_id, status, id)");
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_city_status_id ON orders (city_id, status, id)");
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_updated_at ON orders (updated_at)");

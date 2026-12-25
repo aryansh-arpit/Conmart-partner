@@ -42,7 +42,12 @@ test("COD POD records collected cash, flags mismatch, and settlement cannot exce
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
-  const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string }).otp;
+  const { revealPodOtp } = await import("../src/lib/pod-security");
+  const otp = revealPodOtp(orderId);
+  assert.equal(otp.length, 4);
+  const stored = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string }).otp;
+  assert.notEqual(stored, otp);
+  assert.equal(stored.length, 64);
   const sharp = (await import("sharp")).default;
   const photo = await sharp({ create: { width: 12, height: 12, channels: 3, background: { r: 20, g: 40, b: 80 } } }).jpeg().toBuffer();
   const done = await delivery.completePod({

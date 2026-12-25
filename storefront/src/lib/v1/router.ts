@@ -837,7 +837,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         customerId: customer?.id ?? null,
         token: String(body.token || body.t || url.searchParams.get("token") || url.searchParams.get("t") || ""),
         message: String(body.message || body.note || ""),
-        subject: String(body.subject || ""),
+        subject: String(body.type || "").trim().toLowerCase() === "return" ? String(body.subject || "return") : String(body.subject || ""),
       });
       if (!created.ok) return apiLangError(created.code, created.messages, created.status, lang);
       return apiOk({ case: created.case }, 201);

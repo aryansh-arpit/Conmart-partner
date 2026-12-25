@@ -357,7 +357,7 @@ type HelpProduct = {
   inStock?: boolean;
   qty?: number;
 };
-type HelpAction = { type?: string; label?: string; href?: string; query?: string; categorySlug?: string | null; total?: number; orderId?: number };
+type HelpAction = { type?: string; label?: string; href?: string; query?: string; categorySlug?: string | null; total?: number; orderId?: number; itemId?: number; qty?: number; reason?: string };
 type HelpOrderChoice = {
   id: number;
   number: string;
@@ -379,13 +379,28 @@ type HelpOrderCard = HelpOrderChoice & {
   isLate?: boolean;
   imageUrl320?: string | null;
 };
+type HelpReturnItem = { id: number; name: string; qty: number; imageUrl?: string | null; imageUrl320?: string | null };
 type HelpBlock =
   | { type: "text"; text: string }
   | { type: "order_choices"; orders: HelpOrderChoice[] }
   | { type: "order_card"; order: HelpOrderCard }
   | { type: "confirm_cancel"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
-  | { type: "need_help"; orderId: number; href: string; label: string };
-type HelpState = { intent?: string | null; selectedOrderId?: number | null; pendingCancelOrderId?: number | null; lang?: string | null };
+  | { type: "need_help"; orderId: number; href: string; label: string }
+  | { type: "return_items"; orderId: number; items: HelpReturnItem[] }
+  | { type: "return_reason"; reasons: { id: string; label: string }[] }
+  | { type: "confirm_return"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
+  | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string };
+type HelpState = {
+  intent?: string | null;
+  selectedOrderId?: number | null;
+  pendingCancelOrderId?: number | null;
+  lang?: string | null;
+  returnStep?: string | null;
+  returnItems?: { itemId: number; qty: number }[];
+  returnReason?: string | null;
+  pendingReturnItemId?: number | null;
+  pendingReturnOrderId?: number | null;
+};
 
 function chatActionHref(action: HelpAction): string {
   if (action.href) return action.href;
@@ -400,6 +415,11 @@ function chatActionIsPrompt(action: HelpAction): boolean {
     action.type === "select_order" ||
     action.type === "confirm_cancel" ||
     action.type === "decline_cancel" ||
+    action.type === "select_return_item" ||
+    action.type === "set_return_qty" ||
+    action.type === "select_return_reason" ||
+    action.type === "confirm_return" ||
+    action.type === "decline_return" ||
     (action.type !== "category" && action.type !== "view_all" && action.type !== "need_help" && !action.href && !action.categorySlug)
   );
 }
@@ -487,6 +507,69 @@ function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pen
             </a>
           );
         }
+        if (block.type === "return_items") {
+          return (
+            <div key={`return-items-${index}`} className="space-y-1.5" data-chat-return-items="1">
+              {block.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onPick({ type: "select_return_item", label: item.name, query: item.name, orderId: block.orderId, itemId: item.id })}
+                  className="flex w-full items-center gap-2 rounded-xl border border-line bg-white p-2 text-left"
+                  data-chat-return-item={item.id}
+                >
+                  {item.imageUrl ? <img src={item.imageUrl} srcSet={item.imageUrl320 ? `${item.imageUrl} 160w, ${item.imageUrl320} 320w` : undefined} alt="" className="h-10 w-10 rounded-lg object-contain" /> : <span className="grid h-10 w-10 place-items-center rounded-lg bg-paper text-xs text-navy/40">C</span>}
+                  <span className="min-w-0 flex-1 text-xs font-semibold text-navy">{item.name} × {item.qty}</span>
+                </button>
+              ))}
+              {block.items.length > 1 ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onPick({ type: "select_return_item", label: "All items", query: "all items", orderId: block.orderId })}
+                  className="rounded-full border border-navy px-3 py-1.5 text-xs font-semibold text-navy"
+                  data-chat-return-all="1"
+                >
+                  All items
+                </button>
+              ) : null}
+            </div>
+          );
+        }
+        if (block.type === "return_reason") {
+          return (
+            <div key={`return-reason-${index}`} className="flex flex-wrap gap-1.5" data-chat-return-reason="1">
+              {block.reasons.map((reason) => (
+                <button
+                  key={reason.id}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onPick({ type: "select_return_reason", label: reason.label, query: reason.label, reason: reason.id })}
+                  className="rounded-full border border-navy px-3 py-1.5 text-xs font-semibold text-navy"
+                  data-chat-return-reason-chip={reason.id}
+                >
+                  {reason.label}
+                </button>
+              ))}
+            </div>
+          );
+        }
+        if (block.type === "confirm_return") {
+          return (
+            <div key={`confirm-return-${block.orderId}`} className="flex gap-2" data-chat-confirm-return={block.number}>
+              <button type="button" disabled={pending} onClick={() => onPick({ type: "confirm_return", label: block.confirmLabel, query: block.confirmLabel, orderId: block.orderId })} className="rounded-full bg-navy px-3 py-1.5 text-xs font-semibold text-white">{block.confirmLabel}</button>
+              <button type="button" disabled={pending} onClick={() => onPick({ type: "decline_return", label: block.declineLabel, query: block.declineLabel, orderId: block.orderId })} className="rounded-full border border-navy px-3 py-1.5 text-xs font-semibold text-navy">{block.declineLabel}</button>
+            </div>
+          );
+        }
+        if (block.type === "return_status") {
+          return (
+            <p key={`return-status-${block.caseId}`} className="text-xs text-steel" data-chat-return-status={block.status}>
+              {block.subject} · {block.status}
+            </p>
+          );
+        }
         return null;
       })}
     </div>
@@ -559,7 +642,7 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
           lang,
           messages: [...history, { role: "user", text: question }],
           state: chatState,
-          action: action ? { type: action.type, orderId: action.orderId, query: action.query } : undefined,
+          action: action ? { type: action.type, orderId: action.orderId, query: action.query, itemId: action.itemId, qty: action.qty, reason: action.reason } : undefined,
         }),
       });
       const payload = (await response.json()) as { reply?: string; displayText?: string; products?: HelpProduct[]; actions?: HelpAction[]; blocks?: HelpBlock[]; state?: HelpState | null };
@@ -582,8 +665,8 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
   const flowActive = Boolean(
     chatState?.intent ||
       chatState?.pendingCancelOrderId ||
-      lastBot?.blocks?.some((block) => block.type === "order_choices" || block.type === "confirm_cancel" || block.type === "order_card") ||
-      lastBot?.actions?.some((action) => action.type === "prompt" || action.type === "select_order" || action.type === "confirm_cancel"),
+      lastBot?.blocks?.some((block) => block.type === "order_choices" || block.type === "confirm_cancel" || block.type === "order_card" || block.type === "return_items" || block.type === "return_reason" || block.type === "confirm_return") ||
+      lastBot?.actions?.some((action) => action.type === "prompt" || action.type === "select_order" || action.type === "confirm_cancel" || action.type === "select_return_item" || action.type === "select_return_reason" || action.type === "confirm_return"),
   );
   return (
     <section className={`no-print fixed right-3 z-50 flex h-[min(640px,78vh)] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20 ${voiceEnabled ? "bottom-36" : "bottom-24"}`} data-ask-conmart-ai="1">
@@ -604,7 +687,7 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
               </div>
             ) : null}
             {message.blocks?.length ? <ChatOrderBlocks blocks={message.blocks} pending={pending} onPick={(next) => { if (!pending) void reply(next.query || next.label || "", next); }} /> : null}
-            {message.actions?.length && (!message.blocks?.some((block) => block.type !== "text") || message.actions.some((action) => action.type === "prompt")) ? (
+            {message.actions?.length && (!message.blocks?.some((block) => block.type !== "text") || message.actions.some((action) => action.type === "prompt" || action.type === "set_return_qty")) ? (
               <div className="mt-2 flex flex-wrap gap-1.5" data-chat-actions="1">
                 {message.actions.map((action) => (
                   <ChatActionChip

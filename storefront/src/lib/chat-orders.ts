@@ -9,16 +9,33 @@ import { getSetting } from "./settings";
 import type { ChatTurn } from "./chat-paint";
 import { detectChatLang, isAmbiguousFollowUp, isConfirmText, isDeclineText, type ChatLang } from "./chat-lang";
 export type ChatAction = {
-  type: "prompt" | "category" | "view_all" | "select_order" | "confirm_cancel" | "decline_cancel" | "need_help";
+  type:
+    | "prompt"
+    | "category"
+    | "view_all"
+    | "select_order"
+    | "confirm_cancel"
+    | "decline_cancel"
+    | "need_help"
+    | "select_return_item"
+    | "set_return_qty"
+    | "select_return_reason"
+    | "confirm_return"
+    | "decline_return";
   label: string;
   href?: string;
   query?: string;
   categorySlug?: string | null;
   total?: number;
   orderId?: number;
+  itemId?: number;
+  qty?: number;
+  reason?: string;
 };
 
-export type ChatOrderIntent = "cancel" | "track" | "live" | "status";
+export type ChatOrderIntent = "cancel" | "track" | "live" | "status" | "return";
+
+export type ChatReturnItemPick = { itemId: number; qty: number };
 
 export type ChatOrderState = {
   intent?: ChatOrderIntent | null;
@@ -26,12 +43,20 @@ export type ChatOrderState = {
   pendingCancelOrderId?: number | null;
   lang?: ChatLang | null;
   apologizedOrderIds?: number[];
+  returnStep?: "order" | "items" | "qty" | "more" | "reason" | "confirm" | null;
+  returnItems?: ChatReturnItemPick[];
+  returnReason?: string | null;
+  pendingReturnItemId?: number | null;
+  pendingReturnOrderId?: number | null;
 };
 
 export type ChatClientAction = {
   type?: string;
   orderId?: number;
   query?: string;
+  itemId?: number;
+  qty?: number;
+  reason?: string;
 };
 
 export type ChatOrderChoice = {
@@ -78,12 +103,24 @@ export type ChatOrderCard = {
   paymentMethod: string;
 };
 
+export type ChatReturnItem = {
+  id: number;
+  name: string;
+  qty: number;
+  imageUrl: string | null;
+  imageUrl320: string | null;
+};
+
 export type ChatBlock =
   | { type: "text"; text: string }
   | { type: "order_choices"; orders: ChatOrderChoice[] }
   | { type: "order_card"; order: ChatOrderCard }
   | { type: "confirm_cancel"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
-  | { type: "need_help"; orderId: number; href: string; label: string };
+  | { type: "need_help"; orderId: number; href: string; label: string }
+  | { type: "return_items"; orderId: number; items: ChatReturnItem[] }
+  | { type: "return_reason"; reasons: { id: string; label: string }[] }
+  | { type: "confirm_return"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
+  | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string };
 
 export type ChatOrderResult = {
   reply: string;

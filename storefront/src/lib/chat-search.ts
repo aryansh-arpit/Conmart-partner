@@ -19,6 +19,7 @@ import {
 import { isOpsSupportQuestion, opsKnowledgeForPrompt, opsSupportReply } from "./chat-ops-knowledge";
 import { detectChatLang, type ChatLang } from "./chat-lang";
 import { answerOrderChat, isOrderAgentQuestion, type ChatBlock, type ChatClientAction, type ChatOrderState } from "./chat-orders";
+import { answerReturnChat, isReturnAgentQuestion } from "./chat-returns";
 
 export function chatSystemPrompt(citySlug = "lucknow"): string {
   return `${catalogSearchPrompt()} ${opsKnowledgeForPrompt(citySlug)}`;
@@ -53,13 +54,28 @@ export type ChatProductHit = Pick<SuggestProduct, "id" | "slug" | "title" | "bra
 };
 
 export type ChatAction = {
-  type: "prompt" | "category" | "view_all" | "select_order" | "confirm_cancel" | "decline_cancel" | "need_help";
+  type:
+    | "prompt"
+    | "category"
+    | "view_all"
+    | "select_order"
+    | "confirm_cancel"
+    | "decline_cancel"
+    | "need_help"
+    | "select_return_item"
+    | "set_return_qty"
+    | "select_return_reason"
+    | "confirm_return"
+    | "decline_return";
   label: string;
   href?: string;
   query?: string;
   categorySlug?: string | null;
   total?: number;
   orderId?: number;
+  itemId?: number;
+  qty?: number;
+  reason?: string;
 };
 
 export type ChatSearchResult = {
@@ -292,6 +308,27 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   if (looksLikeConmartEmailQuestion(trimmed)) {
     return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
+  const returned = answerReturnChat({
+    question: trimmed,
+    lang: options?.lang,
+    history,
+    customerId: options?.customerId,
+    state: options?.state,
+    action: options?.action,
+  });
+  if (returned) {
+    return {
+      reply: returned.reply,
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: chatSystemPrompt(citySlug),
+      actions: returned.actions,
+      blocks: returned.blocks,
+      state: returned.state,
+      displayText: returned.displayText,
+    };
+  }
   const order = answerOrderChat({
     question: trimmed,
     lang: options?.lang,
@@ -396,6 +433,7 @@ export async function answerChatQuestionLive(question: string, options?: ChatAns
     isOrderTrackQuestion(question.trim()) ||
     isOpsSupportQuestion(question.trim()) ||
     isOrderAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
+    isReturnAgentQuestion(question.trim(), historyFrom(options), options?.state, options?.action) ||
     result.blocks?.length
   ) {
     return result;
@@ -423,15 +461,30 @@ export function readChatTurns(value: unknown): ChatTurn[] {
 export function readChatState(value: unknown): ChatOrderState | null {
   if (!value || typeof value !== "object") return null;
   const row = value as ChatOrderState;
-  const intent = row.intent === "cancel" || row.intent === "track" || row.intent === "live" || row.intent === "status" ? row.intent : null;
+  const intent = row.intent === "cancel" || row.intent === "track" || row.intent === "live" || row.intent === "status" || row.intent === "return" ? row.intent : null;
   const selectedOrderId = Number(row.selectedOrderId);
   const pendingCancelOrderId = Number(row.pendingCancelOrderId);
+  const pendingReturnOrderId = Number(row.pendingReturnOrderId);
+  const pendingReturnItemId = Number(row.pendingReturnItemId);
+  const returnStep =
+    row.returnStep === "order" || row.returnStep === "items" || row.returnStep === "qty" || row.returnStep === "more" || row.returnStep === "reason" || row.returnStep === "confirm"
+      ? row.returnStep
+      : null;
   return {
     intent,
     selectedOrderId: Number.isFinite(selectedOrderId) && selectedOrderId > 0 ? selectedOrderId : null,
     pendingCancelOrderId: Number.isFinite(pendingCancelOrderId) && pendingCancelOrderId > 0 ? pendingCancelOrderId : null,
     lang: row.lang === "en" || row.lang === "hi" || row.lang === "hinglish" ? row.lang : null,
     apologizedOrderIds: Array.isArray(row.apologizedOrderIds) ? row.apologizedOrderIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0) : [],
+    returnStep,
+    returnItems: Array.isArray(row.returnItems)
+      ? row.returnItems
+          .map((pick) => ({ itemId: Number(pick.itemId), qty: Number(pick.qty) }))
+          .filter((pick) => Number.isFinite(pick.itemId) && pick.itemId > 0 && Number.isFinite(pick.qty) && pick.qty > 0)
+      : [],
+    returnReason: typeof row.returnReason === "string" ? row.returnReason : null,
+    pendingReturnItemId: Number.isFinite(pendingReturnItemId) && pendingReturnItemId > 0 ? pendingReturnItemId : null,
+    pendingReturnOrderId: Number.isFinite(pendingReturnOrderId) && pendingReturnOrderId > 0 ? pendingReturnOrderId : null,
   };
 }
 
@@ -441,10 +494,15 @@ export function readChatAction(value: unknown): ChatClientAction | null {
   const type = String(row.type || "").trim();
   if (!type) return null;
   const orderId = Number(row.orderId);
+  const itemId = Number(row.itemId);
+  const qty = Number(row.qty);
   return {
     type,
     orderId: Number.isFinite(orderId) && orderId > 0 ? orderId : undefined,
     query: typeof row.query === "string" ? row.query.slice(0, 800) : undefined,
+    itemId: Number.isFinite(itemId) && itemId > 0 ? itemId : undefined,
+    qty: Number.isFinite(qty) && qty > 0 ? qty : undefined,
+    reason: typeof row.reason === "string" ? row.reason.slice(0, 40) : undefined,
   };
 }
 

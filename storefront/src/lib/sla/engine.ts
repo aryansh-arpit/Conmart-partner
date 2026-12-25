@@ -401,7 +401,7 @@ async function pushSla(alert: SlaAlertView, order: LiveOrder): Promise<void> {
   }
 }
 
-function mailBodies(alert: SlaAlertView, order: LiveOrder): { subject: string; text: string; html: string } {
+function mailBodies(alert: SlaAlertView, order: LiveOrder, to: string[] = [], cc: string[] = []): { subject: string; text: string; html: string } {
   const copy = SLA_RULE_COPY[alert.rule];
   const stuck = copy.stuckLabel(alert.stage, alert.minutesStuck);
   const subject = `[Conmart ALERT] ${order.number} — ${copy.title.toLowerCase()} (${stuck})`;
@@ -409,6 +409,8 @@ function mailBodies(alert: SlaAlertView, order: LiveOrder): { subject: string; t
   const items = itemsSummary(order.id);
   const text = [
     copy.mailLine(order.number),
+    `To: ${to.join(", ") || "—"}`,
+    `CC: ${cc.join(", ") || "—"}`,
     `Order: ${order.number}`,
     `City / warehouse: ${order.cityName} / ${order.warehouseName || "—"}`,
     `Stage: ${alert.stage}`,
@@ -417,9 +419,13 @@ function mailBodies(alert: SlaAlertView, order: LiveOrder): { subject: string; t
     `Rider: ${order.riderName || "—"}`,
     `Staff: ${order.handoverStaff || "—"}`,
     `Responsible: ${alert.responsible}`,
+    `Notify count: ${alert.notifyCount + 1}`,
+    alert.notifyCount + 1 >= 3 ? "Escalated to HO." : "",
     `Admin: ${adminUrl}`,
     "Internal staff alert. Not sent to the customer.",
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
   const html = sampleAlertHtml({
     orderNumber: order.number,
     city: order.cityName,
@@ -432,6 +438,9 @@ function mailBodies(alert: SlaAlertView, order: LiveOrder): { subject: string; t
     adminUrl,
     responsible: alert.responsible,
     line: copy.mailLine(order.number),
+    to: to.join(", "),
+    cc: cc.join(", "),
+    subject,
   });
   return { subject, text, html };
 }
@@ -532,7 +541,7 @@ export async function runSlaTick(clock: Clock = {}): Promise<SlaTickResult> {
         const config = resolveSlaRule(item.alert.rule, item.order.cityId, item.order.warehouseId || 0);
         const escalate = item.alert.notifyCount + 1 >= config.escalateAfterRepeats;
         const plan = planRecipients({ roles: config.responsibleRoles, storeId: item.order.storeId, escalate });
-        const bodies = mailBodies(item.alert, item.order);
+        const bodies = mailBodies(item.alert, item.order, plan.to, plan.cc);
         mails.push(await sendSlaMail({ to: plan.to, cc: plan.cc, ...bodies }));
       }
     }

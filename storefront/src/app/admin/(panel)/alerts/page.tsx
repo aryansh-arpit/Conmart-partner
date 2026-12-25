@@ -45,7 +45,7 @@ export default async function SlaAlertsPage({ searchParams }: { searchParams: Pr
           <div className="flex flex-wrap gap-2">
             <form action={ackSlaAlertAction}>
               <input type="hidden" name="id" value={row.id} />
-              <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Acknowledge</button>
+              <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Dekh liya</button>
             </form>
             <form action={resolveSlaAlertAction}>
               <input type="hidden" name="id" value={row.id} />

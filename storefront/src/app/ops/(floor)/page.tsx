@@ -39,9 +39,16 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       </p>
       <ErrorBanner message={opsErrorText(query.error)} />
       {listSlaAlerts({ warehouseId: session.warehouseId }).length ? (
-        <p className="rounded-2xl border border-bad bg-white p-3 text-lg font-semibold text-bad">
-          {listSlaAlerts({ warehouseId: session.warehouseId }).length} order alert{listSlaAlerts({ warehouseId: session.warehouseId }).length === 1 ? "" : "s"} stuck at this warehouse. Check pick, pack, or handover.
-        </p>
+        <section className="space-y-2 rounded-2xl border border-bad bg-white p-3">
+          <p className="text-lg font-semibold text-bad">
+            {listSlaAlerts({ warehouseId: session.warehouseId }).length} order alert{listSlaAlerts({ warehouseId: session.warehouseId }).length === 1 ? "" : "s"} stuck at this warehouse. Check pick, pack, or handover.
+          </p>
+          {listSlaAlerts({ warehouseId: session.warehouseId }).map((alert) => (
+            <p key={alert.id} className="text-base">
+              {alert.orderNumber} · {alert.rule.replaceAll("_", " ")} · {alert.stage} · stuck {alert.minutesStuck} min
+            </p>
+          ))}
+        </section>
       ) : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {canPick ? <Tile href="/ops/orders" title="Pick karna hai" count={counts.toPick} sub={`${counts.openPickLists} pick list chal rahi`} /> : null}

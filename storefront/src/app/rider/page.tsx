@@ -13,6 +13,7 @@ import { getSqlite } from "@/lib/db";
 import { listRiderJobs } from "@/lib/delivery";
 import { riderFromToken } from "@/lib/rider-auth";
 import { formatInr } from "@/lib/money";
+import { listSlaAlerts } from "@/lib/sla/engine";
 
 export const dynamic = "force-dynamic";
 
@@ -93,6 +94,13 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
       <RiderLocate dev={dev} lat={rider.lat ?? 0} lon={rider.lon ?? 0} />
       {rider.ping ? <p className="text-xs text-steel">Last ping {rider.ping}</p> : null}
       <RiderAssignedJobs jobs={jobs} />
+      {listSlaAlerts({ riderId, roles: ["rider"] }).map((alert) => (
+        <article key={alert.id} className="rounded-2xl border border-bad bg-white p-3">
+          <p className="font-semibold text-bad">SLA alert · {alert.orderNumber}</p>
+          <p className="text-sm">{alert.reason}</p>
+          <p className="text-sm text-steel">{alert.stage} · stuck {alert.minutesStuck} min · notified {alert.notifyCount}</p>
+        </article>
+      ))}
     </div>
   );
 }

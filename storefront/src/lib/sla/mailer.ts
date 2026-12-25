@@ -115,6 +115,9 @@ export function sampleAlertHtml(input: {
   adminUrl: string;
   responsible: string;
   line: string;
+  to?: string;
+  cc?: string;
+  subject?: string;
 }): string {
   return `<!doctype html>
 <html><body style="font-family:Arial,sans-serif;color:#10233f;background:#f6f3ec;padding:24px">
@@ -123,6 +126,9 @@ export function sampleAlertHtml(input: {
     <h1 style="margin:0 0 12px;font-size:22px">${escapeHtml(input.line)}</h1>
     <p style="margin:0 0 16px">This message is for staff only. It is not sent to the customer.</p>
     <table style="width:100%;border-collapse:collapse;font-size:14px">
+      ${input.subject ? `<tr><td style="padding:6px 0;color:#5c564c">Subject</td><td>${escapeHtml(input.subject)}</td></tr>` : ""}
+      ${input.to ? `<tr><td style="padding:6px 0;color:#5c564c">To</td><td>${escapeHtml(input.to)}</td></tr>` : ""}
+      ${input.cc ? `<tr><td style="padding:6px 0;color:#5c564c">CC</td><td>${escapeHtml(input.cc)}</td></tr>` : ""}
       <tr><td style="padding:6px 0;color:#5c564c">Order</td><td>${escapeHtml(input.orderNumber)}</td></tr>
       <tr><td style="padding:6px 0;color:#5c564c">City / warehouse</td><td>${escapeHtml(input.city)} · ${escapeHtml(input.warehouse)}</td></tr>
       <tr><td style="padding:6px 0;color:#5c564c">Stage</td><td>${escapeHtml(input.stage)}</td></tr>

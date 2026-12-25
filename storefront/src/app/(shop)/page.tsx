@@ -100,7 +100,7 @@ export default async function HomePage() {
           </ul>
         </div>
       </section>
-      <TrustAndCalculators city={city} lang={shop.lang} whatsapp="" />
+      <TrustAndCalculators city={city} lang={shop.lang} whatsapp={shop.settings.whatsapp || ""} />
       <p className="mt-4 text-center text-sm text-steel">Genuine brands · GST invoice · Site delivery · Bulk orders welcome</p>
     </div>
   );

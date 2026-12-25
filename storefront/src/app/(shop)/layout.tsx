@@ -51,6 +51,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
               <Link href="/policies/about">About</Link>
               <Link href="/policies/contact">Contact</Link>
               <Link href="/image-credits">Image credits</Link>
+              <a href={`tel:${shop.settings.phone}`}>Contact</a>
             </div>
           </div>
           <p className="mt-4 border-t border-line pt-3">© {new Date().getFullYear()} Conmart — Material, considered. {city.name}.</p>

@@ -1295,7 +1295,7 @@ export function invoicePdfLines(loaded: NonNullable<ReturnType<typeof loadInvoic
     `Place of supply: ${order.cityName}`,
     `Bill to: ${order.guestName}`,
     `${order.addressLine}, ${order.area} ${order.landmark} ${order.pincode}`,
-    `${order.gstin ? `GSTIN ${order.gstin}` : ""}`,
+    `${order.guestPhone}${order.gstin ? `  GSTIN ${order.gstin}` : ""}`,
     "",
   ];
   if (slip) {

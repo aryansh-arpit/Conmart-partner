@@ -539,6 +539,35 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const profile = patchCustomerProfile(customer.id, parsed.data);
       return NextResponse.json({ profile });
     }
+    if (key === "GET me/wallet") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      const { walletView } = await import("../wallet");
+      const page = Math.max(1, Math.floor(num(url.searchParams.get("page")) || 1));
+      const pageSize = Math.min(100, Math.max(1, Math.floor(num(url.searchParams.get("pageSize") || url.searchParams.get("limit")) || 20)));
+      const view = walletView(customer.id, page, pageSize);
+      const response = apiOk({
+        balancePaise: view.balancePaise,
+        enabled: view.enabled,
+        page: view.page,
+        pageSize: view.pageSize,
+        total: view.total,
+        ledger: view.ledger.map((row) => ({
+          id: row.id,
+          type: row.type,
+          amountPaise: row.amountPaise,
+          reason: row.reason,
+          orderId: row.orderId,
+          refundId: row.refundId,
+          returnId: row.returnId,
+          note: row.note,
+          createdAt: row.createdAt,
+          balanceAfter: row.balanceAfter,
+        })),
+      });
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
     if (key === "GET me/addresses") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
@@ -659,6 +688,12 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         error: prepared.ok ? "" : prepared.error,
         profile: prefill.profile,
         addresses: prefill.addresses,
+        wallet: customer
+          ? (() => {
+              const { walletBalancePaise, walletEnabled } = require("../wallet") as typeof import("../wallet");
+              return { enabled: walletEnabled(), balancePaise: walletBalancePaise(customer.id) };
+            })()
+          : { enabled: false, balancePaise: 0 },
       });
     }
 
@@ -772,6 +807,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
           slotId: num(body.slotId || body.slot) || null,
           slotDate: String(body.slotDate || body.date || ""),
+          useWallet: body.useWallet === true || body.useWallet === "true" || body.useWallet === 1,
+          walletAmountPaise: body.walletAmountPaise == null || body.walletAmountPaise === "" ? null : num(body.walletAmountPaise),
         });
         if (!placed.ok) {
           if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
@@ -802,6 +839,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         coupon: checked.data.coupon,
         slotId: num(body.slotId || body.slot) || null,
         slotDate: String(body.slotDate || body.date || ""),
+        useWallet: body.useWallet === true || body.useWallet === "true" || body.useWallet === 1,
+        walletAmountPaise: body.walletAmountPaise == null || body.walletAmountPaise === "" ? null : num(body.walletAmountPaise),
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
           return {

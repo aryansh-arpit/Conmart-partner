@@ -54,6 +54,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   sms_notifications: "false",
   in_app_notifications: "true",
   vehicle_max_length_cm: "",
+  wallet_enabled: "true",
 };
 
 export function allSettings(): Record<string, string> {

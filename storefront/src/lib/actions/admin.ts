@@ -219,7 +219,23 @@ export async function refundOrder(formData: FormData) {
     idempotencyKey: key,
   });
   if (!saved.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(saved.messages.en)}`);
-  go(`/admin/orders/${id}`, saved.replayed ? "Refund already recorded" : "Refund recorded");
+  go(`/admin/orders/${id}`, saved.replayed ? "Refund already recorded" : saved.messages.en);
+}
+
+export async function adjustWalletAction(formData: FormData) {
+  const user = await requireStaff("customers.write");
+  const customerId = Number(formData.get("customerId"));
+  const type = String(formData.get("type") || "") === "debit" ? "debit" : "credit";
+  const amount = parseRupees(String(formData.get("amount") || ""));
+  const reason = String(formData.get("reason") || "").trim();
+  if (!customerId || amount == null || amount <= 0) redirect(`/admin/customers/${customerId}?error=wallet-amount`);
+  if (!reason) redirect(`/admin/customers/${customerId}?error=wallet-reason`);
+  const { adminAdjustWallet } = await import("../wallet");
+  const key = String(formData.get("idempotencyKey") || "").trim() || `admin-wallet-${customerId}-${user.id}-${Date.now()}`;
+  const saved = adminAdjustWallet({ customerId, type, amountPaise: amount, reason, staffId: user.id, idempotencyKey: key });
+  if (!saved.ok) redirect(`/admin/customers/${customerId}?error=${encodeURIComponent(saved.messages.en)}`);
+  audit(user.id, "wallet.adjust", "customer", String(customerId), `${type} ${amount} ${reason}`.slice(0, 240));
+  go(`/admin/customers/${customerId}`, saved.replayed ? "Wallet adjustment already recorded" : "Wallet adjusted");
 }
 
 export async function saveProduct(formData: FormData) {
@@ -840,6 +856,7 @@ export async function saveSettings(formData: FormData) {
   setSetting("in_app_notifications", formData.get("in_app_notifications") === "on" ? "true" : "false");
   setSetting("sms_notifications", "false");
   setSetting("vehicle_max_length_cm", String(formData.get("vehicle_max_length_cm") || "").slice(0, 400));
+  setSetting("wallet_enabled", formData.get("wallet_enabled") === "on" ? "true" : "false");
   audit(user.id, "settings.save", "settings", "store", getSettingSafe());
   go("/admin/settings", "Settings saved");
 }

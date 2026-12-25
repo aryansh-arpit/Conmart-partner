@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { saveCustomer } from "@/lib/actions/admin";
+import { adjustWalletAction, saveCustomer } from "@/lib/actions/admin";
+import { walletView } from "@/lib/wallet";
+import { randomId } from "@/lib/passwords";
 import { blockCustomer, removeAddress, saveAddress, saveNotes } from "@/lib/actions/phase23";
 import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
@@ -19,13 +21,37 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   if (!bundle) notFound();
   const { customer, orders, addresses, khata, ltv } = bundle;
   const write = staffCan(user, "customers.write");
+  const wallet = walletView(Number(customer.id), 1, 50);
+  const walletKey = randomId(12);
   const cities = getSqlite().prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
   return (
     <div className="space-y-4">
       <h1 className="display text-4xl">{customer.name || displayPhone(String(customer.phone || ""))}</h1>
       {query.ok ? <p className="text-sm">{query.ok}</p> : null}
       {query.error ? <p className="text-sm text-bad">{query.error}</p> : null}
-      <p className="text-sm">Lifetime value {formatInr(ltv)} · Khata owed {formatInr(Number(customer.khata_balance_paise))} · {customer.blocked ? "Blocked" : "Active"}</p>
+      <p className="text-sm">Lifetime value {formatInr(ltv)} · Khata owed {formatInr(Number(customer.khata_balance_paise))} · Wallet {formatInr(wallet.balancePaise)} · {customer.blocked ? "Blocked" : "Active"}</p>
+      <section className="space-y-2 rounded-2xl border border-line bg-white p-4" data-testid="admin-wallet">
+        <h2 className="font-semibold">Conmart Wallet</h2>
+        <p className="text-sm">Balance {formatInr(wallet.balancePaise)}. Refunds credit this wallet. Customers cannot withdraw to a bank, card, or UPI.</p>
+        {write ? (
+          <form action={adjustWalletAction} className="grid gap-2 md:grid-cols-2">
+            <input type="hidden" name="customerId" value={String(customer.id)} />
+            <input type="hidden" name="idempotencyKey" value={walletKey} />
+            <select name="type" className={field} defaultValue="credit">
+              <option value="credit">Credit</option>
+              <option value="debit">Debit</option>
+            </select>
+            <input name="amount" required placeholder="Amount ₹" className={field} />
+            <input name="reason" required placeholder="Reason (required)" className={`${field} md:col-span-2`} />
+            <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Adjust wallet</button>
+          </form>
+        ) : null}
+        <ul className="space-y-1 text-sm text-steel">
+          {wallet.ledger.map((row) => (
+            <li key={row.id}>{formatWhen(row.createdAt)} · {row.type} · {formatInr(row.amountPaise)} · {row.reason} · {row.note} · staff {row.createdBy ?? "—"} · after {formatInr(row.balanceAfter)}</li>
+          ))}
+        </ul>
+      </section>
       {write ? (
         <form action={saveCustomer} className="grid gap-2 md:grid-cols-2">
           <input type="hidden" name="id" value={String(customer.id)} />

@@ -72,6 +72,7 @@ type OrderRow = {
   offerExpiresAt: string | null;
   paymentMethod: string;
   totalPaise: number;
+  walletPaidPaise: number;
 };
 
 function readOrder(orderId: number): OrderRow | undefined {
@@ -81,7 +82,7 @@ function readOrder(orderId: number): OrderRow | undefined {
               warehouse_id as warehouseId, store_id as storeId, load_grams as loadGrams, vehicle_class as vehicleClass,
               pod_otp as podOtp, failure_reason as failureReason, is_test as isTest,
               assignment_mode as assignmentMode, offer_expires_at as offerExpiresAt,
-              payment_method as paymentMethod, total_paise as totalPaise
+              payment_method as paymentMethod, total_paise as totalPaise, COALESCE(wallet_paid_paise, 0) as walletPaidPaise
        FROM orders WHERE id = ?`,
     )
     .get(orderId) as OrderRow | undefined;
@@ -609,7 +610,7 @@ export async function completePod(input: {
   const otpCheck = verifyPodOtp(input.orderId, input.otp, input.actor);
   if (!otpCheck.ok) return { ok: false, error: otpCheck.messages.en, code: otpCheck.code, messages: otpCheck.messages };
   const { parseCollectedPaise, recordCodCollection } = await import("./cod-collection");
-  const cash = parseCollectedPaise(order.totalPaise, order.paymentMethod, {
+  const cash = parseCollectedPaise(Math.max(0, order.totalPaise - (order.walletPaidPaise || 0)), order.paymentMethod, {
     collectedPaise: input.collectedPaise,
     collectedAmount: input.collectedAmount,
   });
@@ -823,6 +824,7 @@ function mapRiderJob(
     paymentMethod?: string;
     paymentStatus?: string;
     totalPaise?: number;
+    walletPaidPaise?: number;
     onHold?: number;
     holdReason?: string;
   },
@@ -853,7 +855,7 @@ function mapRiderJob(
     paymentMethod: order.paymentMethod || "",
     paymentStatus: order.paymentStatus || "",
     totalPaise: order.totalPaise || 0,
-    collectDuePaise: order.paymentMethod === "cod" ? order.totalPaise || 0 : 0,
+    collectDuePaise: order.paymentMethod === "cod" ? Math.max(0, (order.totalPaise || 0) - (order.walletPaidPaise || 0)) : 0,
     onHold: Boolean(order.onHold),
     holdReason: order.holdReason || "",
   };
@@ -863,7 +865,7 @@ const RIDER_JOB_SQL = `SELECT o.id, o.number, o.status, o.delivery_status as del
               o.address_line as address, o.area, o.pincode, o.landmark, o.load_grams as loadGrams, o.vehicle_class as vehicleClass,
               o.eta_minutes as etaMinutes, o.failure_reason as failureReason, o.offer_expires_at as offerExpiresAt,
               o.drop_lat as dropLat, o.drop_lon as dropLon, o.accepted_at as acceptedAt,
-              o.payment_method as paymentMethod, o.payment_status as paymentStatus, o.total_paise as totalPaise,
+              o.payment_method as paymentMethod, o.payment_status as paymentStatus, o.total_paise as totalPaise, COALESCE(o.wallet_paid_paise, 0) as walletPaidPaise,
               COALESCE(ow.name, w.name, '') as pickupName, COALESCE(ow.address, w.address, '') as pickupAddress,
               COALESCE(w.lat, (SELECT lat FROM warehouses WHERE city_id = o.city_id AND lat IS NOT NULL ORDER BY id LIMIT 1)) as pickupLat,
               COALESCE(w.lon, (SELECT lon FROM warehouses WHERE city_id = o.city_id AND lon IS NOT NULL ORDER BY id LIMIT 1)) as pickupLon,
@@ -915,6 +917,7 @@ export function listRiderJobs(riderId: number): RiderJob[] {
       paymentMethod: string;
       paymentStatus: string;
       totalPaise: number;
+      walletPaidPaise: number;
       onHold: number;
       holdReason: string;
     }[];

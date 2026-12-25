@@ -974,6 +974,12 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
         scheduleRiderHooterStop(orderId, pendingRider.riderId, "cancelled", pendingRider.attempt || undefined);
       }
       scheduleStaffHooterStop(orderId, "cancelled");
+      try {
+        const { settleCancelledOrderMoney } = require("./refunds") as typeof import("./refunds");
+        settleCancelledOrderMoney(orderId, actor);
+      } catch (error) {
+        console.error("wallet cancel settle failed", error);
+      }
     }
     return result;
   } catch (error) {
@@ -1169,7 +1175,7 @@ export function loadInvoice(orderId: number) {
     .prepare(
       `SELECT o.id, o.number, o.invoice_number as invoiceNumber, o.invoice_issued_at as issuedAt, o.guest_name as guestName, o.guest_phone as guestPhone,
               o.gstin, o.address_line as addressLine, o.area, o.landmark, o.pincode, o.subtotal_paise as subtotalPaise, o.discount_paise as discountPaise,
-              o.delivery_paise as deliveryPaise, o.total_paise as totalPaise, o.created_at as createdAt, o.is_test as isTest, o.payment_method as paymentMethod,
+              o.delivery_paise as deliveryPaise, o.total_paise as totalPaise, COALESCE(o.wallet_paid_paise, 0) as walletPaidPaise, o.created_at as createdAt, o.is_test as isTest, o.payment_method as paymentMethod,
               c.name as cityName, c.state_code as stateCode, o.store_id as storeId
        FROM orders o JOIN cities c ON c.id = o.city_id WHERE o.id = ?`,
     )
@@ -1190,6 +1196,7 @@ export function loadInvoice(orderId: number) {
         discountPaise: number;
         deliveryPaise: number;
         totalPaise: number;
+        walletPaidPaise: number;
         createdAt: string;
         isTest: number;
         paymentMethod: string;
@@ -1314,6 +1321,7 @@ export function invoicePdfLines(loaded: NonNullable<ReturnType<typeof loadInvoic
   lines.push("", `Taxable ${(invoice.taxablePaise / 100).toFixed(2)}`);
   lines.push(`CGST ${(invoice.cgstPaise / 100).toFixed(2)}  SGST ${(invoice.sgstPaise / 100).toFixed(2)}  IGST ${(invoice.igstPaise / 100).toFixed(2)}`);
   lines.push(`Grand total ${(invoice.grandPaise / 100).toFixed(2)}`);
+  if (order.walletPaidPaise) lines.push(`Paid from Conmart Wallet ₹${(order.walletPaidPaise / 100).toFixed(order.walletPaidPaise % 100 === 0 ? 0 : 2)}`);
   lines.push(invoice.words);
   return lines;
 }

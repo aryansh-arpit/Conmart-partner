@@ -57,7 +57,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         {order.gstin ? <p>GSTIN {order.gstin}</p> : null}
         <p className="mt-2">Payment {order.paymentMethod} · {order.paymentStatus}{order.couponCode ? ` · ${order.couponCode}` : ""}</p>
         <p>Subtotal {formatInr(order.subtotalPaise)} · Discount {formatInr(order.discountPaise)} · Delivery {formatInr(order.deliveryPaise)}</p>
-        <p className="font-semibold">Total {formatInr(order.totalPaise)} · GST included {formatInr(order.taxPaise)}{order.refundPaise ? ` · Refunded ${formatInr(order.refundPaise)}` : ""}</p>
+        <p className="font-semibold">Total {formatInr(order.totalPaise)} · GST included {formatInr(order.taxPaise)}{order.walletPaidPaise ? ` · Paid from Conmart Wallet ${formatInr(order.walletPaidPaise)}` : ""}{order.refundPaise ? ` · Refunded ${formatInr(order.refundPaise)} to wallet` : ""}</p>
         {delivery.name ? <p>Delivery partner {delivery.name}</p> : null}
         {delivery.handoverStaff ? <p>Handed over by {delivery.handoverStaff}</p> : null}
         {delivery.otpLockedUntil && delivery.otpLockedUntil > new Date().toISOString() ? <p className="text-bad">Delivery OTP locked until {formatWhen(delivery.otpLockedUntil)} after {delivery.otpAttempts} wrong tries.</p> : null}

@@ -69,6 +69,7 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
     "Delivery photos are private. Only the customer can see them in their order.",
     `Double tapping Place order does not create two orders. The same checkout is reused for ${facts.checkoutWindowSeconds} seconds.`,
     "A refund is never more than what was paid.",
+    walletChatLine("en"),
     "You can cancel your order from Track until it is handed to the rider.",
     "Some products may not have a photo yet; the details and price are correct.",
     "For help with an order, open the order and tap Need help.",
@@ -78,10 +79,10 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
     "Stock answers use sellable quantity and exclude quarantined stock.",
     "Hindi: अभी भुगतान कैश ऑन डिलीवरी है। आपकी सुरक्षा के लिए राइडर की लाइव लोकेशन केवल तब दिखती है जब ऑर्डर रास्ते में हो। " +
       `${deliveryFeeChatLine(citySlug, "hi")} COD पर डिलीवरी के समय राइडर को नकद दें, राइडर राशि दर्ज करता है। डिलीवरी OTP राइडर को दें। गलत OTP ` +
-      `${facts.attempts} बार के बाद ${facts.lockMinutes} मिनट लॉक होता है। डिलीवरी फ़ोटो निजी हैं, केवल ग्राहक अपने ऑर्डर में देख सकता है। Place order दो बार दबाने से दो ऑर्डर नहीं बनते। रिफंड भुगतान से अधिक नहीं होता। Track से ऑर्डर तब तक रद्द कर सकते हैं जब तक वह राइडर को नहीं सौंपा गया। वेयरहाउस में आइटम कम हो तो टीम संपर्क करेगी; अधूरा ऑर्डर नहीं भेजा जाता। स्टॉक जवाब में क्वारंटाइन माल शामिल नहीं होता।`,
+      `${facts.attempts} बार के बाद ${facts.lockMinutes} मिनट लॉक होता है। डिलीवरी फ़ोटो निजी हैं, केवल ग्राहक अपने ऑर्डर में देख सकता है। Place order दो बार दबाने से दो ऑर्डर नहीं बनते। रिफंड भुगतान से अधिक नहीं होता। रिफंड कॉनमार्ट वॉलेट में जुड़ते हैं, बैंक में नहीं जाते। Track से ऑर्डर तब तक रद्द कर सकते हैं जब तक वह राइडर को नहीं सौंपा गया। वेयरहाउस में आइटम कम हो तो टीम संपर्क करेगी; अधूरा ऑर्डर नहीं भेजा जाता। स्टॉक जवाब में क्वारंटाइन माल शामिल नहीं होता। मदद के लिए ऑर्डर खोलकर Need help दबाएँ।`,
     "Hinglish: Payment is cash on delivery for now. Aapki security ke liye rider ki live location sirf tab dikhti hai jab order raaste mein ho. " +
       `${deliveryFeeChatLine(citySlug, "hinglish")} COD par delivery ke time rider ko cash do, rider amount record karta hai. Delivery OTP rider ko do. Galat OTP ` +
-      `${facts.attempts} baar ke baad ${facts.lockMinutes} minute lock hota hai. Delivery photo private hai, sirf customer apne order mein dekh sakta hai. Place order double tap se do order nahi bante. Refund paid amount se zyada nahi hota. Track se order tab tak cancel kar sakte ho jab tak rider ko handover nahi hua. Warehouse mein item short ho to team contact karegi; partial order nahi bhejte. Stock jawab mein quarantine maal nahi aata.`,
+      `${facts.attempts} baar ke baad ${facts.lockMinutes} minute lock hota hai. Delivery photo private hai, sirf customer apne order mein dekh sakta hai. Place order double tap se do order nahi bante. Refund paid amount se zyada nahi hota. Refund Conmart Wallet mein add hote hain, bank mein nahi jaate. Track se order tab tak cancel kar sakte ho jab tak rider ko handover nahi hua. Warehouse mein item short ho to team contact karegi; partial order nahi bhejte. Stock jawab mein quarantine maal nahi aata. Help ke liye order kholo aur Need help dabao.`,
   ].join(" ");
 }
 
@@ -89,6 +90,7 @@ const OTP_QUESTION = /delivery otp|otp.*(deliver|rider|door)|deliver.*otp|डि
 const PHOTO_QUESTION = /delivery photo|pod photo|proof of delivery|delivery picture|डिलीवरी.{0,12}(फ़ोटो|फोटो)|photo.*(private|order)|delivery pic/i;
 const DOUBLE_ORDER = /double tap|double-tap|place.?order twice|two orders|duplicate order|do baar.*(order|place)|दो बार.{0,12}ऑर्डर|place order.*(again|twice)/i;
 const REFUND_CAP = /refund|wapas|रिफंड|वापस/i;
+const WALLET_QUESTION = /wallet|conmart wallet|वॉलेट|wallet balance|mera wallet|wallet kitna/i;
 const COD_QUESTION = /cash on delivery|\bcod\b|pay.*(rider|cash)|cash.*(rider|delivery)|नकद|कैश ऑन|rider ko cash|cod pe|payment|pay\b|upi|razorpay|online pay|पेमेंट|भुगतान|कैसे करें/i;
 const LOCATION_QUESTION = /live location|rider location|rider.?s location|where is the rider|rider kahan|लाइव लोकेशन|राइडर.{0,12}लोकेशन|location of the rider/i;
 const FREE_DELIVERY_QUESTION = /free delivery|delivery free|muft delivery|मुफ्त डिलीवरी|1499|1,499/i;
@@ -120,10 +122,47 @@ const SHORT_QUESTION = /short pick|partial order|item short|kam item|आइट�
 const STOCK_QUESTION = /in stock|available|stock|kitna maal|स्टॉक|उपलब्ध/i;
 
 export function isOpsSupportQuestion(question: string): boolean {
-  return OTP_QUESTION.test(question) || PHOTO_QUESTION.test(question) || DOUBLE_ORDER.test(question) || REFUND_CAP.test(question) || COD_QUESTION.test(question) || LOCATION_QUESTION.test(question) || FREE_DELIVERY_QUESTION.test(question) || DELIVERY_FEE_QUESTION.test(question) || CANCEL_QUESTION.test(question) || SHORT_QUESTION.test(question);
+  return OTP_QUESTION.test(question) || PHOTO_QUESTION.test(question) || DOUBLE_ORDER.test(question) || REFUND_CAP.test(question) || WALLET_QUESTION.test(question) || COD_QUESTION.test(question) || LOCATION_QUESTION.test(question) || FREE_DELIVERY_QUESTION.test(question) || DELIVERY_FEE_QUESTION.test(question) || CANCEL_QUESTION.test(question) || SHORT_QUESTION.test(question);
 }
 
-export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lucknow"): string | null {
+function walletChatLine(lang: ChatLang): string {
+  let enabled = true;
+  try {
+    const { walletEnabled } = require("./wallet") as typeof import("./wallet");
+    enabled = walletEnabled();
+  } catch {
+    enabled = true;
+  }
+  if (!enabled) {
+    if (lang === "hi") return "कॉनमार्ट वॉलेट अभी चेकआउट पर बंद है। रिफंड फिर भी वॉलेट में जुड़ते हैं, बैंक में नहीं जाते।";
+    if (lang === "hinglish") return "Conmart Wallet checkout par abhi band hai. Refund phir bhi wallet mein add hote hain, bank mein nahi jaate.";
+    return "Conmart Wallet checkout is switched off. Refunds still credit the wallet and are not sent to a bank, card, or UPI.";
+  }
+  if (lang === "hi") return "रिफंड बैंक, कार्ड या UPI में नहीं जाते। राशि आपके कॉनमार्ट वॉलेट में जुड़ती है और अगले ऑर्डर पर इस्तेमाल हो सकती है। वॉलेट से पैसे निकाल नहीं सकते। डिलीवरी शुल्क फिर भी लगता है। मदद के लिए ऑर्डर खोलकर Need help दबाएँ।";
+  if (lang === "hinglish") return "Refund bank, card ya UPI mein nahi jaate. Amount aapke Conmart Wallet mein add hota hai aur agle order par use ho sakta hai. Wallet se paise withdraw nahi kar sakte. Delivery charge phir bhi lagta hai. Help ke liye order kholo aur Need help dabao.";
+  return "Refunds are not sent to a bank, card, or UPI. The amount is added to your Conmart Wallet and can be used on a later order. Wallet money cannot be withdrawn. Delivery is still charged. For help, open the order and tap Need help.";
+}
+
+export function walletBalanceChatReply(customerId: number | null | undefined, lang: ChatLang): string {
+  if (!customerId) {
+    if (lang === "hi") return `${walletChatLine(lang)} बैलेंस देखने के लिए OTP से लॉगिन करें।`;
+    if (lang === "hinglish") return `${walletChatLine(lang)} Balance dekhne ke liye OTP se login karo.`;
+    return `${walletChatLine(lang)} Log in with OTP to see your wallet balance.`;
+  }
+  let balance = 0;
+  try {
+    const { walletBalancePaise } = require("./wallet") as typeof import("./wallet");
+    balance = walletBalancePaise(customerId);
+  } catch {
+    balance = 0;
+  }
+  const rupees = (balance / 100).toFixed(balance % 100 === 0 ? 0 : 2);
+  if (lang === "hi") return `आपके कॉनमार्ट वॉलेट में ₹${rupees} हैं। ${walletChatLine(lang)}`;
+  if (lang === "hinglish") return `Aapke Conmart Wallet mein ₹${rupees} hain. ${walletChatLine(lang)}`;
+  return `Your Conmart Wallet balance is ₹${rupees}. ${walletChatLine(lang)}`;
+}
+
+export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lucknow", customerId?: number | null): string | null {
   const facts = liveOpsChatFacts(citySlug);
   if (OTP_QUESTION.test(question)) {
     if (lang === "hi") return `डिलीवरी पर राइडर को डिलीवरी OTP दें। ${facts.attempts} बार गलत OTP डालने पर OTP ${facts.lockMinutes} मिनट के लिए लॉक हो जाता है।`;
@@ -140,10 +179,11 @@ export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lu
     if (lang === "hinglish") return "Place order double tap karne se do order nahi bante. Wahi order rehta hai.";
     return "Double tapping Place order will not create two orders.";
   }
-  if (REFUND_CAP.test(question)) {
-    if (lang === "hi") return "रिफंड कभी भी भुगतान की गई राशि से अधिक नहीं होता। खराब या गलत सामान उसी दिन बताया जा सकता है।";
-    if (lang === "hinglish") return "Refund kabhi bhi paid amount se zyada nahi hota. Damaged ya galat material usi din bata sakte ho.";
-    return "A refund is never more than what was paid. Damaged or wrong material can be reported the same day.";
+  if (WALLET_QUESTION.test(question) || REFUND_CAP.test(question)) {
+    if (WALLET_QUESTION.test(question) || /balance|kitna|बैलेंस/i.test(question)) return walletBalanceChatReply(customerId, lang);
+    if (lang === "hi") return `रिफंड कभी भी भुगतान की गई राशि से अधिक नहीं होता। ${walletChatLine(lang)} खराब या गलत सामान उसी दिन बताया जा सकता है।`;
+    if (lang === "hinglish") return `Refund kabhi bhi paid amount se zyada nahi hota. ${walletChatLine(lang)} Damaged ya galat material usi din bata sakte ho.`;
+    return `A refund is never more than what was paid. ${walletChatLine(lang)} Damaged or wrong material can be reported the same day.`;
   }
   if (LOCATION_QUESTION.test(question)) {
     if (lang === "hi") return "आपकी सुरक्षा के लिए राइडर की लाइव लोकेशन केवल तब दिखती है जब आपका ऑर्डर रास्ते में हो।";

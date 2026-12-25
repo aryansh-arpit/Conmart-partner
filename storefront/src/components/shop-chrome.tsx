@@ -341,9 +341,9 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /delivery otp|otp.*(deliver|rider)|deliver.*otp/i, answer: `At delivery, share the delivery OTP with the rider. After ${POD_OTP_MAX_ATTEMPTS} wrong tries, the delivery OTP locks for ${podOtpLockMinutes()} minutes.` },
   { test: /delivery photo|pod photo|proof of delivery/i, answer: "Delivery photos are private. Only you can see them in your order." },
   { test: /double tap|place.?order twice|two orders|duplicate order/i, answer: "Double tapping Place order will not create two orders." },
-  { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
+  { test: /return|refund|wapas|wallet/i, answer: "A refund is never more than what was paid. Refunds are added to your Conmart Wallet, not sent to a bank, card, or UPI. For help, open the order and tap Need help." },
   { test: /pay|paisa|cod|upi|card/i, answer: "For cash on delivery, pay the rider in cash at delivery. The rider records the amount. Online payment shows only when it is switched on." },
-  { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
+  { test: /cancel/i, answer: "You can cancel your order from Track until it is handed to the rider. For help, open the order and tap Need help." },
   { test: /bulk|contractor|bada/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];
 
@@ -463,14 +463,14 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
         }),
       });
       const payload = (await response.json()) as { reply?: string; products?: HelpProduct[]; actions?: HelpAction[] };
-      const answer = cleanHelpReply(payload.reply || "I'll connect you to our team. Call the store number in the footer.");
+      const answer = cleanHelpReply(payload.reply || "I'll connect you to our team. Open the order and tap Need help.");
       setMessages((rows) => [
         ...rows,
         { from: "bot", text: answer, products: (payload.products || []).slice(0, 10), actions: payload.actions || [] },
       ]);
     } catch {
       const hit = REPLIES.find((row) => row.test.test(question));
-      const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "I'll connect you to our team. Call the store number in the footer.";
+      const answer = hit ? (rain && /deliver|time|eta|kab/i.test(question) ? `Rain can add 15–30 minutes in ${city.name}. Aim for 75–90 minutes.` : hit.answer) : "I'll connect you to our team. Open the order and tap Need help.";
       setMessages((rows) => [...rows, { from: "bot", text: answer }]);
     } finally {
       setPending(false);

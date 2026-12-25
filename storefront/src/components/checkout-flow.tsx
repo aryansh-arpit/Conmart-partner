@@ -11,6 +11,7 @@ import type { AddressDto } from "@/lib/saved-addresses";
 type Step = "address" | "add" | "pay";
 
 type Bill = { subtotalPaise: number; deliveryPaise: number; discountPaise: number; totalPaise: number; taxPaise: number; engineEnabled?: boolean; isMaximum?: boolean } | null;
+type WalletBill = { enabled: boolean; balancePaise: number } | null;
 
 export function CheckoutFlow({
   lang,
@@ -29,6 +30,7 @@ export function CheckoutFlow({
   pinMessage,
   deliveryTiming,
   unloadingNoteEnabled = false,
+  wallet = null,
 }: {
   lang: CheckoutLang | "en" | "hi";
   loggedIn: boolean;
@@ -46,6 +48,7 @@ export function CheckoutFlow({
   pinMessage: string;
   deliveryTiming: string;
   unloadingNoteEnabled?: boolean;
+  wallet?: WalletBill;
 }) {
   const copy = (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => checkoutText(lang, key, vars);
   const router = useRouter();
@@ -139,6 +142,7 @@ export function CheckoutFlow({
           idempotencyKey={idempotencyKey}
           onChangeAddress={() => setStep("address")}
           unloadingNoteEnabled={unloadingNoteEnabled}
+          wallet={wallet}
         />
       ) : null}
     </div>
@@ -446,6 +450,7 @@ function PlaceOrderStep({
   idempotencyKey,
   onChangeAddress,
   unloadingNoteEnabled = false,
+  wallet = null,
 }: {
   copy: (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => string;
   address: AddressDto;
@@ -466,11 +471,15 @@ function PlaceOrderStep({
   idempotencyKey: string;
   onChangeAddress: () => void;
   unloadingNoteEnabled?: boolean;
+  wallet?: WalletBill;
 }) {
   const [gstinOpen, setGstinOpen] = useState(Boolean(profile.gstin));
   const [couponOpen, setCouponOpen] = useState(Boolean(coupon));
   const [noteOpen, setNoteOpen] = useState(false);
   const [livePin, setLivePin] = useState(pinMessage);
+  const [useWallet, setUseWallet] = useState(Boolean(wallet?.enabled && (wallet?.balancePaise || 0) > 0));
+  const walletApply = useWallet && bill && wallet ? Math.min(wallet.balancePaise, bill.totalPaise) : 0;
+  const duePaise = bill ? Math.max(0, bill.totalPaise - walletApply) : 0;
   useEffect(() => {
     let cancel = false;
     void fetch("/api/v1/pincode/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pincode: address.pincode }) })
@@ -528,6 +537,16 @@ function PlaceOrderStep({
       {couponOpen ? <input name="coupon" defaultValue={coupon} placeholder="Coupon" className="h-11 w-full rounded-xl border border-line px-3" /> : <input type="hidden" name="coupon" value={coupon} />}
       {noteOpen ? <input name="note" placeholder="Note" className="h-11 w-full rounded-xl border border-line px-3" /> : <input type="hidden" name="note" value="" />}
       {unloadingNoteEnabled ? <input name="unloadingNote" placeholder="Unloading note" className="h-11 w-full rounded-xl border border-line px-3" /> : null}
+      {wallet?.enabled && wallet.balancePaise > 0 ? (
+        <label className="flex items-start gap-2 rounded-2xl border border-line bg-white p-3 text-sm" data-testid="checkout-wallet">
+          <input type="checkbox" name="useWallet" value="true" checked={useWallet} onChange={(event) => setUseWallet(event.target.checked)} className="mt-1" />
+          <span>
+            <span className="font-medium">{copy("use_wallet")}</span>
+            <span className="mt-1 block text-steel">{copy("wallet_balance")}: {formatInr(wallet.balancePaise)}</span>
+            <span className="mt-1 block text-xs text-steel">{copy("wallet_help")}</span>
+          </span>
+        </label>
+      ) : null}
       <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
         <legend className="px-1 text-sm font-medium">{copy("payment")}</legend>
         {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {copy("cod")}</label> : null}
@@ -544,6 +563,8 @@ function PlaceOrderStep({
           <p className="flex justify-between"><span>Other charges</span><span>{formatInr(0)}</span></p>
           {bill.discountPaise ? <p className="flex justify-between"><span>Discount</span><span>{formatInr(bill.discountPaise)}</span></p> : null}
           <p className="flex justify-between font-medium"><span>{copy("grand_total")}</span><span>{formatInr(bill.totalPaise)}</span></p>
+          {walletApply ? <p className="flex justify-between" data-testid="checkout-wallet-applied"><span>{copy("wallet_applied")}</span><span>−{formatInr(walletApply)}</span></p> : null}
+          {walletApply ? <p className="flex justify-between font-medium"><span>{copy("amount_due")}</span><span>{formatInr(duePaise)}</span></p> : null}
         </div>
       ) : null}
       {state.error ? <p className="text-sm text-bad" role="alert">{state.error}</p> : null}

@@ -74,6 +74,15 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           <span>{t(lang, "payment")}</span>
           <span className="font-semibold">{paymentText(lang, order.paymentMethod)}</span>
         </div>
+        {order.walletPaidPaise ? (
+          <div className="flex justify-between gap-3 text-sm" data-testid="order-wallet-paid">
+            <span>{t(lang, "wallet")}</span>
+            <span className="font-semibold">{t(lang, "wallet_paid", { amount: formatInr(order.walletPaidPaise) })}</span>
+          </div>
+        ) : null}
+        {order.refundPaise ? (
+          <p className="text-sm font-medium text-ok">{t(lang, "refund_wallet", { amount: formatInr(order.refundPaise) })}</p>
+        ) : null}
       </section>
       <p className="flex flex-wrap items-center text-xs text-steel">
         <span>{t(lang, "order_id")}: {order.number}</span>

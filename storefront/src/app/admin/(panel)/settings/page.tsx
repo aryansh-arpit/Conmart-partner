@@ -67,6 +67,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <label className="block text-sm font-semibold">Capacity orders per hour (0 = unlimited)<input name="capacity_orders_per_hour" defaultValue={settings.capacity_orders_per_hour || "0"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
       <label className="flex gap-2 text-sm"><input type="checkbox" name="unloading_note_enabled" defaultChecked={settings.unloading_note_enabled === "true"} /> Ask for an unloading note at checkout</label>
       <label className="flex gap-2 text-sm"><input type="checkbox" name="in_app_notifications" defaultChecked={settings.in_app_notifications !== "false"} /> In-app notifications</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="wallet_enabled" defaultChecked={settings.wallet_enabled !== "false"} /> Conmart Wallet (refunds credit the wallet; customers can pay with wallet balance)</label>
       <p className="text-sm text-steel">SMS stays off until DLT templates are approved.</p>
       <label className="block text-sm font-semibold">Max length per vehicle (cm, JSON or blank)
         <input name="vehicle_max_length_cm" defaultValue={settings.vehicle_max_length_cm || ""} placeholder='{"bike":180}' className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />

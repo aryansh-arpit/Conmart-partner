@@ -503,6 +503,7 @@ export const orders = sqliteTable(
     isTest: integer("is_test", { mode: "boolean" }).notNull().default(false),
     cancelReason: text("cancel_reason").notNull().default(""),
     refundPaise: integer("refund_paise").notNull().default(0),
+    walletPaidPaise: integer("wallet_paid_paise").notNull().default(0),
     codCollectedPaise: integer("cod_collected_paise"),
     codCollectedAt: text("cod_collected_at"),
     codCollectedRiderId: integer("cod_collected_rider_id"),
@@ -1166,4 +1167,38 @@ export const riderStatusEvents = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("rider_status_events_event").on(table.eventId)],
+);
+
+export const walletAccounts = sqliteTable("wallet_accounts", {
+  customerId: integer("customer_id")
+    .primaryKey()
+    .references(() => customers.id),
+  balancePaise: integer("balance_paise").notNull().default(0),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const walletLedger = sqliteTable(
+  "wallet_ledger",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    type: text("type").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    reason: text("reason").notNull(),
+    orderId: integer("order_id").references(() => orders.id),
+    refundId: integer("refund_id"),
+    returnId: integer("return_id"),
+    note: text("note").notNull().default(""),
+    createdBy: integer("created_by"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: text("created_at").notNull(),
+    balanceAfter: integer("balance_after").notNull(),
+  },
+  (table) => [
+    uniqueIndex("wallet_ledger_idempotency").on(table.idempotencyKey),
+    index("wallet_ledger_customer").on(table.customerId, table.id),
+    index("wallet_ledger_order").on(table.orderId, table.id),
+  ],
 );

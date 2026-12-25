@@ -72,6 +72,7 @@ export type CustomerTrackDetail = {
   etaText: string;
   itemCount: number;
   totalPaise: number;
+  walletPaidPaise: number;
   paymentMethod: string;
   paymentLabel: string;
   itemsSummary: string;
@@ -99,6 +100,7 @@ type OrderRow = {
   customerPhone: string;
   paymentMethod: string;
   totalPaise: number;
+  walletPaidPaise: number;
   addressLine: string;
   area: string;
   landmark: string;
@@ -118,7 +120,7 @@ const POLL_SECONDS = TRACK_POLL_SECONDS;
 
 const ORDER_SQL = `SELECT o.id, o.number, o.status, COALESCE(o.delivery_status, '') as deliveryStatus, o.public_token as publicToken,
        o.customer_id as customerId, COALESCE(o.guest_phone, '') as guestPhone, COALESCE(c.phone, '') as customerPhone,
-       o.payment_method as paymentMethod, o.total_paise as totalPaise, o.address_line as addressLine, COALESCE(o.area, '') as area,
+       o.payment_method as paymentMethod, o.total_paise as totalPaise, COALESCE(o.wallet_paid_paise, 0) as walletPaidPaise, o.address_line as addressLine, COALESCE(o.area, '') as area,
        COALESCE(o.landmark, '') as landmark, o.pincode, o.city_id as cityId, COALESCE(ci.name, '') as cityName,
        o.eta_minutes as etaMinutes, o.delivery_rider_id as riderId, o.created_at as createdAt, o.updated_at as updatedAt,
        (SELECT e.created_at FROM order_events e WHERE e.order_id = o.id AND e.status = 'confirmed' ORDER BY e.id LIMIT 1) as confirmedAt
@@ -403,6 +405,7 @@ export function customerTrackDetail(
     etaText: eta.etaText,
     itemCount,
     totalPaise: order.totalPaise,
+    walletPaidPaise: order.walletPaidPaise || 0,
     paymentMethod: order.paymentMethod,
     paymentLabel: paymentLabel(order.paymentMethod, lang),
     itemsSummary: card.itemsSummary,

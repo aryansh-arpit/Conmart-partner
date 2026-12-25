@@ -327,6 +327,9 @@ export function sanitizeChatReply(reply: string): string {
     .replace(/[ \t]+\./g, ".")
     .replace(/\.\s+\./g, ".")
     .replace(/\n{3,}/g, "\n\n")
+    .replace(/\+91[\s-]?8417900834/g, "")
+    .replace(/\b8417900834\b/g, "")
+    .replace(/\bcall (the )?(store|support) number\b/gi, "open the order and tap Need help")
     .trim();
 }
 

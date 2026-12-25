@@ -14,6 +14,8 @@ import { gstFromInclusive } from "./pricing";
 import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
 import { getSetting } from "./settings";
+import { chatWelcomeAll } from "./chat-welcome";
+import { returnWindowCopy } from "./return-policy";
 import { scheduleStaffHooterStart } from "./fcm-hooter";
 import { CART_NOT_FOUND } from "./api-messages";
 import type { LangMessages } from "./api-errors";
@@ -27,6 +29,22 @@ export function storeConfig() {
     tagline: getSetting("tagline"),
     phone: getSetting("phone"),
     deliveryTiming: getSetting("delivery_timing"),
+    walletEnabled: getSetting("wallet_enabled") !== "false",
+    lateFeeWaiverEnabled: getSetting("late_fee_waiver_enabled") !== "false",
+    lateFeeWaiverGraceMin: Math.max(0, Number(getSetting("late_fee_waiver_grace_min") || 0) || 0),
+    chatWelcome: chatWelcomeAll(),
+    returnDamageWindowHours: Math.max(1, Number(getSetting("return_damage_window_hours") || 12) || 12),
+    returnChangeOfMindWindowHours: Math.max(1, Number(getSetting("return_change_of_mind_window_hours") || 72) || 72),
+    returnWindowCopy: {
+      en: returnWindowCopy("en"),
+      hi: returnWindowCopy("hi"),
+      hinglish: returnWindowCopy("hinglish"),
+    },
+    refundMethod: {
+      en: getSetting("refund_method_en") || "",
+      hi: getSetting("refund_method_hi") || "",
+      hinglish: getSetting("refund_method_hinglish") || "",
+    },
     ...(awaitOpsConfig()),
   };
 }
@@ -269,6 +287,8 @@ export async function placeCartOrder(input: {
   idempotencyKey?: string;
   slotId?: number | null;
   slotDate?: string;
+  useWallet?: boolean;
+  walletAmountPaise?: number | null;
 }) {
   if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId, slotId: input.slotId, slotDate: input.slotDate, dropLat: input.dropLat, dropLon: input.dropLon });
@@ -292,6 +312,8 @@ export async function placeCartOrder(input: {
     coupon: input.coupon,
     slotId: input.slotId,
     slotDate: input.slotDate,
+    useWallet: input.useWallet,
+    walletAmountPaise: input.walletAmountPaise,
     lines: prepared.lines.map((line) => ({
       variantId: line.variantId,
       qty: line.qty,

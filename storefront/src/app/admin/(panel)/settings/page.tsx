@@ -77,6 +77,32 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <label className="block text-sm font-semibold">Capacity orders per hour (0 = unlimited)<input name="capacity_orders_per_hour" defaultValue={settings.capacity_orders_per_hour || "0"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
       <label className="flex gap-2 text-sm"><input type="checkbox" name="unloading_note_enabled" defaultChecked={settings.unloading_note_enabled === "true"} /> Ask for an unloading note at checkout</label>
       <label className="flex gap-2 text-sm"><input type="checkbox" name="in_app_notifications" defaultChecked={settings.in_app_notifications !== "false"} /> In-app notifications</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="wallet_enabled" defaultChecked={settings.wallet_enabled !== "false"} /> Conmart Wallet (refunds credit the wallet; customers can pay with wallet balance)</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="late_fee_waiver_enabled" defaultChecked={settings.late_fee_waiver_enabled !== "false"} /> Waive the delivery fee when an order is late</label>
+      <label className="block text-sm font-semibold">Late fee waiver grace minutes
+        <input name="late_fee_waiver_grace_min" defaultValue={settings.late_fee_waiver_grace_min || "0"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Exchange rider fee (paise)
+        <input name="exchange_rider_fee_paise" defaultValue={settings.exchange_rider_fee_paise || "4900"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Address change rider fee (paise)
+        <input name="address_change_rider_fee_paise" defaultValue={settings.address_change_rider_fee_paise || "4900"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Damage/defect return window (hours)
+        <input name="return_damage_window_hours" defaultValue={settings.return_damage_window_hours || "12"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Change-of-mind exchange window (hours)
+        <input name="return_change_of_mind_window_hours" defaultValue={settings.return_change_of_mind_window_hours || "72"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Refund method (English)
+        <input name="refund_method_en" defaultValue={settings.refund_method_en || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Refund method (Hindi)
+        <input name="refund_method_hi" defaultValue={settings.refund_method_hi || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Refund method (Hinglish)
+        <input name="refund_method_hinglish" defaultValue={settings.refund_method_hinglish || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
       <p className="text-sm text-steel">SMS stays off until DLT templates are approved.</p>
       <label className="block text-sm font-semibold">Max length per vehicle (cm, JSON or blank)
         <input name="vehicle_max_length_cm" defaultValue={settings.vehicle_max_length_cm || ""} placeholder='{"bike":180}' className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />

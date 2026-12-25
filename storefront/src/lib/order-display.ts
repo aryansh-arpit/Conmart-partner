@@ -1,6 +1,7 @@
 import { getSqlite } from "./db";
 import { lookupPin } from "./read";
 import { absoluteImageUrl } from "./site-url";
+import { resolveProductPrimaryImage } from "./product-image";
 import type { UiLang } from "./i18n";
 import { t } from "./i18n";
 
@@ -102,6 +103,40 @@ export function paymentText(lang: UiLang, method: string): string {
   return method;
 }
 
+function nameTokens(value: string): string[] {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter((token) => token.length > 2);
+}
+
+function namesAlign(itemName: string, productName: string): boolean {
+  const item = nameTokens(itemName);
+  const product = nameTokens(productName);
+  if (!item.length || !product.length) return false;
+  return item[0] === product[0] || productName.toLowerCase().includes(itemName.toLowerCase()) || itemName.toLowerCase().includes(product[0] || "");
+}
+
+export function resolveOrderItemImage(variantId: number | null | undefined, itemName: string): string | null {
+  const sqlite = getSqlite();
+  if (variantId) {
+    const variant = sqlite
+      .prepare(`SELECT v.product_id as productId, p.name as productName, v.name as variantName FROM variants v JOIN products p ON p.id = v.product_id WHERE v.id = ?`)
+      .get(variantId) as { productId: number; productName: string; variantName: string } | undefined;
+    if (variant && (namesAlign(itemName, variant.productName) || namesAlign(itemName, variant.variantName))) {
+      return resolveProductPrimaryImage(variant.productId);
+    }
+  }
+  const token = nameTokens(itemName)[0] || itemName.trim();
+  const named = sqlite
+    .prepare(
+      `SELECT id, name FROM products
+       WHERE lower(name) = lower(?) OR lower(name) LIKE lower(?) || '%' OR lower(name) LIKE lower(?) || '%'
+       ORDER BY CASE WHEN lower(name) LIKE lower(?) || '%' THEN 0 ELSE 1 END, id LIMIT 8`,
+    )
+    .all(itemName.trim(), itemName.trim(), token, itemName.trim()) as { id: number; name: string }[];
+  const match = named.find((row) => namesAlign(itemName, row.name));
+  if (match) return resolveProductPrimaryImage(match.id);
+  return null;
+}
+
 export function loadOrderCard(orderId: number, opts?: { absoluteImages?: boolean }): OrderCard {
   const sqlite = getSqlite();
   const order = sqlite
@@ -112,12 +147,8 @@ export function loadOrderCard(orderId: number, opts?: { absoluteImages?: boolean
   const rows = sqlite
     .prepare(
       `SELECT oi.id, oi.name, oi.qty, oi.unit_paise as unitPaise, oi.variant_id as variantId,
-              oi.shade_code as shadeCode, oi.shade_name as shadeName, oi.shade_hex as shadeHex,
-              (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
-                WHERE pi.product_id = v.product_id
-                ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as imageUrl
+              oi.shade_code as shadeCode, oi.shade_name as shadeName, oi.shade_hex as shadeHex
        FROM order_items oi
-       LEFT JOIN variants v ON v.id = oi.variant_id
        WHERE oi.order_id = ?
        ORDER BY oi.id`,
     )
@@ -130,11 +161,10 @@ export function loadOrderCard(orderId: number, opts?: { absoluteImages?: boolean
     shadeCode: string;
     shadeName: string;
     shadeHex: string;
-    imageUrl: string | null;
   }[];
 
   const items = rows.map((row) => {
-    const image = (row.imageUrl || "").trim() || null;
+    const image = resolveOrderItemImage(row.variantId, row.name);
     return {
       id: row.id,
       name: row.name,
@@ -170,4 +200,13 @@ export function overdueEtaText(lang: UiLang): string {
   if (lang === "hi") return "थोड़ी देरी — जल्द पहुँच रहा है";
   if (lang === "hinglish") return "Thodi der — jaldi pahunch raha hai";
   return "Running late — arriving soon";
+}
+
+/** Late copy is only for an order that is already out for delivery. */
+export function showsLateDeliveryCopy(status: string, deliveryStatus = ""): boolean {
+  const orderStatus = status.trim().toLowerCase();
+  const delivery = deliveryStatus.trim().toUpperCase();
+  if (orderStatus === "cancelled" || orderStatus === "delivered") return false;
+  if (delivery === "DELIVERED" || delivery === "CANCELLED" || delivery === "FAILED") return false;
+  return orderStatus === "out_for_delivery" || delivery === "OUT_FOR_DELIVERY";
 }

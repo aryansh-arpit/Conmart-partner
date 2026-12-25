@@ -66,7 +66,17 @@ export function financeReport(range: FinanceRange) {
     mismatchCount: mismatches.n,
     refundPaise: refunds.paise,
     refundCount: refunds.n,
+    ...waivedFees(range),
   };
+}
+
+function waivedFees(range: FinanceRange) {
+  try {
+    const { waivedFeeReport } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    return waivedFeeReport(range);
+  } catch {
+    return { waivedPaise: 0, waivedCount: 0, originalDeliveryPaise: 0 };
+  }
 }
 
 export function dailyReconciliation(day: string, cityId = 0, storeId = 0) {

@@ -261,6 +261,12 @@ export function syncFromDelivery(
   }
 
   if (changed) writeAudit(input.staffId, orderId, `${previousStatus}/${previousDelivery} -> ${row.status}/${row.deliveryStatus} (${input.source || "delivery"})`, stamp);
+  try {
+    const { maybeEvaluateLateFee } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    maybeEvaluateLateFee(orderId);
+  } catch {
+    /* late fee waiver must not block status sync */
+  }
   return {
     orderId,
     previousStatus,
@@ -322,6 +328,12 @@ export function syncFromCommerce(
   }
 
   if (changed) writeAudit(input.staffId, orderId, `${previousStatus}/${previousDelivery} -> ${row.status}/${row.deliveryStatus} (${input.source || "commerce"})`, stamp);
+  try {
+    const { maybeEvaluateLateFee } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    maybeEvaluateLateFee(orderId);
+  } catch {
+    /* late fee waiver must not block status sync */
+  }
   return {
     orderId,
     previousStatus,

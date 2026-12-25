@@ -14,6 +14,7 @@ import { currentRiderAttempt, scheduleRiderHooterStart, scheduleRiderHooterStop,
 import { loadRider } from "./rider-auth";
 import { guardOrderPickup } from "./phase23-hooks";
 import { loadOrderCard } from "./order-display";
+import { facingStatusForOrderId } from "./order-tracking";
 import { ACTIVE_DELIVERY_SQL, syncFromDelivery } from "./order-status-sync";
 import { assignmentPoint } from "./gps";
 import { intSetting } from "./settings";
@@ -72,6 +73,7 @@ type OrderRow = {
   offerExpiresAt: string | null;
   paymentMethod: string;
   totalPaise: number;
+  walletPaidPaise: number;
 };
 
 function readOrder(orderId: number): OrderRow | undefined {
@@ -81,7 +83,7 @@ function readOrder(orderId: number): OrderRow | undefined {
               warehouse_id as warehouseId, store_id as storeId, load_grams as loadGrams, vehicle_class as vehicleClass,
               pod_otp as podOtp, failure_reason as failureReason, is_test as isTest,
               assignment_mode as assignmentMode, offer_expires_at as offerExpiresAt,
-              payment_method as paymentMethod, total_paise as totalPaise
+              payment_method as paymentMethod, total_paise as totalPaise, COALESCE(wallet_paid_paise, 0) as walletPaidPaise
        FROM orders WHERE id = ?`,
     )
     .get(orderId) as OrderRow | undefined;
@@ -608,8 +610,19 @@ export async function completePod(input: {
   const { verifyPodOtp } = await import("./pod-security");
   const otpCheck = verifyPodOtp(input.orderId, input.otp, input.actor);
   if (!otpCheck.ok) return { ok: false, error: otpCheck.messages.en, code: otpCheck.code, messages: otpCheck.messages };
+  try {
+    const { maybeEvaluateLateFee } = await import("./late-fee-waiver");
+    maybeEvaluateLateFee(input.orderId);
+    const refreshed = readOrder(input.orderId);
+    if (refreshed) {
+      order.totalPaise = refreshed.totalPaise;
+      order.walletPaidPaise = refreshed.walletPaidPaise;
+    }
+  } catch {
+    /* collect the current bill if the waiver check fails */
+  }
   const { parseCollectedPaise, recordCodCollection } = await import("./cod-collection");
-  const cash = parseCollectedPaise(order.totalPaise, order.paymentMethod, {
+  const cash = parseCollectedPaise(Math.max(0, order.totalPaise - (order.walletPaidPaise || 0)), order.paymentMethod, {
     collectedPaise: input.collectedPaise,
     collectedAmount: input.collectedAmount,
   });
@@ -791,8 +804,13 @@ export type RiderJob = {
   paymentStatus: string;
   totalPaise: number;
   collectDuePaise: number;
+  deliveryFeeWaivedPaise: number;
+  deliveryFeeWaiverReason: string | null;
+  deliveryFeeWaivedAt: string | null;
+  deliveryFeeNote: string;
   onHold: boolean;
   holdReason: string;
+  pickupItem: { orderNumber: string; name: string; qty: number; note: string } | null;
 };
 
 function mapRiderJob(
@@ -823,11 +841,23 @@ function mapRiderJob(
     paymentMethod?: string;
     paymentStatus?: string;
     totalPaise?: number;
+    walletPaidPaise?: number;
     onHold?: number;
     holdReason?: string;
   },
 ): RiderJob {
   const sqlite = getSqlite();
+  try {
+    const { maybeEvaluateLateFee } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    maybeEvaluateLateFee(order.id);
+    const fresh = sqlite.prepare("SELECT total_paise as totalPaise, COALESCE(wallet_paid_paise, 0) as walletPaidPaise FROM orders WHERE id = ?").get(order.id) as { totalPaise: number; walletPaidPaise: number } | undefined;
+    if (fresh) {
+      order.totalPaise = fresh.totalPaise;
+      order.walletPaidPaise = fresh.walletPaidPaise;
+    }
+  } catch {
+    /* rider job still lists if the waiver check fails */
+  }
   const items = sqlite.prepare("SELECT name, qty FROM order_items WHERE order_id = ?").all(order.id) as { name: string; qty: number }[];
   const vehicle = isVehicle(order.vehicleClass) ? order.vehicleClass : rider.vehicleType;
   return {
@@ -853,17 +883,45 @@ function mapRiderJob(
     paymentMethod: order.paymentMethod || "",
     paymentStatus: order.paymentStatus || "",
     totalPaise: order.totalPaise || 0,
-    collectDuePaise: order.paymentMethod === "cod" ? order.totalPaise || 0 : 0,
+    collectDuePaise: order.status === "cancelled" ? 0 : order.paymentMethod === "cod" ? Math.max(0, (order.totalPaise || 0) - (order.walletPaidPaise || 0)) : 0,
+    ...riderWaiverFields(order.id),
     onHold: Boolean(order.onHold),
     holdReason: order.holdReason || "",
+    pickupItem: riderPickupSafe(order.id),
   };
+}
+
+function riderPickupSafe(orderId: number) {
+  try {
+    const { riderPickupForOrder } = require("./guided-return") as typeof import("./guided-return");
+    return riderPickupForOrder(orderId);
+  } catch {
+    return null;
+  }
+}
+
+function riderWaiverFields(orderId: number): { deliveryFeeWaivedPaise: number; deliveryFeeWaiverReason: string | null; deliveryFeeWaivedAt: string | null; deliveryFeeNote: string } {
+  try {
+    const { maybeEvaluateLateFee, waiverView } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    maybeEvaluateLateFee(orderId);
+    const view = waiverView(orderId);
+    const late = view.deliveryFeeWaivedPaise > 0 && view.deliveryFeeWaiverReason === "late";
+    return {
+      deliveryFeeWaivedPaise: view.deliveryFeeWaivedPaise,
+      deliveryFeeWaiverReason: view.deliveryFeeWaiverReason,
+      deliveryFeeWaivedAt: view.deliveryFeeWaivedAt,
+      deliveryFeeNote: late ? "Delivery fee waived (late)" : view.deliveryFeeWaivedPaise > 0 ? "Delivery fee waived" : "",
+    };
+  } catch {
+    return { deliveryFeeWaivedPaise: 0, deliveryFeeWaiverReason: null, deliveryFeeWaivedAt: null, deliveryFeeNote: "" };
+  }
 }
 
 const RIDER_JOB_SQL = `SELECT o.id, o.number, o.status, o.delivery_status as deliveryStatus, o.guest_name as customerName, o.guest_phone as phone,
               o.address_line as address, o.area, o.pincode, o.landmark, o.load_grams as loadGrams, o.vehicle_class as vehicleClass,
               o.eta_minutes as etaMinutes, o.failure_reason as failureReason, o.offer_expires_at as offerExpiresAt,
               o.drop_lat as dropLat, o.drop_lon as dropLon, o.accepted_at as acceptedAt,
-              o.payment_method as paymentMethod, o.payment_status as paymentStatus, o.total_paise as totalPaise,
+              o.payment_method as paymentMethod, o.payment_status as paymentStatus, o.total_paise as totalPaise, COALESCE(o.wallet_paid_paise, 0) as walletPaidPaise,
               COALESCE(ow.name, w.name, '') as pickupName, COALESCE(ow.address, w.address, '') as pickupAddress,
               COALESCE(w.lat, (SELECT lat FROM warehouses WHERE city_id = o.city_id AND lat IS NOT NULL ORDER BY id LIMIT 1)) as pickupLat,
               COALESCE(w.lon, (SELECT lon FROM warehouses WHERE city_id = o.city_id AND lon IS NOT NULL ORDER BY id LIMIT 1)) as pickupLon,
@@ -885,7 +943,7 @@ export function listRiderJobs(riderId: number): RiderJob[] {
            o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED')
            OR (o.status = 'cancelled' AND o.delivery_status IN ('CANCELLED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED'))
          )
-         AND NOT (o.status = 'cancelled' AND (o.delivery_status IN ('ASSIGNED', '') OR o.accepted_at IS NULL OR o.accepted_at = ''))
+         AND NOT (o.status = 'cancelled' AND COALESCE(o.return_to_warehouse, 0) = 0 AND (o.delivery_status IN ('ASSIGNED', '') OR o.accepted_at IS NULL OR o.accepted_at = ''))
        ORDER BY CASE o.delivery_status WHEN 'OUT_FOR_DELIVERY' THEN 0 WHEN 'PICKED_UP' THEN 1 WHEN 'AT_WAREHOUSE' THEN 2 WHEN 'ACCEPTED' THEN 3 WHEN 'ASSIGNED' THEN 4 ELSE 5 END, o.id DESC
        LIMIT 40`,
     )
@@ -915,6 +973,7 @@ export function listRiderJobs(riderId: number): RiderJob[] {
       paymentMethod: string;
       paymentStatus: string;
       totalPaise: number;
+      walletPaidPaise: number;
       onHold: number;
       holdReason: string;
     }[];
@@ -964,6 +1023,7 @@ export type TrackPayload = {
   deliveryOtp?: string;
   itemsSummary: string;
   etaText: string;
+  isLate: boolean;
   items: { name: string; imageUrl: string | null; qty: number; price: number }[];
 };
 
@@ -1073,11 +1133,13 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
   const riderLocation = locationVisible && rider?.lat != null && rider.lon != null && rider.ping ? { lat: rider.lat, lon: rider.lon, at: rider.ping } : null;
   const customerOwns = Boolean(auth.customerId && order.customerId && auth.customerId === order.customerId);
   const card = loadOrderCard(order.id, { absoluteImages: true });
+  const facing = facingStatusForOrderId(order.id, "en");
   const data: TrackPayload = {
     id: order.id,
     number: order.number,
     itemsSummary: card.itemsSummary,
-    etaText: card.etaText,
+    etaText: facing?.etaText || "",
+    isLate: Boolean(facing?.isLate),
     items: card.items.map((item) => ({ name: item.name, imageUrl: item.imageUrl, qty: item.qty, price: item.price })),
     status:
       order.status === "cancelled" || order.deliveryStatus === "CANCELLED"

@@ -15,6 +15,8 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
     ["COD pending", formatInr(report.codPendingPaise)],
     ["COD mismatches", String(report.mismatchCount)],
     ["Refunds", formatInr(report.refundPaise)],
+    ["Delivery fees waived", `${formatInr(report.waivedPaise)} · ${report.waivedCount}`],
+    ["Original delivery fees", formatInr(report.originalDeliveryPaise)],
   ];
   return (
     <div className="space-y-4">

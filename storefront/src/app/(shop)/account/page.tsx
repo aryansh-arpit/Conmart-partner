@@ -32,6 +32,7 @@ export default async function AccountPage() {
       <div className="flex flex-wrap gap-3">
         <Link href="/track" className="inline-flex h-11 items-center text-sm font-semibold text-navy">{t(shop.lang, "track_nav")}</Link>
         <Link href="/account/orders" className="inline-flex h-11 items-center text-sm font-medium text-navy">{t(shop.lang, "my_orders")}</Link>
+        <Link href="/account/wallet" className="inline-flex h-11 items-center text-sm font-medium text-navy">{t(shop.lang, "wallet")}</Link>
       </div>
       <LiveOrdersStrip lang={shop.lang} loggedIn />
       <AccountAddresses lang={lang} addresses={listAddressDtos(shop.customer.id)} />

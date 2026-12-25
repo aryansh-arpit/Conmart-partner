@@ -503,6 +503,7 @@ export const orders = sqliteTable(
     isTest: integer("is_test", { mode: "boolean" }).notNull().default(false),
     cancelReason: text("cancel_reason").notNull().default(""),
     refundPaise: integer("refund_paise").notNull().default(0),
+    walletPaidPaise: integer("wallet_paid_paise").notNull().default(0),
     codCollectedPaise: integer("cod_collected_paise"),
     codCollectedAt: text("cod_collected_at"),
     codCollectedRiderId: integer("cod_collected_rider_id"),
@@ -513,6 +514,23 @@ export const orders = sqliteTable(
     unloadingNote: text("unloading_note").notNull().default(""),
     deliverySlotId: integer("delivery_slot_id"),
     publicTokenExpiresAt: text("public_token_expires_at"),
+    promisedEtaAt: text("promised_eta_at"),
+    deliveryFeeWaivedPaise: integer("delivery_fee_waived_paise").notNull().default(0),
+    deliveryFeeWaiverReason: text("delivery_fee_waiver_reason").notNull().default(""),
+    deliveryFeeWaivedAt: text("delivery_fee_waived_at"),
+    deliveryFeeOriginalPaise: integer("delivery_fee_original_paise"),
+    deliveryFeeWaiverWalletPaise: integer("delivery_fee_waiver_wallet_paise").notNull().default(0),
+    deliveryFeeWaiverWalletPaidReducedPaise: integer("delivery_fee_waiver_wallet_paid_reduced_paise").notNull().default(0),
+    deliveryFeeWaiverReversedAt: text("delivery_fee_waiver_reversed_at"),
+    cancelReasonCode: text("cancel_reason_code").notNull().default(""),
+    cancelReasonText: text("cancel_reason_text").notNull().default(""),
+    cancelComment: text("cancel_comment").notNull().default(""),
+    returnToWarehouse: integer("return_to_warehouse").notNull().default(0),
+    returnToWarehouseStatus: text("return_to_warehouse_status").notNull().default(""),
+    extraRiderFeePaise: integer("extra_rider_fee_paise").notNull().default(0),
+    extraRiderFeeKind: text("extra_rider_fee_kind").notNull().default(""),
+    exchangeOfOrderId: integer("exchange_of_order_id"),
+    exchangeOfItemId: integer("exchange_of_item_id"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -1198,4 +1216,38 @@ export const riderStatusEvents = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("rider_status_events_event").on(table.eventId)],
+);
+
+export const walletAccounts = sqliteTable("wallet_accounts", {
+  customerId: integer("customer_id")
+    .primaryKey()
+    .references(() => customers.id),
+  balancePaise: integer("balance_paise").notNull().default(0),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const walletLedger = sqliteTable(
+  "wallet_ledger",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    type: text("type").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    reason: text("reason").notNull(),
+    orderId: integer("order_id").references(() => orders.id),
+    refundId: integer("refund_id"),
+    returnId: integer("return_id"),
+    note: text("note").notNull().default(""),
+    createdBy: integer("created_by"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: text("created_at").notNull(),
+    balanceAfter: integer("balance_after").notNull(),
+  },
+  (table) => [
+    uniqueIndex("wallet_ledger_idempotency").on(table.idempotencyKey),
+    index("wallet_ledger_customer").on(table.customerId, table.id),
+    index("wallet_ledger_order").on(table.orderId, table.id),
+  ],
 );

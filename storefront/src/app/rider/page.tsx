@@ -6,6 +6,7 @@ import { showDemoCredentials } from "@/lib/demo-credentials";
 import { currentStaff } from "@/lib/auth";
 import { RiderDemoCredentials } from "@/components/rider-demo";
 import { RiderAssignedJobs } from "@/components/rider-jobs";
+import { RiderJobsRefresh } from "@/components/rider-jobs-refresh";
 import { RiderLocate } from "@/components/rider-tools";
 import { OrderHooter } from "@/components/order-hooter";
 import { bootstrap } from "@/lib/bootstrap";
@@ -93,6 +94,7 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
       <p className="rounded-2xl border border-line bg-white p-3 text-sm text-steel">Vehicle, city, warehouse and load are set by the store. You can only go online or offline.</p>
       <RiderLocate dev={dev} lat={rider.lat ?? 0} lon={rider.lon ?? 0} />
       {rider.ping ? <p className="text-xs text-steel">Last ping {rider.ping}</p> : null}
+      <RiderJobsRefresh />
       <RiderAssignedJobs jobs={jobs} />
       {listSlaAlerts({ riderId, roles: ["rider"] }).map((alert) => (
         <article key={alert.id} className="rounded-2xl border border-bad bg-white p-3">

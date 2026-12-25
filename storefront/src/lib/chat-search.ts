@@ -17,8 +17,12 @@ import {
   type ChatShadeHit,
   type ChatTurn,
 } from "./chat-paint";
-import { chatOrderStatusReply } from "./order-tracking";
 import { isOpsSupportQuestion, opsKnowledgeForPrompt, opsSupportReply } from "./chat-ops-knowledge";
+import { detectChatLang, type ChatLang } from "./chat-lang";
+import { answerOrderChat, isOrderAgentQuestion, type ChatBlock, type ChatClientAction, type ChatOrderState } from "./chat-orders";
+import { answerReturnChat, isReturnAgentQuestion } from "./chat-returns";
+import { answerRefundChat, isRefundAgentQuestion } from "./chat-refunds";
+import { chatWelcomeAll } from "./chat-welcome";
 
 export function chatSystemPrompt(citySlug = "lucknow"): string {
   return `${catalogSearchPrompt()} ${opsKnowledgeForPrompt(citySlug)}`;
@@ -36,7 +40,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order. When the order is out for delivery, Track shows the 4-digit delivery OTP. Share that OTP with the rider only at the door." },
-  { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
+  { test: /return|refund|wapas|wallet/i, answer: "A refund is never more than what was paid. Refunds are added to your Conmart Wallet, not sent to a bank, card, or UPI. 3 din ke andar exchange; damage 12 ghante ke andar report karein. Exchange within 3 days; report damage within 12 hours. For help, open the order and tap Need help." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Payment is cash on delivery for now." },
   { test: /cancel/i, answer: "You can cancel your order from Track until it is handed to the rider." },
   { test: /bulk|contractor|bada order/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
@@ -53,12 +57,32 @@ export type ChatProductHit = Pick<SuggestProduct, "id" | "slug" | "title" | "bra
 };
 
 export type ChatAction = {
-  type: "prompt" | "category" | "view_all";
+  type:
+    | "prompt"
+    | "category"
+    | "view_all"
+    | "select_order"
+    | "confirm_cancel"
+    | "decline_cancel"
+    | "need_help"
+    | "select_return_item"
+    | "set_return_qty"
+    | "select_return_reason"
+    | "confirm_return"
+    | "decline_return"
+    | "select_cancel_reason"
+    | "keep_late_order"
+    | "confirm_exchange"
+    | "confirm_address";
   label: string;
   href?: string;
   query?: string;
   categorySlug?: string | null;
   total?: number;
+  orderId?: number;
+  itemId?: number;
+  qty?: number;
+  reason?: string;
 };
 
 export type ChatSearchResult = {
@@ -73,6 +97,9 @@ export type ChatSearchResult = {
   projectContext?: string;
   projectMarkers?: string[];
   projectMinNumbered?: number;
+  blocks?: ChatBlock[];
+  state?: ChatOrderState;
+  displayText?: string;
 };
 
 export type ChatAnswerOptions = {
@@ -85,6 +112,8 @@ export type ChatAnswerOptions = {
   history?: ChatTurn[];
   messages?: ChatTurn[];
   customerId?: number | null;
+  state?: ChatOrderState | null;
+  action?: ChatClientAction | null;
 };
 
 const ORDER_TRACK_QUESTION = /\btrack\b|order status|where is my order|mera order|order kahan|ऑर्डर.{0,12}(कहाँ|कहां|स्टेटस)|live orders?|\bmy orders?\b/i;
@@ -99,11 +128,8 @@ export function isDeliveryTimeQuestion(question: string): boolean {
   return DELIVERY_TIME_QUESTION.test(question);
 }
 
-function chatReplyLang(question: string, lang?: string): "en" | "hi" | "hinglish" {
-  if (lang === "en" || lang === "hi" || lang === "hinglish") return lang;
-  if (/[\u0900-\u097F]/.test(question)) return "hi";
-  if (/\b(kitni|kab tak|kitni der|delivery kab|mera order|order kahan|kahan hai)\b/i.test(question)) return "hinglish";
-  return "en";
+function chatReplyLang(question: string, lang?: string, historyLang?: ChatLang | null): ChatLang {
+  return detectChatLang(question, lang, historyLang);
 }
 
 function liveDeliveryTiming(): string {
@@ -134,8 +160,8 @@ function looksLikeSupportQuestion(question: string): boolean {
   return isDeliveryTimeQuestion(question) || isOpsSupportQuestion(question) || SUPPORT_REPLIES.some((row) => row.test.test(question));
 }
 
-function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = "", lang: "en" | "hi" | "hinglish" = "en", citySlug = "lucknow"): string | null {
-  const ops = opsSupportReply(question, lang, citySlug);
+function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = "", lang: "en" | "hi" | "hinglish" = "en", citySlug = "lucknow", customerId?: number | null): string | null {
+  const ops = opsSupportReply(question, lang, citySlug, customerId);
   if (ops) return ops;
   const hit = SUPPORT_REPLIES.find((row) => row.test.test(question));
   if (!hit) return null;
@@ -290,6 +316,69 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   if (looksLikeConmartEmailQuestion(trimmed)) {
     return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
+  const refunded = answerRefundChat({
+    question: trimmed,
+    lang: options?.lang,
+    history,
+    customerId: options?.customerId,
+    state: options?.state,
+    action: options?.action,
+  });
+  if (refunded) {
+    return {
+      reply: refunded.reply,
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: chatSystemPrompt(citySlug),
+      actions: refunded.actions,
+      blocks: refunded.blocks,
+      state: refunded.state,
+      displayText: refunded.displayText,
+    };
+  }
+  const returned = answerReturnChat({
+    question: trimmed,
+    lang: options?.lang,
+    history,
+    customerId: options?.customerId,
+    state: options?.state,
+    action: options?.action,
+  });
+  if (returned) {
+    return {
+      reply: returned.reply,
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: chatSystemPrompt(citySlug),
+      actions: returned.actions,
+      blocks: returned.blocks,
+      state: returned.state,
+      displayText: returned.displayText,
+    };
+  }
+  const order = answerOrderChat({
+    question: trimmed,
+    lang: options?.lang,
+    history,
+    customerId: options?.customerId,
+    state: options?.state,
+    action: options?.action,
+  });
+  if (order) {
+    return {
+      reply: order.reply,
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: chatSystemPrompt(citySlug),
+      actions: order.actions,
+      blocks: order.blocks,
+      state: order.state,
+      displayText: order.displayText,
+    };
+  }
   if (!shadeQuestionWins(trimmed, history)) {
     const project = searchProjectGuideForChat(trimmed, citySlug);
     if (project) return withCleanReply(project);
@@ -308,38 +397,25 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   }
   if (isOpsSupportQuestion(trimmed)) {
     const lang = chatReplyLang(trimmed, options?.lang);
-    const reply = opsSupportReply(trimmed, lang, citySlug);
+    const reply = opsSupportReply(trimmed, lang, citySlug, options?.customerId);
     if (reply) {
       return { reply, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
     }
   }
   if (isOrderTrackQuestion(trimmed)) {
     const lang = chatReplyLang(trimmed, options?.lang);
-    const trackLabel = lang === "hi" ? "ऑर्डर ट्रैक करें" : "Track Order";
-    if (options?.customerId) {
-      const live = chatOrderStatusReply(options.customerId, lang);
-      return {
-        reply: live.reply,
-        products: [],
-        cleanedQuery: cleaned,
-        expandedTerms: [],
-        prompt: chatSystemPrompt(citySlug),
-        actions: [{ type: "view_all", label: trackLabel, href: live.href }],
-      };
-    }
-    const guest =
-      lang === "hi"
-        ? "ऊपर Track आइकन दबाएँ, नीचे Track टैब खोलें, या /track खोलें। लॉगिन होने पर सारे लाइव ऑर्डर और उनका स्टेटस तुरंत दिखते हैं। ऑर्डर नंबर लिखने की ज़रूरत नहीं। लॉगिन नहीं हैं तो OTP से लॉगिन करें, या ऑर्डर नंबर और ऑर्डर वाला मोबाइल डालें।"
-        : lang === "hinglish"
-          ? "Upar Track icon dabao, neeche Track tab kholo, ya /track kholo. Login ho to saare live orders aur unka status turant dikhte hain. Order number likhne ki zarurat nahi. Login nahi ho to OTP se login karo, ya order number aur order wala mobile daalo."
-          : "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. If you are logged out, log in with OTP to see your orders, or enter the order number and the mobile used on the order.";
     return {
-      reply: guest,
+      reply:
+        lang === "hi"
+          ? "अपने ऑर्डर देखने के लिए OTP से लॉगिन करें।"
+          : lang === "hinglish"
+            ? "Apne orders dekhne ke liye OTP se login karo."
+            : "Please log in with OTP to see your orders.",
       products: [],
       cleanedQuery: cleaned,
       expandedTerms: [],
       prompt: chatSystemPrompt(citySlug),
-      actions: [{ type: "view_all", label: trackLabel, href: "/track" }],
+      actions: [],
     };
   }
   const productish = Boolean(cleaned) && !/^(delivery|pincode|order|payment|refund|return)s?$/.test(cleaned);
@@ -348,13 +424,28 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
     if (searched.products.length) return withCleanReply(searched);
     if (!looksLikeSupportQuestion(trimmed)) return withCleanReply(searched);
   }
-  const support = supportAnswer(trimmed, rain, cityName, options?.etaTiming || "", chatReplyLang(trimmed, options?.lang), citySlug);
+  const support = supportAnswer(trimmed, rain, cityName, options?.etaTiming || "", chatReplyLang(trimmed, options?.lang), citySlug, options?.customerId);
   if (support) {
     return { reply: support, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
   if (productish) return withCleanReply(searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history));
+  const lang = chatReplyLang(trimmed, options?.lang);
+  if (history.length > 1) {
+    const clarify =
+      lang === "hi"
+        ? "पिछली बात के बारे में थोड़ा और बताएँ — ऑर्डर, डिलीवरी, या प्रोडक्ट?"
+        : lang === "hinglish"
+          ? "Pichhli baat ke baare mein thoda aur batao — order, delivery, ya product?"
+          : "Tell me a bit more about the last question — an order, delivery, or a product?";
+    return { reply: clarify, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
+  }
   return {
-    reply: "I'll connect you to our team. Call the store number in the footer.",
+    reply:
+      lang === "hi"
+        ? "प्रोडक्ट, डिलीवरी, पिनकोड, ऑर्डर या पेमेंट के बारे में पूछें। मदद के लिए ऑर्डर खोलकर Need help दबाएँ।"
+        : lang === "hinglish"
+          ? "Product, delivery, pincode, order ya payment ke baare mein poochho. Madad ke liye order kholo aur Need help dabao."
+          : "Ask about a product, delivery, pincode, order, or payment. For help, open the order and tap Need help.",
     products: [],
     cleanedQuery: cleaned,
     expandedTerms: [],
@@ -365,7 +456,18 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
-  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim()) || isOrderTrackQuestion(question.trim()) || isOpsSupportQuestion(question.trim())) return result;
+  if (
+    looksLikeConmartEmailQuestion(question.trim()) ||
+    isDeliveryTimeQuestion(question.trim()) ||
+    isOrderTrackQuestion(question.trim()) ||
+    isOpsSupportQuestion(question.trim()) ||
+    isOrderAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
+    isReturnAgentQuestion(question.trim(), historyFrom(options), options?.state, options?.action) ||
+    isRefundAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
+    result.blocks?.length
+  ) {
+    return result;
+  }
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;
@@ -384,6 +486,59 @@ export function readChatTurns(value: unknown): ChatTurn[] {
     turns.push({ role, text: text.slice(0, 800) });
   }
   return turns.slice(-16);
+}
+
+export function readChatState(value: unknown): ChatOrderState | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as ChatOrderState;
+    const intent = row.intent === "cancel" || row.intent === "track" || row.intent === "live" || row.intent === "status" || row.intent === "return" || row.intent === "refund" ? row.intent : null;
+  const selectedOrderId = Number(row.selectedOrderId);
+  const pendingCancelOrderId = Number(row.pendingCancelOrderId);
+  const pendingReturnOrderId = Number(row.pendingReturnOrderId);
+  const pendingReturnItemId = Number(row.pendingReturnItemId);
+  const returnStep =
+    row.returnStep === "order" || row.returnStep === "items" || row.returnStep === "qty" || row.returnStep === "more" || row.returnStep === "reason" || row.returnStep === "photo" || row.returnStep === "confirm"
+      ? row.returnStep
+      : null;
+  return {
+    intent,
+    selectedOrderId: Number.isFinite(selectedOrderId) && selectedOrderId > 0 ? selectedOrderId : null,
+    pendingCancelOrderId: Number.isFinite(pendingCancelOrderId) && pendingCancelOrderId > 0 ? pendingCancelOrderId : null,
+    lang: row.lang === "en" || row.lang === "hi" || row.lang === "hinglish" ? row.lang : null,
+    apologizedOrderIds: Array.isArray(row.apologizedOrderIds) ? row.apologizedOrderIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0) : [],
+    returnStep,
+    returnItems: Array.isArray(row.returnItems)
+      ? row.returnItems
+          .map((pick) => ({ itemId: Number(pick.itemId), qty: Number(pick.qty) }))
+          .filter((pick) => Number.isFinite(pick.itemId) && pick.itemId > 0 && Number.isFinite(pick.qty) && pick.qty > 0)
+      : [],
+    returnReason: typeof row.returnReason === "string" ? row.returnReason : null,
+    returnPhotoUrl: typeof row.returnPhotoUrl === "string" ? row.returnPhotoUrl.slice(0, 500) : null,
+    pendingReturnItemId: Number.isFinite(pendingReturnItemId) && pendingReturnItemId > 0 ? pendingReturnItemId : null,
+    pendingReturnOrderId: Number.isFinite(pendingReturnOrderId) && pendingReturnOrderId > 0 ? pendingReturnOrderId : null,
+    cancelStep: row.cancelStep === "reason" || row.cancelStep === "comment" || row.cancelStep === "confirm" || row.cancelStep === "address" ? row.cancelStep : null,
+    cancelReasonCode: typeof row.cancelReasonCode === "string" ? row.cancelReasonCode : null,
+    cancelReasonText: typeof row.cancelReasonText === "string" ? row.cancelReasonText : null,
+    cancelComment: typeof row.cancelComment === "string" ? row.cancelComment : null,
+  };
+}
+
+export function readChatAction(value: unknown): ChatClientAction | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as ChatClientAction;
+  const type = String(row.type || "").trim();
+  if (!type) return null;
+  const orderId = Number(row.orderId);
+  const itemId = Number(row.itemId);
+  const qty = Number(row.qty);
+  return {
+    type,
+    orderId: Number.isFinite(orderId) && orderId > 0 ? orderId : undefined,
+    query: typeof row.query === "string" ? row.query.slice(0, 800) : undefined,
+    itemId: Number.isFinite(itemId) && itemId > 0 ? itemId : undefined,
+    qty: Number.isFinite(qty) && qty > 0 ? qty : undefined,
+    reason: typeof row.reason === "string" ? row.reason.slice(0, 40) : undefined,
+  };
 }
 
 export function latestChatQuestion(body: Record<string, unknown>): string {

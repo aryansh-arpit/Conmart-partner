@@ -340,7 +340,7 @@ test("journal records additive SLA migration 0030", () => {
   const journal = JSON.parse(fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8")) as {
     entries: { tag: string; idx: number }[];
   };
-  assert.equal(journal.entries.at(-1)?.tag, "0030_sla_alerts");
+  assert.equal(journal.entries.some((entry) => entry.tag === "0030_sla_alerts"), true);
   assert.equal(journal.entries.some((entry) => entry.tag === "0029_customer_finance_notifications"), true);
   const sql = fs.readFileSync(path.join(process.cwd(), "drizzle/0030_sla_alerts.sql"), "utf8");
   assert.equal(/DROP\s+TABLE/i.test(sql), false);

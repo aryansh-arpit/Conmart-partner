@@ -836,7 +836,7 @@ export function gstReport(input: { from: string; to: string; cityId: number; sto
   const sqlite = getSqlite();
   const orders = sqlite
     .prepare(
-      `SELECT o.id, o.discount_paise as discount, o.subtotal_paise as subtotal, o.delivery_paise as delivery, o.gstin, o.city_id as cityId, o.store_id as storeId,
+      `SELECT o.id, o.discount_paise as discount, o.subtotal_paise as subtotal, MAX(0, COALESCE(o.delivery_fee_original_paise, o.delivery_paise) - COALESCE(o.delivery_fee_waived_paise, 0)) as delivery, o.gstin, o.city_id as cityId, o.store_id as storeId,
               c.legal_name as cityLegal, c.gstin as cityGstin, c.legal_address as cityAddress, c.state_code as cityState,
               s.legal_name as storeLegal, s.gstin as storeGstin, s.legal_address as storeAddress, s.state_code as storeState
        FROM orders o JOIN cities c ON c.id = o.city_id LEFT JOIN stores s ON s.id = o.store_id

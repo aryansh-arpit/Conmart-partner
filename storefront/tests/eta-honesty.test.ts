@@ -66,9 +66,16 @@ test("ETA remaining uses confirmed_at and overdue copy never refreshes the full 
   sqlite.prepare("UPDATE orders SET created_at = ?, updated_at = ? WHERE id = ?").run(new Date(Date.now() - 26 * 60 * 60_000).toISOString(), new Date().toISOString(), orderId);
   sqlite.prepare("UPDATE order_events SET created_at = ? WHERE order_id = ? AND status = 'confirmed'").run(new Date(Date.now() - 26 * 60 * 60_000).toISOString(), orderId);
   const late = tracking.listActiveOrders(customerId, "en")[0];
-  assert.equal(late?.etaState, "overdue");
+  assert.equal(late?.statusLabel, "Confirmed");
+  assert.equal(late?.etaState, "none");
   assert.equal(late?.etaMinutes, null);
-  assert.equal(late?.etaText, "Running late — arriving soon");
+  assert.equal(late?.etaText, "");
+  assert.equal(late?.isLate, false);
+  sqlite.prepare("UPDATE orders SET status = 'out_for_delivery', delivery_status = 'OUT_FOR_DELIVERY' WHERE id = ?").run(orderId);
+  const ofdLate = tracking.listActiveOrders(customerId, "en")[0];
+  assert.equal(ofdLate?.etaState, "overdue");
+  assert.equal(ofdLate?.isLate, true);
+  assert.equal(ofdLate?.etaText, "Running late — arriving soon");
   const lateHi = tracking.listActiveOrders(customerId, "hi")[0];
   assert.equal(lateHi?.etaText, "थोड़ी देरी — जल्द पहुँच रहा है");
   const lateHinglish = tracking.listActiveOrders(customerId, "hinglish")[0];

@@ -1,56 +1,47 @@
 import { getSqlite } from "./db";
-import { cancelOrderRecord } from "./admin-phase1";
 import { getSetting } from "./settings";
 import type { LangMessages } from "./api-errors";
+import {
+  CANCEL_DISABLED,
+  CANCEL_NOT_ALLOWED,
+  cancelPreview,
+  customerCanCancel as canCancel,
+  customerCanOpenCancelSheet,
+  keepLateOrder,
+  orderIsLate,
+  submitCancelRequest,
+} from "./order-cancel-flow";
 
-export const CANCEL_NOT_ALLOWED: LangMessages = {
-  en: "This order can no longer be cancelled.",
-  hi: "यह ऑर्डर अब रद्द नहीं किया जा सकता।",
-  hinglish: "Yeh order ab cancel nahi ho sakta.",
-};
-
-export const CANCEL_DISABLED: LangMessages = {
-  en: "Customer cancel is switched off.",
-  hi: "ग्राहक द्वारा रद्द करना बंद है।",
-  hinglish: "Customer cancel band hai.",
-};
-
-function handedOver(orderId: number): boolean {
-  const cols = new Set((getSqlite().pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
-  if (!cols.has("handed_over_at")) return false;
-  const row = getSqlite().prepare(`SELECT handed_over_at as at, delivery_status as deliveryStatus FROM orders WHERE id = ?`).get(orderId) as
-    | { at: string | null; deliveryStatus: string }
-    | undefined;
-  if (!row) return false;
-  if (row.at) return true;
-  return ["PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"].includes(row.deliveryStatus);
-}
+export { CANCEL_DISABLED, CANCEL_NOT_ALLOWED, cancelPreview, customerCanOpenCancelSheet, keepLateOrder, orderIsLate };
 
 export function customerCanCancel(orderId: number): boolean {
-  if (getSetting("customer_cancel_before_handover") !== "true") return false;
-  const order = getSqlite().prepare(`SELECT status FROM orders WHERE id = ?`).get(orderId) as { status: string } | undefined;
-  if (!order || order.status === "cancelled" || order.status === "delivered") return false;
-  return !handedOver(orderId);
+  return canCancel(orderId);
 }
 
 export function customerCancelOrder(
   orderId: number,
   actor: string,
-  reason = "Customer cancelled from Track",
-): { ok: true; replayed: boolean } | { ok: false; code: string; messages: LangMessages; status: number } {
-  if (getSetting("customer_cancel_before_handover") !== "true") {
-    return { ok: false, code: "CANCEL_NOT_ALLOWED", messages: CANCEL_DISABLED, status: 409 };
-  }
-  const order = getSqlite().prepare(`SELECT id, status FROM orders WHERE id = ?`).get(orderId) as { id: number; status: string } | undefined;
-  if (!order) return { ok: false, code: "not_found", messages: { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, status: 404 };
-  if (order.status === "cancelled") return { ok: true, replayed: true };
-  if (handedOver(orderId) || order.status === "delivered") {
-    return { ok: false, code: "CANCEL_NOT_ALLOWED", messages: CANCEL_NOT_ALLOWED, status: 409 };
-  }
-  const cancelled = cancelOrderRecord(orderId, actor, reason);
-  if (!cancelled.ok) {
-    if (/no longer|changed/i.test(cancelled.error)) return { ok: false, code: "CANCEL_NOT_ALLOWED", messages: CANCEL_NOT_ALLOWED, status: 409 };
-    return { ok: false, code: "invalid", messages: { en: cancelled.error, hi: cancelled.error, hinglish: cancelled.error }, status: 400 };
-  }
-  return { ok: true, replayed: false };
+  reason: string | { reasonCode?: string; reason?: string; reasonText?: string; comment?: string; confirmExchange?: boolean; confirmAddress?: boolean; addressLine?: string; area?: string; landmark?: string; pincode?: string } = "",
+):
+  | { ok: true; replayed: boolean; cancelled?: boolean; outcome?: string; guidance?: LangMessages; riderFeePaise?: number; walletCreditPaise?: number; codCollectPaise?: number }
+  | { ok: false; code: string; messages: LangMessages; status: number } {
+  const payload = typeof reason === "string" ? { reason } : reason;
+  const result = submitCancelRequest(orderId, actor, payload);
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    replayed: result.replayed,
+    cancelled: result.cancelled,
+    outcome: result.outcome,
+    guidance: result.guidance,
+    riderFeePaise: result.riderFeePaise,
+    walletCreditPaise: result.walletCreditPaise,
+    codCollectPaise: result.codCollectPaise,
+  };
 }
+
+export function cancelSettingOn(): boolean {
+  return getSetting("customer_cancel_before_handover") === "true";
+}
+
+void getSqlite;

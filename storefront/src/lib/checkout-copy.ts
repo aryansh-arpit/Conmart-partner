@@ -78,6 +78,11 @@ export const CHECKOUT_COPY = {
     razorpay: "Pay online",
     khata: "Khata",
     place_order: "Place order",
+    use_wallet: "Use Conmart Wallet",
+    wallet_balance: "Wallet balance",
+    wallet_applied: "Conmart Wallet",
+    amount_due: "Amount due",
+    wallet_help: "Wallet balance can pay this order in full or in part. Delivery is still charged. Remaining amount is cash on delivery.",
   },
   hi: {
     pincode: "पिनकोड",
@@ -153,6 +158,11 @@ export const CHECKOUT_COPY = {
     razorpay: "ऑनलाइन भुगतान",
     khata: "खाता",
     place_order: "ऑर्डर करें",
+    use_wallet: "कॉनमार्ट वॉलेट इस्तेमाल करें",
+    wallet_balance: "वॉलेट बैलेंस",
+    wallet_applied: "कॉनमार्ट वॉलेट",
+    amount_due: "देय राशि",
+    wallet_help: "वॉलेट बैलेंस से पूरा या कुछ हिस्सा भर सकते हैं। डिलीवरी शुल्क फिर भी लगता है। बाकी राशि कैश ऑन डिलीवरी है।",
   },
   hinglish: {
     pincode: "Pincode",
@@ -228,6 +238,11 @@ export const CHECKOUT_COPY = {
     razorpay: "Pay online",
     khata: "Khata",
     place_order: "Place order",
+    use_wallet: "Conmart Wallet use karein",
+    wallet_balance: "Wallet balance",
+    wallet_applied: "Conmart Wallet",
+    amount_due: "Amount due",
+    wallet_help: "Wallet balance se poora ya kuch hissa bhar sakte ho. Delivery charge phir bhi lagta hai. Baaki amount cash on delivery hai.",
   },
 } as const;
 

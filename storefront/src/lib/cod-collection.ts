@@ -32,10 +32,10 @@ function columnReady(): boolean {
   }
 }
 
-/** COD due is the order total after any batched delivery-fee adjustment. */
-export function codDuePaise(order: { paymentMethod: string; totalPaise: number; deliveryFeeFinalPaise?: number | null; deliveryPaise?: number | null }): number {
+/** COD due is the order total after wallet payment and any batched delivery-fee adjustment. */
+export function codDuePaise(order: { paymentMethod: string; totalPaise: number; walletPaidPaise?: number | null; deliveryFeeFinalPaise?: number | null; deliveryPaise?: number | null }): number {
   if (order.paymentMethod !== "cod") return 0;
-  return Math.max(0, order.totalPaise);
+  return Math.max(0, order.totalPaise - Math.max(0, order.walletPaidPaise || 0));
 }
 
 /** Parse rider-entered cash. collectedPaise wins; collectedAmount is rupees. Missing amount defaults to the order total for older rider apps. */

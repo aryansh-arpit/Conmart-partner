@@ -225,6 +225,34 @@
       "when": 1795045000000,
       "tag": "0030_sla_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1795046000000,
+      "tag": "0031_conmart_wallet",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795047000000,
+      "tag": "0032_late_delivery_fee_waiver",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1795048000000,
+      "tag": "0033_late_order_cancel_reasons",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1795049000000,
+      "tag": "0034_guided_returns",
+      "breakpoints": true
     }
   ]
 }

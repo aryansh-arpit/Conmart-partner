@@ -79,6 +79,8 @@ import { requestLang } from "../api-lang";
 import { apiLangError } from "../api-errors";
 import { CART_NOT_FOUND, LOGIN_REQUIRED, PAYMENT_METHOD_UNAVAILABLE, SLOT_INVALID } from "../api-messages";
 import { getSetting } from "../settings";
+import { customerCancelOrder } from "../customer-cancel";
+import { parseEventId, readRiderEvent, writeRiderEvent } from "../rider-events";
 import { assertOrderScope } from "../order-scope";
 import {
   guestTrackLookup,
@@ -810,6 +812,23 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       }
       return apiOk(placed, 201);
     }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "cancel") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      const orderId = num(parts[1]);
+      const body = await readJson(request);
+      const token = String(body.token || body.t || url.searchParams.get("token") || url.searchParams.get("t") || "");
+      const order = getSqlite().prepare(`SELECT id, customer_id as customerId, public_token as publicToken FROM orders WHERE id = ?`).get(orderId) as
+        | { id: number; customerId: number | null; publicToken: string }
+        | undefined;
+      if (!order) return apiLangError("not_found", { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, 404, lang);
+      const owns = Boolean(customer && order.customerId === customer.id);
+      const tokenOk = Boolean(token && token === order.publicToken);
+      if (!owns && !tokenOk) return apiError("unauthorized", "Sign in required.", 401);
+      const cancelled = customerCancelOrder(orderId, customer ? `customer:${customer.id}` : "guest-track", String(body.reason || "Customer cancelled from Track"));
+      if (!cancelled.ok) return apiLangError(cancelled.code, cancelled.messages, cancelled.status, lang);
+      return apiOk({ id: orderId, status: "cancelled", replayed: cancelled.replayed });
+    }
     if (method === "GET" && parts[0] === "orders" && parts[2] === "track") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const result = trackingPayload(num(parts[1]), { token: url.searchParams.get("token") || url.searchParams.get("t") || "", customerId: customer?.id });
@@ -945,9 +964,20 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         if (!saved.ok) return apiError("invalid", saved.error, 400);
         return apiOk(saved);
       }
-      if (method === "POST" && parts[1] === "orders" && parts[3] === "status") {
+      if (method === "POST" && parts[1] === "orders" && (parts[3] === "status" || parts[3] === "failed")) {
         const body = await readJson(request, 8_000_000);
-        const status = String(body.status || "").toUpperCase();
+        const eventId = parseEventId(body.eventId);
+        if (eventId) {
+          const replay = readRiderEvent(eventId);
+          if (replay) {
+            try {
+              return apiOk(JSON.parse(replay.resultJson));
+            } catch {
+              return apiOk({ status: "replayed" });
+            }
+          }
+        }
+        const status = parts[3] === "failed" ? "FAILED" : String(body.status || "").toUpperCase();
         if (!isDeliveryStatus(status)) return apiError("invalid", "Unknown delivery status.", 400);
         let pickupPhotoUrl = "";
         if (status === "PICKED_UP" && body.photoBase64) {
@@ -973,7 +1003,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           }
           return apiError("invalid", moved.error, 400);
         }
-        return apiOk({ status, pickupPhotoUrl: absoluteImageUrl(pickupPhotoUrl) });
+        const payload = { status, pickupPhotoUrl: absoluteImageUrl(pickupPhotoUrl) };
+        if (eventId) writeRiderEvent({ orderId: num(parts[2]), riderId: rider.id, eventId, status, result: payload });
+        return apiOk(payload);
       }
       if (method === "POST" && parts[1] === "orders" && parts[3] === "pod") {
         try {

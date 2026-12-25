@@ -15,9 +15,16 @@ export default async function WarehousesPage({ searchParams }: { searchParams: P
     `SELECT w.*, c.name as city_name FROM warehouses w JOIN cities c ON c.id = w.city_id ORDER BY c.name, w.name`,
   ).all() as Record<string, string | number | null>[];
   const low = sqlite.prepare(
-    `SELECT w.name as warehouse, p.name as product, i.stock_qty as qty, i.low_stock_threshold as threshold
-     FROM warehouse_inventory i JOIN warehouses w ON w.id = i.warehouse_id JOIN products p ON p.id = i.product_id
-     WHERE i.stock_qty <= i.low_stock_threshold ORDER BY i.stock_qty LIMIT 12`,
+    `SELECT COALESCE(s.name, st.name, 'Store') as warehouse, p.name as product,
+            CASE WHEN i.qty - COALESCE(i.quarantine_qty, 0) > 0 THEN i.qty - COALESCE(i.quarantine_qty, 0) ELSE 0 END as qty,
+            5 as threshold
+     FROM inventory i
+     JOIN variants v ON v.id = i.variant_id
+     JOIN products p ON p.id = v.product_id
+     JOIN stores st ON st.id = i.store_id
+     LEFT JOIN ops_warehouses s ON s.store_id = st.id
+     WHERE (i.qty - COALESCE(i.quarantine_qty, 0)) <= 5
+     ORDER BY qty LIMIT 12`,
   ).all() as { warehouse: string; product: string; qty: number; threshold: number }[];
   return (
     <div className="space-y-4">

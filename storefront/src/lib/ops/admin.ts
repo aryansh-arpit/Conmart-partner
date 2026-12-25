@@ -4,6 +4,19 @@ import { getDb, nowIso } from "../db";
 import { cities, opsLocations, opsStaff, opsStaffWarehouses, opsWarehouses, stores } from "../db/schema";
 import { opsAudit } from "./audit";
 import { isOpsRole, opsCan, type OpsRole } from "./roles";
+import { getSqlite } from "../db";
+
+function getSqliteHold(locationId: number): { stock: boolean; picks: boolean } {
+  const sqlite = getSqlite();
+  const stock = sqlite.prepare(`SELECT COALESCE(SUM(on_hand), 0) as qty FROM ops_stock WHERE location_id = ?`).get(locationId) as { qty: number };
+  const picks = sqlite
+    .prepare(
+      `SELECT COUNT(*) as n FROM ops_pick_lines pl JOIN ops_fulfilments f ON f.id = pl.fulfilment_id
+       WHERE pl.location_id = ? AND pl.status IN ('open', 'picked', 'short') AND f.status IN ('picking', 'picked', 'packed', 'on_hold')`,
+    )
+    .get(locationId) as { n: number };
+  return { stock: stock.qty > 0, picks: picks.n > 0 };
+}
 
 export type AdminActor = { staffId: number; role: OpsRole; warehouseId: number };
 
@@ -423,6 +436,11 @@ export function updateLocation(
     .all()
     .find((item) => item.warehouseId === row.warehouseId && item.code === code && item.id !== row.id);
   if (taken) return { ok: false, error: "code_taken" };
+  if (!input.active || code !== row.code) {
+    const held = getSqliteHold(row.id);
+    if (held.stock) return { ok: false, error: "BIN_HOLDS_STOCK" };
+    if (held.picks) return { ok: false, error: "BIN_OPEN_PICKS" };
+  }
   db.update(opsLocations)
     .set({ code, name, sortKey: input.sortKey, active: input.active })
     .where(eq(opsLocations.id, row.id))
@@ -461,6 +479,17 @@ export function updateWarehouseFulfilment(
     const taken = db.select().from(opsWarehouses).where(eq(opsWarehouses.storeId, store.id)).get();
     if (taken && taken.id !== row.id) return { ok: false, error: "store_taken" };
     storeId = store.id;
+  }
+  if (storeId !== row.storeId) {
+    const sqlite = getSqlite();
+    const stock = sqlite
+      .prepare(`SELECT COALESCE(SUM(s.on_hand), 0) as qty FROM ops_stock s JOIN ops_locations l ON l.id = s.location_id WHERE l.warehouse_id = ?`)
+      .get(row.id) as { qty: number };
+    const picks = sqlite
+      .prepare(`SELECT COUNT(*) as n FROM ops_fulfilments WHERE warehouse_id = ? AND status IN ('picking', 'picked', 'packed', 'on_hold')`)
+      .get(row.id) as { n: number };
+    if (stock.qty > 0) return { ok: false, error: "BIN_HOLDS_STOCK" };
+    if (picks.n > 0) return { ok: false, error: "BIN_OPEN_PICKS" };
   }
   db.update(opsWarehouses).set({ storeId }).where(eq(opsWarehouses.id, row.id)).run();
   opsAudit(actor.staffId, row.id, "warehouse.fulfilment", "ops_warehouse", String(row.id), `store ${storeId ?? "-"}`);

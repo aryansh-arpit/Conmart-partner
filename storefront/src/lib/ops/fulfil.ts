@@ -10,6 +10,7 @@ import { closePickListIfDone, committedAt, consumeForOrder, reserveForOrder, res
 import { deductStockOnce } from "../handover";
 import { accessDecision, type OpsPerm } from "./roles";
 import { onHandAt, postMovementBatch, type MovementInput } from "./stock";
+import { openException } from "./exceptions";
 
 type Fail = { ok: false; error: string };
 type Ok<T extends object> = { ok: true } & T;
@@ -144,7 +145,7 @@ export function createPickList(actor: Actor, input: { orderIds: number[] }): Ok<
       const binsFor = sqlite.prepare(
         `SELECT s.location_id as locationId, s.on_hand as onHand
          FROM ops_stock s JOIN ops_locations l ON l.id = s.location_id
-         WHERE l.warehouse_id = ? AND l.active = 1 AND s.variant_id = ? AND s.on_hand > 0
+         WHERE l.warehouse_id = ? AND l.active = 1 AND COALESCE(l.quarantine, 0) = 0 AND s.variant_id = ? AND s.on_hand > 0
          ORDER BY l.sort_key, l.code`,
       );
       for (const orderId of orderIds) {
@@ -276,6 +277,14 @@ export function getPickList(id: number): PickListView | null {
   return { ...head, lines };
 }
 
+function holdOrderForShort(orderId: number, fulfilmentId: number, reason: string, stamp: string): void {
+  const sqlite = getSqlite();
+  sqlite.prepare(`UPDATE orders SET status = 'on_hold', hold_reason = ?, held_at = ?, updated_at = ? WHERE id = ? AND status NOT IN ('cancelled', 'delivered')`).run(reason.slice(0, 200), stamp, stamp, orderId);
+  sqlite.prepare(`UPDATE ops_fulfilments SET updated_at = ? WHERE id = ?`).run(stamp, fulfilmentId);
+  sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'on_hold', ?, 'ops', ?)`).run(orderId, `Short pick: ${reason}`.slice(0, 300), stamp);
+  openException(orderId, "short_pick", reason || "Short pick");
+}
+
 function afterLineChange(fulfilmentId: number, pickListId: number, stamp: string): void {
   const sqlite = getSqlite();
   const open = sqlite.prepare(`SELECT COUNT(*) as n FROM ops_pick_lines WHERE fulfilment_id = ? AND status = 'open'`).get(fulfilmentId) as { n: number };
@@ -387,6 +396,7 @@ export function confirmPick(
         );
       if (qty < line.qtyRequired) {
         opsAudit(actor.staffId, actor.warehouseId, "pick.short", "pick_line", String(line.id), `order ${line.orderId} variant ${line.variantId} ${qty}/${line.qtyRequired} ${shortReason}`);
+        holdOrderForShort(line.orderId, line.fulfilmentId, shortReason, stamp);
       }
       afterLineChange(line.fulfilmentId, line.pickListId, stamp);
       return line.pickListId;
@@ -582,7 +592,7 @@ export function parseWeightKg(raw: string): number | null | "bad" {
 
 export function packOrder(
   actor: Actor,
-  input: { fulfilmentId: number; weightKg: string; photoUrl: string; packages: number; shortAck: boolean },
+  input: { fulfilmentId: number; weightKg: string; photoUrl: string; packages: number; shortAck?: boolean },
 ): { ok: true } | Fail {
   const denied = deny(actor, "pack");
   if (denied) return { ok: false, error: denied };
@@ -598,6 +608,7 @@ export function packOrder(
         .get(input.fulfilmentId) as { id: number; warehouseId: number; status: string; orderId: number; orderStatus: string } | undefined;
       if (!f || f.warehouseId !== actor.warehouseId) throw new OpsError("missing");
       if (f.orderStatus === "cancelled" || f.orderStatus === "delivered") throw new OpsError("order_status");
+      if (f.orderStatus === "on_hold") throw new OpsError("SHORT_PICK_HOLD");
       if (f.status === "picking") throw new OpsError("not_picked");
       if (f.status !== "picked") throw new OpsError("status");
       const sums = sqlite
@@ -610,7 +621,7 @@ export function packOrder(
         .get(f.id) as { open: number; shorts: number; picked: number };
       if (sums.open > 0) throw new OpsError("not_picked");
       if (sums.picked <= 0) throw new OpsError("nothing_picked");
-      if (sums.shorts > 0 && !input.shortAck) throw new OpsError("short_ack");
+      if (sums.shorts > 0) throw new OpsError("SHORT_PICK_HOLD");
       const stamp = nowIso();
       sqlite
         .prepare(
@@ -675,6 +686,9 @@ export function dispatchOrders(
         if (f.status !== "packed") throw new OpsError("status");
         const order = orderHead(f.orderId);
         if (!order || order.status === "cancelled" || order.status === "delivered" || order.status === "quote") throw new OpsError("order_status");
+        if (order.status === "on_hold") throw new OpsError("SHORT_PICK_HOLD");
+        const shorts = sqlite.prepare(`SELECT COUNT(*) as n FROM ops_pick_lines WHERE fulfilment_id = ? AND status = 'short'`).get(f.id) as { n: number };
+        if (shorts.n > 0) throw new OpsError("SHORT_PICK_HOLD");
         const lines = sqlite
           .prepare(
             `SELECT variant_id as variantId, location_id as locationId, qty_picked as qty FROM ops_pick_lines

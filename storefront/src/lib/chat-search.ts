@@ -34,7 +34,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order. When the order is out for delivery, Track shows the 4-digit delivery OTP. Share that OTP with the rider only at the door." },
   { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Payment is cash on delivery for now." },
-  { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
+  { test: /cancel/i, answer: "You can cancel your order from Track until it is handed to the rider." },
   { test: /bulk|contractor|bada order/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];
 

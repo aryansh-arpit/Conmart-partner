@@ -67,10 +67,13 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
     "Delivery photos are private. Only the customer can see them in their order.",
     `Double tapping Place order does not create two orders. The same checkout is reused for ${facts.checkoutWindowSeconds} seconds.`,
     "A refund is never more than what was paid.",
+    "You can cancel your order from Track until it is handed to the rider.",
+    "If an item is short at the warehouse, our team will contact you; we do not send partial orders.",
+    "Stock answers use sellable quantity and exclude quarantined stock.",
     "Hindi: अभी भुगतान कैश ऑन डिलीवरी है। आपकी सुरक्षा के लिए राइडर की लाइव लोकेशन केवल तब दिखती है जब ऑर्डर रास्ते में हो। हर ऑर्डर पर डिलीवरी शुल्क लगता है। COD पर डिलीवरी के समय राइडर को नकद दें, राइडर राशि दर्ज करता है। डिलीवरी OTP राइडर को दें। गलत OTP " +
-      `${facts.attempts} बार के बाद ${facts.lockMinutes} मिनट लॉक होता है। डिलीवरी फ़ोटो निजी हैं, केवल ग्राहक अपने ऑर्डर में देख सकता है। Place order दो बार दबाने से दो ऑर्डर नहीं बनते। रिफंड भुगतान से अधिक नहीं होता।`,
+      `${facts.attempts} बार के बाद ${facts.lockMinutes} मिनट लॉक होता है। डिलीवरी फ़ोटो निजी हैं, केवल ग्राहक अपने ऑर्डर में देख सकता है। Place order दो बार दबाने से दो ऑर्डर नहीं बनते। रिफंड भुगतान से अधिक नहीं होता। Track से ऑर्डर तब तक रद्द कर सकते हैं जब तक वह राइडर को नहीं सौंपा गया। वेयरहाउस में आइटम कम हो तो टीम संपर्क करेगी; अधूरा ऑर्डर नहीं भेजा जाता। स्टॉक जवाब में क्वारंटाइन माल शामिल नहीं होता।`,
     "Hinglish: Payment is cash on delivery for now. Aapki security ke liye rider ki live location sirf tab dikhti hai jab order raaste mein ho. Har order par delivery fee lagti hai. COD par delivery ke time rider ko cash do, rider amount record karta hai. Delivery OTP rider ko do. Galat OTP " +
-      `${facts.attempts} baar ke baad ${facts.lockMinutes} minute lock hota hai. Delivery photo private hai, sirf customer apne order mein dekh sakta hai. Place order double tap se do order nahi bante. Refund paid amount se zyada nahi hota.`,
+      `${facts.attempts} baar ke baad ${facts.lockMinutes} minute lock hota hai. Delivery photo private hai, sirf customer apne order mein dekh sakta hai. Place order double tap se do order nahi bante. Refund paid amount se zyada nahi hota. Track se order tab tak cancel kar sakte ho jab tak rider ko handover nahi hua. Warehouse mein item short ho to team contact karegi; partial order nahi bhejte. Stock jawab mein quarantine maal nahi aata.`,
   ].join(" ");
 }
 
@@ -81,9 +84,12 @@ const REFUND_CAP = /refund|wapas|रिफंड|वापस/i;
 const COD_QUESTION = /cash on delivery|\bcod\b|pay.*(rider|cash)|cash.*(rider|delivery)|नकद|कैश ऑन|rider ko cash|cod pe|payment|pay\b|upi|razorpay|online pay|पेमेंट|भुगतान|कैसे करें/i;
 const LOCATION_QUESTION = /live location|rider location|rider.?s location|where is the rider|rider kahan|लाइव लोकेशन|राइडर.{0,12}लोकेशन|location of the rider/i;
 const FREE_DELIVERY_QUESTION = /free delivery|delivery free|muft delivery|मुफ्त डिलीवरी|1499|1,499/i;
+const CANCEL_QUESTION = /cancel|radd|रद्द|cancel order|order cancel/i;
+const SHORT_QUESTION = /short pick|partial order|item short|kam item|आइटम कम|short at the warehouse|missing item/i;
+const STOCK_QUESTION = /in stock|available|stock|kitna maal|स्टॉक|उपलब्ध/i;
 
 export function isOpsSupportQuestion(question: string): boolean {
-  return OTP_QUESTION.test(question) || PHOTO_QUESTION.test(question) || DOUBLE_ORDER.test(question) || REFUND_CAP.test(question) || COD_QUESTION.test(question) || LOCATION_QUESTION.test(question) || FREE_DELIVERY_QUESTION.test(question);
+  return OTP_QUESTION.test(question) || PHOTO_QUESTION.test(question) || DOUBLE_ORDER.test(question) || REFUND_CAP.test(question) || COD_QUESTION.test(question) || LOCATION_QUESTION.test(question) || FREE_DELIVERY_QUESTION.test(question) || CANCEL_QUESTION.test(question) || SHORT_QUESTION.test(question);
 }
 
 export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lucknow"): string | null {
@@ -117,6 +123,16 @@ export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lu
     if (lang === "hi") return "हर ऑर्डर पर डिलीवरी शुल्क लगता है। फ्री डिलीवरी की कोई सीमा नहीं है।";
     if (lang === "hinglish") return "Har order par delivery fee lagti hai. Free delivery ki koi limit nahi hai.";
     return "Every order pays the delivery fee. There is no free-delivery threshold.";
+  }
+  if (CANCEL_QUESTION.test(question)) {
+    if (lang === "hi") return "Track से आप अपना ऑर्डर तब तक रद्द कर सकते हैं जब तक वह राइडर को नहीं सौंपा गया।";
+    if (lang === "hinglish") return "Track se aap apna order tab tak cancel kar sakte ho jab tak woh rider ko handover nahi hua.";
+    return "You can cancel your order from Track until it is handed to the rider.";
+  }
+  if (SHORT_QUESTION.test(question)) {
+    if (lang === "hi") return "अगर वेयरहाउस में कोई आइटम कम है, तो हमारी टीम आपसे संपर्क करेगी। हम अधूरा ऑर्डर नहीं भेजते।";
+    if (lang === "hinglish") return "Agar warehouse mein koi item short hai, to hamari team aapse contact karegi. Hum partial order nahi bhejte.";
+    return "If an item is short at the warehouse, our team will contact you; we do not send partial orders.";
   }
   if (COD_QUESTION.test(question)) {
     if (!facts.codOn) {

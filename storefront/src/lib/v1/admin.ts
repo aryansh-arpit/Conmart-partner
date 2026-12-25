@@ -221,6 +221,9 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts[2] === "refund" && method === "POST") return orderRefund(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "refunds" && method === "GET") return orderRefunds(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "handover" && method === "POST") return orderHandover(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "returns" && parts[3] === "receive" && method === "POST") return orderReturnReceive(user, positiveId(parts[1]), await readJson(request));
+  if (head === "exceptions" && parts.length === 1 && method === "GET") return exceptionList(user);
+  if (head === "exceptions" && parts[2] === "assign" && method === "POST") return exceptionAssign(user, positiveId(parts[1]), await readJson(request));
   if (head === "orders" && parts[2] === "pod-otp" && parts[3] === "unlock" && method === "POST") return orderPodOtpUnlock(user, positiveId(parts[1]));
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
@@ -1562,4 +1565,44 @@ function warehouseCreate(user: AdminPrincipal, body: Record<string, unknown>) {
     if (/unique/i.test(message)) return fail("conflict", "That warehouse code is already in use.", 409);
     throw error;
   }
+}
+
+function exceptionList(user: AdminPrincipal) {
+  const gate = guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  const { listExceptions } = require("../ops/exceptions") as typeof import("../ops/exceptions");
+  return ok({ exceptions: listExceptions() });
+}
+
+function exceptionAssign(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  const { assignException, exceptionMessages } = require("../ops/exceptions") as typeof import("../ops/exceptions");
+  const ownerStaffId = positiveId(String(body.ownerStaffId || body.ownerId || body.staffId || ""));
+  const saved = assignException(id, ownerStaffId, body.dueAt ? String(body.dueAt) : undefined);
+  if (!saved.ok) {
+    const messages = exceptionMessages(saved.code);
+    return NextResponse.json({ ok: false, error: { code: saved.code, message: saved.error, messages } }, { status: saved.code === "not_found" ? 404 : 409 });
+  }
+  logChange(gate, "exception.assign", "exception", String(id), `owner ${ownerStaffId}`);
+  return ok({ id, ownerStaffId });
+}
+
+async function orderReturnReceive(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  const { receiveReturn, qcReturn } = require("../ops/returns") as typeof import("../ops/returns");
+  const received = receiveReturn(id, gate.id, String(body.note || ""));
+  if (!received.ok) {
+    return NextResponse.json({ ok: false, error: { code: received.code, message: received.error, messages: received.messages } }, { status: 409 });
+  }
+  if (Array.isArray(body.lines) || body.qc) {
+    const lines = Array.isArray(body.lines)
+      ? (body.lines as { variantId: number; sellable: number; quarantine: number }[])
+      : [];
+    const qc = qcReturn(id, gate.id, lines, body.locationId ? Number(body.locationId) : undefined);
+    if (!qc.ok) return NextResponse.json({ ok: false, error: { code: qc.code, message: qc.error, messages: qc.messages } }, { status: 409 });
+  }
+  logChange(gate, "return.receive", "order", String(id), received.replayed ? "replay" : "received");
+  return ok({ id, returnId: received.id, replayed: received.replayed });
 }

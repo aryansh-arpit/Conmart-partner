@@ -102,6 +102,22 @@ export function opsErrorText(code: string | undefined): string {
       return "Kam maal aaya hai to reason likho.";
     case "negative":
       return "Stock kam pad raha hai. Location check karo.";
+    case "GRN_SKU_NOT_ON_PO":
+      return "Yeh SKU is PO par nahi hai.";
+    case "GRN_OVER_RECEIPT":
+      return "PO se zyada maal receive nahi ho sakta.";
+    case "GRN_PO_REQUIRED":
+      return "GRN ke liye PO chahiye.";
+    case "GRN_APPROVER_IS_RECEIVER":
+      return "Approve karne wala receiver se alag hona chahiye.";
+    case "CYCLE_COUNT_STALE":
+      return "Count ke baad stock move hua. Phir se count karo.";
+    case "BIN_HOLDS_STOCK":
+      return "Bin mein stock hai. Pehle stock hatao.";
+    case "BIN_OPEN_PICKS":
+      return "Bin par open pick hai.";
+    case "SHORT_PICK_HOLD":
+      return "Short pick: order hold par hai. Pack ya dispatch nahi hoga.";
     default:
       return code ? "Kuch gadbad hai. Phir try karo." : "";
   }

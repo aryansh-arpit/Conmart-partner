@@ -82,7 +82,7 @@ export async function packOrderAction(formData: FormData) {
     weightKg: text(formData, "weightKg", 12),
     photoUrl,
     packages: Number(formData.get("packages") || 1),
-    shortAck: formData.get("shortAck") === "1",
+    shortAck: false,
   });
   if (!result.ok) go(`/ops/pack/${fulfilmentId}`, result.error);
   redirect(`/ops/pack/${fulfilmentId}?ok=packed`);

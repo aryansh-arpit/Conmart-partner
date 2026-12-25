@@ -308,7 +308,7 @@ test("pick, pack and dispatch: bin order, scans, short pick, ledger effects, ord
   const tooFewNoReason = fx.fulfil.confirmPick(fx.picker, { lineId: l2.id, binCode: "A-02", scanCode: `CEM-${fx.tag}`, manual: false, qty: 1 });
   assert.equal(tooFewNoReason.ok, false);
   if (!tooFewNoReason.ok) assert.equal(tooFewNoReason.error, "short_reason");
-  assert.equal(fx.fulfil.confirmPick(fx.picker, { lineId: l2.id, binCode: "A-02", scanCode: `CEM-${fx.tag}`, manual: false, qty: 1, shortReason: "damaged" }).ok, true);
+  assert.equal(fx.fulfil.confirmPick(fx.picker, { lineId: l2.id, binCode: "A-02", scanCode: `CEM-${fx.tag}`, manual: false, qty: 2 }).ok, true);
 
   const early = fx.fulfil.packOrder(fx.packer, { fulfilmentId: l1.fulfilmentId, weightKg: "", photoUrl: "", packages: 1, shortAck: true });
   assert.equal(early.ok, false);
@@ -316,16 +316,13 @@ test("pick, pack and dispatch: bin order, scans, short pick, ledger effects, ord
   assert.equal(fx.fulfil.confirmPick(fx.picker, { lineId: l3.id, binCode: "", scanCode: "", manual: true, qty: 2 }).ok, true, "manual confirm uses the suggested bin");
   assert.equal(fx.fulfil.getPickList(created.id)?.status, "done");
 
-  const noAck = fx.fulfil.packOrder(fx.packer, { fulfilmentId: l1.fulfilmentId, weightKg: "", photoUrl: "", packages: 1, shortAck: false });
-  assert.equal(noAck.ok, false);
-  if (!noAck.ok) assert.equal(noAck.error, "short_ack");
-  assert.equal(fx.fulfil.packOrder(fx.packer, { fulfilmentId: l1.fulfilmentId, weightKg: "abc", photoUrl: "", packages: 1, shortAck: true }).ok, false);
-  assert.equal(fx.fulfil.packOrder(fx.picker, { fulfilmentId: l1.fulfilmentId, weightKg: "", photoUrl: "", packages: 1, shortAck: true }).ok, false, "picker cannot pack");
-  assert.equal(fx.fulfil.packOrder(fx.packer, { fulfilmentId: l1.fulfilmentId, weightKg: "352.5", photoUrl: "", packages: 3, shortAck: true }).ok, true);
+  assert.equal(fx.fulfil.packOrder(fx.packer, { fulfilmentId: l1.fulfilmentId, weightKg: "abc", photoUrl: "", packages: 1 }).ok, false);
+  assert.equal(fx.fulfil.packOrder(fx.picker, { fulfilmentId: l1.fulfilmentId, weightKg: "", photoUrl: "", packages: 1 }).ok, false, "picker cannot pack");
+  assert.equal(fx.fulfil.packOrder(fx.packer, { fulfilmentId: l1.fulfilmentId, weightKg: "352.5", photoUrl: "", packages: 3 }).ok, true);
   const packed = fx.fulfil.getFulfilment(l1.fulfilmentId);
   assert.equal(packed?.status, "packed");
   assert.equal(packed?.weightGrams, 352500);
-  assert.equal(packed?.lines.find((line) => line.variantId === fx.variantId)?.qtyPicked, 6);
+  assert.equal(packed?.lines.find((line) => line.variantId === fx.variantId)?.qtyPicked, 7);
 
   // nothing moved yet
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 5);
@@ -336,17 +333,17 @@ test("pick, pack and dispatch: bin order, scans, short pick, ledger effects, ord
   assert.equal(sent.ok, true);
   if (!sent.ok) return;
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 0);
-  assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA2), 2);
+  assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA2), 1);
   assert.equal(fx.stock.onHandAt(fx.variantB, fx.binB1), 2);
   const moves = fx.db
     .select()
     .from(fx.schema.opsStockMovements)
     .where(and(eq(fx.schema.opsStockMovements.referenceType, "order"), eq(fx.schema.opsStockMovements.referenceId, String(orderId))))
     .all();
-  assert.deepEqual(moves.map((move) => `${move.reason}:${move.qtyDelta}`).sort(), ["order_dispatch:-1", "order_dispatch:-2", "order_dispatch:-5"]);
-  assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 0, "picked qty consumed, short qty released");
+  assert.deepEqual(moves.map((move) => `${move.reason}:${move.qtyDelta}`).sort(), ["order_dispatch:-2", "order_dispatch:-2", "order_dispatch:-5"]);
+  assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 0, "picked qty consumed");
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantB), 0);
-  assert.equal(fx.inv(fx.variantId), 2, "storefront = remaining on hand");
+  assert.equal(fx.inv(fx.variantId), 1, "storefront = remaining on hand");
   assert.equal(fx.inv(fx.variantB), 2);
   const after = fx.db.select().from(fx.schema.orders).where(eq(fx.schema.orders.id, orderId)).get();
   assert.equal(after?.status, "out_for_delivery");

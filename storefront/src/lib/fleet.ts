@@ -266,11 +266,24 @@ export type OrderPlan = {
   warehouseAddress: string;
 };
 
+/** Pickup coordinates for rider distance. Prefers a legacy godown row when that id still has lat/lon; otherwise the city's first mapped godown. Routing itself uses the store-linked ops warehouse. */
+export function pickupCoords(warehouseId: number | null | undefined, cityId: number): { lat: number; lon: number } | null {
+  const sqlite = getSqlite();
+  if (warehouseId) {
+    const legacy = sqlite.prepare(`SELECT lat, lon FROM warehouses WHERE id = ? AND lat IS NOT NULL AND lon IS NOT NULL`).get(warehouseId) as { lat: number; lon: number } | undefined;
+    if (legacy) return legacy;
+  }
+  const city = sqlite.prepare(`SELECT lat, lon FROM warehouses WHERE city_id = ? AND active = 1 AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY id LIMIT 1`).get(cityId) as
+    | { lat: number; lon: number }
+    | undefined;
+  return city || null;
+}
+
 export function saveOrderPlan(orderId: number): OrderPlan | null {
   const sqlite = getSqlite();
   const order = sqlite
-    .prepare("SELECT id, city_id as cityId, pincode, area, status FROM orders WHERE id = ?")
-    .get(orderId) as { id: number; cityId: number; pincode: string; area: string; status: string } | undefined;
+    .prepare("SELECT id, city_id as cityId, store_id as storeId, pincode, area, status FROM orders WHERE id = ?")
+    .get(orderId) as { id: number; cityId: number; storeId: number | null; pincode: string; area: string; status: string } | undefined;
   if (!order) return null;
   const items = sqlite
     .prepare(
@@ -281,17 +294,16 @@ export function saveOrderPlan(orderId: number): OrderPlan | null {
   const kg = items.reduce((sum, item) => sum + lineKilograms({ name: item.name, qty: item.qty, weightGrams: item.weightGrams }), 0);
   const grams = Math.round(kg * 1000);
   const vehicle = vehicleForLoadKg(kg, order.cityId, cementBagCount(items));
-  const warehouse = routeWarehouse({
-    cityId: order.cityId,
-    pincode: order.pincode,
-    zone: order.area,
-    lines: items.filter((item) => item.productId).map((item) => ({ productId: item.productId as number, qty: item.qty })),
-  });
+  const linked = order.storeId
+    ? (sqlite.prepare(`SELECT id, code, name, address FROM ops_warehouses WHERE store_id = ? AND active = 1`).get(order.storeId) as
+        | { id: number; code: string; name: string; address: string }
+        | undefined)
+    : undefined;
   sqlite
     .prepare(
       `UPDATE orders SET load_grams = ?, vehicle_class = ?, warehouse_id = COALESCE(?, warehouse_id), updated_at = ? WHERE id = ?`,
     )
-    .run(grams, vehicle, warehouse?.warehouseId ?? null, nowIso(), orderId);
+    .run(grams, vehicle, linked?.id ?? null, nowIso(), orderId);
   fillOrderDrop(orderId);
   return {
     orderId,
@@ -300,9 +312,9 @@ export function saveOrderPlan(orderId: number): OrderPlan | null {
     grams,
     kg,
     vehicle,
-    warehouseId: warehouse?.warehouseId ?? null,
-    warehouseName: warehouse?.name || "",
-    warehouseAddress: warehouse?.address || "",
+    warehouseId: linked?.id ?? null,
+    warehouseName: linked?.name || "",
+    warehouseAddress: linked?.address || "",
   };
 }
 
@@ -351,9 +363,7 @@ export function nearestFreeRider(input: {
   testOnly?: boolean;
 }): (RiderCandidate & { distanceKm: number }) | null {
   const sqlite = getSqlite();
-  const target = input.warehouseId
-    ? (sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(input.warehouseId) as { lat: number | null; lon: number | null } | undefined)
-    : undefined;
+  const target = pickupCoords(input.warehouseId, input.cityId);
   const rows = sqlite
     .prepare(
       `SELECT r.id, r.name, r.phone, r.city_id as cityId, r.warehouse_id as warehouseId, r.vehicle_type as vehicleType,

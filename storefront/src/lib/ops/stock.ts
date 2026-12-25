@@ -42,9 +42,15 @@ export function adjustStoreInventory(storeId: number, variantId: number, delta: 
   const beforeQty = row?.qty ?? 0;
   const afterQty = beforeQty + delta;
   if (afterQty < 0) throw new OpsError("negative");
-  const inStock = afterQty > 0 ? 1 : 0;
+  let quarantineQty = 0;
+  try {
+    quarantineQty = (sqlite.prepare(`SELECT COALESCE(quarantine_qty, 0) as qty FROM inventory WHERE variant_id = ? AND store_id = ?`).get(variantId, storeId) as { qty: number } | undefined)?.qty ?? 0;
+  } catch {
+    quarantineQty = 0;
+  }
+  const inStock = afterQty - quarantineQty > 0 ? 1 : 0;
   if (!row) {
-    sqlite.prepare(`INSERT INTO inventory (variant_id, store_id, qty, in_stock) VALUES (?, ?, ?, ?)`).run(variantId, storeId, afterQty, inStock);
+    sqlite.prepare(`INSERT INTO inventory (variant_id, store_id, qty, in_stock, quarantine_qty) VALUES (?, ?, ?, ?, 0)`).run(variantId, storeId, afterQty, inStock);
   } else {
     const updated = sqlite
       .prepare(`UPDATE inventory SET qty = ?, in_stock = ? WHERE variant_id = ? AND store_id = ? AND qty = ?`)
@@ -59,6 +65,9 @@ function writeMovementUnlocked(input: MovementInput): MovementResult {
   const db = getDb();
   const location = db.select().from(opsLocations).where(eq(opsLocations.id, input.locationId)).get();
   if (!location || !location.active || location.warehouseId !== input.warehouseId) throw new OpsError("location");
+  if (location.quarantine && input.affectsStorefront !== false) {
+    input = { ...input, affectsStorefront: false };
+  }
   const variant = db.select().from(variants).where(eq(variants.id, input.variantId)).get();
   if (!variant) throw new OpsError("missing");
   const existing = db

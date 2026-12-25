@@ -22,6 +22,7 @@ export function OpsHeader({ session }: { session: OpsPrincipal }) {
           {opsCan(session.role, "dispatch") ? <TapLink href="/ops/handover">Handover</TapLink> : null}
           {opsCan(session.role, "transfer") || opsCan(session.role, "transfer.receive") ? <TapLink href="/ops/transfers">Transfer</TapLink> : null}
           <TapLink href="/ops/lookup">Stock</TapLink>
+          <TapLink href="/ops/cycle-count">Count</TapLink>
           {opsCan(session.role, "approve") ? <TapLink href="/ops/receive/pending">Approve</TapLink> : null}
           {opsCan(session.role, "admin.view") ? <TapLink href="/ops/admin">Admin</TapLink> : null}
           {session.warehouseIds.length > 1 ? <TapLink href="/ops/switch">Warehouse</TapLink> : null}

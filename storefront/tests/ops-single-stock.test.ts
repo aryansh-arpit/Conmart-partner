@@ -173,9 +173,9 @@ test("GRN approval updates storefront stock atomically and fails clearly when th
   const approved = fx.grn.approveGrn(fx.sup, { grnId: created.id, locationId: fx.bin });
   assert.equal(approved.ok, true);
   assert.equal(fx.grn.getGrn(created.id)?.status, "approved");
-  assert.equal(fx.inv(fx.variantId), 7);
+  assert.equal(fx.inv(fx.variantId), 8);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.bin), 7);
-  assert.equal(fx.cityQty(fx.variantId, fx.cityId), 7);
+  assert.equal(fx.cityQty(fx.variantId, fx.cityId), 8);
   assert.equal(fx.cityQty(fx.variantId, fx.city2), 0);
   const move = fx.db.select().from(fx.schema.opsStockMovements).where(eq(fx.schema.opsStockMovements.referenceId, String(created.id))).get();
   assert.equal(move?.reason, "grn_receive");

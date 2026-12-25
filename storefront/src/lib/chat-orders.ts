@@ -1,4 +1,4 @@
-import { customerCanCancel, customerCancelOrder } from "./customer-cancel";
+import { customerCanCancel, customerCancelOrder, customerCanOpenCancelSheet, cancelPreview, keepLateOrder, orderIsLate } from "./customer-cancel";
 import { getSqlite } from "./db";
 import { formatInr, formatWhen, istDay } from "./money";
 import { loadOrderCard, shortProductName } from "./order-display";
@@ -21,7 +21,11 @@ export type ChatAction = {
     | "set_return_qty"
     | "select_return_reason"
     | "confirm_return"
-    | "decline_return";
+    | "decline_return"
+    | "select_cancel_reason"
+    | "keep_late_order"
+    | "confirm_exchange"
+    | "confirm_address";
   label: string;
   href?: string;
   query?: string;
@@ -33,7 +37,7 @@ export type ChatAction = {
   reason?: string;
 };
 
-export type ChatOrderIntent = "cancel" | "track" | "live" | "status" | "return";
+export type ChatOrderIntent = "cancel" | "track" | "live" | "status" | "return" | "refund";
 
 export type ChatReturnItemPick = { itemId: number; qty: number };
 
@@ -48,6 +52,10 @@ export type ChatOrderState = {
   returnReason?: string | null;
   pendingReturnItemId?: number | null;
   pendingReturnOrderId?: number | null;
+  cancelStep?: "reason" | "comment" | "confirm" | "address" | null;
+  cancelReasonCode?: string | null;
+  cancelReasonText?: string | null;
+  cancelComment?: string | null;
 };
 
 export type ChatClientAction = {
@@ -120,7 +128,9 @@ export type ChatBlock =
   | { type: "return_items"; orderId: number; items: ChatReturnItem[] }
   | { type: "return_reason"; reasons: { id: string; label: string }[] }
   | { type: "confirm_return"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
-  | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string };
+  | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string }
+  | { type: "cancel_reason"; reasons: { id: string; label: string }[]; orderId?: number }
+  | { type: "late_options"; orderId: number; apology: string; cancelLabel: string; keepLabel: string };
 
 export type ChatOrderResult = {
   reply: string;
@@ -370,6 +380,7 @@ export function isOrderAgentQuestion(question: string, history: ChatTurn[] = [],
   if ((isConfirmText(question) || isDeclineText(question)) && (state?.pendingCancelOrderId || historyLooksLikeCancelConfirm(history))) return true;
   if (isAmbiguousFollowUp(question) && (state?.intent || historyLooksLikeOrders(history) || history.length > 1)) return true;
   if (ETA_FOLLOW.test(question) && (state?.selectedOrderId || historyLooksLikeOrders(history))) return true;
+  if (state?.cancelStep || state?.pendingCancelOrderId) return true;
   return false;
 }
 
@@ -505,12 +516,15 @@ function detailsText(lang: ChatLang, card: ChatOrderCard): string {
 function refundNote(lang: ChatLang, order: OrderRow): string {
   const paid = paidAmountPaise({
     id: order.id,
+    customerId: order.customerId,
     totalPaise: order.totalPaise,
     refundPaise: 0,
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
     collectedPaise: null,
     razorpayPaymentId: null,
+    walletPaidPaise: 0,
+    isTest: 0,
   });
   if (order.paymentMethod === "cod" && paid <= 0) {
     return copy(
@@ -659,39 +673,58 @@ function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, cus
   if (apology) nextState = withApology(nextState, order.id);
 
   if (intent === "cancel") {
-    if (!customerCanCancel(order.id)) {
-      const why =
-        getSetting("customer_cancel_before_handover") !== "true"
-          ? copy(lang, "Customer cancel is switched off.", "ग्राहक द्वारा रद्द करना बंद है।", "Customer cancel band hai.")
-          : copy(
-              lang,
-              `${order.number} can no longer be cancelled because it is already handed to the rider or closed.`,
-              `${order.number} अब रद्द नहीं हो सकता क्योंकि यह राइडर को सौंपा जा चुका है या बंद है।`,
-              `${order.number} ab cancel nahi ho sakta kyunki yeh rider ko handover ho chuka hai ya band hai.`,
-            );
+    if (!customerCanOpenCancelSheet(order.id) && !customerCanCancel(order.id)) {
+      const why = copy(
+        lang,
+        `${order.number} can no longer be cancelled because it is already closed.`,
+        `${order.number} अब रद्द नहीं हो सकता क्योंकि यह बंद है।`,
+        `${order.number} ab cancel nahi ho sakta kyunki yeh band hai.`,
+      );
       displayText = [apology, why, copy(lang, "Open Need help on the order for a support case.", "सपोर्ट के लिए ऑर्डर पर Need help खोलें।", "Support ke liye order par Need help kholo.")].filter(Boolean).join(" ");
       blocks.push({ type: "need_help", orderId: order.id, href: card.trackPath, label: copy(lang, "Need help", "Need help", "Need help") });
       actions.push(helpAction(order.id, lang));
       const reply = `${displayText}\n${detail}`;
       return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: { ...nextState, intent: "cancel" } };
     }
-    const ask = cancelAsk(lang, order.number);
-    displayText = [apology, ask].filter(Boolean).join(" ");
-    blocks.push({
-      type: "confirm_cancel",
-      orderId: order.id,
-      number: order.number,
-      confirmLabel: copy(lang, "Yes", "हाँ", "Haan"),
-      declineLabel: copy(lang, "No", "नहीं", "Nahi"),
-    });
-    actions.push(
-      { type: "confirm_cancel", label: copy(lang, "Yes", "हाँ", "Haan"), query: lang === "hi" ? "हाँ" : lang === "hinglish" ? "haan" : "yes", orderId: order.id },
-      { type: "decline_cancel", label: copy(lang, "No", "नहीं", "Nahi"), query: lang === "hi" ? "नहीं" : lang === "hinglish" ? "nahi" : "no", orderId: order.id },
-    );
+    const preview = cancelPreview(order.id, lang);
+    const lateLine = orderIsLate(order.id)
+      ? copy(lang, "Sorry, your order is late. We are truly sorry.", "माफ़ कीजिए, आपका ऑर्डर लेट हो गया। हम सच में शर्मिंदा हैं।", "Maaf kijiye, aapka order late ho gaya. Humein sach mein afsos hai.")
+      : "";
+    displayText = [lateLine || apology, copy(lang, "Why do you want to cancel? Tap a reason.", "रद्द क्यों करना है? कारण टैप करें।", "Cancel kyun karna hai? Reason tap karo.")].filter(Boolean).join(" ");
+    const reasons = (preview?.reasons || []).map((row) => ({ id: row.code, label: row.label }));
+    blocks.push({ type: "cancel_reason", reasons, orderId: order.id } as ChatBlock);
+    if (orderIsLate(order.id)) {
+      blocks.push({
+        type: "late_options",
+        orderId: order.id,
+        apology: lateLine,
+        cancelLabel: copy(lang, "Cancel — full refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund"),
+        keepLabel: copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"),
+      });
+      actions.push({ type: "keep_late_order", label: copy(lang, "Order chahiye — delivery charge maaf", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"), orderId: order.id, query: "order chahiye" });
+    }
+    for (const reason of reasons) {
+      actions.push({ type: "select_cancel_reason", label: reason.label, orderId: order.id, reason: reason.id, query: reason.label });
+    }
     const reply = `${displayText}\n${detail}`;
-    return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: { ...nextState, intent: "cancel", pendingCancelOrderId: order.id } };
+    return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: { ...nextState, intent: "cancel", pendingCancelOrderId: order.id, cancelStep: "reason" } };
   }
 
+  if (orderIsLate(order.id)) {
+    const lateLine = copy(lang, "Sorry, your order is late. We are truly sorry.", "माफ़ कीजिए, आपका ऑर्डर लेट हो गया। हम सच में शर्मिंदा हैं।", "Maaf kijiye, aapka order late ho gaya. Humein sach mein afsos hai.");
+    displayText = lateLine;
+    blocks.push({
+      type: "late_options",
+      orderId: order.id,
+      apology: lateLine,
+      cancelLabel: copy(lang, "Cancel — full refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund"),
+      keepLabel: copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"),
+    });
+    actions.push(
+      { type: "prompt", label: copy(lang, "Cancel karo — poora paisa refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund"), query: `cancel ${order.number}`, orderId: order.id },
+      { type: "keep_late_order", label: copy(lang, "Order chahiye — delivery charge maaf", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"), orderId: order.id, query: "order chahiye" },
+    );
+  }
   if (!displayText) {
     displayText = copy(lang, `Here is ${order.number}.`, `यह रहा ${order.number}।`, `Yeh raha ${order.number}.`);
   }
@@ -768,6 +801,47 @@ export function answerOrderChat(input: {
 
   if (intentNow === "live") return liveCountReply(lang, orders);
 
+  if (action?.type === "keep_late_order" && (action.orderId || state.selectedOrderId)) {
+    const orderId = action.orderId || state.selectedOrderId!;
+    const kept = keepLateOrder(orderId);
+    const reply = kept.ok
+      ? copy(lang, "Delivery charge is waived on this late order.", "इस लेट ऑर्डर पर डिलीवरी चार्ज माफ़ है।", "Is late order par delivery charge maaf hai.")
+      : kept.messages[lang] || kept.messages.en;
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "track", selectedOrderId: orderId, lang } };
+  }
+
+  if ((action?.type === "select_cancel_reason" || state.cancelStep === "reason") && (state.pendingCancelOrderId || action?.orderId) && (action?.reason || action?.type === "select_cancel_reason")) {
+    const orderId = action?.orderId || state.pendingCancelOrderId!;
+    const reasonCode = action?.reason || "";
+    if (reasonCode === "other") {
+      const reply = copy(lang, "Write the other reason.", "दूसरा कारण लिखें।", "Other reason likho.");
+      return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "cancel", pendingCancelOrderId: orderId, cancelStep: "reason", cancelReasonCode: "other", lang } };
+    }
+    const reply = copy(lang, "Any comment? Optional. Type a comment, or say skip.", "कोई टिप्पणी? वैकल्पिक। टिप्पणी लिखें, या skip कहें।", "Koi comment? Optional. Comment likho, ya skip bolo.");
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "cancel", pendingCancelOrderId: orderId, cancelStep: "comment", cancelReasonCode: reasonCode, lang } };
+  }
+
+  if (state.cancelReasonCode === "other" && !state.cancelReasonText && state.pendingCancelOrderId && state.cancelStep === "reason") {
+    const reply = copy(lang, "Any comment? Optional. Type a comment, or say skip.", "कोई टिप्पणी? वैकल्पिक। टिप्पणी लिखें, या skip कहें।", "Koi comment? Optional. Comment likho, ya skip bolo.");
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, cancelReasonText: input.question.trim().slice(0, 300), cancelStep: "comment", lang } };
+  }
+
+  if (state.cancelStep === "comment" && state.pendingCancelOrderId && !isConfirmText(input.question)) {
+    const comment = /^(skip|no|nahi|नहीं)$/i.test(input.question.trim()) ? "" : input.question.trim().slice(0, 300);
+    const preview = cancelPreview(state.pendingCancelOrderId, lang);
+    const reply = preview?.confirmNote || copy(lang, "Confirm cancel?", "रद्द करना पक्का?", "Cancel confirm?");
+    return {
+      reply,
+      displayText: reply,
+      blocks: [{ type: "text", text: reply }, { type: "confirm_cancel", orderId: state.pendingCancelOrderId, number: "", confirmLabel: copy(lang, "Yes", "हाँ", "Haan"), declineLabel: copy(lang, "No", "नहीं", "Nahi") }],
+      actions: [
+        { type: "confirm_cancel", label: copy(lang, "Yes", "हाँ", "Haan"), query: lang === "hi" ? "हाँ" : "haan", orderId: state.pendingCancelOrderId },
+        { type: "decline_cancel", label: copy(lang, "No", "नहीं", "Nahi"), query: lang === "hi" ? "नहीं" : "nahi", orderId: state.pendingCancelOrderId },
+      ],
+      state: { ...state, cancelStep: "confirm", cancelComment: comment, lang },
+    };
+  }
+
   if ((isConfirmText(input.question) || action?.type === "confirm_cancel") && (state.pendingCancelOrderId || action?.orderId)) {
     const orderId = action?.orderId || state.pendingCancelOrderId;
     const order = orders.find((row) => row.id === orderId);
@@ -775,11 +849,21 @@ export function answerOrderChat(input: {
       const reply = copy(lang, "That order is not on this account.", "यह ऑर्डर इस अकाउंट पर नहीं है।", "Yeh order is account par nahi hai.");
       return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", lang } };
     }
-    if (!customerCanCancel(order.id)) return showOrder(lang, order, "cancel", input.customerId, state);
-    const cancelled = customerCancelOrder(order.id, `customer:${input.customerId}`, "Customer cancelled from Ask Conmart AI");
+    if (!state.cancelReasonCode) return showOrder(lang, order, "cancel", input.customerId, state);
+    const cancelled = customerCancelOrder(order.id, `customer:${input.customerId}`, {
+      reasonCode: state.cancelReasonCode,
+      reasonText: state.cancelReasonText || "",
+      comment: state.cancelComment || "",
+      confirmExchange: state.cancelReasonCode === "wrong_material",
+      confirmAddress: false,
+    });
     if (!cancelled.ok) {
       const reply = cancelled.messages[lang] || cancelled.messages.en;
       return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [helpAction(order.id, lang)], state: { intent: "cancel", selectedOrderId: order.id, lang } };
+    }
+    if (cancelled.cancelled === false) {
+      const reply = cancelled.guidance?.[lang] || cancelled.guidance?.en || copy(lang, "This order was not cancelled.", "यह ऑर्डर रद्द नहीं हुआ।", "Yeh order cancel nahi hua.");
+      return { reply, displayText: reply, blocks: [{ type: "text", text: reply }, { type: "need_help", orderId: order.id, href: `/orders/${order.id}/track`, label: "Need help" }], actions: [helpAction(order.id, lang)], state: { intent: "cancel", selectedOrderId: order.id, pendingCancelOrderId: null, cancelStep: null, lang } };
     }
     const reply = copy(
       lang,

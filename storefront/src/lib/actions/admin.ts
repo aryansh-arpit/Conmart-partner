@@ -859,6 +859,13 @@ export async function saveSettings(formData: FormData) {
   setSetting("wallet_enabled", formData.get("wallet_enabled") === "on" ? "true" : "false");
   setSetting("late_fee_waiver_enabled", formData.get("late_fee_waiver_enabled") === "on" ? "true" : "false");
   setSetting("late_fee_waiver_grace_min", String(Math.max(0, Math.floor(Number(formData.get("late_fee_waiver_grace_min") || 0) || 0))));
+  setSetting("exchange_rider_fee_paise", String(Math.max(0, Math.floor(Number(formData.get("exchange_rider_fee_paise") || 4900) || 4900))));
+  setSetting("address_change_rider_fee_paise", String(Math.max(0, Math.floor(Number(formData.get("address_change_rider_fee_paise") || 4900) || 4900))));
+  setSetting("return_damage_window_hours", String(Math.max(1, Math.floor(Number(formData.get("return_damage_window_hours") || 12) || 12))));
+  setSetting("return_change_of_mind_window_hours", String(Math.max(1, Math.floor(Number(formData.get("return_change_of_mind_window_hours") || 72) || 72))));
+  setSetting("refund_method_en", String(formData.get("refund_method_en") || "").slice(0, 300));
+  setSetting("refund_method_hi", String(formData.get("refund_method_hi") || "").slice(0, 300));
+  setSetting("refund_method_hinglish", String(formData.get("refund_method_hinglish") || "").slice(0, 300));
   audit(user.id, "settings.save", "settings", "store", getSettingSafe());
   go("/admin/settings", "Settings saved");
 }

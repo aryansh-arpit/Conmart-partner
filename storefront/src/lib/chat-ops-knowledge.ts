@@ -69,9 +69,9 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
     `At delivery the customer must share the delivery OTP with the rider. After ${facts.attempts} wrong tries the delivery OTP locks for ${facts.lockMinutes} minutes.`,
     "Delivery photos are private. Only the customer can see them in their order.",
     `Double tapping Place order does not create two orders. The same checkout is reused for ${facts.checkoutWindowSeconds} seconds.`,
-    "A refund is never more than what was paid.",
+    "A refund is never more than what was paid. 3 din ke andar exchange; damage 12 ghante ke andar report karein. Exchange within 3 days; report damage within 12 hours. Read return_damage_window_hours and return_change_of_mind_window_hours live. Damage after the damage window gets no return or refund. Change of mind needs original packing intact. Refunds go to the Conmart Wallet. Do not share a support phone number; point to Need help.",
     walletChatLine("en"),
-    "You can cancel your order from Track until it is handed to the rider.",
+    "You can cancel from Track until handover. If the order is late, you can still cancel for a full wallet refund, or keep it with the delivery charge waived. Cancel always asks for a reason. If a dispatched order is on time, it is not cancelled; wrong material becomes an exchange and a wrong address can be corrected with an extra rider fee.",
     "Some products may not have a photo yet; the details and price are correct.",
     "For help with an order, open the order and tap Need help. Do not share a support phone number.",
     "Delivery across Lucknow, anywhere.",
@@ -194,9 +194,9 @@ export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lu
   }
   if (WALLET_QUESTION.test(question) || REFUND_CAP.test(question)) {
     if (WALLET_QUESTION.test(question) || /balance|kitna|बैलेंस/i.test(question)) return walletBalanceChatReply(customerId, lang);
-    if (lang === "hi") return `रिफंड कभी भी भुगतान की गई राशि से अधिक नहीं होता। ${walletChatLine(lang)} खराब या गलत सामान उसी दिन बताया जा सकता है।`;
-    if (lang === "hinglish") return `Refund kabhi bhi paid amount se zyada nahi hota. ${walletChatLine(lang)} Damaged ya galat material usi din bata sakte ho.`;
-    return `A refund is never more than what was paid. ${walletChatLine(lang)} Damaged or wrong material can be reported the same day.`;
+    if (lang === "hi") return `रिफंड कभी भी भुगतान की गई राशि से अधिक नहीं होता। ${walletChatLine(lang)} 3 दिन के अंदर एक्सचेंज; डैमेज 12 घंटे के अंदर रिपोर्ट करें।`;
+    if (lang === "hinglish") return `Refund kabhi bhi paid amount se zyada nahi hota. ${walletChatLine(lang)} 3 din ke andar exchange; damage 12 ghante ke andar report karein.`;
+    return `A refund is never more than what was paid. ${walletChatLine(lang)} Exchange within 3 days; report damage within 12 hours.`;
   }
   if (LOCATION_QUESTION.test(question)) {
     if (lang === "hi") return "आपकी सुरक्षा के लिए राइडर की लाइव लोकेशन केवल तब दिखती है जब आपका ऑर्डर रास्ते में हो।";
@@ -213,9 +213,9 @@ export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lu
     return line;
   }
   if (CANCEL_QUESTION.test(question)) {
-    if (lang === "hi") return "Track से आप अपना ऑर्डर तब तक रद्द कर सकते हैं जब तक वह राइडर को नहीं सौंपा गया।";
-    if (lang === "hinglish") return "Track se aap apna order tab tak cancel kar sakte ho jab tak woh rider ko handover nahi hua.";
-    return "You can cancel your order from Track until it is handed to the rider.";
+    if (lang === "hi") return "Track से रद्द करने पर पहले कारण पूछा जाता है। लेट ऑर्डर रद्द हो सकता है, पूरा पैसा वॉलेट में। समय पर डिस्पैच ऑर्डर रद्द नहीं होता। मदद के लिए Need help खोलें।";
+    if (lang === "hinglish") return "Track se cancel karne par pehle reason poocha jata hai. Late order cancel ho sakta hai, poora paisa wallet mein. Time par dispatch order cancel nahi hota. Madad ke liye Need help kholo.";
+    return "Cancel always asks for a reason. A late order can still be cancelled with a full wallet refund. An on-time dispatched order is not cancelled. For help, open Need help.";
   }
   if (SHORT_QUESTION.test(question)) {
     if (lang === "hi") return "अगर वेयरहाउस में कोई आइटम कम है, तो हमारी टीम आपसे संपर्क करेगी। हम अधूरा ऑर्डर नहीं भेजते।";

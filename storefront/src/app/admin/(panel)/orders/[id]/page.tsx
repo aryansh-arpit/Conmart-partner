@@ -18,6 +18,8 @@ import { assertOrderScope } from "@/lib/order-scope";
 import { listFeeAdjustments, maybeEvaluateLateFee, waiverView } from "@/lib/late-fee-waiver";
 import { reverseDeliveryFeeWaiverAction, waiveDeliveryFeeAction } from "@/lib/actions/late-fee-waiver";
 import { slaAlertsForOrder } from "@/lib/sla/engine";
+import { orderCancelAdminView } from "@/lib/order-cancel-flow";
+import { listReturnCasesAdmin } from "@/lib/guided-return";
 
 export default async function OrderDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const user = await requireStaff("orders.read");
@@ -78,6 +80,19 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
           <p key={alert.rule} className="text-bad">SLA: {alert.rule.replaceAll("_", " ")} · stuck {alert.minutesStuck} min · notified {alert.notifyCount}</p>
         ))}
         {order.cancelReason ? <p>Cancel reason: {order.cancelReason}</p> : null}
+        {order.cancelReasonCode ? <p data-testid="admin-cancel-reason">Reason code: {order.cancelReasonCode}{order.cancelReasonText ? ` · ${order.cancelReasonText}` : ""}{order.cancelComment ? ` · ${order.cancelComment}` : ""}</p> : null}
+        {order.returnToWarehouse ? <p>Return to warehouse: {order.returnToWarehouseStatus || "pending"}</p> : null}
+        {order.extraRiderFeePaise ? <p>Extra rider fee: {formatInr(order.extraRiderFeePaise)} ({order.extraRiderFeeKind})</p> : null}
+        {orderCancelAdminView(order.id).exchanges.map((row) => (
+          <p key={`ex-${(row as { id: number }).id}`} data-testid="admin-exchange">Exchange request · rider fee {formatInr((row as { riderFeePaise: number }).riderFeePaise)} · {(row as { status: string }).status}</p>
+        ))}
+        {listReturnCasesAdmin().filter((row) => Number(row.orderId) === order.id).map((row) => (
+          <p key={`rc-${String(row.id)}`} data-testid="admin-return-case">Return case · {String(row.reasonCode)} · delivered {String(row.deliveredAt || "")} · window {String(row.windowHours)}h · QC {String(row.qcStatus)}{row.photoUrl ? ` · photo ${String(row.photoUrl)}` : ""}{row.exchangeOrderId ? ` · exchange order ${String(row.exchangeOrderId)}` : ""}</p>
+        ))}
+        {order.exchangeOfOrderId ? <p>Exchange of order {order.exchangeOfOrderId}, item {order.exchangeOfItemId}</p> : null}
+        {orderCancelAdminView(order.id).addressChanges.map((row) => (
+          <p key={`ad-${(row as { id: number }).id}`} data-testid="admin-address-change">Address change · {(row as { oldAddressLine: string }).oldAddressLine} → {(row as { newAddressLine: string }).newAddressLine} · fee {formatInr((row as { riderFeePaise: number }).riderFeePaise)}</p>
+        ))}
         {order.note ? <p>Note: {order.note}</p> : null}
         <a className="mt-2 inline-block font-semibold text-navy" href={`https://wa.me/${whatsapp}?text=${text}`}>WhatsApp the store</a>
       </section>

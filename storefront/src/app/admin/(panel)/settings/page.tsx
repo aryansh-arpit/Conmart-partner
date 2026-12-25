@@ -82,6 +82,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <label className="block text-sm font-semibold">Late fee waiver grace minutes
         <input name="late_fee_waiver_grace_min" defaultValue={settings.late_fee_waiver_grace_min || "0"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
       </label>
+      <label className="block text-sm font-semibold">Exchange rider fee (paise)
+        <input name="exchange_rider_fee_paise" defaultValue={settings.exchange_rider_fee_paise || "4900"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Address change rider fee (paise)
+        <input name="address_change_rider_fee_paise" defaultValue={settings.address_change_rider_fee_paise || "4900"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Damage/defect return window (hours)
+        <input name="return_damage_window_hours" defaultValue={settings.return_damage_window_hours || "12"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Change-of-mind exchange window (hours)
+        <input name="return_change_of_mind_window_hours" defaultValue={settings.return_change_of_mind_window_hours || "72"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
       <p className="text-sm text-steel">SMS stays off until DLT templates are approved.</p>
       <label className="block text-sm font-semibold">Max length per vehicle (cm, JSON or blank)
         <input name="vehicle_max_length_cm" defaultValue={settings.vehicle_max_length_cm || ""} placeholder='{"bike":180}' className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />

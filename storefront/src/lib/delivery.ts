@@ -810,6 +810,7 @@ export type RiderJob = {
   deliveryFeeNote: string;
   onHold: boolean;
   holdReason: string;
+  pickupItem: { orderNumber: string; name: string; qty: number; note: string } | null;
 };
 
 function mapRiderJob(
@@ -882,11 +883,21 @@ function mapRiderJob(
     paymentMethod: order.paymentMethod || "",
     paymentStatus: order.paymentStatus || "",
     totalPaise: order.totalPaise || 0,
-    collectDuePaise: order.paymentMethod === "cod" ? Math.max(0, (order.totalPaise || 0) - (order.walletPaidPaise || 0)) : 0,
+    collectDuePaise: order.status === "cancelled" ? 0 : order.paymentMethod === "cod" ? Math.max(0, (order.totalPaise || 0) - (order.walletPaidPaise || 0)) : 0,
     ...riderWaiverFields(order.id),
     onHold: Boolean(order.onHold),
     holdReason: order.holdReason || "",
+    pickupItem: riderPickupSafe(order.id),
   };
+}
+
+function riderPickupSafe(orderId: number) {
+  try {
+    const { riderPickupForOrder } = require("./guided-return") as typeof import("./guided-return");
+    return riderPickupForOrder(orderId);
+  } catch {
+    return null;
+  }
 }
 
 function riderWaiverFields(orderId: number): { deliveryFeeWaivedPaise: number; deliveryFeeWaiverReason: string | null; deliveryFeeWaivedAt: string | null; deliveryFeeNote: string } {
@@ -932,7 +943,7 @@ export function listRiderJobs(riderId: number): RiderJob[] {
            o.delivery_status IN ('ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED')
            OR (o.status = 'cancelled' AND o.delivery_status IN ('CANCELLED', 'ACCEPTED', 'AT_WAREHOUSE', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED'))
          )
-         AND NOT (o.status = 'cancelled' AND (o.delivery_status IN ('ASSIGNED', '') OR o.accepted_at IS NULL OR o.accepted_at = ''))
+         AND NOT (o.status = 'cancelled' AND COALESCE(o.return_to_warehouse, 0) = 0 AND (o.delivery_status IN ('ASSIGNED', '') OR o.accepted_at IS NULL OR o.accepted_at = ''))
        ORDER BY CASE o.delivery_status WHEN 'OUT_FOR_DELIVERY' THEN 0 WHEN 'PICKED_UP' THEN 1 WHEN 'AT_WAREHOUSE' THEN 2 WHEN 'ACCEPTED' THEN 3 WHEN 'ASSIGNED' THEN 4 ELSE 5 END, o.id DESC
        LIMIT 40`,
     )

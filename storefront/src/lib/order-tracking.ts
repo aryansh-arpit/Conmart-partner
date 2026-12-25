@@ -90,6 +90,10 @@ export type CustomerTrackDetail = {
   updatedAt: string;
   pollSeconds: number;
   canCancel: boolean;
+  canOpenCancelSheet: boolean;
+  lateForCancel: boolean;
+  dispatchedOnTime: boolean;
+  lateApology: string;
   onHold: boolean;
   holdReason: string;
   deliveryPaise: number;
@@ -470,6 +474,7 @@ export function customerTrackDetail(
     updatedAt: order.updatedAt,
     pollSeconds: POLL_SECONDS,
     canCancel: customerCanCancelSafe(order.id),
+    ...cancelFlowFields(order.id, lang),
     onHold: order.status === "on_hold",
     holdReason: holdReasonFor(order.id),
     ...waiverFields(order.id, order.totalPaise, order.walletPaidPaise, order.paymentMethod),
@@ -505,6 +510,21 @@ function customerCanCancelSafe(orderId: number): boolean {
     return customerCanCancel(orderId);
   } catch {
     return false;
+  }
+}
+
+function cancelFlowFields(orderId: number, lang: UiLang) {
+  try {
+    const { cancelPreview } = require("./customer-cancel") as typeof import("./customer-cancel");
+    const preview = cancelPreview(orderId, lang);
+    return {
+      canOpenCancelSheet: Boolean(preview?.canOpenCancelSheet),
+      lateForCancel: Boolean(preview?.late),
+      dispatchedOnTime: Boolean(preview?.dispatchedOnTime),
+      lateApology: preview?.apology || "",
+    };
+  } catch {
+    return { canOpenCancelSheet: false, lateForCancel: false, dispatchedOnTime: false, lateApology: "" };
   }
 }
 

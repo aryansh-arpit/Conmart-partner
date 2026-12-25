@@ -293,6 +293,7 @@ test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refu
   assert.match(prompt, new RegExp(String(POD_OTP_MAX_ATTEMPTS)));
   assert.match(prompt, new RegExp(String(podOtpLockMinutes())));
   assert.match(prompt, /never more than what was paid/i);
+  assert.match(prompt, /3 din ke andar exchange; damage 12 ghante ke andar report karein/);
 
   const otp = answerChatQuestion("delivery otp", { citySlug: "lucknow", lang: "en" });
   assert.match(otp.reply, new RegExp(String(POD_OTP_MAX_ATTEMPTS)));
@@ -313,6 +314,6 @@ test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refu
   assert.match(tap.reply, /two orders/i);
 
   const refund = answerChatQuestion("refund", { citySlug: "lucknow", lang: "en" });
-  assert.match(refund.reply, /never more than what was paid/i);
+  assert.match(refund.reply, /log in/i);
 });
 

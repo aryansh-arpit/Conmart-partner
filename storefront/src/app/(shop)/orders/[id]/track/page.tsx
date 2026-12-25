@@ -5,6 +5,7 @@ import { bootstrap } from "@/lib/bootstrap";
 import { t } from "@/lib/i18n";
 import { trackDetailForToken } from "@/lib/order-tracking";
 import { NeedHelp } from "@/components/need-help";
+import { returnWindowCopy } from "@/lib/return-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
   return (
     <div className="space-y-3">
       <OrderTrackView initial={detail} lang={lang} pollUrl={poll} />
-      <NeedHelp orderId={detail.id} token={token} />
+      <NeedHelp orderId={detail.id} token={token} policy={returnWindowCopy(lang)} />
     </div>
   );
 }

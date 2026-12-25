@@ -5,6 +5,7 @@ import { clientIp, rateLimit } from "@/lib/security";
 import { lookupPin } from "@/lib/read";
 import { requestLang } from "@/lib/api-lang";
 import { customerFromToken } from "@/lib/customer-api";
+import { chatWelcomeAll } from "@/lib/chat-welcome";
 
 function customerIdFromRequest(request: Request): number | null {
   const header = request.headers.get("authorization") || "";
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
     state: result.state || null,
     displayText: result.displayText || result.reply,
     prompt: chatSystemPrompt(city),
+    welcome: chatWelcomeAll(),
   });
 }
 
@@ -87,5 +89,6 @@ export async function GET(request: Request) {
     blocks: result.blocks || [],
     state: result.state || null,
     displayText: result.displayText || result.reply,
+    welcome: chatWelcomeAll(),
   });
 }

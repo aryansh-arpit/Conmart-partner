@@ -84,7 +84,7 @@ import { requestLang } from "../api-lang";
 import { apiLangError } from "../api-errors";
 import { CART_NOT_FOUND, LOGIN_REQUIRED, PAYMENT_METHOD_UNAVAILABLE, SLOT_INVALID } from "../api-messages";
 import { getSetting } from "../settings";
-import { customerCancelOrder } from "../customer-cancel";
+import { customerCancelOrder, cancelPreview, keepLateOrder } from "../customer-cancel";
 import { parseEventId, readRiderEvent, writeRiderEvent } from "../rider-events";
 import { assertOrderScope } from "../order-scope";
 import {
@@ -867,6 +867,45 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       }
       return apiOk(placed, 201);
     }
+    if (key === "GET me/returns/items") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, await requestLang(request));
+      const { listDeliveredReturnItems } = await import("../guided-return");
+      return apiOk({ items: listDeliveredReturnItems(customer.id) });
+    }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "returns") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
+      const body = await readJson(request);
+      const { mapGuidedReason, openGuidedReturn } = await import("../guided-return");
+      const opened = openGuidedReturn({
+        orderId: num(parts[1]),
+        customerId: customer.id,
+        itemId: num(body.itemId),
+        qty: num(body.qty) || 1,
+        reason: mapGuidedReason(String(body.reasonCode || body.reason || "")),
+        reasonText: String(body.reasonText || ""),
+        photoUrl: String(body.photoUrl || ""),
+      });
+      if (!opened.ok) return apiLangError(opened.code, opened.messages, opened.status, lang);
+      return apiOk(opened, 201);
+    }
+    if (method === "POST" && parts[0] === "returns" && parts[2] === "exchange-order") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
+      const body = await readJson(request);
+      const { createExchangeOrder } = await import("../guided-return");
+      const created = createExchangeOrder({
+        returnCaseId: num(parts[1]),
+        customerId: customer.id,
+        replacementVariantId: num(body.replacementVariantId),
+        qty: num(body.qty) || 1,
+      });
+      if (!created.ok) return apiLangError(created.code, created.messages, created.status, lang);
+      return apiOk(created, 201);
+    }
     if (method === "POST" && parts[0] === "orders" && parts[2] === "support") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const lang = await requestLang(request);
@@ -903,9 +942,63 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const owns = Boolean(customer && order.customerId === customer.id);
       const tokenOk = Boolean(token && token === order.publicToken);
       if (!owns && !tokenOk) return apiError("unauthorized", "Sign in required.", 401);
-      const cancelled = customerCancelOrder(orderId, customer ? `customer:${customer.id}` : "guest-track", String(body.reason || "Customer cancelled from Track"));
+      const cancelled = customerCancelOrder(orderId, customer ? `customer:${customer.id}` : "guest-track", {
+        reasonCode: String(body.reasonCode || ""),
+        reason: String(body.reason || ""),
+        reasonText: String(body.reasonText || ""),
+        comment: String(body.comment || ""),
+        confirmExchange: body.confirmExchange === true,
+        confirmAddress: body.confirmAddress === true,
+        addressLine: String(body.addressLine || body.address || ""),
+        area: String(body.area || ""),
+        landmark: String(body.landmark || ""),
+        pincode: String(body.pincode || ""),
+      });
       if (!cancelled.ok) return apiLangError(cancelled.code, cancelled.messages, cancelled.status, lang);
-      return apiOk({ id: orderId, status: "cancelled", replayed: cancelled.replayed });
+      return apiOk({
+        id: orderId,
+        status: cancelled.cancelled === false ? "open" : "cancelled",
+        cancelled: cancelled.cancelled !== false,
+        replayed: cancelled.replayed,
+        outcome: cancelled.outcome || (cancelled.cancelled === false ? "declined" : "cancelled"),
+        guidance: cancelled.guidance || null,
+        riderFeePaise: cancelled.riderFeePaise || 0,
+        walletCreditPaise: cancelled.walletCreditPaise || 0,
+        codCollectPaise: cancelled.codCollectPaise || 0,
+      });
+    }
+    if (method === "GET" && parts[0] === "orders" && parts[2] === "cancel-preview") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      const orderId = num(parts[1]);
+      const token = String(url.searchParams.get("token") || url.searchParams.get("t") || "");
+      const order = getSqlite().prepare(`SELECT id, customer_id as customerId, public_token as publicToken FROM orders WHERE id = ?`).get(orderId) as
+        | { id: number; customerId: number | null; publicToken: string }
+        | undefined;
+      if (!order) return apiLangError("not_found", { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, 404, lang);
+      const owns = Boolean(customer && order.customerId === customer.id);
+      const tokenOk = Boolean(token && token === order.publicToken);
+      if (!owns && !tokenOk) return apiError("unauthorized", "Sign in required.", 401);
+      const preview = cancelPreview(orderId, lang === "hi" || lang === "hinglish" || lang === "en" ? lang : "en");
+      if (!preview) return apiLangError("not_found", { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, 404, lang);
+      return apiOk(preview);
+    }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "late-keep") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      const orderId = num(parts[1]);
+      const body = await readJson(request);
+      const token = String(body.token || body.t || url.searchParams.get("token") || url.searchParams.get("t") || "");
+      const order = getSqlite().prepare(`SELECT id, customer_id as customerId, public_token as publicToken FROM orders WHERE id = ?`).get(orderId) as
+        | { id: number; customerId: number | null; publicToken: string }
+        | undefined;
+      if (!order) return apiLangError("not_found", { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, 404, lang);
+      const owns = Boolean(customer && order.customerId === customer.id);
+      const tokenOk = Boolean(token && token === order.publicToken);
+      if (!owns && !tokenOk) return apiError("unauthorized", "Sign in required.", 401);
+      const kept = keepLateOrder(orderId);
+      if (!kept.ok) return apiLangError(kept.code, kept.messages, kept.status, lang);
+      return apiOk({ id: orderId, waivedPaise: kept.waivedPaise, replayed: kept.replayed, walletCreditedPaise: kept.walletCreditedPaise });
     }
     if (method === "GET" && parts[0] === "orders" && parts[2] === "track") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
@@ -925,6 +1018,12 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         etaText: detail?.etaText || data.etaText,
         etaState: detail?.etaState || "none",
         isLate: Boolean(detail?.isLate),
+        canCancel: Boolean(detail?.canCancel),
+        canOpenCancelSheet: Boolean(detail?.canOpenCancelSheet),
+        lateForCancel: Boolean(detail?.lateForCancel),
+        dispatchedOnTime: Boolean(detail?.dispatchedOnTime),
+        lateApology: detail?.lateApology || "",
+        duePaise: detail?.duePaise ?? 0,
         riderCall,
         pollSeconds: 25,
       });

@@ -5,6 +5,8 @@ import { loadOrderCard, shortProductName } from "./order-display";
 import { isActiveCustomerOrder, isDeliveredCustomerOrder, statusChipLabel } from "./order-tracking";
 import { imageContract } from "./image-renditions";
 import { createSupportCase, listSupportCasesForOrder } from "./support-cases";
+import { logReturnAttempt, openGuidedReturn } from "./guided-return";
+import { returnWindowCopy } from "./return-policy";
 import type { ChatTurn } from "./chat-paint";
 import { detectChatLang, isAmbiguousFollowUp, isConfirmText, isDeclineText, type ChatLang } from "./chat-lang";
 import type { ChatAction, ChatClientAction, ChatOrderChoice, ChatOrderResult, ChatOrderState, ChatReturnItem, ChatReturnItemPick } from "./chat-orders";
@@ -13,6 +15,7 @@ import {
   liveReturnPolicy,
   reasonAllowedForItem,
   refundDestinationCopy,
+  returnWindowHours,
   withinReturnWindow,
   type ReturnReasonId,
 } from "./return-policy";
@@ -20,7 +23,7 @@ import {
 const RETURN_ASK =
   /\breturn\b|returns?\s*&\s*refunds?|wapas|वापस|रिटर्न|galat maal|गलत माल|wrong item|damaged|damage|quality issue|extra.?not needed|not needed|refund kab|रिफंड कब|return status|return ka status|mera return/i;
 const RETURN_STATUS_ASK = /return status|return ka status|mera return|refund kab|रिफंड कब|status of (my )?return/i;
-const REASON_IDS: ReturnReasonId[] = ["damaged", "wrong_item", "quality_issue", "extra_not_needed", "other"];
+const REASON_IDS: ReturnReasonId[] = ["damaged", "quality_issue", "extra_not_needed", "other"];
 
 type OrderRow = {
   id: number;
@@ -93,20 +96,20 @@ function helpAction(orderId: number): ChatAction {
 }
 
 function reasonLabel(lang: ChatLang, id: ReturnReasonId): string {
-  if (id === "damaged") return copy(lang, "Damaged", "खराब / डैमेज", "Kharab");
+  if (id === "damaged") return copy(lang, "Damaged/toota-phoota", "डैमेज / टूटा-फूटा", "Damaged/toota-phoota");
   if (id === "wrong_item") return copy(lang, "Wrong item", "गलत आइटम", "Galat item");
-  if (id === "quality_issue") return copy(lang, "Quality issue", "क्वालिटी समस्या", "Quality issue");
-  if (id === "extra_not_needed") return copy(lang, "Extra / not needed", "ज़्यादा / ज़रूरत नहीं", "Extra / not needed");
-  return copy(lang, "Other", "अन्य", "Other");
+  if (id === "quality_issue") return copy(lang, "Defective/kaam nahi kar raha", "खराब / काम नहीं कर रहा", "Defective/kaam nahi kar raha");
+  if (id === "extra_not_needed") return copy(lang, "Pasand nahi aaya / kuch aur chahiye", "पसंद नहीं आया / कुछ और चाहिए", "Pasand nahi aaya / kuch aur chahiye");
+  return copy(lang, "Other (write)", "अन्य (लिखें)", "Other (likho)");
 }
 
 function parseReason(question: string, action?: ChatClientAction | null): ReturnReasonId | null {
   const raw = `${action?.reason || ""} ${action?.query || ""} ${question}`.toLowerCase();
-  if (/\bdamaged?\b|खराब|damage|kharab/.test(raw)) return "damaged";
+  if (/\bdamaged?\b|खराब|damage|kharab|toota/.test(raw)) return "damaged";
   if (/wrong item|galat (item|maal)|गलत/.test(raw)) return "wrong_item";
-  if (/quality/.test(raw)) return "quality_issue";
-  if (/extra|not needed|zarurat nahi|ज़रूरत नहीं/.test(raw)) return "extra_not_needed";
-  if (/\bother\b|अन्य|kuch aur/.test(raw)) return "other";
+  if (/quality|defect|kaam nahi/.test(raw)) return "quality_issue";
+  if (/extra|not needed|zarurat nahi|ज़रूरत नहीं|pasand nahi|kuch aur chahiye|change of mind/.test(raw)) return "extra_not_needed";
+  if (/\bother\b|अन्य|likho/.test(raw)) return "other";
   if (REASON_IDS.includes(action?.reason as ReturnReasonId)) return action!.reason as ReturnReasonId;
   return null;
 }
@@ -125,7 +128,7 @@ function choiceFrom(order: OrderRow, lang: ChatLang): ChatOrderChoice {
   if (!delivered) {
     ineligibleReason = copy(lang, "Not delivered yet.", "अभी डिलीवर नहीं हुआ।", "Abhi deliver nahi hua.");
   } else if (!inWindow) {
-    ineligibleReason = copy(lang, "Outside the same-day return window.", "उसी दिन की रिटर्न विंडो खत्म हो चुकी है।", "Same-day return window khatam ho chuki hai.");
+    ineligibleReason = copy(lang, "Outside the return window.", "रिटर्न विंडो खत्म हो चुकी है।", "Return window khatam ho chuki hai.");
   }
   return {
     id: order.id,
@@ -265,7 +268,7 @@ function askMore(lang: ChatLang, order: OrderRow, state: ChatOrderState): ChatOr
 
 function askReason(lang: ChatLang, order: OrderRow, state: ChatOrderState): ChatOrderResult {
   const reasons = REASON_IDS.map((id) => ({ id, label: reasonLabel(lang, id) }));
-  const displayText = copy(lang, "What is the reason for the return?", "रिटर्न की वजह क्या है?", "Return ki wajah kya hai?");
+  const displayText = `${copy(lang, "What is the reason for the return?", "रिटर्न की वजह क्या है?", "Return ki wajah kya hai?")} ${returnWindowCopy(lang)}`;
   return {
     reply: `${displayText}\n${reasons.map((reason) => reason.label).join(" · ")}`,
     displayText,
@@ -338,7 +341,8 @@ function ineligible(lang: ChatLang, order: OrderRow, reason: string, offerCancel
   const cancel = offerCancel
     ? copy(lang, ` ${order.number} can still be cancelled before handover.`, ` ${order.number} हैंडओवर से पहले अभी रद्द हो सकता है।`, ` ${order.number} handover se pehle abhi cancel ho sakta hai.`)
     : "";
-  const displayText = `${reason}${cancel} ${help}`;
+  const punct = /[.।!?]$/.test(reason.trim()) ? "" : ".";
+  const displayText = `${reason}${cancel}${punct} ${help}`;
   const actions: ChatAction[] = [helpAction(order.id)];
   if (offerCancel) {
     actions.unshift({
@@ -408,11 +412,12 @@ function startOrder(lang: ChatLang, order: OrderRow, customerId: number, questio
     return ineligible(lang, order, reason, live && customerCanCancel(order.id));
   }
   if (!withinReturnWindow(order.id)) {
+    logReturnAttempt({ orderId: order.id, customerId, reason: "return", note: "outside window" });
     const reason = copy(
       lang,
-      `${order.number} is outside the same-day return window in the refund policy.`,
-      `${order.number} रिफंड नीति की उसी दिन वाली रिटर्न विंडो से बाहर है।`,
-      `${order.number} refund policy ki same-day return window ke bahar hai.`,
+      `${order.number} is outside the return window after delivery. ${returnWindowCopy(lang)}`,
+      `${order.number} डिलीवरी के बाद की रिटर्न विंडो से बाहर है। ${returnWindowCopy(lang)}`,
+      `${order.number} delivery ke baad ki return window ke bahar hai. ${returnWindowCopy(lang)}`,
     );
     return ineligible(lang, order, reason, false);
   }
@@ -424,13 +429,25 @@ function startOrder(lang: ChatLang, order: OrderRow, customerId: number, questio
     const next = { ...state, returnItems: only.qty === 1 ? [{ itemId: only.id, qty: 1 }] : [], pendingReturnItemId: only.id };
     if (only.qty > 1) return askQty(lang, order, only, next);
     const hinted = parseReason(question) || (state.returnReason as ReturnReasonId | null);
-    if (hinted && REASON_IDS.includes(hinted)) return afterReason(lang, order, hinted, { ...next, returnItems: [{ itemId: only.id, qty: 1 }] });
+    if (hinted && (REASON_IDS.includes(hinted) || hinted === "wrong_item")) return afterReason(lang, order, hinted, { ...next, returnItems: [{ itemId: only.id, qty: 1 }] });
     return askReason(lang, order, { ...next, returnItems: [{ itemId: only.id, qty: 1 }] });
   }
   return askItems(lang, order, state);
 }
 
 function afterReason(lang: ChatLang, order: OrderRow, reason: ReturnReasonId, state: ChatOrderState): ChatOrderResult {
+  const windowKind = reason === "extra_not_needed" ? "change_of_mind" : "damage";
+  if (!withinReturnWindow(order.id, new Date(), windowKind)) {
+    const hours = returnWindowHours(windowKind);
+    const closed = copy(
+      lang,
+      `${order.number} is outside the ${hours}-hour window after delivery, so this request is not eligible. ${returnWindowCopy(lang)}`,
+      `${order.number} डिलीवरी के ${hours} घंटे की विंडो से बाहर है, इसलिए यह अनुरोध पात्र नहीं है। ${returnWindowCopy(lang)}`,
+      `${order.number} delivery ke ${hours} ghante ki window ke bahar hai, isliye yeh request eligible nahi. ${returnWindowCopy(lang)}`,
+    );
+    logReturnAttempt({ orderId: order.id, itemId: state.returnItems?.[0]?.itemId, customerId: order.customerId, reason, note: "outside window" });
+    return ineligible(lang, order, closed, false);
+  }
   const picks = pickedItems(order.id, state.returnItems || []);
   const blocked = picks.filter((row) => !reasonAllowedForItem(reason, row.item.name));
   if (blocked.length) {
@@ -539,29 +556,27 @@ export function answerReturnChat(input: {
       const reply = copy(lang, "That order is not on this account.", "यह ऑर्डर इस अकाउंट पर नहीं है।", "Yeh order is account par nahi hai.");
       return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "return", lang } };
     }
-    if (!isDelivered(order) || !withinReturnWindow(order.id)) return startOrder(lang, order, input.customerId, input.question, state);
+    if (!isDelivered(order)) return startOrder(lang, order, input.customerId, input.question, state);
     const picks = pickedItems(order.id, state.returnItems || []);
     const reason = (state.returnReason as ReturnReasonId) || "other";
     if (!picks.length) return askItems(lang, order, state);
     const existing = returnCases(order.id, input.customerId).find((row) => row.status === "open" || row.status === "pending");
     if (existing) return statusReply(lang, order, input.customerId);
-    const itemLine = picks.map((row) => `${row.item.name} x ${row.qty}`).join("; ");
-    const created = createSupportCase({
+    const guided = reason === "extra_not_needed" ? "change_of_mind" : reason === "quality_issue" ? "defective" : reason === "damaged" ? "damaged" : "other";
+    const opened = openGuidedReturn({
       orderId: order.id,
       customerId: input.customerId,
-      subject: "return",
-      message: `Return request for ${order.number}. Items: ${itemLine}. Reason: ${reason}.`,
+      itemId: picks[0]!.item.id,
+      qty: picks[0]!.qty,
+      reason: guided,
+      reasonText: reason,
     });
-    if (!created.ok) {
-      const reply = created.messages[lang] || created.messages.en;
+    if (!opened.ok) {
+      const reply = opened.messages[lang] || opened.messages.en;
       return { reply, displayText: reply, blocks: [{ type: "text", text: reply }, { type: "need_help", orderId: order.id, href: `/orders/${order.id}/track`, label: "Need help" }], actions: [helpAction(order.id)], state: { intent: "return", selectedOrderId: order.id, lang } };
     }
-    const reply = copy(
-      lang,
-      `Return request for ${order.number} is with the team for review. ${refundDestinationCopy(lang, order.paymentMethod)}`,
-      `${order.number} का रिटर्न अनुरोध टीम के पास समीक्षा के लिए है। ${refundDestinationCopy(lang, order.paymentMethod)}`,
-      `${order.number} ka return request team ke paas review ke liye hai. ${refundDestinationCopy(lang, order.paymentMethod)}`,
-    );
+    const created = { case: { id: opened.caseId, status: "open", subject: opened.kind === "exchange" ? "exchange" : "return" } };
+    const reply = opened.guidance[lang] || opened.guidance.en;
     return {
       reply,
       displayText: reply,

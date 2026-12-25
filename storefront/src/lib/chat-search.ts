@@ -21,6 +21,8 @@ import { isOpsSupportQuestion, opsKnowledgeForPrompt, opsSupportReply } from "./
 import { detectChatLang, type ChatLang } from "./chat-lang";
 import { answerOrderChat, isOrderAgentQuestion, type ChatBlock, type ChatClientAction, type ChatOrderState } from "./chat-orders";
 import { answerReturnChat, isReturnAgentQuestion } from "./chat-returns";
+import { answerRefundChat, isRefundAgentQuestion } from "./chat-refunds";
+import { chatWelcomeAll } from "./chat-welcome";
 
 export function chatSystemPrompt(citySlug = "lucknow"): string {
   return `${catalogSearchPrompt()} ${opsKnowledgeForPrompt(citySlug)}`;
@@ -38,7 +40,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order. When the order is out for delivery, Track shows the 4-digit delivery OTP. Share that OTP with the rider only at the door." },
-  { test: /return|refund|wapas|wallet/i, answer: "A refund is never more than what was paid. Refunds are added to your Conmart Wallet, not sent to a bank, card, or UPI. For help, open the order and tap Need help." },
+  { test: /return|refund|wapas|wallet/i, answer: "A refund is never more than what was paid. Refunds are added to your Conmart Wallet, not sent to a bank, card, or UPI. 3 din ke andar exchange; damage 12 ghante ke andar report karein. Exchange within 3 days; report damage within 12 hours. For help, open the order and tap Need help." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Payment is cash on delivery for now." },
   { test: /cancel/i, answer: "You can cancel your order from Track until it is handed to the rider." },
   { test: /bulk|contractor|bada order/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
@@ -67,7 +69,11 @@ export type ChatAction = {
     | "set_return_qty"
     | "select_return_reason"
     | "confirm_return"
-    | "decline_return";
+    | "decline_return"
+    | "select_cancel_reason"
+    | "keep_late_order"
+    | "confirm_exchange"
+    | "confirm_address";
   label: string;
   href?: string;
   query?: string;
@@ -310,6 +316,27 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   if (looksLikeConmartEmailQuestion(trimmed)) {
     return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
+  const refunded = answerRefundChat({
+    question: trimmed,
+    lang: options?.lang,
+    history,
+    customerId: options?.customerId,
+    state: options?.state,
+    action: options?.action,
+  });
+  if (refunded) {
+    return {
+      reply: refunded.reply,
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: chatSystemPrompt(citySlug),
+      actions: refunded.actions,
+      blocks: refunded.blocks,
+      state: refunded.state,
+      displayText: refunded.displayText,
+    };
+  }
   const returned = answerReturnChat({
     question: trimmed,
     lang: options?.lang,
@@ -436,6 +463,7 @@ export async function answerChatQuestionLive(question: string, options?: ChatAns
     isOpsSupportQuestion(question.trim()) ||
     isOrderAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
     isReturnAgentQuestion(question.trim(), historyFrom(options), options?.state, options?.action) ||
+    isRefundAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
     result.blocks?.length
   ) {
     return result;
@@ -463,7 +491,7 @@ export function readChatTurns(value: unknown): ChatTurn[] {
 export function readChatState(value: unknown): ChatOrderState | null {
   if (!value || typeof value !== "object") return null;
   const row = value as ChatOrderState;
-  const intent = row.intent === "cancel" || row.intent === "track" || row.intent === "live" || row.intent === "status" || row.intent === "return" ? row.intent : null;
+    const intent = row.intent === "cancel" || row.intent === "track" || row.intent === "live" || row.intent === "status" || row.intent === "return" || row.intent === "refund" ? row.intent : null;
   const selectedOrderId = Number(row.selectedOrderId);
   const pendingCancelOrderId = Number(row.pendingCancelOrderId);
   const pendingReturnOrderId = Number(row.pendingReturnOrderId);
@@ -487,6 +515,10 @@ export function readChatState(value: unknown): ChatOrderState | null {
     returnReason: typeof row.returnReason === "string" ? row.returnReason : null,
     pendingReturnItemId: Number.isFinite(pendingReturnItemId) && pendingReturnItemId > 0 ? pendingReturnItemId : null,
     pendingReturnOrderId: Number.isFinite(pendingReturnOrderId) && pendingReturnOrderId > 0 ? pendingReturnOrderId : null,
+    cancelStep: row.cancelStep === "reason" || row.cancelStep === "comment" || row.cancelStep === "confirm" || row.cancelStep === "address" ? row.cancelStep : null,
+    cancelReasonCode: typeof row.cancelReasonCode === "string" ? row.cancelReasonCode : null,
+    cancelReasonText: typeof row.cancelReasonText === "string" ? row.cancelReasonText : null,
+    cancelComment: typeof row.cancelComment === "string" ? row.cancelComment : null,
   };
 }
 

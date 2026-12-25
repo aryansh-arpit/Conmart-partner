@@ -44,7 +44,7 @@ test("return flow asks for order, item, qty, reason, and confirmation before ope
 
   insertOrder(sqlite, { number: "CM30010", customerId, cityId: city.id, status: "placed", minutesAgo: 20, items: [{ name: "Switch", qty: 1 }] });
   insertOrder(sqlite, { number: "CM30009", customerId, cityId: city.id, status: "delivered", deliveryStatus: "DELIVERED", minutesAgo: 40, items: [{ name: "River sand", qty: 2 }, { name: "Bricks", qty: 1 }] });
-  insertOrder(sqlite, { number: "CM30008", customerId, cityId: city.id, status: "delivered", deliveryStatus: "DELIVERED", minutesAgo: 60 * 30, deliveredAt: new Date(Date.now() - 30 * 60 * 60_000).toISOString(), items: [{ name: "CPVC pipe", qty: 1 }] });
+  insertOrder(sqlite, { number: "CM30008", customerId, cityId: city.id, status: "delivered", deliveryStatus: "DELIVERED", minutesAgo: 60 * 80, deliveredAt: new Date(Date.now() - 80 * 60 * 60_000).toISOString(), items: [{ name: "CPVC pipe", qty: 1 }] });
   insertOrder(sqlite, { number: "CM30999", customerId: otherId, cityId: city.id, status: "delivered", deliveryStatus: "DELIVERED", minutesAgo: 15, items: [{ name: "Secret sand", qty: 1 }] });
 
   const guest = answerChatQuestion("I want to return", { lang: "en" });
@@ -99,9 +99,9 @@ test("return flow asks for order, item, qty, reason, and confirmation before ope
   assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM support_cases").get() as { n: number }).n, 0);
 
   const confirmed = answerChatQuestion("yes", { lang: "en", customerId, state: reason.state, history: [{ role: "user", text: "Damaged" }, { role: "assistant", text: reason.reply }] });
-  assert.match(confirmed.reply, /with the team for review/);
-  assert.match(confirmed.reply, /never more than what was paid/);
-  assert.equal(/Conmart Wallet/.test(confirmed.reply), false);
+  assert.match(confirmed.reply, /return case|review|khula|open/i);
+  assert.match(confirmed.reply, /Conmart Wallet|never more than what was paid|paid amount/i);
+  assert.equal(/Conmart Wallet/.test(confirmed.reply), true);
   const created = sqlite.prepare("SELECT subject, status FROM support_cases WHERE order_id = (SELECT id FROM orders WHERE number = 'CM30009')").get() as { subject: string; status: string };
   assert.equal(created.subject, "return");
   assert.equal(created.status, "open");
@@ -119,7 +119,7 @@ test("return flow asks for order, item, qty, reason, and confirmation before ope
   assert.match(live.reply, /cancel/i);
 
   const late = answerChatQuestion("return CM30008", { lang: "en", customerId });
-  assert.match(late.reply, /same-day return window/);
+  assert.match(late.reply, /return window/);
   assert.match(late.reply, /Need help/);
 
   setSetting("wallet_enabled", "true");
@@ -154,5 +154,6 @@ test("Hinglish return stays Hinglish and cement change of mind is blocked", asyn
   const named = answerChatQuestion("CM30100", { lang: "hinglish", customerId, state: wrong.state, history: [{ role: "user", text: "galat maal aaya" }, { role: "assistant", text: wrong.reply }] });
   assert.match(named.displayText || named.reply, /return request bhejun/);
   const done = answerChatQuestion("haan", { lang: "hinglish", customerId, state: named.state, history: [{ role: "user", text: "CM30100" }, { role: "assistant", text: named.reply }] });
-  assert.match(done.reply, /team ke paas review/);
+  assert.match(done.reply, /return case khula|team ke paas review/);
+  assert.match(done.reply, /Conmart Wallet/);
 });

@@ -14,6 +14,7 @@ import { t } from "@/lib/i18n";
 import { productBySlug } from "@/lib/read";
 import { sanitizeProductHtml } from "@/lib/sanitize-product-html";
 import { shopContext } from "@/lib/shop-context";
+import { returnWindowCopy } from "@/lib/return-policy";
 import { breadcrumbJsonLd, cleanProductName, formatProductTitle, OG_IMAGE, pageMetadata, productCrumbs, productMetaDescription, SITE_ORIGIN } from "@/lib/seo";
 import { productSeoIndex } from "@/lib/seo-catalog";
 import { absoluteSiteUrl } from "@/lib/site-url";
@@ -165,6 +166,7 @@ export default async function ProductPage({
         <PdpDetails detailsHtml={details} fallbackLabel={t(shop.lang, "product_details")} />
         <PdpFaqs faqs={product.faqs} title={t(shop.lang, "product_faqs")} />
       </PdpInteractive>
+      <p className="mt-3 text-sm text-steel" data-testid="return-window-copy">{returnWindowCopy(shop.lang)}</p>
       <Suspense fallback={<RelatedProductsSkeleton />}>
         <FrequentlyUsedWith
           cityId={shop.cityId}

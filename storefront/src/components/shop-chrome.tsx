@@ -341,7 +341,7 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /delivery otp|otp.*(deliver|rider)|deliver.*otp/i, answer: `At delivery, share the delivery OTP with the rider. After ${POD_OTP_MAX_ATTEMPTS} wrong tries, the delivery OTP locks for ${podOtpLockMinutes()} minutes.` },
   { test: /delivery photo|pod photo|proof of delivery/i, answer: "Delivery photos are private. Only you can see them in your order." },
   { test: /double tap|place.?order twice|two orders|duplicate order/i, answer: "Double tapping Place order will not create two orders." },
-  { test: /return|refund|wapas|wallet/i, answer: "A refund is never more than what was paid. Refunds are added to your Conmart Wallet, not sent to a bank, card, or UPI. For help, open the order and tap Need help." },
+  { test: /return|refund|wapas|wallet/i, answer: "A refund is never more than what was paid. Refunds are added to your Conmart Wallet, not sent to a bank, card, or UPI. 3 din ke andar exchange; damage 12 ghante ke andar report karein. Exchange within 3 days; report damage within 12 hours. For help, open the order and tap Need help." },
   { test: /pay|paisa|cod|upi|card/i, answer: "For cash on delivery, pay the rider in cash at delivery. The rider records the amount. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "You can cancel your order from Track until it is handed to the rider. If the order is late, you can still cancel. For help, open the order and tap Need help." },
   { test: /bulk|contractor|bada/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
@@ -389,7 +389,9 @@ type HelpBlock =
   | { type: "return_items"; orderId: number; items: HelpReturnItem[] }
   | { type: "return_reason"; reasons: { id: string; label: string }[] }
   | { type: "confirm_return"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
-  | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string };
+  | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string }
+  | { type: "cancel_reason"; reasons: { id: string; label: string }[]; orderId?: number }
+  | { type: "late_options"; orderId: number; apology: string; cancelLabel: string; keepLabel: string };
 type HelpState = {
   intent?: string | null;
   selectedOrderId?: number | null;
@@ -400,6 +402,10 @@ type HelpState = {
   returnReason?: string | null;
   pendingReturnItemId?: number | null;
   pendingReturnOrderId?: number | null;
+  cancelStep?: string | null;
+  cancelReasonCode?: string | null;
+  cancelReasonText?: string | null;
+  cancelComment?: string | null;
 };
 
 function chatActionHref(action: HelpAction): string {
@@ -537,6 +543,32 @@ function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pen
             </div>
           );
         }
+        if (block.type === "late_options") {
+          return (
+            <div key={`late-options-${index}`} className="space-y-2 rounded-xl border border-line bg-white p-2" data-chat-late-options="1">
+              <p className="text-sm font-medium text-navy">{block.apology}</p>
+              <button type="button" disabled={pending} className="h-10 w-full rounded-xl bg-coral text-xs font-semibold text-white" onClick={() => onPick({ type: "prompt", label: block.cancelLabel, query: `cancel`, orderId: block.orderId })}>{block.cancelLabel}</button>
+              <button type="button" disabled={pending} className="h-10 w-full rounded-xl border border-line text-xs font-semibold text-navy" onClick={() => onPick({ type: "keep_late_order", label: block.keepLabel, query: "order chahiye", orderId: block.orderId })}>{block.keepLabel}</button>
+            </div>
+          );
+        }
+        if (block.type === "cancel_reason") {
+          return (
+            <div key={`cancel-reason-${index}`} className="flex flex-wrap gap-1.5" data-chat-cancel-reason="1">
+              {block.reasons.map((reason) => (
+                <button
+                  key={reason.id}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onPick({ type: "select_cancel_reason", label: reason.label, query: reason.label, reason: reason.id, orderId: block.orderId })}
+                  className="rounded-full border border-navy px-3 py-1.5 text-xs font-semibold text-navy"
+                >
+                  {reason.label}
+                </button>
+              ))}
+            </div>
+          );
+        }
         if (block.type === "return_reason") {
           return (
             <div key={`return-reason-${index}`} className="flex flex-wrap gap-1.5" data-chat-return-reason="1">
@@ -615,7 +647,7 @@ function HelpProductCard({ product }: { product: HelpProduct }) {
 
 function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { city: CityProfile; rain: boolean; lang: CopyLang; voiceEnabled: boolean; onClose: () => void; onPincode: () => void }) {
   const [messages, setMessages] = useState<HelpMessage[]>([
-    { from: "bot", text: `Ask Conmart AI · ${city.name}. Ask about products, delivery, pincodes, orders or payment.` },
+    { from: "bot", text: lang === "hi" ? "नमस्ते! ऑर्डर, प्रोडक्ट या डिलीवरी के बारे में पूछिए — English, हिंदी या Hinglish में।" : lang === "hinglish" ? "Namaste! Order, product ya delivery ke baare mein poochiye — English, Hindi ya Hinglish mein." : "Namaste! Ask about an order, product, or delivery — in English, Hindi, or Hinglish." },
   ]);
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);

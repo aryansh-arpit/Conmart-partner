@@ -12,6 +12,7 @@ import { formatInr } from "@/lib/money";
 import { arrivingText, labelText, loadOrderCard, paymentText } from "@/lib/order-display";
 import { claimPurchaseEvent } from "@/lib/purchase-event";
 import { NeedHelp } from "@/components/need-help";
+import { returnWindowCopy } from "@/lib/return-policy";
 import { DeliveryFeeBill } from "@/components/delivery-fee-bill";
 import { maybeEvaluateLateFee } from "@/lib/late-fee-waiver";
 
@@ -106,7 +107,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           {t(lang, "continue_shopping")}
         </Link>
       </div>
-      <NeedHelp orderId={order.id} token={order.publicToken} />
+      <NeedHelp orderId={order.id} token={order.publicToken} policy={returnWindowCopy(lang)} />
     </div>
   );
 }

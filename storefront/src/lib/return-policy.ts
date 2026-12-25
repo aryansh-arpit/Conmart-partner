@@ -3,10 +3,10 @@ import { istDay } from "./money";
 import { loadCms } from "./phase23-read";
 
 export const DEFAULT_REFUND_POLICY = [
-  "Damaged, wrong, or short-delivered material can be reported the same day with photos. We will replace the item or refund the affected amount after the store checks it.",
+  "3 din ke andar exchange; damage 12 ghante ke andar report karein. Exchange within 3 days; report damage within 12 hours. Damaged or defective items can be returned within 12 hours of delivery. Change of mind can be exchanged within 3 days if original packing is intact. We will replace the item or refund the affected amount after the store checks it.",
   "Opened cement, paint, adhesives and cut-to-size material may not be returnable once the seal is broken, unless we sent the wrong product.",
   "Custom-made frames, doors, grills, gates, windows and shutters are made to the size you confirm. They are not returned for a change of mind after production starts.",
-  "Cash-on-delivery refunds are paid back by the method the store agrees with you. Online payments, when enabled, are refunded to the original method.",
+  "Approved refunds are credited to the Conmart Wallet. They are not sent to a bank, card, or UPI.",
 ].join("\n");
 
 export type ReturnReasonId = "damaged" | "wrong_item" | "quality_issue" | "extra_not_needed" | "other";
@@ -58,12 +58,20 @@ export function deliveredStamp(orderId: number): string | null {
   return row.deliveredAt || row.eventAt || row.updatedAt || null;
 }
 
-export function withinReturnWindow(orderId: number, now = new Date()): boolean {
-  const policy = liveReturnPolicy();
-  if (!policy.sameDayWindow) return true;
+export function returnWindowHours(reason: "damage" | "change_of_mind" | "any" = "any"): number {
+  const damage = Math.max(1, Number(getSqlite().prepare("SELECT value FROM settings WHERE key = 'return_damage_window_hours'").get() as { value?: string } | undefined ? (getSqlite().prepare("SELECT value FROM settings WHERE key = 'return_damage_window_hours'").get() as { value: string }).value : 12) || 12);
+  const change = Math.max(1, Number((getSqlite().prepare("SELECT value FROM settings WHERE key = 'return_change_of_mind_window_hours'").get() as { value: string } | undefined)?.value || 72) || 72);
+  if (reason === "damage") return damage;
+  if (reason === "change_of_mind") return change;
+  return Math.max(damage, change);
+}
+
+export function withinReturnWindow(orderId: number, now = new Date(), reason: "damage" | "change_of_mind" | "any" = "any"): boolean {
   const stamp = deliveredStamp(orderId);
   if (!stamp) return false;
-  return istDay(new Date(stamp)) === istDay(now);
+  const delivered = Date.parse(stamp);
+  if (!Number.isFinite(delivered)) return false;
+  return now.getTime() - delivered <= returnWindowHours(reason) * 60 * 60 * 1000;
 }
 
 export function itemChangeOfMindBlocked(itemName: string): boolean {
@@ -78,6 +86,25 @@ export function reasonAllowedForItem(reason: ReturnReasonId, itemName: string): 
   return !itemChangeOfMindBlocked(itemName);
 }
 
+export function returnWindowCopy(lang: "en" | "hi" | "hinglish"): string {
+  const damage = returnWindowHours("damage");
+  const change = returnWindowHours("change_of_mind");
+  const days = change % 24 === 0 ? change / 24 : null;
+  if (lang === "hi") {
+    return days
+      ? `${days} दिन के अंदर एक्सचेंज; डैमेज ${damage} घंटे के अंदर रिपोर्ट करें।`
+      : `${change} घंटे के अंदर एक्सचेंज; डैमेज ${damage} घंटे के अंदर रिपोर्ट करें।`;
+  }
+  if (lang === "hinglish") {
+    return days === 3 && damage === 12
+      ? "3 din ke andar exchange; damage 12 ghante ke andar report karein"
+      : `${days ? `${days} din` : `${change} ghante`} ke andar exchange; damage ${damage} ghante ke andar report karein`;
+  }
+  return days
+    ? `Exchange within ${days} days; report damage within ${damage} hours.`
+    : `Exchange within ${change} hours; report damage within ${damage} hours.`;
+}
+
 export function refundDestinationCopy(lang: "en" | "hi" | "hinglish", paymentMethod: string): string {
   const policy = liveReturnPolicy();
   if (policy.walletEnabled) {
@@ -86,9 +113,9 @@ export function refundDestinationCopy(lang: "en" | "hi" | "hinglish", paymentMet
     return "If the store approves a refund, it will go to your Conmart Wallet. A refund is never more than what was paid.";
   }
   if (paymentMethod === "cod") {
-    if (lang === "hi") return "कैश-ऑन-डिलीवरी रिफंड उसी तरीके से दिया जाता है जिस पर स्टोर आपसे सहमत हो। रिफंड कभी भी भुगतान की गई राशि से अधिक नहीं होता।";
-    if (lang === "hinglish") return "Cash-on-delivery refund usi tareeke se hota hai jis par store aapse agree kare. Refund kabhi bhi paid amount se zyada nahi hota.";
-    return "Cash-on-delivery refunds are paid back by the method the store agrees with you. A refund is never more than what was paid.";
+    if (lang === "hi") return "रिफंड Conmart Wallet में जुड़ता है। रिफंड कभी भी भुगतान की गई राशि से अधिक नहीं होता।";
+    if (lang === "hinglish") return "Refund Conmart Wallet mein credit hota hai. Refund kabhi bhi paid amount se zyada nahi hota.";
+    return "The refund is credited to the Conmart Wallet. A refund is never more than what was paid.";
   }
   if (lang === "hi") return "स्टोर जाँच के बाद आइटम बदल सकता है या प्रभावित राशि रिफंड कर सकता है। रिफंड कभी भी भुगतान की गई राशि से अधिक नहीं होता।";
   if (lang === "hinglish") return "Store check ke baad item replace ho sakta hai ya affected amount refund ho sakta hai. Refund kabhi bhi paid amount se zyada nahi hota.";

@@ -4,43 +4,7 @@ import { useEffect, useState } from "react";
 import { formatInr, formatWhen } from "@/lib/money";
 import { t, type UiLang } from "@/lib/i18n";
 import type { CustomerTrackDetail } from "@/lib/order-tracking";
-
-function CancelOrderButton({ orderId }: { orderId: number }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <div className="mt-3">
-      <button
-        type="button"
-        disabled={busy}
-        className="inline-flex h-11 items-center rounded-xl border border-line px-4 text-sm font-semibold text-navy"
-        onClick={async () => {
-          setBusy(true);
-          setError("");
-          try {
-            const token = new URLSearchParams(window.location.search).get("t") || new URLSearchParams(window.location.search).get("token") || "";
-            const response = await fetch(`/api/v1/orders/${orderId}/cancel`, {
-              method: "POST",
-              credentials: "same-origin",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ token, reason: "Customer cancelled from Track" }),
-            });
-            const body = (await response.json()) as { ok?: boolean; error?: { message?: string } };
-            if (!response.ok || !body.ok) setError(body.error?.message || "Could not cancel.");
-            else window.location.reload();
-          } catch {
-            setError("Could not cancel.");
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        Cancel order
-      </button>
-      {error ? <p className="mt-1 text-sm text-coral-dk">{error}</p> : null}
-    </div>
-  );
-}
+import { OrderCancelSheet } from "@/components/order-cancel-sheet";
 
 export function OrderTrackView({
   initial,
@@ -92,7 +56,9 @@ export function OrderTrackView({
         <p className="mt-1 text-sm text-steel">{detail.statusLabel}{detail.etaText ? ` · ${detail.etaText}` : ""}</p>
         <p className="mt-1 text-xs text-steel">{t(lang, "track_polling")}</p>
         {detail.onHold ? <p className="mt-2 text-sm font-semibold text-coral-dk">Warehouse is checking a short item. Our team will contact you. We do not send partial orders.</p> : null}
-        {detail.canCancel ? <CancelOrderButton orderId={detail.id} /> : null}
+        {detail.lateForCancel && detail.lateApology ? <p className="mt-2 text-sm font-medium text-navy" data-testid="late-apology">{detail.lateApology}</p> : null}
+        {detail.canOpenCancelSheet || detail.canCancel || detail.lateForCancel ? <OrderCancelSheet orderId={detail.id} lang={lang} late={Boolean(detail.lateForCancel)} /> : null}
+        {detail.cancelled && detail.paymentMethod === "cod" ? <p className="mt-2 text-sm font-semibold" data-testid="cancelled-cod-zero">COD: ₹0 collect</p> : null}
       </div>
 
       <ol className="space-y-0" data-order-timeline="1">

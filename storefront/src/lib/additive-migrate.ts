@@ -84,6 +84,15 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "delivery_fee_waiver_wallet_paise", "ALTER TABLE orders ADD COLUMN delivery_fee_waiver_wallet_paise integer NOT NULL DEFAULT 0"],
   ["orders", "delivery_fee_waiver_wallet_paid_reduced_paise", "ALTER TABLE orders ADD COLUMN delivery_fee_waiver_wallet_paid_reduced_paise integer NOT NULL DEFAULT 0"],
   ["orders", "delivery_fee_waiver_reversed_at", "ALTER TABLE orders ADD COLUMN delivery_fee_waiver_reversed_at text"],
+  ["orders", "cancel_reason_code", "ALTER TABLE orders ADD COLUMN cancel_reason_code text NOT NULL DEFAULT ''"],
+  ["orders", "cancel_reason_text", "ALTER TABLE orders ADD COLUMN cancel_reason_text text NOT NULL DEFAULT ''"],
+  ["orders", "cancel_comment", "ALTER TABLE orders ADD COLUMN cancel_comment text NOT NULL DEFAULT ''"],
+  ["orders", "return_to_warehouse", "ALTER TABLE orders ADD COLUMN return_to_warehouse integer NOT NULL DEFAULT 0"],
+  ["orders", "return_to_warehouse_status", "ALTER TABLE orders ADD COLUMN return_to_warehouse_status text NOT NULL DEFAULT ''"],
+  ["orders", "extra_rider_fee_paise", "ALTER TABLE orders ADD COLUMN extra_rider_fee_paise integer NOT NULL DEFAULT 0"],
+  ["orders", "extra_rider_fee_kind", "ALTER TABLE orders ADD COLUMN extra_rider_fee_kind text NOT NULL DEFAULT ''"],
+  ["orders", "exchange_of_order_id", "ALTER TABLE orders ADD COLUMN exchange_of_order_id integer"],
+  ["orders", "exchange_of_item_id", "ALTER TABLE orders ADD COLUMN exchange_of_item_id integer"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";
@@ -246,6 +255,85 @@ const TABLES = [
   `CREATE UNIQUE INDEX IF NOT EXISTS wallet_ledger_idempotency ON wallet_ledger (idempotency_key)`,
   `CREATE INDEX IF NOT EXISTS wallet_ledger_customer ON wallet_ledger (customer_id, id)`,
   `CREATE INDEX IF NOT EXISTS wallet_ledger_order ON wallet_ledger (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS order_cancel_requests (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    reason_code text NOT NULL,
+    reason_text text NOT NULL DEFAULT '',
+    comment text NOT NULL DEFAULT '',
+    outcome text NOT NULL,
+    guidance text NOT NULL DEFAULT '',
+    rider_fee_paise integer NOT NULL DEFAULT 0,
+    created_at text NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS order_cancel_requests_order ON order_cancel_requests (order_id, id)`,
+  `CREATE INDEX IF NOT EXISTS order_cancel_requests_reason ON order_cancel_requests (reason_code, created_at)`,
+  `CREATE TABLE IF NOT EXISTS order_exchanges (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    return_id integer,
+    rider_fee_paise integer NOT NULL DEFAULT 0,
+    status text NOT NULL DEFAULT 'open',
+    note text NOT NULL DEFAULT '',
+    created_at text NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS order_exchanges_order ON order_exchanges (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS order_address_changes (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    old_address_line text NOT NULL,
+    old_area text NOT NULL DEFAULT '',
+    old_landmark text NOT NULL DEFAULT '',
+    old_pincode text NOT NULL,
+    new_address_line text NOT NULL,
+    new_area text NOT NULL DEFAULT '',
+    new_landmark text NOT NULL DEFAULT '',
+    new_pincode text NOT NULL,
+    rider_fee_paise integer NOT NULL DEFAULT 0,
+    created_at text NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS order_address_changes_order ON order_address_changes (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS return_cases (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    order_item_id integer,
+    customer_id integer,
+    support_case_id integer,
+    kind text NOT NULL,
+    reason_code text NOT NULL,
+    reason_text text NOT NULL DEFAULT '',
+    qty integer NOT NULL DEFAULT 1,
+    photo_url text NOT NULL DEFAULT '',
+    delivered_at text,
+    window_hours integer NOT NULL DEFAULT 0,
+    within_window integer NOT NULL DEFAULT 0,
+    status text NOT NULL DEFAULT 'open',
+    qc_status text NOT NULL DEFAULT 'pending',
+    exchange_order_id integer,
+    rider_fee_paise integer NOT NULL DEFAULT 0,
+    price_diff_paise integer NOT NULL DEFAULT 0,
+    wallet_refund_paise integer NOT NULL DEFAULT 0,
+    created_at text NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS return_cases_order ON return_cases (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS return_attempts (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    order_item_id integer,
+    customer_id integer,
+    reason_code text NOT NULL,
+    reason_text text NOT NULL DEFAULT '',
+    delivered_at text,
+    window_hours integer NOT NULL DEFAULT 0,
+    note text NOT NULL DEFAULT '',
+    created_at text NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS return_attempts_order ON return_attempts (order_id, id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -444,6 +532,9 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('wallet_enabled', 'true')").run();
       sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('late_fee_waiver_enabled', 'true')").run();
       sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('late_fee_waiver_grace_min', '0')").run();
+      sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('return_damage_window_hours', '12')").run();
+      sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('return_change_of_mind_window_hours', '72')").run();
+      sqlite.prepare("UPDATE settings SET value = '72' WHERE key = 'return_change_of_mind_window_hours' AND value = '24'").run();
     }
     if (tableExists(sqlite, "orders")) {
       sqlite.exec(`CREATE TABLE IF NOT EXISTS delivery_fee_adjustments (

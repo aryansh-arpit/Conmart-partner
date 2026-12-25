@@ -77,13 +77,26 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     history: [{ role: "user", text: "pl cancel my order" }, { role: "assistant", text: cancelList.reply }],
     state: cancelList.state,
   });
-  assert.match(named.reply, /Should I cancel CM20010\?/);
+  assert.match(named.reply, /Why do you want to cancel|reason/i);
   assert.equal(/cancel kar doon/.test(named.displayText || named.reply), false);
   assert.equal(named.displayText?.includes("UltraTech Cement"), false);
-  assert.equal(named.blocks?.some((block) => block.type === "confirm_cancel"), true);
+  assert.equal(named.blocks?.some((block) => block.type === "cancel_reason"), true);
   assert.equal(named.blocks?.some((block) => block.type === "order_card"), true);
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20010'").get() as { status: string }).status, "placed");
 
+  const reason = answerChatQuestion("Plan change", {
+    lang: "en",
+    customerId,
+    history: [{ role: "user", text: "CM20010" }, { role: "assistant", text: named.reply }],
+    state: named.state,
+    action: { type: "select_cancel_reason", orderId: named.state?.pendingCancelOrderId || undefined, reason: "plan_change" },
+  });
+  const skipped = answerChatQuestion("skip", {
+    lang: "en",
+    customerId,
+    history: [{ role: "assistant", text: reason.reply }],
+    state: reason.state,
+  });
   const confirmed = answerChatQuestion("yes", {
     lang: "en",
     customerId,
@@ -93,7 +106,7 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
       { role: "user", text: "CM20010" },
       { role: "assistant", text: named.reply },
     ],
-    state: named.state,
+    state: skipped.state,
   });
   assert.match(confirmed.reply, /CM20010 is cancelled/);
   assert.match(confirmed.reply, /nothing was charged|nothing to pay/i);
@@ -104,8 +117,7 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20999'").get() as { status: string }).status, "placed");
 
   const handover = answerChatQuestion("cancel CM20013", { lang: "en", customerId });
-  assert.match(handover.reply, /no longer be cancelled|handed/i);
-  assert.match(handover.reply, /Need help/);
+  assert.match(handover.reply, /Why do you want to cancel|reason/i);
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20013'").get() as { status: string }).status, "out_for_delivery");
 
   const live = answerChatQuestion("how many of my orders are live", { lang: "en", customerId });
@@ -161,8 +173,7 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     ],
     state: late.state,
   });
-  assert.equal(/Sorry/.test(handoverAfterTrack.displayText || ""), false);
-  assert.match(handoverAfterTrack.reply, /no longer be cancelled/);
+  assert.match(handoverAfterTrack.reply, /Why do you want to cancel|reason/i);
   const etaFollow = answerChatQuestion("kab tak aayega?", {
     lang: "en",
     customerId,
@@ -199,10 +210,12 @@ test("single eligible order is offered directly and still needs confirmation", a
   const offer = answerChatQuestion("mera order cancel kar do", { lang: "en", customerId });
   assert.match(offer.displayText || offer.reply, /Kaunsa order cancel karun/);
   const named = answerChatQuestion("CM20100", { lang: "hinglish", customerId, state: offer.state, history: [{ role: "user", text: "mera order cancel kar do" }, { role: "assistant", text: offer.reply }] });
-  assert.match(named.displayText || named.reply, /CM20100 cancel kar doon\?/);
+  assert.match(named.displayText || named.reply, /Cancel kyun karna hai|reason/i);
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20100'").get() as { status: string }).status, "placed");
-  const done = answerChatQuestion("haan", { lang: "hinglish", customerId, state: named.state, history: [{ role: "user", text: "mera order cancel kar do" }, { role: "assistant", text: offer.reply }, { role: "user", text: "CM20100" }, { role: "assistant", text: named.reply }] });
-  assert.match(done.reply, /CM20100 cancel ho gaya/);
+  const reason = answerChatQuestion("Plan change", { lang: "hinglish", customerId, state: named.state, action: { type: "select_cancel_reason", orderId: named.state?.pendingCancelOrderId || undefined, reason: "plan_change" } });
+  const skipped = answerChatQuestion("skip", { lang: "hinglish", customerId, state: reason.state });
+  const done = answerChatQuestion("haan", { lang: "hinglish", customerId, state: skipped.state, history: [{ role: "user", text: "mera order cancel kar do" }, { role: "assistant", text: offer.reply }, { role: "user", text: "CM20100" }, { role: "assistant", text: named.reply }] });
+  assert.match(done.reply, /CM20100 cancel ho gaya|CM20100 is cancelled/);
 });
 
 test("order card uses the product 160/320 image rendition when the item has a photo", async () => {

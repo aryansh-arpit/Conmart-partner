@@ -20,13 +20,14 @@ export function RiderAssignedJobs({ jobs }: { jobs: RiderJob[] }) {
       {visible.map((job) => (
         <article key={job.id} className="space-y-2 rounded-2xl border border-line bg-white p-3">
           <p className="font-semibold">{job.number}</p>
-          {job.cancelled ? <p className="text-sm font-medium text-coral">{HOOTER_TEXT.cancelled}</p> : null}
+          {job.cancelled ? <p className="text-sm font-medium text-coral" data-testid="rider-return-alert">{HOOTER_TEXT.cancelled} Return goods to warehouse. Collect ₹0.</p> : null}
           <p className="text-sm">{job.deliveryStatus.replaceAll("_", " ")} · {formatKg(job.loadGrams)} · needs {job.vehicleClass.replaceAll("_", " ")}</p>
           <p className={`text-sm font-semibold ${job.fits ? "text-navy" : "text-coral"}`}>{job.fits ? "Fits your vehicle" : "Over your vehicle capacity"}</p>
           <p className="text-sm">Pickup {job.pickupName}: {job.pickupAddress}</p>
           <p className="text-sm">Drop {job.customerName}: {job.dropAddress}</p>
           <a className="text-sm font-semibold text-navy" href={`tel:${job.phone}`}>{job.phone}</a>
           <ul className="text-sm">{job.items.map((item) => <li key={item.name}>{item.qty} × {item.name}</li>)}</ul>
+          {job.pickupItem ? <p className="text-sm font-semibold text-coral" data-testid="rider-pickup-item">Pickup {job.pickupItem.qty} × {job.pickupItem.name} from {job.pickupItem.orderNumber}. {job.pickupItem.note}</p> : null}
           {job.paymentMethod === "cod" ? <p className="text-sm font-semibold" data-testid="rider-collect-due">Collect ₹{(job.collectDuePaise / 100).toFixed(0)}</p> : null}
           {job.deliveryFeeNote ? <p className="text-sm font-medium text-ok" data-testid="rider-fee-waived">{job.deliveryFeeNote}</p> : null}
           {job.cancelled ? null : job.deliveryStatus === "ASSIGNED" && job.offerExpiresAt ? (

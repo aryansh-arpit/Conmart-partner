@@ -227,10 +227,12 @@ test("customer cancel before handover releases the reservation once", async () =
   const orderId = placedBody.data.orderId;
   const reserved = sellableForStore(store.storeId, variant.id);
   assert.equal(reserved, before - 4);
-  const cancel = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${orderId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ reason: "changed mind" }) }), ["orders", String(orderId), "cancel"]);
+  const missing = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${orderId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" }), ["orders", String(orderId), "cancel"]);
+  assert.equal(missing.status, 400);
+  const cancel = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${orderId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ reasonCode: "plan_change" }) }), ["orders", String(orderId), "cancel"]);
   assert.equal(cancel.status, 200);
   assert.equal(sellableForStore(store.storeId, variant.id), before);
-  const again = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${orderId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" }), ["orders", String(orderId), "cancel"]);
+  const again = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${orderId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ reasonCode: "plan_change" }) }), ["orders", String(orderId), "cancel"]);
   assert.equal(again.status, 200);
   assert.equal(sellableForStore(store.storeId, variant.id), before);
   const placed2 = await handleV1(
@@ -243,11 +245,11 @@ test("customer cancel before handover releases the reservation once", async () =
   );
   const order2 = ((await placed2.json()) as { data: { orderId: number } }).data.orderId;
   sqlite.prepare(`UPDATE orders SET handed_over_at = ? WHERE id = ?`).run(new Date().toISOString(), order2);
-  const blocked = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${order2}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" }), ["orders", String(order2), "cancel"]);
-  const blockedBody = (await blocked.json()) as { error: { code: string; messages: { en: string; hi: string; hinglish: string } } };
-  assert.equal(blocked.status, 409);
-  assert.equal(blockedBody.error.code, "CANCEL_NOT_ALLOWED");
-  assert.ok(blockedBody.error.messages.hi);
+  const blocked = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${order2}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ reasonCode: "plan_change" }) }), ["orders", String(order2), "cancel"]);
+  const blockedBody = (await blocked.json()) as { data?: { cancelled?: boolean; outcome?: string; guidance?: { hinglish?: string } }; error?: { code: string } };
+  assert.equal(blocked.status, 200);
+  assert.equal(blockedBody.data?.cancelled, false);
+  assert.equal((sqlite.prepare("SELECT status FROM orders WHERE id = ?").get(order2) as { status: string }).status !== "cancelled", true);
 });
 
 test("return QC can send units to sellable or quarantine", async () => {
@@ -320,6 +322,8 @@ test("existing orders stay untouched by the additive migration and qty 0 product
   assert.equal(journal.entries.some((entry) => entry.tag === "0030_sla_alerts"), true);
   assert.equal(journal.entries.some((entry) => entry.tag === "0031_conmart_wallet"), true);
   assert.equal(journal.entries.some((entry) => entry.tag === "0032_late_delivery_fee_waiver"), true);
+  assert.equal(journal.entries.some((entry) => entry.tag === "0033_late_order_cancel_reasons"), true);
+  assert.equal(journal.entries.some((entry) => entry.tag === "0034_guided_returns"), true);
   const cols = new Set((sqlite.pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
   assert.equal(cols.has("hold_reason"), true);
   const orders = sqlite.prepare(`SELECT COUNT(*) as n FROM orders`).get() as { n: number };
@@ -337,7 +341,7 @@ test("existing orders stay untouched by the additive migration and qty 0 product
 
 test("Ask Conmart AI cancel and short-pick copy is live and has no banned claims", async () => {
   const { opsSupportReply, opsKnowledgeForPrompt } = await import("../src/lib/chat-ops-knowledge");
-  assert.equal(opsSupportReply("Can I cancel my order?", "en"), "You can cancel your order from Track until it is handed to the rider.");
+  assert.equal(opsSupportReply("Can I cancel my order?", "en"), "Cancel always asks for a reason. A late order can still be cancelled with a full wallet refund. An on-time dispatched order is not cancelled. For help, open Need help.");
   assert.equal(opsSupportReply("What if an item is short at the warehouse?", "en"), "If an item is short at the warehouse, our team will contact you; we do not send partial orders.");
   const prompt = opsKnowledgeForPrompt("lucknow");
   assert.equal(/20\s*km|60–90|60-90/i.test(prompt), false);

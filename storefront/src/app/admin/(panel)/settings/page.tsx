@@ -5,6 +5,8 @@ import { razorpayEnabled, requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { listPaymentToggles } from "@/lib/phase23-data";
 import { allSettings } from "@/lib/settings";
+import { saveGlobalDeliveryEngine } from "@/lib/actions/delivery-fee-admin";
+import { deliveryFeeEngineRequested, engineEnableBlockReason } from "@/lib/delivery-fee";
 import { decryptSecret } from "@/lib/totp";
 
 function pendingTotpSetupKey(staffId: number): string {
@@ -27,6 +29,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const cities = getSqlite().prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
   const toggles = listPaymentToggles();
   const toggleFor = (cityId: number) => toggles.find((row) => row.cityId === cityId);
+  const liveCities = getSqlite().prepare("SELECT id, name FROM cities WHERE enabled = 1 ORDER BY name").all() as { id: number; name: string }[];
+  const engineBlocks = liveCities.map((city) => ({ city, reason: engineEnableBlockReason(city.id) })).filter((row) => row.reason);
   const fields = ["store_name", "legal_name", "tagline", "phone", "email", "whatsapp", "address", "gstin", "state_name", "state_code", "delivery_timing", "theme_navy", "theme_amber", "logo_url", "default_gst_bps", "delivery_gst_bps"];
   return (
     <div>
@@ -50,6 +54,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <p className="text-sm text-steel">Maintenance stays off until you turn it on. Admin, warehouse, store desk, and the health check stay open.</p>
       <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save settings</button>
     </form>
+    <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
+      <h2 className="font-semibold">Distance delivery fee engine</h2>
+      <p className="text-sm text-steel">This is the same switch as distance_fee_engine. It stays off until godown coordinates are set. While off, every order pays the flat city base fee.</p>
+      {engineBlocks.map((row) => <p key={row.city.id} className="text-sm text-bad">{row.city.name}: {row.reason}</p>)}
+      <form action={saveGlobalDeliveryEngine} className="space-y-2">
+        <label className="flex gap-2 text-sm"><input type="checkbox" name="distance_fee_engine" defaultChecked={deliveryFeeEngineRequested()} disabled={engineBlocks.length > 0 && !deliveryFeeEngineRequested()} /> Turn on distance fee engine</label>
+        <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white">Save engine switch</button>
+      </form>
+    </section>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
       <h2 className="font-semibold">Payments</h2>
       <p className="text-sm">Online (Razorpay): <span className={`rounded-full px-2 py-1 text-xs font-semibold ${razorpayEnabled() ? "bg-navy text-white" : "bg-paper"}`}>{razorpayEnabled() ? "Configured" : "Not configured"}</span></p>

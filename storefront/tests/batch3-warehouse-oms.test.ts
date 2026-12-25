@@ -315,7 +315,8 @@ test("duplicate rider event is applied once", async () => {
 test("existing orders stay untouched by the additive migration and qty 0 products stay listed", async () => {
   const { sqlite } = await ready;
   const journal = JSON.parse(fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
-  assert.equal(journal.entries.at(-1)?.tag, "0027_procurement_counts_quarantine_exceptions");
+  assert.equal(journal.entries.some((entry) => entry.tag === "0027_procurement_counts_quarantine_exceptions"), true);
+  assert.equal(journal.entries.at(-1)?.tag, "0028_delivery_fee_engine");
   const cols = new Set((sqlite.pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
   assert.equal(cols.has("hold_reason"), true);
   const orders = sqlite.prepare(`SELECT COUNT(*) as n FROM orders`).get() as { n: number };

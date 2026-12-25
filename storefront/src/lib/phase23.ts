@@ -1,5 +1,6 @@
 import { canCarry, haversineKm, isVehicle } from "./fleet";
 import { deliveryFee, type CityCharge } from "./pricing";
+import { deliveryFeeEngineOn, quoteCheckoutFee, type LoadLine } from "./delivery-fee";
 
 export const BLOCKED_MESSAGE = "This account is blocked and cannot place orders.";
 export const MAINTENANCE_DEFAULT = "We'll be back shortly. The store is paused for maintenance.";
@@ -57,7 +58,24 @@ export function deliveryCharge(input: {
   city: CityCharge;
   slabs: FeeSlab[];
   slotFeePaise?: number;
+  cityId?: number;
+  pincode?: string;
+  lines?: LoadLine[];
+  dropLat?: number | null;
+  dropLon?: number | null;
 }): number | null {
+  if (input.cityId && deliveryFeeEngineOn(input.cityId)) {
+    const quoted = quoteCheckoutFee({
+      cityId: input.cityId,
+      pincode: input.pincode || "",
+      lines: input.lines || [],
+      dropLat: input.dropLat,
+      dropLon: input.dropLon,
+      slotFeePaise: input.slotFeePaise,
+      flatBasePaise: input.city.deliveryBasePaise,
+    });
+    return quoted.ok ? quoted.deliveryPaise : null;
+  }
   const active = input.slabs.filter((slab) => slab.enabled);
   const slot = Math.max(0, Math.round(input.slotFeePaise || 0));
   if (!active.length && slot === 0) return null;

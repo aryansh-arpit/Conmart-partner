@@ -13,7 +13,8 @@ import { randomId } from "./passwords";
 import { normalizePhone } from "./phone";
 import { opsAfterOrderPlaced } from "./ops/reservations";
 import { quote } from "./pricing";
-import { loadCoupon, chargedDeliveryPaise } from "./checkout";
+import { loadCoupon } from "./checkout";
+import { feeContractFromQuote, persistOrderFee, quoteCheckoutFee } from "./delivery-fee";
 import { resolveSlotFee } from "./phase23-read";
 import { PAYMENT_METHOD_UNAVAILABLE } from "./api-messages";
 import { lookupPin } from "./read";
@@ -55,8 +56,8 @@ function paymentOf(value: string | undefined): ApiPayment | null {
 export async function createApiOrder(
   input: ApiOrderInput,
 ): Promise<
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null }
-  | { ok: false; code: string; error: string }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote> }
+  | { ok: false; code: string; error: string; messages?: { en: string; hi: string; hinglish: string } }
 > {
   const method = paymentOf(input.payment);
   if (!method) return { ok: false, code: "invalid", error: "Payment must be cod, razorpay, upi, or khata." };
@@ -156,14 +157,17 @@ export async function createApiOrder(
   if (!slot.ok) return { ok: false, code: "SLOT_INVALID", error: slot.messages.en };
   const loadedCoupon = loadCoupon(input.coupon || "", pin.cityId, input.customerId);
   if (loadedCoupon.error) return { ok: false, code: "invalid", error: loadedCoupon.error };
-  const deliveryPaise = chargedDeliveryPaise({
-    subtotalPaise,
-    weightGrams,
-    distanceKm: pin.distanceKm,
-    city: pin.charge,
+  const quoted = quoteCheckoutFee({
     cityId: pin.cityId,
+    pincode: pin.code,
+    lines: pricedLines.map((line) => ({ name: line.name, unit: line.variantName, qty: line.qty, weightGrams: line.weightGrams })),
+    dropLat: input.dropLat,
+    dropLon: input.dropLon,
     slotFeePaise: slot.fee,
+    flatBasePaise: pin.charge.deliveryBasePaise,
   });
+  if (!quoted.ok) return { ok: false, code: quoted.code, error: quoted.error, messages: quoted.messages };
+  const deliveryPaise = quoted.deliveryPaise;
   const priced = quote({
     lines: pricedLines.map((line) => ({
       unitPaise: line.unitPaise,
@@ -261,6 +265,7 @@ export async function createApiOrder(
       tx.insert(orderEvents).values({ orderId, status: "placed", note: "api", actor: name, createdAt: nowIso() }).run();
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, input.idempotencyKey || "", fingerprint);
+      persistOrderFee(orderId, quoted.fee);
       if (loadedCoupon.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, loadedCoupon.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();
@@ -327,17 +332,19 @@ export async function createApiOrder(
       saveAddress: input.saveAddress !== false,
     });
   }
-  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId };
+  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId, deliveryFee: feeContractFromQuote(quoted.fee) };
 }
 
 function replayPlacedOrder(orderId: number):
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote> }
   | { ok: false; code: string; error: string } {
   const order = getSqlite()
     .prepare("SELECT id, number, public_token as token, total_paise as totalPaise, payment_method as paymentMethod, payment_status as paymentStatus, razorpay_order_id as razorpayOrderId FROM orders WHERE id = ?")
     .get(orderId) as { id: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpayOrderId: string | null } | undefined;
   if (!order) return { ok: false, code: "invalid", error: "Could not place the order." };
   const card = loadOrderCard(order.id, { absoluteImages: true });
+  const { feeContractFromQuote, flatDeliveryQuote, orderFeeContract } = require("./delivery-fee") as typeof import("./delivery-fee");
+  const stored = orderFeeContract(order.id);
   return {
     ok: true,
     orderId: order.id,
@@ -351,6 +358,7 @@ function replayPlacedOrder(orderId: number):
     itemsSummary: card.itemsSummary,
     etaText: card.etaText,
     savedAddressId: null,
+    deliveryFee: feeContractFromQuote(stored || flatDeliveryQuote(0)),
   };
 }
 

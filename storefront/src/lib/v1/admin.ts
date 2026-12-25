@@ -48,6 +48,7 @@ import { loadSlabs, maintenanceState, staffCan } from "../phase23-read";
 import { alertsJson, listStaffAlerts, readAlertCursor, staffAlertScopeForAdmin } from "../order-alerts";
 import { hashPin, saveRiderRecord } from "../rider-auth";
 import { allSettings, setSetting } from "../settings";
+import { createTrip, finalizeTrip, listTrips, previewTrip, setDeliveryFeeEngineEnabled } from "../delivery-fee";
 import { autoGroupProducts, autoGroupSummary } from "../catalog/auto-group";
 import { uniqueSlug } from "../slug";
 
@@ -82,6 +83,13 @@ const SETTING_KEYS = new Set([
   "accept_orders",
   "maintenance_mode",
   "maintenance_message",
+  "distance_fee_engine",
+  "delivery_fee_engine_enabled",
+  "delivery_margin_bps",
+  "delivery_road_factor",
+  "delivery_rates_provisional",
+  "delivery_min_fee_paise",
+  "delivery_round_to_rupee",
 ]);
 
 function ok(data: unknown, status = 200) {
@@ -247,6 +255,9 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "banners" && parts.length === 2 && method === "PATCH") return bannerPatch(user, positiveId(parts[1]), await readJson(request));
   if (head === "settings" && parts.length === 1 && method === "GET") return settingsGet(user);
   if (head === "settings" && parts.length === 1 && method === "PATCH") return settingsPatch(user, await readJson(request));
+  if (head === "trips" && parts.length === 1 && method === "GET") return tripList(user, url);
+  if (head === "trips" && parts.length === 1 && method === "POST") return tripCreate(user, await readJson(request));
+  if (head === "trips" && parts[2] === "finalize" && method === "POST") return tripFinalize(user, positiveId(parts[1]));
   if (head === "warehouses" && parts.length === 1 && method === "GET") return warehouseList(user);
   if (head === "warehouses" && parts.length === 1 && method === "POST") return warehouseCreate(user, await readJson(request));
 
@@ -1484,6 +1495,15 @@ function settingsPatch(user: AdminPrincipal, body: Record<string, unknown>) {
   if (extra && typeof extra === "object" && !Array.isArray(extra)) {
     for (const [key, value] of Object.entries(extra as Record<string, unknown>)) {
       if (!SETTING_KEYS.has(key)) continue;
+      if ((key === "distance_fee_engine" || key === "delivery_fee_engine_enabled") && String(value) === "true") {
+        const enabled = setDeliveryFeeEngineEnabled(true);
+        if (!enabled.ok) return fail("conflict", enabled.error, 409);
+        continue;
+      }
+      if (key === "distance_fee_engine" || key === "delivery_fee_engine_enabled") {
+        setDeliveryFeeEngineEnabled(false);
+        continue;
+      }
       setSetting(key, String(value ?? "").slice(0, 500));
     }
     logChange(gate, "settings.update", "settings", "site", Object.keys(extra as object).slice(0, 12).join(","));
@@ -1605,4 +1625,36 @@ async function orderReturnReceive(user: AdminPrincipal, id: number, body: Record
   }
   logChange(gate, "return.receive", "order", String(id), received.replayed ? "replay" : "received");
   return ok({ id, returnId: received.id, replayed: received.replayed });
+}
+
+function tripList(user: AdminPrincipal, url: URL) {
+  const gate = guard(user, "orders.assign");
+  if (isResponse(gate)) return gate;
+  const cityId = num(url.searchParams.get("cityId") || url.searchParams.get("city"));
+  return ok({ trips: listTrips(cityId) });
+}
+
+function tripCreate(user: AdminPrincipal, body: Record<string, unknown>) {
+  const gate = guard(user, "orders.assign");
+  if (isResponse(gate)) return gate;
+  const cityId = num(body.cityId);
+  const orderIds = Array.isArray(body.orderIds) ? body.orderIds.map((id) => num(id)).filter((id) => id > 0) : [];
+  if (body.preview) {
+    const preview = previewTrip({ cityId, orderIds });
+    if (!preview.ok) return fail("invalid", preview.error, 400);
+    return ok({ preview });
+  }
+  const created = createTrip({ cityId, orderIds, actor: gate.name || gate.email || "admin" });
+  if (!created.ok) return fail("invalid", created.error, 400);
+  logChange(gate, "trip.create", "delivery_trip", String(created.tripId), orderIds.join(","));
+  return ok({ tripId: created.tripId, trip: listTrips(cityId).find((row) => Number(row.id) === created.tripId) }, 201);
+}
+
+async function tripFinalize(user: AdminPrincipal, tripId: number) {
+  const gate = guard(user, "orders.assign");
+  if (isResponse(gate)) return gate;
+  const result = await finalizeTrip(tripId, gate.name || gate.email || "admin");
+  if (!result.ok) return fail("invalid", result.error, 400);
+  logChange(gate, "trip.finalize", "delivery_trip", String(tripId), "");
+  return ok({ trip: result.trip });
 }

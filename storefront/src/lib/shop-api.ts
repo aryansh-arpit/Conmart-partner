@@ -263,8 +263,8 @@ export async function placeCartOrder(input: {
   slotDate?: string;
 }) {
   if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
-  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId, slotId: input.slotId, slotDate: input.slotDate });
-  if (!prepared.ok) return { ok: false as const, code: "invalid", error: prepared.error };
+  const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId, slotId: input.slotId, slotDate: input.slotDate, dropLat: input.dropLat, dropLon: input.dropLon });
+  if (!prepared.ok) return { ok: false as const, code: prepared.code || "invalid", error: prepared.error, messages: prepared.messages };
   const placed = await createApiOrder({
     customerId: input.customerId,
     name: input.name,

@@ -6,6 +6,8 @@ import { getSqlite } from "@/lib/db";
 import { formatInr } from "@/lib/money";
 import { parseEtaConfig } from "@/lib/travel-eta";
 import { VEHICLES, VEHICLE_LABELS } from "@/lib/fleet";
+import { cityFeeSettings, deliveryFeeEngineOn, engineEnableBlockReason, FARE_VEHICLE_LABELS } from "@/lib/delivery-fee";
+import { saveCityDeliveryFee } from "@/lib/actions/delivery-fee-admin";
 
 export default async function CityPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
   await requireStaff("cities.manage");
@@ -19,6 +21,9 @@ export default async function CityPage({ params, searchParams }: { params: Promi
   const field = "h-11 rounded-lg border border-line px-2";
   const rupee = (value: number | string | null) => (Number(value || 0) / 100).toString();
   const eta = parseEtaConfig(String(city.eta_config || ""));
+  const fee = cityFeeSettings(Number(city.id));
+  const engineOn = deliveryFeeEngineOn(Number(city.id));
+  const engineBlock = engineEnableBlockReason(Number(city.id));
   return (
     <div className="space-y-6">
     <form action={saveCity} className="max-w-xl space-y-3">
@@ -106,6 +111,42 @@ export default async function CityPage({ params, searchParams }: { params: Promi
         <p className="text-xs text-steel">Columns: code, distance_km, eta_minutes, enabled. Existing codes in this city are updated.</p>
       </form>
     </section>
+    <form action={saveCityDeliveryFee} className="max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
+      <h2 className="text-xl font-extrabold">Distance delivery fee</h2>
+      <p className="text-sm text-steel">The engine stays off until godown coordinates are set. Live checkout keeps the flat city fee while the engine is off.</p>
+      {fee.provisional ? <p className="text-sm">Estimated rate. These vehicle fares are provisional. No loading or waiting charges.</p> : null}
+      {engineBlock ? <p className="text-sm text-bad">{engineBlock}</p> : null}
+      <input type="hidden" name="cityId" value={String(city.id)} />
+      <input type="hidden" name="engine_present" value="1" />
+      <label className="block text-sm font-semibold">Godown latitude
+        <input name="godown_lat" defaultValue={fee.godownLat ?? ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Godown longitude
+        <input name="godown_lon" defaultValue={fee.godownLon ?? ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Margin (basis points)
+        <input name="delivery_margin_bps" defaultValue={String(fee.marginBps)} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Road factor
+        <input name="delivery_road_factor" defaultValue={String(fee.roadFactor)} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Minimum fee ₹
+        <input name="delivery_min_fee" defaultValue={String(fee.minFeePaise / 100)} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="delivery_round_to_rupee" defaultChecked={fee.roundToRupee} /> Round fee to the rupee</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="delivery_rates_provisional" defaultChecked={fee.provisional} /> Rates are provisional</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="delivery_fee_engine_enabled" defaultChecked={engineOn} disabled={Boolean(engineBlock)} /> Turn on distance fee engine</label>
+      {fee.rates.map((rate) => (
+        <fieldset key={rate.vehicleClass} className="grid gap-2 rounded-xl border border-line p-3 md:grid-cols-4">
+          <legend className="px-1 text-sm font-semibold">{FARE_VEHICLE_LABELS[rate.vehicleClass]}</legend>
+          <label className="text-sm">Base ₹<input name={`base_${rate.vehicleClass}`} defaultValue={String(rate.basePaise / 100)} className="mt-1 h-11 w-full rounded-lg border border-line px-2" /></label>
+          <label className="text-sm">Included km<input name={`included_${rate.vehicleClass}`} defaultValue={String(rate.includedKm)} className="mt-1 h-11 w-full rounded-lg border border-line px-2" /></label>
+          <label className="text-sm">₹ / km<input name={`perkm_${rate.vehicleClass}`} defaultValue={String(rate.perKmPaise / 100)} className="mt-1 h-11 w-full rounded-lg border border-line px-2" /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={`enabled_${rate.vehicleClass}`} defaultChecked={rate.enabled} /> On</label>
+        </fieldset>
+      ))}
+      <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save delivery fee settings</button>
+    </form>
     <section className="space-y-2">
       <h2 className="text-xl font-extrabold">Delivery fee slabs</h2>
       <p className="text-sm text-steel">Used at checkout when at least one slab matches. Otherwise the city base, per km, and per kg defaults stay in charge. Order value is in paise, weight in grams, distance in km.</p>

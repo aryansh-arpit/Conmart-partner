@@ -18,6 +18,7 @@ import {
 import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
 import { canPlaceOrder, isTestPhone } from "../sandbox";
 import { assertStock, prepareCheckout } from "../checkout";
+import { persistOrderFee } from "../delivery-fee";
 import { saveOrderPlan } from "../fleet";
 import { customPrice, type CustomMeasure } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
@@ -235,12 +236,16 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   }
   const slotId = Number(formData.get("slot") || 0) || null;
   const idempotencyKey = String(formData.get("idempotencyKey") || "");
+  const dropLatPreview = Number(formData.get("dropLat") || "");
+  const dropLonPreview = Number(formData.get("dropLon") || "");
   const prepared = prepareCheckout({
     cartId: checkoutCartId,
     pinRaw: parsed.data.pincode,
     couponCode: parsed.data.coupon || "",
     customerId: customerEarly?.id,
     slotId,
+    dropLat: Number.isFinite(dropLatPreview) ? dropLatPreview : null,
+    dropLon: Number.isFinite(dropLonPreview) ? dropLonPreview : null,
   });
   if (!prepared.ok) return { error: sanitizeCustomerError(prepared.error, lang), fieldErrors: /pincode|deliver|pin/i.test(prepared.error) ? { pincode: checkoutText(lang, "pincode_block") } : undefined };
   await setPin(prepared.pin.code);
@@ -372,6 +377,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
       // Warehouse ops: reserve stock when this store is served by an ops warehouse. No-op otherwise.
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, idempotencyKey, fingerprint);
+      persistOrderFee(orderId, prepared.deliveryFee);
       if (prepared.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, prepared.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();

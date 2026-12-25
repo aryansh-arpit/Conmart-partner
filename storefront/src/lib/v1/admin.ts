@@ -48,6 +48,11 @@ import { loadSlabs, maintenanceState, staffCan } from "../phase23-read";
 import { alertsJson, listStaffAlerts, readAlertCursor, staffAlertScopeForAdmin } from "../order-alerts";
 import { hashPin, saveRiderRecord } from "../rider-auth";
 import { allSettings, setSetting } from "../settings";
+import { acknowledgeSlaAlert, listSlaAlerts, resolveSlaAlert, slaAlertsForOrder, slaOpenCount } from "../sla/engine";
+import { emailStatusLabel } from "../sla/mailer";
+import { unlockPodOtp } from "../pod-security";
+import { assignException, exceptionMessages, listExceptions } from "../ops/exceptions";
+import { qcReturn, receiveReturn } from "../ops/returns";
 import { createTrip, finalizeTrip, listTrips, previewTrip, setDeliveryFeeEngineEnabled } from "../delivery-fee";
 import { autoGroupProducts, autoGroupSummary } from "../catalog/auto-group";
 import { uniqueSlug } from "../slug";
@@ -411,7 +416,7 @@ function dashboard(user: AdminPrincipal, url: URL) {
     },
     recentOrders: recent,
     period: { from: data.from, to: data.to },
-    slaOpenCount: (require("../sla/engine") as typeof import("../sla/engine")).slaOpenCount(),
+    slaOpenCount: slaOpenCount(),
   });
 }
 
@@ -493,7 +498,6 @@ function orderList(user: AdminPrincipal, url: URL) {
        ${from} WHERE ${where} ORDER BY o.id DESC LIMIT @limit OFFSET @offset`,
     )
     .all(params);
-  const { slaAlertsForOrder } = require("../sla/engine") as typeof import("../sla/engine");
   return ok({
     orders: (orders as { id: number }[]).map((order) => ({ ...order, slaAlerts: slaAlertsForOrder(order.id) })),
     total,
@@ -535,7 +539,6 @@ function orderDetail(user: AdminPrincipal, id: number) {
        FROM order_items WHERE order_id = ? ORDER BY id`,
     )
     .all(id);
-  const { slaAlertsForOrder } = require("../sla/engine") as typeof import("../sla/engine");
   return ok({
     order: {
       ...order,
@@ -672,7 +675,6 @@ function orderPodOtpUnlock(user: AdminPrincipal, id: number) {
   const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
   if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
-  const { unlockPodOtp } = require("../pod-security") as typeof import("../pod-security");
   const saved = unlockPodOtp(id, { id: gate.id, name: gate.name, email: gate.email });
   if (!saved.ok) return fail("invalid", saved.error, 400);
   logChange(gate, "order.pod_otp_unlock", "order", String(id), `unlocked by ${gate.name || gate.email}`);
@@ -1631,14 +1633,12 @@ function warehouseCreate(user: AdminPrincipal, body: Record<string, unknown>) {
 function exceptionList(user: AdminPrincipal) {
   const gate = guard(user, "orders.read");
   if (isResponse(gate)) return gate;
-  const { listExceptions } = require("../ops/exceptions") as typeof import("../ops/exceptions");
   return ok({ exceptions: listExceptions() });
 }
 
 function exceptionAssign(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
   const gate = guard(user, "orders.update");
   if (isResponse(gate)) return gate;
-  const { assignException, exceptionMessages } = require("../ops/exceptions") as typeof import("../ops/exceptions");
   const ownerStaffId = positiveId(String(body.ownerStaffId || body.ownerId || body.staffId || ""));
   const saved = assignException(id, ownerStaffId, body.dueAt ? String(body.dueAt) : undefined);
   if (!saved.ok) {
@@ -1652,8 +1652,6 @@ function exceptionAssign(user: AdminPrincipal, id: number, body: Record<string, 
 function slaAlertList(user: AdminPrincipal) {
   const gate = guard(user, "orders.read");
   if (isResponse(gate)) return gate;
-  const { listSlaAlerts, slaOpenCount } = require("../sla/engine") as typeof import("../sla/engine");
-  const { emailStatusLabel } = require("../sla/mailer") as typeof import("../sla/mailer");
   const alerts = listSlaAlerts({ storeId: gate.storeId });
   return ok({ alerts, openCount: slaOpenCount(), email: emailStatusLabel() });
 }
@@ -1662,7 +1660,6 @@ async function slaAlertAck(user: AdminPrincipal, id: number, body: Record<string
   const gate = guard(user, "orders.update");
   if (isResponse(gate)) return gate;
   if (!id) return fail("invalid", "Alert id is required.", 400);
-  const { acknowledgeSlaAlert } = require("../sla/engine") as typeof import("../sla/engine");
   const minutes = body.minutes == null ? undefined : Number(body.minutes);
   const saved = acknowledgeSlaAlert(id, gate.id, Number.isFinite(minutes) ? minutes : undefined);
   if (!saved.ok) return fail(saved.code, saved.error, saved.code === "not_found" ? 404 : 409);
@@ -1674,7 +1671,6 @@ function slaAlertResolve(user: AdminPrincipal, id: number) {
   const gate = guard(user, "orders.update");
   if (isResponse(gate)) return gate;
   if (!id) return fail("invalid", "Alert id is required.", 400);
-  const { resolveSlaAlert } = require("../sla/engine") as typeof import("../sla/engine");
   const saved = resolveSlaAlert(id, gate.id);
   if (!saved.ok) return fail(saved.code, saved.error, saved.code === "not_found" ? 404 : 409);
   logChange(gate, "sla.resolve", "sla_alert", String(id), "manual resolve");
@@ -1684,7 +1680,6 @@ function slaAlertResolve(user: AdminPrincipal, id: number) {
 async function orderReturnReceive(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
   const gate = guard(user, "orders.update");
   if (isResponse(gate)) return gate;
-  const { receiveReturn, qcReturn } = require("../ops/returns") as typeof import("../ops/returns");
   const received = receiveReturn(id, gate.id, String(body.note || ""));
   if (!received.ok) {
     return NextResponse.json({ ok: false, error: { code: received.code, message: received.error, messages: received.messages } }, { status: 409 });

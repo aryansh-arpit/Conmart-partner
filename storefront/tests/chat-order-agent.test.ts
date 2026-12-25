@@ -60,7 +60,14 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
   const cancelList = answerChatQuestion("pl cancel my order", { lang: "en", customerId });
   assert.match(cancelList.reply, /Which order should I cancel/);
   assert.match(cancelList.reply, /CM20010/);
-  assert.equal(cancelList.blocks?.some((block) => block.type === "order_choices"), true);
+  assert.equal(/CM20009/.test(cancelList.reply), false);
+  const cancelChoices = cancelList.blocks?.find((block) => block.type === "order_choices");
+  assert.equal(cancelChoices?.type, "order_choices");
+  if (cancelChoices?.type === "order_choices") {
+    assert.equal(cancelChoices.orders.some((order) => order.number === "CM20009"), false);
+    assert.equal(cancelChoices.orders[0]?.eligible, true);
+    assert.ok(cancelChoices.orders.findIndex((order) => order.eligible) < cancelChoices.orders.findIndex((order) => !order.eligible));
+  }
   const stillPlaced = sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20010'").get() as { status: string };
   assert.equal(stillPlaced.status, "placed");
 
@@ -70,8 +77,11 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     history: [{ role: "user", text: "pl cancel my order" }, { role: "assistant", text: cancelList.reply }],
     state: cancelList.state,
   });
-  assert.match(named.reply, /CM20010 cancel kar doon\? Yes\/No/);
+  assert.match(named.reply, /Should I cancel CM20010\?/);
+  assert.equal(/cancel kar doon/.test(named.displayText || named.reply), false);
+  assert.equal(named.displayText?.includes("UltraTech Cement"), false);
   assert.equal(named.blocks?.some((block) => block.type === "confirm_cancel"), true);
+  assert.equal(named.blocks?.some((block) => block.type === "order_card"), true);
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20010'").get() as { status: string }).status, "placed");
 
   const confirmed = answerChatQuestion("yes", {
@@ -123,10 +133,14 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     state: live.state,
   });
   assert.equal(/Ask Conmart AI · Lucknow/.test(follow.reply), false);
-  assert.match(follow.reply, /live order|details of one order/i);
+  assert.equal(/You have 5 live orders/.test(follow.reply), false);
+  assert.match(follow.reply, /What should I do next/);
+  assert.equal(follow.actions.some((action) => /Details of an order/.test(action.label)), true);
+  assert.equal(follow.actions.some((action) => /Cancel an order/.test(action.label)), true);
 
   const track = answerChatQuestion("track my order", { lang: "en", customerId });
   assert.match(track.reply, /Which order should I check/);
+  assert.equal(track.blocks?.some((block) => block.type === "order_choices"), true);
   const late = answerChatQuestion("CM20013", {
     lang: "en",
     customerId,
@@ -134,7 +148,21 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     state: track.state,
   });
   assert.match(late.reply, /Sorry/);
-  assert.match(late.reply, /running late|Out for delivery/i);
+  assert.match(late.reply, /taking longer than expected/);
+  assert.equal(/delivery aim/.test(late.reply), false);
+  const handoverAfterTrack = answerChatQuestion("cancel CM20013", {
+    lang: "en",
+    customerId,
+    history: [
+      { role: "user", text: "track my order" },
+      { role: "assistant", text: track.reply },
+      { role: "user", text: "CM20013" },
+      { role: "assistant", text: late.reply },
+    ],
+    state: late.state,
+  });
+  assert.equal(/Sorry/.test(handoverAfterTrack.displayText || ""), false);
+  assert.match(handoverAfterTrack.reply, /no longer be cancelled/);
   const etaFollow = answerChatQuestion("kab tak aayega?", {
     lang: "en",
     customerId,
@@ -169,8 +197,45 @@ test("single eligible order is offered directly and still needs confirmation", a
   insertOrder(sqlite, { number: "CM20100", customerId, cityId: city.id, status: "placed", minutesAgo: 15, items: ["Cement"] });
   insertOrder(sqlite, { number: "CM20101", customerId, cityId: city.id, status: "out_for_delivery", deliveryStatus: "OUT_FOR_DELIVERY", minutesAgo: 20, items: ["Paint"], handedOver: true });
   const offer = answerChatQuestion("mera order cancel kar do", { lang: "en", customerId });
-  assert.match(offer.reply, /CM20100 cancel kar doon\? Haan\/Nahi/);
+  assert.match(offer.displayText || offer.reply, /Kaunsa order cancel karun/);
+  const named = answerChatQuestion("CM20100", { lang: "hinglish", customerId, state: offer.state, history: [{ role: "user", text: "mera order cancel kar do" }, { role: "assistant", text: offer.reply }] });
+  assert.match(named.displayText || named.reply, /CM20100 cancel kar doon\?/);
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20100'").get() as { status: string }).status, "placed");
-  const done = answerChatQuestion("haan", { lang: "hinglish", customerId, state: offer.state, history: [{ role: "user", text: "pl cancel my order" }, { role: "assistant", text: offer.reply }] });
+  const done = answerChatQuestion("haan", { lang: "hinglish", customerId, state: named.state, history: [{ role: "user", text: "mera order cancel kar do" }, { role: "assistant", text: offer.reply }, { role: "user", text: "CM20100" }, { role: "assistant", text: named.reply }] });
   assert.match(done.reply, /CM20100 cancel ho gaya/);
+});
+
+test("order card uses the product 160/320 image rendition when the item has a photo", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  bootstrap();
+  const { getSqlite } = await import("../src/lib/db");
+  const { answerChatQuestion } = await import("../src/lib/chat-search");
+  const sqlite = getSqlite();
+  const city = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const customerId = Number(sqlite.prepare("INSERT INTO customers (phone, name, created_at) VALUES ('919811100091', 'Photo Buyer', datetime('now'))").run().lastInsertRowid);
+  const product = sqlite
+    .prepare(
+      `SELECT v.id as variantId, p.name as name FROM variants v JOIN products p ON p.id = v.product_id
+       JOIN product_images pi ON pi.product_id = p.id WHERE TRIM(COALESCE(pi.url, '')) != '' ORDER BY p.id LIMIT 1`,
+    )
+    .get() as { variantId: number; name: string };
+  const created = new Date().toISOString();
+  const orderId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO orders (number, public_token, customer_id, guest_name, guest_phone, city_id, address_line, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
+         VALUES ('CM20200', 'tok-photo', ?, 'Photo Buyer', '919811100091', ?, 'Site', '226001', 'placed', 'cod', 'pending', 10000, 14900, ?, ?)`,
+      )
+      .run(customerId, city.id, created, created).lastInsertRowid,
+  );
+  sqlite.prepare("INSERT INTO order_items (order_id, variant_id, name, qty, unit_paise) VALUES (?, ?, ?, 1, 10000)").run(orderId, product.variantId, product.name);
+  const picked = answerChatQuestion("CM20200", { lang: "en", customerId, state: { intent: "track" } });
+  const card = picked.blocks?.find((block) => block.type === "order_card");
+  assert.equal(card?.type, "order_card");
+  if (card?.type === "order_card") {
+    assert.ok(card.order.imageUrl);
+    assert.match(card.order.imageUrl || "", /w=160|cdn-upload|https:\/\//);
+    assert.ok(card.order.imageUrl320);
+    assert.match(card.order.etaText, /Arriving in |Expected /);
+  }
 });

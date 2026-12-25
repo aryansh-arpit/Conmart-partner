@@ -76,6 +76,7 @@ export type ChatSearchResult = {
   projectMinNumbered?: number;
   blocks?: ChatBlock[];
   state?: ChatOrderState;
+  displayText?: string;
 };
 
 export type ChatAnswerOptions = {
@@ -309,6 +310,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
       actions: order.actions,
       blocks: order.blocks,
       state: order.state,
+      displayText: order.displayText,
     };
   }
   if (!shadeQuestionWins(trimmed, history)) {
@@ -429,6 +431,7 @@ export function readChatState(value: unknown): ChatOrderState | null {
     selectedOrderId: Number.isFinite(selectedOrderId) && selectedOrderId > 0 ? selectedOrderId : null,
     pendingCancelOrderId: Number.isFinite(pendingCancelOrderId) && pendingCancelOrderId > 0 ? pendingCancelOrderId : null,
     lang: row.lang === "en" || row.lang === "hi" || row.lang === "hinglish" ? row.lang : null,
+    apologizedOrderIds: Array.isArray(row.apologizedOrderIds) ? row.apologizedOrderIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0) : [],
   };
 }
 

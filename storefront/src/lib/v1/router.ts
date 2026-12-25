@@ -478,6 +478,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         actions: result.actions || [],
         blocks: result.blocks || [],
         state: result.state || null,
+        displayText: result.displayText || result.reply,
         cleanedQuery: result.cleanedQuery,
         expandedTerms: result.expandedTerms,
         city: { id: city.id, slug: city.slug, name: city.name },

@@ -363,6 +363,7 @@ type HelpOrderChoice = {
   number: string;
   itemsSummary: string;
   imageUrl?: string | null;
+  imageUrl320?: string | null;
   placedAtLabel: string;
   amountLabel: string;
   statusLabel: string;
@@ -373,8 +374,10 @@ type HelpOrderCard = HelpOrderChoice & {
   firstItemName?: string;
   etaText?: string;
   riderStatus?: string;
+  riderName?: string;
   trackPath?: string;
   isLate?: boolean;
+  imageUrl320?: string | null;
 };
 type HelpBlock =
   | { type: "text"; text: string }
@@ -443,7 +446,7 @@ function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pen
                   className="flex w-full items-center gap-2 rounded-xl border border-line bg-white p-2 text-left disabled:opacity-60"
                   data-chat-order-choice={order.number}
                 >
-                  {order.imageUrl ? <img src={order.imageUrl} alt="" className="h-10 w-10 rounded-lg object-contain" /> : <span className="grid h-10 w-10 place-items-center rounded-lg bg-paper text-xs text-navy/40">C</span>}
+                  {order.imageUrl ? <img src={order.imageUrl} srcSet={order.imageUrl320 ? `${order.imageUrl} 160w, ${order.imageUrl320} 320w` : undefined} alt="" className="h-10 w-10 rounded-lg object-contain" /> : <span className="grid h-10 w-10 place-items-center rounded-lg bg-paper text-xs text-navy/40">C</span>}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold text-navy">{order.itemsSummary}</span>
                     <span className="block text-[11px] text-steel">{order.number} · {order.placedAtLabel} · {order.amountLabel}</span>
@@ -458,12 +461,13 @@ function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pen
           const order = block.order;
           return (
             <div key={`card-${order.id}`} className="flex gap-2 rounded-xl border border-line bg-white p-2" data-chat-order-card={order.number}>
-              {order.imageUrl ? <img src={order.imageUrl} alt="" className="h-12 w-12 rounded-lg object-contain" /> : <span className="grid h-12 w-12 place-items-center rounded-lg bg-paper text-xs text-navy/40">C</span>}
+              {order.imageUrl ? <img src={order.imageUrl} srcSet={order.imageUrl320 ? `${order.imageUrl} 160w, ${order.imageUrl320} 320w` : undefined} alt="" className="h-12 w-12 rounded-lg object-contain" data-chat-order-photo="1" /> : <span className="grid h-12 w-12 place-items-center rounded-lg bg-paper text-xs text-navy/40">C</span>}
               <span className="min-w-0 flex-1 text-xs">
                 <span className="block font-semibold text-navy">{order.itemsSummary}</span>
                 <span className="block text-steel">{order.number} · {order.placedAtLabel} · {order.amountLabel}</span>
                 <span className="block text-steel">{order.statusLabel}{order.etaText ? ` · ${order.etaText}` : ""}</span>
                 {order.riderStatus ? <span className="block text-steel">{order.riderStatus}</span> : null}
+                {order.riderName && !order.riderStatus?.includes(order.riderName) ? <span className="block text-steel">{order.riderName}</span> : null}
               </span>
             </div>
           );
@@ -558,8 +562,8 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
           action: action ? { type: action.type, orderId: action.orderId, query: action.query } : undefined,
         }),
       });
-      const payload = (await response.json()) as { reply?: string; products?: HelpProduct[]; actions?: HelpAction[]; blocks?: HelpBlock[]; state?: HelpState | null };
-      const answer = cleanHelpReply(payload.reply || "Ask about a product, delivery, pincode, order, or payment.");
+      const payload = (await response.json()) as { reply?: string; displayText?: string; products?: HelpProduct[]; actions?: HelpAction[]; blocks?: HelpBlock[]; state?: HelpState | null };
+      const answer = cleanHelpReply(payload.displayText || payload.reply || "Ask about a product, delivery, pincode, order, or payment.");
       setChatState(payload.state || null);
       setMessages((rows) => [
         ...rows,
@@ -574,6 +578,13 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
     }
   }
   const chips = ["Modular kitchen", "Delivery time", "Check my pincode", "Track my order", "Returns & refunds", "Payment options", "Cancel an order", "Bulk / contractor order"];
+  const lastBot = [...messages].reverse().find((message) => message.from === "bot");
+  const flowActive = Boolean(
+    chatState?.intent ||
+      chatState?.pendingCancelOrderId ||
+      lastBot?.blocks?.some((block) => block.type === "order_choices" || block.type === "confirm_cancel" || block.type === "order_card") ||
+      lastBot?.actions?.some((action) => action.type === "prompt" || action.type === "select_order" || action.type === "confirm_cancel"),
+  );
   return (
     <section className={`no-print fixed right-3 z-50 flex h-[min(640px,78vh)] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-[18px] border border-line bg-paper shadow-xl md:bottom-20 ${voiceEnabled ? "bottom-36" : "bottom-24"}`} data-ask-conmart-ai="1">
       <header className="flex items-center gap-2 bg-gradient-to-r from-navy to-navy-2 px-3 py-3 text-white">
@@ -593,7 +604,7 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
               </div>
             ) : null}
             {message.blocks?.length ? <ChatOrderBlocks blocks={message.blocks} pending={pending} onPick={(next) => { if (!pending) void reply(next.query || next.label || "", next); }} /> : null}
-            {message.actions?.length && !message.blocks?.some((block) => block.type !== "text") ? (
+            {message.actions?.length && (!message.blocks?.some((block) => block.type !== "text") || message.actions.some((action) => action.type === "prompt")) ? (
               <div className="mt-2 flex flex-wrap gap-1.5" data-chat-actions="1">
                 {message.actions.map((action) => (
                   <ChatActionChip
@@ -607,11 +618,13 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
             ) : null}
           </div>
         ))}
+        {flowActive ? null : (
         <div className="flex flex-wrap gap-1">
           {chips.map((chip) => (
             <button key={chip} type="button" onClick={() => { if (chip.includes("pincode")) onPincode(); else reply(chip); }} className="rounded-full border border-navy px-2 py-1 text-xs font-semibold text-navy">{chip}</button>
           ))}
         </div>
+        )}
       </div>
       <form className="flex gap-2 border-t border-line p-2" onSubmit={(event) => { event.preventDefault(); if (!text.trim() || pending) return; void reply(text.trim()); setText(""); }}>
         <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Ask about modular kitchen, paint..." className="h-11 flex-1 rounded-full border border-line bg-white px-3" />

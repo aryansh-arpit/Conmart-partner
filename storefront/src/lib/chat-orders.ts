@@ -2,7 +2,8 @@ import { customerCanCancel, customerCancelOrder } from "./customer-cancel";
 import { getSqlite } from "./db";
 import { formatInr, formatWhen, istDay } from "./money";
 import { loadOrderCard, shortProductName } from "./order-display";
-import { computeEtaState, customerFacingEta, isActiveCustomerOrder, statusChipLabel } from "./order-tracking";
+import { computeEtaState, customerFacingEta, isActiveCustomerOrder, isDeliveredCustomerOrder, pincodeEtaMinutes, statusChipLabel } from "./order-tracking";
+import { imageContract } from "./image-renditions";
 import { paidAmountPaise } from "./refunds";
 import { getSetting } from "./settings";
 import type { ChatTurn } from "./chat-paint";
@@ -24,6 +25,7 @@ export type ChatOrderState = {
   selectedOrderId?: number | null;
   pendingCancelOrderId?: number | null;
   lang?: ChatLang | null;
+  apologizedOrderIds?: number[];
 };
 
 export type ChatClientAction = {
@@ -39,6 +41,7 @@ export type ChatOrderChoice = {
   firstItemName: string;
   moreCount: number;
   imageUrl: string | null;
+  imageUrl320: string | null;
   placedAt: string;
   placedAtLabel: string;
   totalPaise: number;
@@ -56,6 +59,7 @@ export type ChatOrderCard = {
   firstItemName: string;
   moreCount: number;
   imageUrl: string | null;
+  imageUrl320: string | null;
   placedAt: string;
   placedAtLabel: string;
   totalPaise: number;
@@ -83,6 +87,7 @@ export type ChatBlock =
 
 export type ChatOrderResult = {
   reply: string;
+  displayText: string;
   blocks: ChatBlock[];
   actions: ChatAction[];
   state: ChatOrderState;
@@ -114,6 +119,32 @@ function copy(lang: ChatLang, en: string, hi: string, hinglish: string): string 
   if (lang === "hi") return hi;
   if (lang === "hinglish") return hinglish;
   return en;
+}
+
+function orderImages(raw: string | null | undefined): { imageUrl: string | null; imageUrl320: string | null } {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return { imageUrl: null, imageUrl320: null };
+  const contract = imageContract(trimmed);
+  return {
+    imageUrl: contract.imageRenditions["160"] || contract.imageUrl,
+    imageUrl320: contract.imageRenditions["320"] || contract.imageUrl,
+  };
+}
+
+function isClosedOrder(order: OrderRow): boolean {
+  const status = order.status.trim().toLowerCase();
+  const delivery = order.deliveryStatus.trim().toUpperCase();
+  return status === "cancelled" || status === "delivered" || delivery === "CANCELLED" || delivery === "DELIVERED" || delivery === "FAILED";
+}
+
+function apologizedIds(state: ChatOrderState): number[] {
+  return Array.isArray(state.apologizedOrderIds) ? state.apologizedOrderIds.filter((id) => Number.isFinite(id) && id > 0) : [];
+}
+
+function withApology(state: ChatOrderState, orderId: number): ChatOrderState {
+  const ids = new Set(apologizedIds(state));
+  ids.add(orderId);
+  return { ...state, apologizedOrderIds: [...ids] };
 }
 
 function loadCustomerOrders(customerId: number): OrderRow[] {
@@ -160,6 +191,7 @@ function riderStatusText(lang: ChatLang, order: OrderRow): { riderStatus: string
 function choiceFrom(order: OrderRow, lang: ChatLang, forCancel: boolean): ChatOrderChoice {
   const card = loadOrderCard(order.id, { absoluteImages: true });
   const first = card.items[0];
+  const photos = orderImages(first?.imageUrl);
   const eligible = customerCanCancel(order.id);
   let ineligibleReason = "";
   if (forCancel && !eligible) {
@@ -184,7 +216,8 @@ function choiceFrom(order: OrderRow, lang: ChatLang, forCancel: boolean): ChatOr
     itemsSummary: card.itemsSummary,
     firstItemName: first ? shortProductName(first.name) : "",
     moreCount: Math.max(0, card.items.length - 1),
-    imageUrl: first?.imageUrl || null,
+    imageUrl: photos.imageUrl,
+    imageUrl320: photos.imageUrl320,
     placedAt: order.createdAt,
     placedAtLabel: formatWhen(order.createdAt),
     totalPaise: order.totalPaise,
@@ -199,15 +232,23 @@ function choiceFrom(order: OrderRow, lang: ChatLang, forCancel: boolean): ChatOr
 function orderCard(order: OrderRow, lang: ChatLang): ChatOrderCard {
   const card = loadOrderCard(order.id, { absoluteImages: true });
   const first = card.items[0];
+  const photos = orderImages(first?.imageUrl);
   const eta = customerFacingEta(order, lang);
   const rider = riderStatusText(lang, order);
+  const expectedMinutes = pincodeEtaMinutes(order.pincode, order.cityId);
+  const expectedText =
+    eta.etaText ||
+    (expectedMinutes && isActiveCustomerOrder(order.status, order.deliveryStatus) && !eta.isLate
+      ? copy(lang, `Expected ${expectedMinutes} min`, `${expectedMinutes} मिनट अपेक्षित`, `Expected ${expectedMinutes} min`)
+      : "");
   return {
     id: order.id,
     number: order.number,
     itemsSummary: card.itemsSummary,
     firstItemName: first ? shortProductName(first.name) : "",
     moreCount: Math.max(0, card.items.length - 1),
-    imageUrl: first?.imageUrl || null,
+    imageUrl: photos.imageUrl,
+    imageUrl320: photos.imageUrl320,
     placedAt: order.createdAt,
     placedAtLabel: formatWhen(order.createdAt),
     totalPaise: order.totalPaise,
@@ -215,7 +256,7 @@ function orderCard(order: OrderRow, lang: ChatLang): ChatOrderCard {
     status: order.status,
     deliveryStatus: order.deliveryStatus,
     statusLabel: statusChipLabel(lang, order.status, order.deliveryStatus),
-    etaText: eta.etaText,
+    etaText: expectedText,
     etaState: eta.etaState,
     isLate: eta.isLate,
     pastAim: computeEtaState(order).etaState === "overdue",
@@ -326,6 +367,7 @@ function inferState(history: ChatTurn[], incoming?: ChatOrderState | null): Chat
   if (!state.pendingCancelOrderId && historyLooksLikeCancelConfirm(history) && state.selectedOrderId) {
     state.pendingCancelOrderId = state.selectedOrderId;
   }
+  if (!state.apologizedOrderIds) state.apologizedOrderIds = [];
   return state;
 }
 
@@ -336,7 +378,7 @@ function loginAsk(lang: ChatLang): ChatOrderResult {
     "अपने ऑर्डर देखने या रद्द करने के लिए OTP से लॉगिन करें।",
     "Apne orders dekhne ya cancel karne ke liye OTP se login karo.",
   );
-  return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: null } };
+  return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: null } };
 }
 
 function helpAction(orderId: number, lang: ChatLang): ChatAction {
@@ -357,27 +399,53 @@ function selectAction(order: ChatOrderChoice): ChatAction {
   };
 }
 
+function nextStepText(lang: ChatLang, card: ChatOrderCard): string {
+  if (card.isLate) {
+    return card.riderName
+      ? copy(
+          lang,
+          `${card.riderName} is already out for delivery and should arrive soon.`,
+          `${card.riderName} डिलीवरी के लिए निकल चुके हैं और जल्द पहुँचेंगे।`,
+          `${card.riderName} delivery ke liye nikal chuke hain aur jaldi pahunchenge.`,
+        )
+      : copy(lang, "The rider is already out for delivery and should arrive soon.", "राइडर डिलीवरी के लिए निकल चुका है और जल्द पहुँचेगा।", "Rider delivery ke liye nikal chuka hai aur jaldi pahunchega.");
+  }
+  if (card.riderName) {
+    return copy(lang, `Rider ${card.riderName} is assigned.`, `राइडर ${card.riderName} असाइन हैं।`, `Rider ${card.riderName} assigned hain.`);
+  }
+  if (card.statusLabel && /pack/i.test(card.statusLabel + card.status)) {
+    return copy(lang, "The order is packed. A rider will be assigned next.", "ऑर्डर पैक हो चुका है। आगे राइडर असाइन होगा।", "Order pack ho chuka hai. Aage rider assign hoga.");
+  }
+  return copy(
+    lang,
+    "A rider will be assigned after the warehouse hands the order over.",
+    "वेयरहाउस ऑर्डर सौंपने के बाद राइडर असाइन होगा।",
+    "Warehouse order handover karne ke baad rider assign hoga.",
+  );
+}
+
 function lateApology(lang: ChatLang, card: ChatOrderCard): string {
   if (card.isLate) {
     return copy(
       lang,
-      `Sorry, ${card.number} is running late. The rider is already out for delivery and should arrive soon. You can open Need help if you want us to check.`,
-      `माफ़ कीजिए, ${card.number} में देरी हो रही है। राइडर डिलीवरी के लिए निकल चुका है और जल्द पहुँचना चाहिए। जाँच के लिए Need help खोल सकते हैं।`,
-      `Maaf kijiye, ${card.number} late chal raha hai. Rider delivery ke liye nikal chuka hai aur jaldi pahunchna chahiye. Check ke liye Need help khol sakte ho.`,
+      `Sorry, ${card.number} is taking longer than expected. ${nextStepText(lang, card)} You can open Need help if you want us to check.`,
+      `माफ़ कीजिए, ${card.number} में अपेक्षा से अधिक समय लग रहा है। ${nextStepText(lang, card)} जाँच के लिए Need help खोल सकते हैं।`,
+      `Maaf kijiye, ${card.number} expected time se zyada time lag raha hai. ${nextStepText(lang, card)} Check ke liye Need help khol sakte ho.`,
     );
   }
   if (card.pastAim && isActiveCustomerOrder(card.status, card.deliveryStatus)) {
-    const next = card.riderName
-      ? card.riderStatus
-      : copy(lang, "A rider will be assigned as soon as the warehouse hands the order over.", "वेयरहाउस हैंडओवर के बाद राइडर असाइन होगा।", "Warehouse handover ke baad rider assign hoga.");
     return copy(
       lang,
-      `Sorry, ${card.number} is taking longer than the delivery aim. Current status is ${card.statusLabel}. ${next} You can open Need help if you want us to check.`,
-      `माफ़ कीजिए, ${card.number} डिलीवरी लक्ष्य से अधिक समय ले रहा है। अभी स्टेटस ${card.statusLabel} है। ${next} जाँच के लिए Need help खोल सकते हैं।`,
-      `Maaf kijiye, ${card.number} delivery aim se zyada time le raha hai. Abhi status ${card.statusLabel} hai. ${next} Check ke liye Need help khol sakte ho.`,
+      `Sorry, ${card.number} is taking longer than expected. ${nextStepText(lang, card)} You can open Need help if you want us to check.`,
+      `माफ़ कीजिए, ${card.number} में अपेक्षा से अधिक समय लग रहा है। ${nextStepText(lang, card)} जाँच के लिए Need help खोल सकते हैं।`,
+      `Maaf kijiye, ${card.number} expected time se zyada time lag raha hai. ${nextStepText(lang, card)} Check ke liye Need help khol sakte ho.`,
     );
   }
   return "";
+}
+
+function cancelAsk(lang: ChatLang, number: string): string {
+  return copy(lang, `Should I cancel ${number}?`, `क्या मैं ${number} रद्द कर दूँ?`, `${number} cancel kar doon?`);
 }
 
 function detailsText(lang: ChatLang, card: ChatOrderCard): string {
@@ -454,7 +522,7 @@ function resolveOrders(
   return { match: null, matches: [], foreign: false };
 }
 
-function choicePrompt(lang: ChatLang, intent: ChatOrderIntent, choices: ChatOrderChoice[]): ChatOrderResult {
+function choicePrompt(lang: ChatLang, intent: ChatOrderIntent, choices: ChatOrderChoice[], state: ChatOrderState = {}): ChatOrderResult {
   const eligible = choices.filter((choice) => choice.eligible);
   const lines = choices
     .map((choice) => {
@@ -462,55 +530,91 @@ function choicePrompt(lang: ChatLang, intent: ChatOrderIntent, choices: ChatOrde
       return `${choice.number} · ${choice.itemsSummary} · ${choice.placedAtLabel} · ${choice.amountLabel} · ${choice.statusLabel}${mark}`;
     })
     .join("\n");
-  let reply: string;
+  let displayText: string;
   if (intent === "cancel") {
     if (!eligible.length) {
-      reply = copy(
+      displayText = copy(
         lang,
-        `None of these orders can be cancelled now. ${choices[0]?.ineligibleReason || "They are already handed over, delivered, or cancelled."} Open Need help on the order if you want support.`,
-        `इनमें से कोई ऑर्डर अब रद्द नहीं हो सकता। ${choices[0]?.ineligibleReason || ""} मदद के लिए ऑर्डर पर Need help खोलें।`,
-        `Inmein se koi order ab cancel nahi ho sakta. ${choices[0]?.ineligibleReason || ""} Madad ke liye order par Need help kholo.`,
-      );
-    } else if (eligible.length === 1) {
-      const only = eligible[0]!;
-      reply = copy(
-        lang,
-        `Which order should I cancel? You can tap an order, or type the order ID or when it was placed.\n${lines}\n${only.number} cancel kar doon? Yes/No`,
-        `कौन सा ऑर्डर रद्द करूँ? ऑर्डर टैप करें, या ऑर्डर ID या समय लिखें।\n${lines}\n${only.number} रद्द कर दूँ? हाँ/नहीं`,
-        `Kaunsa order cancel karun? Order tap karo, ya order ID ya time likho.\n${lines}\n${only.number} cancel kar doon? Haan/Nahi`,
+        "None of these orders can be cancelled now. Open Need help on the order if you want support.",
+        "इनमें से कोई ऑर्डर अब रद्द नहीं हो सकता। मदद के लिए ऑर्डर पर Need help खोलें।",
+        "Inmein se koi order ab cancel nahi ho sakta. Madad ke liye order par Need help kholo.",
       );
     } else {
-      reply = copy(
+      displayText = copy(
         lang,
-        `Which order should I cancel? Tap an order, or type the order ID or when it was placed.\n${lines}`,
-        `कौन सा ऑर्डर रद्द करूँ? ऑर्डर टैप करें, या ऑर्डर ID या समय लिखें।\n${lines}`,
-        `Kaunsa order cancel karun? Order tap karo, ya order ID ya time likho.\n${lines}`,
+        "Which order should I cancel? Tap an order, or type the order ID or when it was placed.",
+        "कौन सा ऑर्डर रद्द करूँ? ऑर्डर टैप करें, या ऑर्डर ID या समय लिखें।",
+        "Kaunsa order cancel karun? Order tap karo, ya order ID ya time likho.",
       );
     }
   } else {
-    reply = copy(
+    displayText = copy(
       lang,
-      `Which order should I check? Tap an order, or type the order ID or when it was placed.\n${lines}`,
-      `कौन सा ऑर्डर देखूँ? ऑर्डर टैप करें, या ऑर्डर ID या समय लिखें।\n${lines}`,
-      `Kaunsa order dekhun? Order tap karo, ya order ID ya time likho.\n${lines}`,
+      "Which order should I check? Tap an order, or type the order ID or when it was placed.",
+      "कौन सा ऑर्डर देखूँ? ऑर्डर टैप करें, या ऑर्डर ID या समय लिखें।",
+      "Kaunsa order dekhun? Order tap karo, ya order ID ya time likho.",
     );
   }
-  const shown = intent === "cancel" ? choices : choices;
+  const reply = lines ? `${displayText}\n${lines}` : displayText;
   return {
     reply,
-    blocks: [{ type: "text", text: reply }, { type: "order_choices", orders: shown }],
-    actions: shown.filter((choice) => intent !== "cancel" || choice.eligible).map(selectAction),
-    state: { intent, selectedOrderId: eligible.length === 1 && intent === "cancel" ? eligible[0]!.id : null, pendingCancelOrderId: eligible.length === 1 && intent === "cancel" ? eligible[0]!.id : null, lang },
+    displayText,
+    blocks: [{ type: "text", text: displayText }, { type: "order_choices", orders: choices }],
+    actions: choices.filter((choice) => intent !== "cancel" || choice.eligible).map(selectAction),
+    state: {
+      ...state,
+      intent,
+      selectedOrderId: eligible.length === 1 && intent === "cancel" ? eligible[0]!.id : null,
+      pendingCancelOrderId: eligible.length === 1 && intent === "cancel" ? eligible[0]!.id : null,
+      lang,
+    },
   };
 }
 
-function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, customerId: number): ChatOrderResult {
+function cancelChoiceOrders(orders: OrderRow[]): OrderRow[] {
+  const live = orders.filter((order) => !isClosedOrder(order));
+  const eligible = live.filter((order) => customerCanCancel(order.id));
+  const blocked = live.filter((order) => !customerCanCancel(order.id));
+  return [...eligible, ...blocked];
+}
+
+function trackChoiceOrders(orders: OrderRow[]): OrderRow[] {
+  const live = orders.filter((order) => isActiveCustomerOrder(order.status, order.deliveryStatus));
+  const delivered = orders.filter((order) => isDeliveredCustomerOrder(order.status, order.deliveryStatus)).slice(0, 3);
+  return [...live, ...delivered];
+}
+
+function followUpPrompt(lang: ChatLang, state: ChatOrderState): ChatOrderResult {
+  const displayText = copy(
+    lang,
+    "What should I do next with your orders?",
+    "आपके ऑर्डर के साथ आगे क्या करूँ?",
+    "Aapke orders ke saath aage kya karun?",
+  );
+  const actions: ChatAction[] = [
+    { type: "prompt", label: copy(lang, "Details of an order", "ऑर्डर की डिटेल", "Order ki detail"), query: copy(lang, "track my order", "मेरा ऑर्डर कहाँ है", "mera order kahan hai") },
+    { type: "prompt", label: copy(lang, "Cancel an order", "ऑर्डर रद्द करें", "Order cancel karo"), query: copy(lang, "cancel my order", "मेरा ऑर्डर रद्द करो", "mera order cancel kar do") },
+    { type: "prompt", label: copy(lang, "Track an order", "ऑर्डर ट्रैक करें", "Order track karo"), query: copy(lang, "where is my order", "ऑर्डर स्टेटस बताओ", "order status batao") },
+  ];
+  return {
+    reply: displayText,
+    displayText,
+    blocks: [{ type: "text", text: displayText }],
+    actions,
+    state: { ...state, lang },
+  };
+}
+
+function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, customerId: number, state: ChatOrderState = {}): ChatOrderResult {
   const card = orderCard(order, lang);
-  const apology = lateApology(lang, card);
+  const alreadyApologized = apologizedIds(state).includes(order.id);
+  const apology = alreadyApologized ? "" : lateApology(lang, card);
   const detail = detailsText(lang, card);
   const blocks: ChatBlock[] = [{ type: "order_card", order: card }];
   const actions: ChatAction[] = [{ type: "view_all", label: copy(lang, "Open order", "ऑर्डर खोलें", "Order kholo"), href: card.trackPath }];
-  let reply = apology ? `${apology}\n${detail}` : detail;
+  let displayText = apology;
+  let nextState: ChatOrderState = { ...state, intent: intent === "live" ? "track" : intent, selectedOrderId: order.id, pendingCancelOrderId: null, lang };
+  if (apology) nextState = withApology(nextState, order.id);
 
   if (intent === "cancel") {
     if (!customerCanCancel(order.id)) {
@@ -523,18 +627,14 @@ function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, cus
               `${order.number} अब रद्द नहीं हो सकता क्योंकि यह राइडर को सौंपा जा चुका है या बंद है।`,
               `${order.number} ab cancel nahi ho sakta kyunki yeh rider ko handover ho chuka hai ya band hai.`,
             );
-      reply = `${reply}\n${why} ${copy(lang, "Open Need help on the order for a support case.", "सपोर्ट के लिए ऑर्डर पर Need help खोलें।", "Support ke liye order par Need help kholo.")}`;
-      blocks.push({ type: "need_help", orderId: order.id, href: card.trackPath, label: "Need help" });
+      displayText = [apology, why, copy(lang, "Open Need help on the order for a support case.", "सपोर्ट के लिए ऑर्डर पर Need help खोलें।", "Support ke liye order par Need help kholo.")].filter(Boolean).join(" ");
+      blocks.push({ type: "need_help", orderId: order.id, href: card.trackPath, label: copy(lang, "Need help", "Need help", "Need help") });
       actions.push(helpAction(order.id, lang));
-      return { reply, blocks: [{ type: "text", text: reply }, ...blocks], actions, state: { intent, selectedOrderId: order.id, pendingCancelOrderId: null, lang } };
+      const reply = `${displayText}\n${detail}`;
+      return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: { ...nextState, intent: "cancel" } };
     }
-    const ask = copy(
-      lang,
-      `${order.number} cancel kar doon? Yes/No`,
-      `${order.number} रद्द कर दूँ? हाँ/नहीं`,
-      `${order.number} cancel kar doon? Haan/Nahi`,
-    );
-    reply = `${reply}\n${ask}`;
+    const ask = cancelAsk(lang, order.number);
+    displayText = [apology, ask].filter(Boolean).join(" ");
     blocks.push({
       type: "confirm_cancel",
       orderId: order.id,
@@ -546,22 +646,27 @@ function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, cus
       { type: "confirm_cancel", label: copy(lang, "Yes", "हाँ", "Haan"), query: lang === "hi" ? "हाँ" : lang === "hinglish" ? "haan" : "yes", orderId: order.id },
       { type: "decline_cancel", label: copy(lang, "No", "नहीं", "Nahi"), query: lang === "hi" ? "नहीं" : lang === "hinglish" ? "nahi" : "no", orderId: order.id },
     );
-    return { reply, blocks: [{ type: "text", text: reply }, ...blocks], actions, state: { intent: "cancel", selectedOrderId: order.id, pendingCancelOrderId: order.id, lang } };
+    const reply = `${displayText}\n${detail}`;
+    return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: { ...nextState, intent: "cancel", pendingCancelOrderId: order.id } };
   }
 
-  if (card.isLate || apology) {
+  if (!displayText) {
+    displayText = copy(lang, `Here is ${order.number}.`, `यह रहा ${order.number}।`, `Yeh raha ${order.number}.`);
+  }
+  if (card.isLate || apology || card.pastAim) {
     blocks.push({ type: "need_help", orderId: order.id, href: card.trackPath, label: "Need help" });
     actions.push(helpAction(order.id, lang));
   }
   void customerId;
-  return { reply, blocks: [{ type: "text", text: reply }, ...blocks], actions, state: { intent: intent === "live" ? "track" : intent, selectedOrderId: order.id, pendingCancelOrderId: null, lang } };
+  const reply = `${displayText}\n${detail}`;
+  return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: nextState };
 }
 
 function liveCountReply(lang: ChatLang, orders: OrderRow[]): ChatOrderResult {
   const live = orders.filter((order) => isActiveCustomerOrder(order.status, order.deliveryStatus));
   if (!live.length) {
     const reply = copy(lang, "You have 0 live orders.", "आपके 0 ऑर्डर लाइव हैं।", "Aapke 0 orders live hain.");
-    return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "live", lang } };
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "live", lang } };
   }
   const head =
     live.length === 1
@@ -575,6 +680,7 @@ function liveCountReply(lang: ChatLang, orders: OrderRow[]): ChatOrderResult {
   const reply = `${head}\n${lines.join("\n")}`;
   return {
     reply,
+    displayText: reply,
     blocks: [{ type: "text", text: reply }, { type: "order_choices", orders: live.map((order) => choiceFrom(order, lang, false)) }],
     actions: live.map((order) => selectAction(choiceFrom(order, lang, false))),
     state: { intent: "live", lang },
@@ -611,30 +717,11 @@ export function answerOrderChat(input: {
   const intent: ChatOrderIntent = intentNow || state.intent || "track";
 
   if (isAmbiguousFollowUp(input.question) && !intentNow) {
-    const lastUser = [...history].reverse().find((turn) => turn.role === "user");
-    if (state.intent === "live" || (lastUser && LIVE_ASK.test(lastUser.text))) {
-      const live = liveCountReply(lang, orders);
-      const clarify = copy(lang, "Do you want the live order count again, or details of one order?", "क्या फिर से लाइव ऑर्डर गिनती चाहिए, या किसी एक ऑर्डर की डिटेल?", "Kya phir se live order count chahiye, ya kisi ek order ki detail?");
-      return { ...live, reply: `${clarify}\n${live.reply}` };
-    }
-    if (state.selectedOrderId) {
-      const selected = orders.find((order) => order.id === state.selectedOrderId);
-      if (selected) {
-        const follow = showOrder(lang, selected, state.intent === "cancel" ? "cancel" : "track", input.customerId);
-        const clarify = copy(
-          lang,
-          `Do you want the latest status of ${selected.number}, or should I cancel it?`,
-          `क्या आप ${selected.number} का ताज़ा स्टेटस चाहते हैं, या उसे रद्द करूँ?`,
-          `Kya aap ${selected.number} ka latest status chahte ho, ya use cancel karun?`,
-        );
-        return { ...follow, reply: `${clarify}\n${follow.reply}`, blocks: [{ type: "text", text: clarify }, ...follow.blocks] };
-      }
-    }
-    if (state.intent || historyLooksLikeOrders(history)) {
-      return choicePrompt(lang, state.intent === "cancel" ? "cancel" : "track", orders.slice(0, 8).map((order) => choiceFrom(order, lang, state.intent === "cancel")));
+    if (state.intent || historyLooksLikeOrders(history) || state.selectedOrderId) {
+      return followUpPrompt(lang, state);
     }
     const clarify = copy(lang, "What should I help with — an order, delivery, or a product?", "किसमें मदद चाहिए — ऑर्डर, डिलीवरी, या प्रोडक्ट?", "Kis mein madad chahiye — order, delivery, ya product?");
-    return { reply: clarify, blocks: [{ type: "text", text: clarify }], actions: [], state: { ...state, lang } };
+    return { reply: clarify, displayText: clarify, blocks: [{ type: "text", text: clarify }], actions: [], state: { ...state, lang } };
   }
 
   if (intentNow === "live") return liveCountReply(lang, orders);
@@ -644,13 +731,13 @@ export function answerOrderChat(input: {
     const order = orders.find((row) => row.id === orderId);
     if (!order) {
       const reply = copy(lang, "That order is not on this account.", "यह ऑर्डर इस अकाउंट पर नहीं है।", "Yeh order is account par nahi hai.");
-      return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", lang } };
+      return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", lang } };
     }
-    if (!customerCanCancel(order.id)) return showOrder(lang, order, "cancel", input.customerId);
+    if (!customerCanCancel(order.id)) return showOrder(lang, order, "cancel", input.customerId, state);
     const cancelled = customerCancelOrder(order.id, `customer:${input.customerId}`, "Customer cancelled from Ask Conmart AI");
     if (!cancelled.ok) {
       const reply = cancelled.messages[lang] || cancelled.messages.en;
-      return { reply, blocks: [{ type: "text", text: reply }], actions: [helpAction(order.id, lang)], state: { intent: "cancel", selectedOrderId: order.id, lang } };
+      return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [helpAction(order.id, lang)], state: { intent: "cancel", selectedOrderId: order.id, lang } };
     }
     const reply = copy(
       lang,
@@ -658,64 +745,53 @@ export function answerOrderChat(input: {
       `${order.number} रद्द हो गया। ${refundNote(lang, order)}`,
       `${order.number} cancel ho gaya. ${refundNote(lang, order)}`,
     );
-    return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", selectedOrderId: order.id, pendingCancelOrderId: null, lang } };
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", selectedOrderId: order.id, pendingCancelOrderId: null, lang, apologizedOrderIds: apologizedIds(state) } };
   }
 
   if ((isDeclineText(input.question) || action?.type === "decline_cancel") && (state.pendingCancelOrderId || action?.orderId)) {
     const reply = copy(lang, "Okay, I did not cancel the order.", "ठीक है, ऑर्डर रद्द नहीं किया।", "Theek hai, order cancel nahi kiya.");
-    return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", selectedOrderId: state.pendingCancelOrderId || action?.orderId || null, pendingCancelOrderId: null, lang } };
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", selectedOrderId: state.pendingCancelOrderId || action?.orderId || null, pendingCancelOrderId: null, lang, apologizedOrderIds: apologizedIds(state) } };
   }
 
   const resolved = resolveOrders(orders, input.question, action, state);
   if (resolved.foreign) {
     const reply = copy(lang, "That order is not on this account.", "यह ऑर्डर इस अकाउंट पर नहीं है।", "Yeh order is account par nahi hai.");
-    return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent, lang } };
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent, lang } };
   }
   if (resolved.matches.length > 1) {
+    const intentForChoices = intent === "cancel" ? "cancel" : "track";
+    const matched = intentForChoices === "cancel" ? cancelChoiceOrders(resolved.matches) : resolved.matches;
     return choicePrompt(
       lang,
-      intent === "cancel" ? "cancel" : "track",
-      resolved.matches.map((order) => choiceFrom(order, lang, intent === "cancel")),
+      intentForChoices,
+      matched.map((order) => choiceFrom(order, lang, intentForChoices === "cancel")),
+      state,
     );
   }
-  if (resolved.match) return showOrder(lang, resolved.match, intent === "cancel" || state.intent === "cancel" ? "cancel" : "track", input.customerId);
+  if (resolved.match) return showOrder(lang, resolved.match, intent === "cancel" || state.intent === "cancel" ? "cancel" : "track", input.customerId, state);
 
   if (intent === "cancel") {
-    const recent = orders.slice(0, 8);
+    const recent = cancelChoiceOrders(orders);
     if (!recent.length) {
       const reply = copy(lang, "There are no orders on this account to cancel.", "इस अकाउंट पर रद्द करने के लिए कोई ऑर्डर नहीं है।", "Is account par cancel karne ke liye koi order nahi hai.");
-      return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", lang } };
+      return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", lang } };
     }
     const eligible = recent.filter((order) => customerCanCancel(order.id));
     if (!eligible.length) {
-      const reasons = recent
-        .slice(0, 4)
-        .map((order) => `${order.number}: ${choiceFrom(order, lang, true).ineligibleReason}`)
-        .join(" ");
-      const reply = copy(
-        lang,
-        `None of your orders can be cancelled now. ${reasons} Open Need help on the order for a support case.`,
-        `आपका कोई ऑर्डर अब रद्द नहीं हो सकता। ${reasons} सपोर्ट के लिए ऑर्डर पर Need help खोलें।`,
-        `Aapka koi order ab cancel nahi ho sakta. ${reasons} Support ke liye order par Need help kholo.`,
-      );
       const first = recent[0]!;
+      const prompt = choicePrompt(lang, "cancel", recent.map((order) => choiceFrom(order, lang, true)), state);
       return {
-        reply,
-        blocks: [
-          { type: "text", text: reply },
-          { type: "order_choices", orders: recent.map((order) => choiceFrom(order, lang, true)) },
-          { type: "need_help", orderId: first.id, href: `/orders/${first.id}/track`, label: "Need help" },
-        ],
+        ...prompt,
+        blocks: [...prompt.blocks, { type: "need_help", orderId: first.id, href: `/orders/${first.id}/track`, label: "Need help" }],
         actions: [helpAction(first.id, lang)],
-        state: { intent: "cancel", lang },
       };
     }
-    return choicePrompt(lang, "cancel", recent.map((order) => choiceFrom(order, lang, true)));
+    return choicePrompt(lang, "cancel", recent.map((order) => choiceFrom(order, lang, true)), state);
   }
 
   if (!orders.length) {
     const reply = copy(lang, "There are no orders on this account yet.", "इस अकाउंट पर अभी कोई ऑर्डर नहीं है।", "Is account par abhi koi order nahi hai.");
-    return { reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "track", lang } };
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "track", lang } };
   }
-  return choicePrompt(lang, "track", orders.slice(0, 8).map((order) => choiceFrom(order, lang, false)));
+  return choicePrompt(lang, "track", trackChoiceOrders(orders).map((order) => choiceFrom(order, lang, false)), state);
 }

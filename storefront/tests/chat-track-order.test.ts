@@ -38,7 +38,7 @@ test("Ask Conmart asks guests to log in and logged-in customers to pick an order
   sqlite.prepare("INSERT INTO order_items (order_id, name, qty, unit_paise) VALUES ((SELECT id FROM orders WHERE number = 'CMCHAT1'), 'UltraTech Cement', 1, 10000)").run();
 
   const live = answerChatQuestion("where is my order", { lang: "en", customerId });
-  assert.match(live.reply, /Which order should I check/);
+  assert.match(live.displayText || live.reply, /Which order should I check/);
   assert.match(live.reply, /CMCHAT1/);
   assert.equal(/No order number is needed/.test(live.reply), false);
   assert.equal(live.blocks?.some((block) => block.type === "order_choices"), true);

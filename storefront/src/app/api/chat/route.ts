@@ -65,6 +65,7 @@ export async function POST(request: Request) {
     actions: result.actions || [],
     blocks: result.blocks || [],
     state: result.state || null,
+    displayText: result.displayText || result.reply,
     prompt: chatSystemPrompt(city),
   });
 }
@@ -85,5 +86,6 @@ export async function GET(request: Request) {
     actions: result.actions || [],
     blocks: result.blocks || [],
     state: result.state || null,
+    displayText: result.displayText || result.reply,
   });
 }

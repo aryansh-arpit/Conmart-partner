@@ -51,6 +51,8 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
   insertOrder(sqlite, { number: "CM20999", customerId: otherId, cityId: city.id, status: "placed", minutesAgo: 12, items: ["Secret item"] });
 
   assert.equal(detectChatLang("pl cancel my order", "hinglish"), "en");
+  assert.equal(detectChatLang("track CM90006", "hinglish"), "hinglish");
+  assert.equal(detectChatLang("cancel CM90006", "hinglish"), "hinglish");
   assert.equal(detectChatLang("mera order cancel kar do", "en"), "hinglish");
   assert.equal(detectChatLang("मेरा ऑर्डर रद्द करो", "en"), "hi");
 

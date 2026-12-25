@@ -694,14 +694,7 @@ function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, cus
     const reasons = (preview?.reasons || []).map((row) => ({ id: row.code, label: row.label }));
     blocks.push({ type: "cancel_reason", reasons, orderId: order.id } as ChatBlock);
     if (orderIsLate(order.id)) {
-      blocks.push({
-        type: "late_options",
-        orderId: order.id,
-        apology: lateLine,
-        cancelLabel: copy(lang, "Cancel — full refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund"),
-        keepLabel: copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"),
-      });
-      actions.push({ type: "keep_late_order", label: copy(lang, "Order chahiye — delivery charge maaf", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"), orderId: order.id, query: "order chahiye" });
+      actions.push({ type: "keep_late_order", label: copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"), orderId: order.id, query: "order chahiye" });
     }
     for (const reason of reasons) {
       actions.push({ type: "select_cancel_reason", label: reason.label, orderId: order.id, reason: reason.id, query: reason.label });
@@ -716,14 +709,10 @@ function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, cus
     blocks.push({
       type: "late_options",
       orderId: order.id,
-      apology: lateLine,
+      apology: "",
       cancelLabel: copy(lang, "Cancel — full refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund"),
       keepLabel: copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"),
     });
-    actions.push(
-      { type: "prompt", label: copy(lang, "Cancel karo — poora paisa refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund"), query: `cancel ${order.number}`, orderId: order.id },
-      { type: "keep_late_order", label: copy(lang, "Order chahiye — delivery charge maaf", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"), orderId: order.id, query: "order chahiye" },
-    );
   }
   if (!displayText) {
     displayText = copy(lang, `Here is ${order.number}.`, `यह रहा ${order.number}।`, `Yeh raha ${order.number}.`);

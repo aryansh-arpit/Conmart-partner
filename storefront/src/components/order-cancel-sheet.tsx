@@ -85,7 +85,6 @@ export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lan
 
   return (
     <div className="mt-3 space-y-2">
-      {late && preview?.apology ? <p className="text-sm font-medium text-navy">{preview.apology}</p> : null}
       <div className="flex flex-col gap-2">
         {late ? (
           <>
@@ -132,8 +131,8 @@ export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lan
         )}
       </div>
       {open ? (
-        <div className="fixed inset-0 z-40 flex items-end bg-black/40 p-3 sm:items-center sm:justify-center" data-testid="cancel-reason-sheet">
-          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4">
+        <div className="fixed inset-0 z-[60] flex items-end bg-black/40 p-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:items-center sm:justify-center sm:pb-3" data-testid="cancel-reason-sheet">
+          <div className="max-h-[min(90dvh,calc(100dvh-7rem))] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4">
             {step === "reason" ? (
               <>
                 <p className="font-semibold text-navy">{copy(lang, "Why do you want to cancel?", "रद्द क्यों करना है?", "Cancel kyun karna hai?")}</p>

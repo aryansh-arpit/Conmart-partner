@@ -546,7 +546,7 @@ function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pen
         if (block.type === "late_options") {
           return (
             <div key={`late-options-${index}`} className="space-y-2 rounded-xl border border-line bg-white p-2" data-chat-late-options="1">
-              <p className="text-sm font-medium text-navy">{block.apology}</p>
+              {block.apology ? <p className="text-sm font-medium text-navy">{block.apology}</p> : null}
               <button type="button" disabled={pending} className="h-10 w-full rounded-xl bg-coral text-xs font-semibold text-white" onClick={() => onPick({ type: "prompt", label: block.cancelLabel, query: `cancel`, orderId: block.orderId })}>{block.cancelLabel}</button>
               <button type="button" disabled={pending} className="h-10 w-full rounded-xl border border-line text-xs font-semibold text-navy" onClick={() => onPick({ type: "keep_late_order", label: block.keepLabel, query: "order chahiye", orderId: block.orderId })}>{block.keepLabel}</button>
             </div>

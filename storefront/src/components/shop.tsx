@@ -107,10 +107,14 @@ export function ProductGrid({ products, lang }: { products: ProductCard[]; lang:
             ) : null}
             <p className={`text-xs ${product.qty > 0 ? "text-ok" : "text-bad"}`}>{product.qty > 0 ? t(lang, "in_stock") : t(lang, "out_of_stock")}</p>
             {product.qty > 0 ? (
+              product.shadeRequired ? (
+                <Link href={`/p/${product.slug}`} className="mt-auto grid h-11 w-full place-items-center rounded-xl bg-navy text-sm font-semibold text-white">View</Link>
+              ) : (
               <form action={addToCartForm} className="mt-auto">
                 <input type="hidden" name="variantId" value={product.variantId} />
                 <button className="h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white">{t(lang, "add_to_cart")}</button>
               </form>
+              )
             ) : null}
           </div>
         </article>

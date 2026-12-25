@@ -293,6 +293,7 @@ test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refu
   assert.match(prompt, new RegExp(String(POD_OTP_MAX_ATTEMPTS)));
   assert.match(prompt, new RegExp(String(podOtpLockMinutes())));
   assert.match(prompt, /never more than what was paid/i);
+  assert.match(prompt, /3 din ke andar exchange; damage 12 ghante ke andar report karein/);
 
   const otp = answerChatQuestion("delivery otp", { citySlug: "lucknow", lang: "en" });
   assert.match(otp.reply, new RegExp(String(POD_OTP_MAX_ATTEMPTS)));
@@ -302,7 +303,9 @@ test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refu
   assert.match(otpHi.reply, /ओटीपी|OTP/);
 
   const cod = answerChatQuestion("cash on delivery", { citySlug: "lucknow", lang: "hinglish" });
-  assert.match(cod.reply, /rider/i);
+  assert.match(cod.reply, /cash on delivery/i);
+  const codHinglish = answerChatQuestion("cod pe rider ko cash dena hai", { citySlug: "lucknow", lang: "en" });
+  assert.match(codHinglish.reply, /rider/i);
 
   const photo = answerChatQuestion("delivery photo", { citySlug: "lucknow", lang: "en" });
   assert.match(photo.reply, /private/i);
@@ -311,6 +314,6 @@ test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refu
   assert.match(tap.reply, /two orders/i);
 
   const refund = answerChatQuestion("refund", { citySlug: "lucknow", lang: "en" });
-  assert.match(refund.reply, /never more than what was paid/i);
+  assert.match(refund.reply, /log in/i);
 });
 

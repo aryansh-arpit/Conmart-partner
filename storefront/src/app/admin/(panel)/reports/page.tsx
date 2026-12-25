@@ -3,9 +3,11 @@ import { requireStaff } from "@/lib/auth";
 import { getSqlite } from "@/lib/db";
 import { gstReport, salesReport } from "@/lib/phase23-data";
 import { financeReport } from "@/lib/finance-reports";
+import { cancellationReport } from "@/lib/order-cancel-flow";
+import { listReturnCasesAdmin } from "@/lib/guided-return";
 import { formatInr, formatWhen } from "@/lib/money";
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; city?: string; store?: string; payment?: string }> }) {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; city?: string; store?: string; payment?: string; reason?: string }> }) {
   await requireStaff("finance.read");
   const query = await searchParams;
   const today = new Date().toISOString().slice(0, 10);
@@ -14,6 +16,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const cityId = Number(query.city || 0) || 0;
   const storeId = Number(query.store || 0) || 0;
   const payment = query.payment || "";
+  const reason = query.reason || "";
+  const cancellations = cancellationReport({ from, to, reasonCode: reason });
   const cities = getSqlite().prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
   const stores = getSqlite().prepare("SELECT id, name FROM stores ORDER BY name").all() as { id: number; name: string }[];
   const sales = salesReport({ from, to, cityId, storeId, payment });
@@ -29,6 +33,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Delivered</span><span className="font-extrabold">{formatInr(finance.deliveredPaise)}</span></p>
         <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">COD collected / deposited / pending</span><span className="font-extrabold">{formatInr(finance.codCollectedPaise)} / {formatInr(finance.codDepositedPaise)} / {formatInr(finance.codPendingPaise)}</span></p>
         <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Mismatches / refunds</span><span className="font-extrabold">{finance.mismatchCount} / {formatInr(finance.refundPaise)}</span></p>
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Delivery fees waived</span><span className="font-extrabold">{formatInr(finance.waivedPaise)} · {finance.waivedCount} orders</span></p>
+        <p className="rounded-2xl border border-line bg-white p-3 text-sm"><span className="block text-steel">Original delivery fees</span><span className="font-extrabold">{formatInr(finance.originalDeliveryPaise)}</span></p>
       </div>
       <form className="grid gap-2 md:grid-cols-6">
         <input type="date" name="from" defaultValue={from} className="h-11 rounded-lg border border-line px-2" />
@@ -36,8 +42,39 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <select name="city" defaultValue={String(cityId)} className="h-11 rounded-lg border border-line px-2"><option value="0">All cities</option>{cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select>
         <select name="store" defaultValue={String(storeId)} className="h-11 rounded-lg border border-line px-2"><option value="0">All stores</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select>
         <select name="payment" defaultValue={payment} className="h-11 rounded-lg border border-line px-2"><option value="">All payments</option><option value="cod">COD</option><option value="razorpay">Razorpay</option><option value="khata">Khata</option><option value="upi">UPI</option></select>
+        <select name="reason" defaultValue={reason} className="h-11 rounded-lg border border-line px-2">
+          <option value="">All cancel reasons</option>
+          <option value="late">Late ho gaya</option>
+          <option value="wrong_item">Galat material/quantity</option>
+          <option value="plan_change">Plan change</option>
+          <option value="cheaper">Sasta mil gaya</option>
+          <option value="wrong_address">Address galat</option>
+          <option value="other">Other</option>
+        </select>
         <button className="h-11 rounded-lg bg-navy text-sm text-white">Run</button>
       </form>
+      <section className="space-y-2" data-testid="cancel-reason-report">
+        <h2 className="text-xl font-extrabold">Cancellations by reason</h2>
+        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+          <table className="w-full min-w-[28rem] text-left text-sm">
+            <thead><tr className="border-b border-line"><th className="p-2">Reason</th><th>Count</th></tr></thead>
+            <tbody>
+              {cancellations.rows.map((row) => <tr key={row.reasonCode} className="border-b border-line"><td className="p-2">{row.reasonCode}</td><td>{row.count}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+        <ul className="rounded-2xl border border-line bg-white p-3 text-sm">
+          {cancellations.orders.map((row) => <li key={row.id}>{row.number} · {row.reasonCode || "unknown"}{row.reasonText ? ` · ${row.reasonText}` : ""}</li>)}
+        </ul>
+      </section>
+      <section className="space-y-2" data-testid="return-case-report">
+        <h2 className="text-xl font-extrabold">Return and exchange cases</h2>
+        <ul className="rounded-2xl border border-line bg-white p-3 text-sm">
+          {listReturnCasesAdmin().map((row) => (
+            <li key={String(row.id)}>{String(row.orderNumber)} · {String(row.kind)} · {String(row.reasonCode)} · window {String(row.windowHours)}h · {row.withinWindow ? "inside" : "outside"} · QC {String(row.qcStatus)}{row.photoUrl ? " · photo" : ""}{row.exchangeOrderId ? ` · exchange #${String(row.exchangeOrderId)}` : ""} · delivered {String(row.deliveredAt || "")}</li>
+          ))}
+        </ul>
+      </section>
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-extrabold">Sales · {formatInr(sales.total)}</h2>

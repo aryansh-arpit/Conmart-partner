@@ -261,6 +261,64 @@ test("API contract covers quote fetch, cart load, referral, checkout attribution
   assert.equal(referralBody.data.kaarigar.code, "RAMESH");
 });
 
+test("Kaarigar discount applies before wallet pays the remaining due, and cancel reverses commission", async () => {
+  const { sqlite } = await ready;
+  const { findActivePartnerByCode } = await import("../src/lib/kaarigar");
+  const { createApiOrder } = await import("../src/lib/api-orders");
+  const { postWalletEntry, walletBalancePaise } = await import("../src/lib/wallet");
+  const { cancelOrderRecord } = await import("../src/lib/admin-phase1");
+  const { setSetting } = await import("../src/lib/settings");
+  setSetting("wallet_enabled", "true");
+  const partner = findActivePartnerByCode("RAMESH")!;
+  const variant = await stockedVariant();
+  const phone = "9822200099";
+  sqlite.prepare("INSERT INTO customers (phone, email, name, gstin, created_at) VALUES (?, '', 'Wallet Kaarigar Buyer', '', ?)").run(`91${phone}`, new Date().toISOString());
+  const customerId = (sqlite.prepare("SELECT id FROM customers WHERE phone = ?").get(`91${phone}`) as { id: number }).id;
+  const credited = postWalletEntry({
+    customerId,
+    type: "credit",
+    amountPaise: 20000,
+    reason: "admin_adjust",
+    note: "seed wallet",
+    idempotencyKey: "kaarigar-wallet-seed",
+  });
+  assert.equal(credited.ok, true);
+  const placed = await createApiOrder({
+    customerId,
+    name: "Wallet Kaarigar Buyer",
+    phone,
+    address: "12 Hazratganj Market Road",
+    pincode: "226010",
+    payment: "cod",
+    kaarigarCode: partner.code,
+    useWallet: true,
+    lines: [{ variantId: variant.id, qty: 2 }],
+  });
+  assert.equal(placed.ok, true, placed.ok ? "" : placed.error);
+  if (!placed.ok) return;
+  const kaarigarOff = Math.round((variant.price * 2 * 150) / 10000);
+  assert.equal(placed.kaarigarDiscountPaise, kaarigarOff);
+  const order = sqlite.prepare("SELECT total_paise as total, discount_paise as discount, wallet_paid_paise as walletPaid, delivery_paise as delivery FROM orders WHERE id = ?").get(placed.orderId) as {
+    total: number;
+    discount: number;
+    walletPaid: number;
+    delivery: number;
+  };
+  assert.equal(order.discount, kaarigarOff);
+  assert.equal(order.total, variant.price * 2 - kaarigarOff + order.delivery);
+  assert.equal(placed.duePaise, Math.max(0, order.total - placed.walletPaidPaise));
+  assert.ok(placed.walletPaidPaise > 0);
+  assert.equal(placed.walletPaidPaise, Math.min(20000, order.total));
+  assert.equal(walletBalancePaise(customerId), 20000 - placed.walletPaidPaise);
+  const pending = sqlite.prepare("SELECT status, amount_paise as amount FROM kaarigar_ledger WHERE order_id = ? AND kind = 'commission'").get(placed.orderId) as { status: string; amount: number };
+  assert.equal(pending.status, "pending");
+  const cancelled = cancelOrderRecord(placed.orderId, "owner", "Customer cancelled");
+  assert.equal(cancelled.ok, true);
+  const reversed = sqlite.prepare("SELECT status, amount_paise as amount FROM kaarigar_ledger WHERE order_id = ? AND kind = 'commission'").get(placed.orderId) as { status: string; amount: number };
+  assert.equal(reversed.status, "reversed");
+  assert.equal(reversed.amount, 0);
+});
+
 test("Ask Conmart explains the Kaarigar link program from live percents and does not share a phone", async () => {
   await ready;
   const { answerChatQuestion } = await import("../src/lib/chat-search");

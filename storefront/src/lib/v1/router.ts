@@ -66,7 +66,7 @@ import { suggestCatalog, type SuggestProduct } from "../search-suggest";
 import { searchIndexHttpResponse } from "../search-index";
 import { readSuggestQuery, runSuggestQuery } from "../suggest-api";
 import { parseAndMatchVoiceOrder, validateVoiceOrderText } from "../voice-order";
-import { answerChatQuestionLive, latestChatQuestion, readChatTurns } from "../chat-search";
+import { answerChatQuestionLive, latestChatQuestion, readChatAction, readChatState, readChatTurns } from "../chat-search";
 import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
 import { buildGoogleRss, buildMetaCsv, FEED_CACHE_CONTROL, loadCatalogFeedItems } from "../catalog-feeds";
@@ -84,7 +84,7 @@ import { requestLang } from "../api-lang";
 import { apiLangError } from "../api-errors";
 import { CART_NOT_FOUND, LOGIN_REQUIRED, PAYMENT_METHOD_UNAVAILABLE, SLOT_INVALID } from "../api-messages";
 import { getSetting } from "../settings";
-import { customerCancelOrder } from "../customer-cancel";
+import { customerCancelOrder, cancelPreview, keepLateOrder } from "../customer-cancel";
 import { parseEventId, readRiderEvent, writeRiderEvent } from "../rider-events";
 import { assertOrderScope } from "../order-scope";
 import {
@@ -463,6 +463,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         etaTiming: judged?.status === "ok" ? judged.timing : "",
         etaPin: judged?.status === "ok" ? judged.code : "",
         customerId: chatCustomer?.id ?? null,
+        state: readChatState(body.state),
+        action: readChatAction(body.action),
       });
       return apiOk({
         reply: result.reply,
@@ -479,6 +481,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         }),
         shades: result.shades || [],
         actions: result.actions || [],
+        blocks: result.blocks || [],
+        state: result.state || null,
+        displayText: result.displayText || result.reply,
         cleanedQuery: result.cleanedQuery,
         expandedTerms: result.expandedTerms,
         city: { id: city.id, slug: city.slug, name: city.name },
@@ -543,6 +548,35 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       if (!parsed.ok) return apiValidation(parsed.error, parsed.fieldErrors);
       const profile = patchCustomerProfile(customer.id, parsed.data);
       return NextResponse.json({ profile });
+    }
+    if (key === "GET me/wallet") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiError("unauthorized", "Sign in required.", 401);
+      const { walletView } = await import("../wallet");
+      const page = Math.max(1, Math.floor(num(url.searchParams.get("page")) || 1));
+      const pageSize = Math.min(100, Math.max(1, Math.floor(num(url.searchParams.get("pageSize") || url.searchParams.get("limit")) || 20)));
+      const view = walletView(customer.id, page, pageSize);
+      const response = apiOk({
+        balancePaise: view.balancePaise,
+        enabled: view.enabled,
+        page: view.page,
+        pageSize: view.pageSize,
+        total: view.total,
+        ledger: view.ledger.map((row) => ({
+          id: row.id,
+          type: row.type,
+          amountPaise: row.amountPaise,
+          reason: row.reason,
+          orderId: row.orderId,
+          refundId: row.refundId,
+          returnId: row.returnId,
+          note: row.note,
+          createdAt: row.createdAt,
+          balanceAfter: row.balanceAfter,
+        })),
+      });
+      response.headers.set("Cache-Control", "no-store");
+      return response;
     }
     if (key === "GET me/addresses") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
@@ -667,13 +701,19 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         error: prepared.ok ? "" : prepared.error,
         profile: prefill.profile,
         addresses: prefill.addresses,
+        wallet: customer
+          ? (() => {
+              const { walletBalancePaise, walletEnabled } = require("../wallet") as typeof import("../wallet");
+              return { enabled: walletEnabled(), balancePaise: walletBalancePaise(customer.id) };
+            })()
+          : { enabled: false, balancePaise: 0 },
       });
     }
 
     if (key === "GET orders" || key === "GET me/orders") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       if (!customer) return apiError("unauthorized", "Sign in required.", 401);
-      return apiOk({ orders: listCustomerOrders(customer.id).map((order) => ({ ...order, trackPath: `/orders/${order.id}/track?t=${order.token}` })) });
+      return apiOk({ orders: listCustomerOrders(customer.id, await requestLang(request)).map((order) => ({ ...order, trackPath: `/orders/${order.id}/track?t=${order.token}` })) });
     }
     if (key === "GET me/orders/active") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
@@ -782,6 +822,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           slotDate: String(body.slotDate || body.date || ""),
           kaarigarCode: String(body.kaarigarCode || ""),
           quoteToken: String(body.quoteToken || ""),
+          useWallet: body.useWallet === true || body.useWallet === "true" || body.useWallet === 1,
+          walletAmountPaise: body.walletAmountPaise == null || body.walletAmountPaise === "" ? null : num(body.walletAmountPaise),
         });
         if (!placed.ok) {
           if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
@@ -814,6 +856,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         slotDate: String(body.slotDate || body.date || ""),
         kaarigarCode: String(body.kaarigarCode || ""),
         quoteToken: String(body.quoteToken || ""),
+        useWallet: body.useWallet === true || body.useWallet === "true" || body.useWallet === 1,
+        walletAmountPaise: body.walletAmountPaise == null || body.walletAmountPaise === "" ? null : num(body.walletAmountPaise),
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
           return {
@@ -835,6 +879,72 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       }
       return apiOk(placed, 201);
     }
+    if (key === "GET me/returns/items") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, await requestLang(request));
+      const { listDeliveredReturnItems } = await import("../guided-return");
+      return apiOk({ items: listDeliveredReturnItems(customer.id) });
+    }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "returns" && parts[3] === "photo") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
+      const body = await readJson(request, 6_000_000);
+      const { saveReturnPhoto } = await import("../guided-return");
+      const saved = saveReturnPhoto({ customerId: customer.id, photoBase64: String(body.photoBase64 || ""), contentType: String(body.contentType || "") });
+      if (!saved.ok) return apiLangError("VALIDATION", { en: "Send a JPEG, PNG, or WebP photo under 4 MB.", hi: "4 MB से छोटी JPEG, PNG या WebP फ़ोटो भेजें।", hinglish: "4 MB se chhoti JPEG, PNG ya WebP photo bhejo." }, 400, lang);
+      return apiOk({ photoUrl: saved.photoUrl });
+    }
+    if (method === "GET" && parts[0] === "returns" && parts[1] === "photos" && parts[2]) {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const staff = await currentStaff();
+      if (!customer && !staff) return apiError("unauthorized", "Sign in required.", 401);
+      if (customer && !parts[2].startsWith(`${customer.id}-`) && !staff) return apiError("not_found", "Photo not found.", 404);
+      const { returnPhotoFile } = await import("../guided-return");
+      const file = returnPhotoFile(parts[2]);
+      if (!file) return apiError("not_found", "Photo not found.", 404);
+      const bytes = fs.readFileSync(file);
+      const type = file.endsWith(".png") ? "image/png" : file.endsWith(".webp") ? "image/webp" : "image/jpeg";
+      return new NextResponse(bytes, { headers: { "content-type": type, "cache-control": "private, no-store" } });
+    }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "returns") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
+      const body = await readJson(request, 6_000_000);
+      const { mapGuidedReason, openGuidedReturn, saveReturnPhoto } = await import("../guided-return");
+      let photoUrl = String(body.photoUrl || "");
+      if (!photoUrl && body.photoBase64) {
+        const saved = saveReturnPhoto({ customerId: customer.id, photoBase64: String(body.photoBase64), contentType: String(body.contentType || "image/jpeg") });
+        if (saved.ok) photoUrl = saved.photoUrl;
+      }
+      const opened = openGuidedReturn({
+        orderId: num(parts[1]),
+        customerId: customer.id,
+        itemId: num(body.itemId),
+        qty: num(body.qty) || 1,
+        reason: mapGuidedReason(String(body.reasonCode || body.reason || "")),
+        reasonText: String(body.reasonText || ""),
+        photoUrl,
+      });
+      if (!opened.ok) return apiLangError(opened.code, opened.messages, opened.status, lang);
+      return apiOk(opened, 201);
+    }
+    if (method === "POST" && parts[0] === "returns" && parts[2] === "exchange-order") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
+      const body = await readJson(request);
+      const { createExchangeOrder } = await import("../guided-return");
+      const created = createExchangeOrder({
+        returnCaseId: num(parts[1]),
+        customerId: customer.id,
+        replacementVariantId: num(body.replacementVariantId),
+        qty: num(body.qty) || 1,
+      });
+      if (!created.ok) return apiLangError(created.code, created.messages, created.status, lang);
+      return apiOk(created, 201);
+    }
     if (method === "POST" && parts[0] === "orders" && parts[2] === "support") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const lang = await requestLang(request);
@@ -844,7 +954,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         customerId: customer?.id ?? null,
         token: String(body.token || body.t || url.searchParams.get("token") || url.searchParams.get("t") || ""),
         message: String(body.message || body.note || ""),
-        subject: String(body.subject || ""),
+        subject: String(body.type || "").trim().toLowerCase() === "return" ? String(body.subject || "return") : String(body.subject || ""),
       });
       if (!created.ok) return apiLangError(created.code, created.messages, created.status, lang);
       return apiOk({ case: created.case }, 201);
@@ -871,9 +981,63 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const owns = Boolean(customer && order.customerId === customer.id);
       const tokenOk = Boolean(token && token === order.publicToken);
       if (!owns && !tokenOk) return apiError("unauthorized", "Sign in required.", 401);
-      const cancelled = customerCancelOrder(orderId, customer ? `customer:${customer.id}` : "guest-track", String(body.reason || "Customer cancelled from Track"));
+      const cancelled = customerCancelOrder(orderId, customer ? `customer:${customer.id}` : "guest-track", {
+        reasonCode: String(body.reasonCode || ""),
+        reason: String(body.reason || ""),
+        reasonText: String(body.reasonText || ""),
+        comment: String(body.comment || ""),
+        confirmExchange: body.confirmExchange === true,
+        confirmAddress: body.confirmAddress === true,
+        addressLine: String(body.addressLine || body.address || ""),
+        area: String(body.area || ""),
+        landmark: String(body.landmark || ""),
+        pincode: String(body.pincode || ""),
+      });
       if (!cancelled.ok) return apiLangError(cancelled.code, cancelled.messages, cancelled.status, lang);
-      return apiOk({ id: orderId, status: "cancelled", replayed: cancelled.replayed });
+      return apiOk({
+        id: orderId,
+        status: cancelled.cancelled === false ? "open" : "cancelled",
+        cancelled: cancelled.cancelled !== false,
+        replayed: cancelled.replayed,
+        outcome: cancelled.outcome || (cancelled.cancelled === false ? "declined" : "cancelled"),
+        guidance: cancelled.guidance || null,
+        riderFeePaise: cancelled.riderFeePaise || 0,
+        walletCreditPaise: cancelled.walletCreditPaise || 0,
+        codCollectPaise: cancelled.codCollectPaise || 0,
+      });
+    }
+    if (method === "GET" && parts[0] === "orders" && parts[2] === "cancel-preview") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      const orderId = num(parts[1]);
+      const token = String(url.searchParams.get("token") || url.searchParams.get("t") || "");
+      const order = getSqlite().prepare(`SELECT id, customer_id as customerId, public_token as publicToken FROM orders WHERE id = ?`).get(orderId) as
+        | { id: number; customerId: number | null; publicToken: string }
+        | undefined;
+      if (!order) return apiLangError("not_found", { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, 404, lang);
+      const owns = Boolean(customer && order.customerId === customer.id);
+      const tokenOk = Boolean(token && token === order.publicToken);
+      if (!owns && !tokenOk) return apiError("unauthorized", "Sign in required.", 401);
+      const preview = cancelPreview(orderId, lang === "hi" || lang === "hinglish" || lang === "en" ? lang : "en");
+      if (!preview) return apiLangError("not_found", { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, 404, lang);
+      return apiOk(preview);
+    }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "late-keep") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      const orderId = num(parts[1]);
+      const body = await readJson(request);
+      const token = String(body.token || body.t || url.searchParams.get("token") || url.searchParams.get("t") || "");
+      const order = getSqlite().prepare(`SELECT id, customer_id as customerId, public_token as publicToken FROM orders WHERE id = ?`).get(orderId) as
+        | { id: number; customerId: number | null; publicToken: string }
+        | undefined;
+      if (!order) return apiLangError("not_found", { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, 404, lang);
+      const owns = Boolean(customer && order.customerId === customer.id);
+      const tokenOk = Boolean(token && token === order.publicToken);
+      if (!owns && !tokenOk) return apiError("unauthorized", "Sign in required.", 401);
+      const kept = keepLateOrder(orderId);
+      if (!kept.ok) return apiLangError(kept.code, kept.messages, kept.status, lang);
+      return apiOk({ id: orderId, waivedPaise: kept.waivedPaise, replayed: kept.replayed, walletCreditedPaise: kept.walletCreditedPaise });
     }
     if (method === "GET" && parts[0] === "orders" && parts[2] === "track") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
@@ -890,6 +1054,15 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         steps: detail?.steps || [],
         step: detail?.step || "",
         statusLabel: detail?.statusLabel || "",
+        etaText: detail?.etaText || data.etaText,
+        etaState: detail?.etaState || "none",
+        isLate: Boolean(detail?.isLate),
+        canCancel: Boolean(detail?.canCancel),
+        canOpenCancelSheet: Boolean(detail?.canOpenCancelSheet),
+        lateForCancel: Boolean(detail?.lateForCancel),
+        dispatchedOnTime: Boolean(detail?.dispatchedOnTime),
+        lateApology: detail?.lateApology || "",
+        duePaise: detail?.duePaise ?? 0,
         riderCall,
         pollSeconds: 25,
       });
@@ -989,6 +1162,11 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       if (key === "GET rider/alerts") {
         sweepExpiredOffers();
         return alertsJson(listRiderAlerts(rider.id, readAlertCursor(url)));
+      }
+      if (key === "GET rider/sla-alerts") {
+        const { listSlaAlerts } = await import("../sla/engine");
+        const alerts = listSlaAlerts({ riderId: rider.id, roles: ["rider"] });
+        return apiOk({ alerts, openCount: alerts.length });
       }
       if (key === "POST rider/push-tokens" || key === "DELETE rider/push-tokens") {
         return await riderPushTokens(request, rider.id, method === "DELETE");

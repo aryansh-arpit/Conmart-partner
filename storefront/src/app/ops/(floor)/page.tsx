@@ -4,6 +4,8 @@ import { listGrns } from "@/lib/ops/grn";
 import { opsErrorText } from "@/lib/ops/errors";
 import { opsCan } from "@/lib/ops/roles";
 import { requireOps } from "@/lib/ops/session";
+import { listSlaAlerts } from "@/lib/sla/engine";
+import { listReturnToWarehouse } from "@/lib/order-cancel-flow";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,26 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         {counts.linked ? " Website stock isi warehouse ke store se aata hai." : " Store link nahi hai. GRN approve nahi hoga."}
       </p>
       <ErrorBanner message={opsErrorText(query.error)} />
+      {listSlaAlerts({ warehouseId: session.warehouseId }).length ? (
+        <section className="space-y-2 rounded-2xl border border-bad bg-white p-3">
+          <p className="text-lg font-semibold text-bad">
+            {listSlaAlerts({ warehouseId: session.warehouseId }).length} order alert{listSlaAlerts({ warehouseId: session.warehouseId }).length === 1 ? "" : "s"} stuck at this warehouse. Check pick, pack, or handover.
+          </p>
+          {listSlaAlerts({ warehouseId: session.warehouseId }).map((alert) => (
+            <p key={alert.id} className="text-base">
+              {alert.orderNumber} · {alert.rule.replaceAll("_", " ")} · {alert.stage} · stuck {alert.minutesStuck} min
+            </p>
+          ))}
+        </section>
+      ) : null}
+      {listReturnToWarehouse().length ? (
+        <section className="space-y-2 rounded-2xl border border-bad bg-white p-3" data-testid="ops-return-warehouse">
+          <p className="text-lg font-semibold text-bad">Return to warehouse</p>
+          {listReturnToWarehouse().map((row) => (
+            <p key={row.id} className="text-base">{row.number} · bring goods back · {row.status}</p>
+          ))}
+        </section>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {canPick ? <Tile href="/ops/orders" title="Pick karna hai" count={counts.toPick} sub={`${counts.openPickLists} pick list chal rahi`} /> : null}
         {opsCan(role, "pack") ? <Tile href="/ops/pack" title="Pack karna hai" count={counts.toPack} sub={`${counts.picking} abhi pick mein`} /> : null}

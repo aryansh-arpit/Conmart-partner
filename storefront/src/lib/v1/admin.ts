@@ -48,6 +48,11 @@ import { loadSlabs, maintenanceState, staffCan } from "../phase23-read";
 import { alertsJson, listStaffAlerts, readAlertCursor, staffAlertScopeForAdmin } from "../order-alerts";
 import { hashPin, saveRiderRecord } from "../rider-auth";
 import { allSettings, setSetting } from "../settings";
+import { acknowledgeSlaAlert, listSlaAlerts, resolveSlaAlert, slaAlertsForOrder, slaOpenCount } from "../sla/engine";
+import { emailStatusLabel } from "../sla/mailer";
+import { unlockPodOtp } from "../pod-security";
+import { assignException, exceptionMessages, listExceptions } from "../ops/exceptions";
+import { qcReturn, receiveReturn } from "../ops/returns";
 import { createTrip, finalizeTrip, listTrips, previewTrip, setDeliveryFeeEngineEnabled } from "../delivery-fee";
 import { autoGroupProducts, autoGroupSummary } from "../catalog/auto-group";
 import { uniqueSlug } from "../slug";
@@ -103,6 +108,29 @@ const SETTING_KEYS = new Set([
   "sms_notifications",
   "in_app_notifications",
   "vehicle_max_length_cm",
+  "wallet_enabled",
+  "late_fee_waiver_enabled",
+  "late_fee_waiver_grace_min",
+  "exchange_rider_fee_paise",
+  "address_change_rider_fee_paise",
+  "return_damage_window_hours",
+  "return_change_of_mind_window_hours",
+  "refund_method_en",
+  "refund_method_hi",
+  "refund_method_hinglish",
+  "sla_alert_emails_enabled",
+  "sla_ack_pause_minutes",
+  "sla_digest_cap",
+  "sla_travel_buffer_minutes",
+  "alert_cc_support",
+  "alert_cc_sales",
+  "alert_cc_ho",
+  "alert_email_store_manager",
+  "alert_email_warehouse",
+  "alert_email_dispatcher",
+  "alert_email_rider",
+  "alert_email_support",
+  "alert_email_ho",
 ]);
 
 function ok(data: unknown, status = 200) {
@@ -240,11 +268,18 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts[2] === "status" && method === "PATCH") return orderStatus(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "assign" && method === "POST") return orderAssign(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "refund" && method === "POST") return orderRefund(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "delivery-fee" && parts[3] === "waive" && method === "POST") return orderFeeWaive(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "delivery-fee" && parts[3] === "reverse" && method === "POST") return orderFeeReverse(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "refunds" && method === "GET") return orderRefunds(user, positiveId(parts[1]));
+  if (head === "customers" && parts[2] === "wallet" && parts.length === 3 && method === "GET") return customerWallet(user, positiveId(parts[1]), url);
+  if (head === "customers" && parts[2] === "wallet" && parts[3] === "adjust" && method === "POST") return customerWalletAdjust(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "handover" && method === "POST") return orderHandover(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "returns" && parts[3] === "receive" && method === "POST") return orderReturnReceive(user, positiveId(parts[1]), await readJson(request));
   if (head === "exceptions" && parts.length === 1 && method === "GET") return exceptionList(user);
   if (head === "exceptions" && parts[2] === "assign" && method === "POST") return exceptionAssign(user, positiveId(parts[1]), await readJson(request));
+  if (head === "sla-alerts" && parts.length === 1 && method === "GET") return slaAlertList(user);
+  if (head === "sla-alerts" && parts[2] === "ack" && method === "POST") return slaAlertAck(user, positiveId(parts[1]), await readJson(request));
+  if (head === "sla-alerts" && parts[2] === "resolve" && method === "POST") return slaAlertResolve(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "pod-otp" && parts[3] === "unlock" && method === "POST") return orderPodOtpUnlock(user, positiveId(parts[1]));
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
@@ -395,6 +430,7 @@ function dashboard(user: AdminPrincipal, url: URL) {
     },
     recentOrders: recent,
     period: { from: data.from, to: data.to },
+    slaOpenCount: slaOpenCount(),
   });
 }
 
@@ -476,7 +512,12 @@ function orderList(user: AdminPrincipal, url: URL) {
        ${from} WHERE ${where} ORDER BY o.id DESC LIMIT @limit OFFSET @offset`,
     )
     .all(params);
-  return ok({ orders, total, page, limit });
+  return ok({
+    orders: (orders as { id: number }[]).map((order) => ({ ...order, slaAlerts: slaAlertsForOrder(order.id) })),
+    total,
+    page,
+    limit,
+  });
 }
 
 function orderDetail(user: AdminPrincipal, id: number) {
@@ -506,6 +547,10 @@ function orderDetail(user: AdminPrincipal, id: number) {
     .get(id) as { storeId: number | null; riderId: number | null; riderName: string | null; riderPhone: string | null; riderVehicle: string | null } | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
   if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
+  const { maybeEvaluateLateFee, waiverView } = require("../late-fee-waiver") as typeof import("../late-fee-waiver");
+  maybeEvaluateLateFee(id);
+  const fresh = sqlite.prepare("SELECT total_paise as totalPaise FROM orders WHERE id = ?").get(id) as { totalPaise: number } | undefined;
+  const waiver = waiverView(id);
   const items = sqlite
     .prepare(
       `SELECT id, variant_id as variantId, name, sku, qty, unit_paise as unitPaise, gst_rate_bps as gstRateBps, weight_grams as weightGrams,
@@ -516,11 +561,52 @@ function orderDetail(user: AdminPrincipal, id: number) {
   return ok({
     order: {
       ...order,
+      totalPaise: fresh?.totalPaise ?? (order as { totalPaise?: number }).totalPaise,
+      deliveryFeeWaivedPaise: waiver.deliveryFeeWaivedPaise,
+      deliveryFeeWaiverReason: waiver.deliveryFeeWaiverReason,
+      deliveryFeeWaivedAt: waiver.deliveryFeeWaivedAt,
+      deliveryFeeOriginalPaise: waiver.deliveryFeeOriginalPaise,
+      billedDeliveryPaise: waiver.billedDeliveryPaise,
       rider: order.riderId ? { id: order.riderId, name: order.riderName, phone: order.riderPhone, vehicleType: order.riderVehicle } : null,
       items,
       history: orderTimeline(id),
+      slaAlerts: slaAlertsForOrder(id),
     },
   });
+}
+
+async function orderFeeWaive(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
+  if (!order) return fail("not_found", "That order was not found.", 404);
+  if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
+  const { waiveDeliveryFeeManual } = await import("../late-fee-waiver");
+  const saved = waiveDeliveryFeeManual({ orderId: id, reason: String(body.reason || ""), staffId: gate.id });
+  if (!saved.ok) {
+    const lang = await requestLang(request);
+    return NextResponse.json({ ok: false, error: { code: saved.code, message: saved.messages[lang], messages: saved.messages } }, { status: saved.status });
+  }
+  logChange(gate, "order.delivery_fee_waive", "order", String(id), String(body.reason || ""));
+  return ok({ id, waivedPaise: saved.waivedPaise, replayed: saved.replayed, walletCreditedPaise: saved.walletCreditedPaise, ...saved.view });
+}
+
+async function orderFeeReverse(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
+  if (!order) return fail("not_found", "That order was not found.", 404);
+  if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
+  const { reverseDeliveryFeeWaiver } = await import("../late-fee-waiver");
+  const saved = reverseDeliveryFeeWaiver({ orderId: id, reason: String(body.reason || ""), staffId: gate.id });
+  if (!saved.ok) {
+    const lang = await requestLang(request);
+    return NextResponse.json({ ok: false, error: { code: saved.code, message: saved.messages[lang], messages: saved.messages } }, { status: saved.status });
+  }
+  logChange(gate, "order.delivery_fee_waiver_reverse", "order", String(id), String(body.reason || ""));
+  return ok({ id, reversedPaise: saved.reversedPaise, ...saved.view });
 }
 
 async function orderStatus(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
@@ -614,7 +700,51 @@ async function orderRefund(user: AdminPrincipal, id: number, body: Record<string
     return NextResponse.json({ ok: false, error: { code: saved.code, message: saved.messages[lang], messages: saved.messages } }, { status: saved.status });
   }
   logChange(gate, "order.refund", "order", String(id), `${amountPaise} ${saved.replayed ? "replay" : "recorded"}`);
-  return ok({ id, refundPaise: saved.refundPaise, paymentStatus: saved.paymentStatus, refundId: saved.refundId, replayed: saved.replayed });
+  return ok({ id, refundPaise: saved.refundPaise, paymentStatus: saved.paymentStatus, refundId: saved.refundId, replayed: saved.replayed, walletCreditedPaise: saved.walletCreditedPaise, messages: saved.messages });
+}
+
+function customerWallet(user: AdminPrincipal, id: number, url: URL) {
+  const gate = guard(user, "customers.read");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Customer id is required.", 400);
+  const customer = getSqlite().prepare("SELECT id FROM customers WHERE id = ?").get(id) as { id: number } | undefined;
+  if (!customer) return fail("not_found", "That customer was not found.", 404);
+  const { walletView } = require("../wallet") as typeof import("../wallet");
+  const page = Math.max(1, Math.floor(num(url.searchParams.get("page")) || 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(num(url.searchParams.get("pageSize")) || 20)));
+  const view = walletView(id, page, pageSize);
+  return ok({
+    customerId: id,
+    balancePaise: view.balancePaise,
+    enabled: view.enabled,
+    page: view.page,
+    pageSize: view.pageSize,
+    total: view.total,
+    ledger: view.ledger,
+  });
+}
+
+function customerWalletAdjust(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "customers.write");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Customer id is required.", 400);
+  const customer = getSqlite().prepare("SELECT id FROM customers WHERE id = ?").get(id) as { id: number } | undefined;
+  if (!customer) return fail("not_found", "That customer was not found.", 404);
+  const type = String(body.type || "") === "debit" ? "debit" : String(body.type || "") === "credit" ? "credit" : "";
+  const amountPaise = body.amountPaise != null ? Math.round(num(body.amountPaise)) : parseRupees(String(body.amount || "")) ?? 0;
+  const key = String(body.idempotencyKey || request.headers.get("idempotency-key") || "").trim();
+  const { adminAdjustWallet } = require("../wallet") as typeof import("../wallet");
+  const saved = adminAdjustWallet({
+    customerId: id,
+    type: type as "credit" | "debit",
+    amountPaise,
+    reason: String(body.reason || ""),
+    staffId: gate.id,
+    idempotencyKey: key,
+  });
+  if (!saved.ok) return fail(saved.code, saved.messages.en, saved.status);
+  logChange(gate, "wallet.adjust", "customer", String(id), `${type} ${amountPaise} ${String(body.reason || "")}`.slice(0, 240));
+  return ok({ customerId: id, balancePaise: saved.balancePaise, ledgerId: saved.ledgerId, replayed: saved.replayed });
 }
 
 async function orderHandover(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
@@ -648,7 +778,6 @@ function orderPodOtpUnlock(user: AdminPrincipal, id: number) {
   const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
   if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
-  const { unlockPodOtp } = require("../pod-security") as typeof import("../pod-security");
   const saved = unlockPodOtp(id, { id: gate.id, name: gate.name, email: gate.email });
   if (!saved.ok) return fail("invalid", saved.error, 400);
   logChange(gate, "order.pod_otp_unlock", "order", String(id), `unlocked by ${gate.name || gate.email}`);
@@ -1607,14 +1736,12 @@ function warehouseCreate(user: AdminPrincipal, body: Record<string, unknown>) {
 function exceptionList(user: AdminPrincipal) {
   const gate = guard(user, "orders.read");
   if (isResponse(gate)) return gate;
-  const { listExceptions } = require("../ops/exceptions") as typeof import("../ops/exceptions");
   return ok({ exceptions: listExceptions() });
 }
 
 function exceptionAssign(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
   const gate = guard(user, "orders.update");
   if (isResponse(gate)) return gate;
-  const { assignException, exceptionMessages } = require("../ops/exceptions") as typeof import("../ops/exceptions");
   const ownerStaffId = positiveId(String(body.ownerStaffId || body.ownerId || body.staffId || ""));
   const saved = assignException(id, ownerStaffId, body.dueAt ? String(body.dueAt) : undefined);
   if (!saved.ok) {
@@ -1625,10 +1752,37 @@ function exceptionAssign(user: AdminPrincipal, id: number, body: Record<string, 
   return ok({ id, ownerStaffId });
 }
 
+function slaAlertList(user: AdminPrincipal) {
+  const gate = guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  const alerts = listSlaAlerts({ storeId: gate.storeId });
+  return ok({ alerts, openCount: slaOpenCount(), email: emailStatusLabel() });
+}
+
+async function slaAlertAck(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Alert id is required.", 400);
+  const minutes = body.minutes == null ? undefined : Number(body.minutes);
+  const saved = acknowledgeSlaAlert(id, gate.id, Number.isFinite(minutes) ? minutes : undefined);
+  if (!saved.ok) return fail(saved.code, saved.error, saved.code === "not_found" ? 404 : 409);
+  logChange(gate, "sla.ack", "sla_alert", String(id), `until ${saved.acknowledgedUntil}`);
+  return ok({ id, acknowledgedUntil: saved.acknowledgedUntil });
+}
+
+function slaAlertResolve(user: AdminPrincipal, id: number) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Alert id is required.", 400);
+  const saved = resolveSlaAlert(id, gate.id);
+  if (!saved.ok) return fail(saved.code, saved.error, saved.code === "not_found" ? 404 : 409);
+  logChange(gate, "sla.resolve", "sla_alert", String(id), "manual resolve");
+  return ok({ id, resolved: true });
+}
+
 async function orderReturnReceive(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
   const gate = guard(user, "orders.update");
   if (isResponse(gate)) return gate;
-  const { receiveReturn, qcReturn } = require("../ops/returns") as typeof import("../ops/returns");
   const received = receiveReturn(id, gate.id, String(body.note || ""));
   if (!received.ok) {
     return NextResponse.json({ ok: false, error: { code: received.code, message: received.error, messages: received.messages } }, { status: 409 });

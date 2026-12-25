@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
 import { listAddressDtos } from "@/lib/saved-addresses";
 import { shopContext } from "@/lib/shop-context";
 import { unloadingNoteEnabled } from "@/lib/store-ops-settings";
+import { walletBalancePaise, walletEnabled } from "@/lib/wallet";
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ coupon?: string; slot?: string }> }) {
   const { coupon = "", slot = "" } = await searchParams;
@@ -81,6 +82,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         pinMessage={pinMessage}
         deliveryTiming={preview.ok ? localizedTiming(lang, preview.pin.timing) : ""}
         unloadingNoteEnabled={unloadingNoteEnabled()}
+        wallet={{ enabled: walletEnabled(), balancePaise: walletBalancePaise(shop.customer.id) }}
       />
     </div>
   );

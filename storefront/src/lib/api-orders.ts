@@ -22,6 +22,8 @@ import { intSetting } from "./settings";
 import { resolveShadeChoice } from "./paint-shades";
 import { scheduleStaffHooterStart } from "./fcm-hooter";
 import { loadOrderCard, shortProductName } from "./order-display";
+import { facingStatusForOrderId } from "./order-tracking";
+import type { UiLang } from "./i18n";
 import { allocateLineDiscounts, snapshotFields } from "./order-snapshot";
 import { checkoutOpsBlock } from "./store-ops-settings";
 import { enqueueOrderNotifications, processNotificationOutbox } from "./notification-outbox";
@@ -51,6 +53,8 @@ export type ApiOrderInput = {
   kaarigarCode?: string;
   quoteToken?: string;
   cartId?: string | null;
+  useWallet?: boolean;
+  walletAmountPaise?: number | null;
 };
 
 function paymentOf(value: string | undefined): ApiPayment | null {
@@ -62,7 +66,7 @@ function paymentOf(value: string | undefined): ApiPayment | null {
 export async function createApiOrder(
   input: ApiOrderInput,
 ): Promise<
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote>; kaarigarDiscountPaise: number; kaarigar: { name: string; code: string } | null }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; walletPaidPaise: number; duePaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote>; kaarigarDiscountPaise: number; kaarigar: { name: string; code: string } | null }
   | { ok: false; code: string; error: string; messages?: { en: string; hi: string; hinglish: string } }
 > {
   const method = paymentOf(input.payment);
@@ -211,12 +215,22 @@ export async function createApiOrder(
   });
   if (!priced.ok) return { ok: false, code: "invalid", error: priced.error };
   const db = getDb();
+  const { quoteWalletApply, debitWalletForOrder } = await import("./wallet");
+  const walletQuote = quoteWalletApply({
+    customerId: input.customerId,
+    totalPaise: priced.totalPaise,
+    useWallet: Boolean(input.useWallet),
+    walletAmountPaise: input.walletAmountPaise,
+    isTest: isTestPhone(phone),
+  });
+  if (!walletQuote.ok) return { ok: false, code: walletQuote.code, error: walletQuote.messages.en, messages: walletQuote.messages };
+  const duePaise = walletQuote.duePaise;
   let khataCustomer: { id: number; khataLimitPaise: number; khataBalancePaise: number } | null = null;
   if (method === "khata") {
     const accountId = input.customerId || null;
     const account = accountId ? db.select().from(customers).where(eq(customers.id, accountId)).get() : undefined;
     if (!account || account.khataLimitPaise <= 0) return { ok: false, code: "khata", error: "No khata limit is set on this account." };
-    if (account.khataBalancePaise + priced.totalPaise > account.khataLimitPaise) {
+    if (account.khataBalancePaise + duePaise > account.khataLimitPaise) {
       return { ok: false, code: "khata", error: "This order would cross the khata limit." };
     }
     khataCustomer = account;
@@ -258,12 +272,13 @@ export async function createApiOrder(
           landmark: input.landmark || "",
           status: "placed",
           paymentMethod: method,
-          paymentStatus: method === "khata" ? "credit" : "pending",
+          paymentStatus: duePaise <= 0 ? "paid" : method === "khata" ? "credit" : "pending",
           subtotalPaise: priced.subtotalPaise,
           discountPaise: priced.discountPaise,
           deliveryPaise: priced.deliveryPaise,
           taxPaise: priced.taxPaise,
           totalPaise: priced.totalPaise,
+          walletPaidPaise: walletQuote.walletPaidPaise,
           couponCode: discountPick.coupon?.code || (discountPick.applied === "kaarigar" ? discountPick.attribution?.partner.code ?? null : null),
           deliverySlotId: input.slotId || null,
           note: (input.note || "").slice(0, 400),
@@ -302,19 +317,32 @@ export async function createApiOrder(
       stampCheckoutGuard(orderId, input.idempotencyKey || "", fingerprint);
       persistOrderFee(orderId, quoted.fee);
       stampOrderAttribution(orderId, discountPick, { phone, customerId });
+      const { capturePromisedEta } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+      capturePromisedEta(orderId);
+      if (customerId) {
+        const walletDebit = debitWalletForOrder({
+          customerId,
+          orderId,
+          amountPaise: walletQuote.walletPaidPaise,
+          isTest: isTestPhone(phone),
+        });
+        if (!walletDebit.ok) throw new Error(walletDebit.messages.en);
+      } else if (walletQuote.walletPaidPaise > 0) {
+        throw new Error("Log in to use Conmart Wallet.");
+      }
       if (discountPick.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, discountPick.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();
       }
-      if (method === "khata" && khataCustomer) {
+      if (method === "khata" && khataCustomer && duePaise > 0) {
         const account = tx.select().from(customers).where(eq(customers.id, khataCustomer.id)).get();
         if (account) {
           tx.update(customers)
-            .set({ khataBalancePaise: account.khataBalancePaise + priced.totalPaise })
+            .set({ khataBalancePaise: account.khataBalancePaise + duePaise })
             .where(eq(customers.id, account.id))
             .run();
           tx.insert(khataEntries)
-            .values({ customerId: account.id, orderId, amountPaise: priced.totalPaise, note: `Order ${number}`, createdAt: nowIso() })
+            .values({ customerId: account.id, orderId, amountPaise: duePaise, note: `Order ${number}`, createdAt: nowIso() })
             .run();
         }
       }
@@ -330,11 +358,11 @@ export async function createApiOrder(
     console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
   }
   let razorpay: RazorpayCheckout | null = null;
-  if (method === "razorpay" || method === "upi") {
-    const gateway = await createRazorpayOrder(number, priced.totalPaise);
+  if ((method === "razorpay" || method === "upi") && duePaise > 0) {
+    const gateway = await createRazorpayOrder(number, duePaise);
     if (gateway) {
       getDb().update(orders).set({ razorpayOrderId: gateway.orderId }).where(eq(orders.id, orderId)).run();
-      razorpay = razorpayCheckout(gateway.orderId, priced.totalPaise);
+      razorpay = razorpayCheckout(gateway.orderId, duePaise);
     }
   }
   const card = loadOrderCard(orderId, { absoluteImages: true });
@@ -372,29 +400,34 @@ export async function createApiOrder(
   void processNotificationOutbox();
   const { orderKaarigarFields } = await import("./kaarigar");
   const kaarigarFields = orderKaarigarFields(orderId);
-  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId, deliveryFee: feeContractFromQuote(quoted.fee), ...kaarigarFields };
+  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, walletPaidPaise: walletQuote.walletPaidPaise, duePaise, paymentMethod: method, paymentStatus: duePaise <= 0 ? "paid" : method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId, deliveryFee: feeContractFromQuote(quoted.fee), ...kaarigarFields };
 }
 
 function replayPlacedOrder(orderId: number):
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote>; kaarigarDiscountPaise: number; kaarigar: { name: string; code: string } | null }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; walletPaidPaise: number; duePaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote>; kaarigarDiscountPaise: number; kaarigar: { name: string; code: string } | null }
   | { ok: false; code: string; error: string } {
   const { orderKaarigarFields } = require("./kaarigar") as typeof import("./kaarigar");
+  const cols = new Set((getSqlite().pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
+  const walletExpr = cols.has("wallet_paid_paise") ? "COALESCE(wallet_paid_paise, 0)" : "0";
   const order = getSqlite()
-    .prepare("SELECT id, number, public_token as token, total_paise as totalPaise, payment_method as paymentMethod, payment_status as paymentStatus, razorpay_order_id as razorpayOrderId FROM orders WHERE id = ?")
-    .get(orderId) as { id: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpayOrderId: string | null } | undefined;
+    .prepare(`SELECT id, number, public_token as token, total_paise as totalPaise, ${walletExpr} as walletPaidPaise, payment_method as paymentMethod, payment_status as paymentStatus, razorpay_order_id as razorpayOrderId FROM orders WHERE id = ?`)
+    .get(orderId) as { id: number; number: string; token: string; totalPaise: number; walletPaidPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpayOrderId: string | null } | undefined;
   if (!order) return { ok: false, code: "invalid", error: "Could not place the order." };
   const card = loadOrderCard(order.id, { absoluteImages: true });
   const { feeContractFromQuote, flatDeliveryQuote, orderFeeContract } = require("./delivery-fee") as typeof import("./delivery-fee");
   const stored = orderFeeContract(order.id);
+  const duePaise = Math.max(0, order.totalPaise - (order.walletPaidPaise || 0));
   return {
     ok: true,
     orderId: order.id,
     number: order.number,
     token: order.token,
     totalPaise: order.totalPaise,
+    walletPaidPaise: order.walletPaidPaise || 0,
+    duePaise,
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
-    razorpay: order.razorpayOrderId ? razorpayCheckout(order.razorpayOrderId, order.totalPaise) : null,
+    razorpay: order.razorpayOrderId ? razorpayCheckout(order.razorpayOrderId, duePaise) : null,
     items: card.items,
     itemsSummary: card.itemsSummary,
     etaText: card.etaText,
@@ -404,7 +437,7 @@ function replayPlacedOrder(orderId: number):
   };
 }
 
-export function listCustomerOrders(customerId: number) {
+export function listCustomerOrders(customerId: number, lang: UiLang = "en") {
   const sqlite = getSqlite();
   const orders = sqlite
     .prepare(
@@ -423,10 +456,44 @@ export function listCustomerOrders(customerId: number) {
   return orders.map((order) => {
     const card = loadOrderCard(order.id, { absoluteImages: true });
     const first = card.items[0];
+    const facing = facingStatusForOrderId(order.id, lang);
+    const walletPaidPaise = (() => {
+      try {
+        const cols = new Set((sqlite.pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
+        if (!cols.has("wallet_paid_paise")) return 0;
+        const row = sqlite.prepare("SELECT COALESCE(wallet_paid_paise, 0) as walletPaidPaise FROM orders WHERE id = ?").get(order.id) as { walletPaidPaise: number };
+        return row.walletPaidPaise || 0;
+      } catch {
+        return 0;
+      }
+    })();
+    let deliveryFeeWaivedPaise = 0;
+    let deliveryFeeWaiverReason: string | null = null;
+    let deliveryFeeWaivedAt: string | null = null;
+    let totalPaise = order.totalPaise;
+    try {
+      const { waiverApiFields } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+      const waiver = waiverApiFields(order.id);
+      deliveryFeeWaivedPaise = waiver.deliveryFeeWaivedPaise;
+      deliveryFeeWaiverReason = waiver.deliveryFeeWaiverReason;
+      deliveryFeeWaivedAt = waiver.deliveryFeeWaivedAt;
+      const fresh = sqlite.prepare("SELECT total_paise as totalPaise FROM orders WHERE id = ?").get(order.id) as { totalPaise: number } | undefined;
+      if (fresh) totalPaise = fresh.totalPaise;
+    } catch {
+      /* list stays readable if waiver columns are missing */
+    }
     return {
       ...order,
+      totalPaise,
+      deliveryFeeWaivedPaise,
+      deliveryFeeWaiverReason,
+      deliveryFeeWaivedAt,
+      walletPaidPaise,
       itemsSummary: card.itemsSummary,
-      etaText: card.etaText,
+      statusLabel: facing?.statusLabel || "",
+      etaText: facing?.etaText || "",
+      etaState: facing?.etaState || "none",
+      isLate: Boolean(facing?.isLate),
       firstItemName: first ? shortProductName(first.name) : "",
       firstItemImage: first?.imageUrl || null,
       moreCount: Math.max(0, card.items.length - 1),

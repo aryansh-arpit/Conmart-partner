@@ -2,6 +2,7 @@ import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
 import { chatProductImages } from "./product-image";
 import { sellableCitySql } from "./sellable";
+import { consistentComparePaise } from "./mrp-display";
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
 
@@ -271,7 +272,7 @@ export function listTintableFinishPaints(citySlug: string, finish: PaintFinishKi
         title: row.title,
         brand: row.brand,
         pricePaise: row.pricePaise,
-        comparePaise: row.comparePaise,
+        comparePaise: consistentComparePaise(row.pricePaise, row.comparePaise),
         image: photos.image,
         imageUrl: photos.imageUrl,
         inStock: qty > 0,
@@ -327,6 +328,9 @@ export function sanitizeChatReply(reply: string): string {
     .replace(/[ \t]+\./g, ".")
     .replace(/\.\s+\./g, ".")
     .replace(/\n{3,}/g, "\n\n")
+    .replace(/\+91[\s-]?8417900834/g, "")
+    .replace(/\b8417900834\b/g, "")
+    .replace(/\bcall (the )?(store|support) number\b/gi, "open the order and tap Need help")
     .trim();
 }
 

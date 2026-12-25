@@ -57,7 +57,8 @@ function securityHeaders() {
 }
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["better-sqlite3", "@node-rs/argon2", "sharp"],
+  distDir: process.env.NEXT_DIST_DIR || ".next",
+  serverExternalPackages: ["better-sqlite3", "@node-rs/argon2", "sharp", "nodemailer"],
   experimental: {
     serverActions: {
       bodySizeLimit: "12mb",

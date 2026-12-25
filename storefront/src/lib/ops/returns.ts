@@ -1,4 +1,5 @@
 import { getSqlite, nowIso } from "../db";
+import { returnStock } from "../checkout";
 import { warehouseForStore, warehouseLink } from "./reservations";
 import { postMovement } from "./stock";
 import { receiveToQuarantine } from "./quarantine";
@@ -25,13 +26,14 @@ function defaultBin(warehouseId: number): number | null {
   return row?.id ?? null;
 }
 
-export function startReturnForFailedDelivery(orderId: number): { ok: true; id: number } | { ok: false; error: string; code: string } {
+export function startWarehouseReturn(orderId: number, kind: "failed" | "late_cancel" | "exchange" = "failed"): { ok: true; id: number } | { ok: false; error: string; code: string } {
   const sqlite = getSqlite();
   const order = sqlite.prepare(`SELECT id, store_id as storeId, delivery_status as deliveryStatus, status FROM orders WHERE id = ?`).get(orderId) as
     | { id: number; storeId: number | null; deliveryStatus: string; status: string }
     | undefined;
   if (!order) return { ok: false, error: "Order not found.", code: "not_found" };
-  if (order.deliveryStatus !== "FAILED") return { ok: false, error: RETURN_MESSAGES.RETURN_NOT_READY.en, code: "RETURN_NOT_READY" };
+  if (kind === "failed" && order.deliveryStatus !== "FAILED") return { ok: false, error: RETURN_MESSAGES.RETURN_NOT_READY.en, code: "RETURN_NOT_READY" };
+  if (kind !== "failed" && order.status !== "cancelled" && kind !== "exchange") return { ok: false, error: RETURN_MESSAGES.RETURN_NOT_READY.en, code: "RETURN_NOT_READY" };
   const existing = sqlite.prepare(`SELECT id FROM ops_returns WHERE order_id = ?`).get(orderId) as { id: number } | undefined;
   if (existing) return { ok: true, id: existing.id };
   const warehouse = warehouseForStore(order.storeId);
@@ -49,14 +51,31 @@ export function startReturnForFailedDelivery(orderId: number): { ok: true; id: n
   return { ok: true, id };
 }
 
+export function startReturnForFailedDelivery(orderId: number): { ok: true; id: number } | { ok: false; error: string; code: string } {
+  return startWarehouseReturn(orderId, "failed");
+}
+
 export function receiveReturn(orderId: number, staffId: number | null, note = ""): { ok: true; id: number; replayed: boolean } | { ok: false; error: string; code: string; messages: { en: string; hi: string; hinglish: string } } {
-  const started = startReturnForFailedDelivery(orderId);
+  const existing = getSqlite().prepare(`SELECT id FROM ops_returns WHERE order_id = ?`).get(orderId) as { id: number } | undefined;
+  const started = existing ? { ok: true as const, id: existing.id } : startReturnForFailedDelivery(orderId);
   if (!started.ok) return { ...started, messages: RETURN_MESSAGES.RETURN_NOT_READY };
   const sqlite = getSqlite();
   const row = sqlite.prepare(`SELECT id, status FROM ops_returns WHERE id = ?`).get(started.id) as { id: number; status: string };
   if (row.status === "received" || row.status === "qc_done") return { ok: true, id: row.id, replayed: true };
   sqlite.prepare(`UPDATE ops_returns SET status = 'received', received_by = ?, received_at = ?, note = ? WHERE id = ?`).run(staffId, nowIso(), note.slice(0, 300), row.id);
   opsAudit(staffId, null, "return.receive", "order", String(orderId), note.slice(0, 200));
+  try {
+    const order = sqlite.prepare(`SELECT status, COALESCE(return_to_warehouse, 0) as back, store_id as storeId FROM orders WHERE id = ?`).get(orderId) as
+      | { status: string; back: number; storeId: number | null }
+      | undefined;
+    if (order?.status === "cancelled" && order.back && order.storeId) {
+      const items = sqlite.prepare(`SELECT variant_id as variantId, qty FROM order_items WHERE order_id = ?`).all(orderId) as { variantId: number | null; qty: number }[];
+      returnStock(order.storeId, items);
+      sqlite.prepare(`UPDATE orders SET return_to_warehouse_status = 'received', updated_at = ? WHERE id = ?`).run(nowIso(), orderId);
+    }
+  } catch (error) {
+    console.error("restock on return receipt", error instanceof Error ? error.message : "error");
+  }
   return { ok: true, id: row.id, replayed: false };
 }
 
@@ -124,6 +143,12 @@ export function qcReturn(
     return { ok: false, error: "Could not finish QC.", code: "failed", messages: RETURN_MESSAGES.RETURN_NOT_READY };
   }
   resolveExceptions(orderId, "failed_delivery");
+  try {
+    const { settleGuidedReturnsAfterQc } = require("../guided-return") as typeof import("../guided-return");
+    settleGuidedReturnsAfterQc(orderId);
+  } catch {
+    /* guided return tables may be missing on older databases */
+  }
   void link;
   return { ok: true };
 }

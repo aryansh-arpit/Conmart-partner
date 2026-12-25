@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-sla-prod/
 /out/
 
 # production
@@ -36,6 +37,7 @@ yarn-error.log*
 data/*.db
 data/*.db-*
 data/uploads
+data/return-photos
 data/ops-photos
 
 # vercel

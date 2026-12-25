@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AnalyticsRoot } from "@/components/analytics";
+import { CartErrorToast } from "@/components/cart-error-toast";
 import { IntentCapture } from "@/components/commerce-events";
 import { ShopChrome, type PinSummary } from "@/components/shop-chrome";
 import { analyticsIdsFromEnv } from "@/lib/analytics";
@@ -61,6 +62,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       {children}
     </ShopChrome>
     <IntentCapture />
+    <CartErrorToast />
     <AnalyticsRoot ids={analyticsIds} />
     </>
   );

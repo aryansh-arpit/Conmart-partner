@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { AddStepper } from "@/components/add-stepper";
 import { StorefrontImage } from "@/components/storefront-image";
+import { cardNeedsChoice } from "@/lib/card-choice";
+import { consistentComparePaise, discountPercent } from "@/lib/mrp-display";
 import { formatInr } from "@/lib/money";
 import { imageSrcSet, PLACEHOLDER_PATH } from "@/lib/image-renditions";
 
@@ -16,6 +18,8 @@ export function ProductCard({
   qty,
   optionCount,
   shadeRequired,
+  variantCount,
+  brand,
   cartQty,
   itemId,
   priority,
@@ -32,6 +36,8 @@ export function ProductCard({
   qty?: number;
   optionCount?: number;
   shadeRequired?: boolean;
+  variantCount?: number;
+  brand?: string;
   cartQty: number;
   itemId?: number;
   priority?: boolean;
@@ -39,8 +45,10 @@ export function ProductCard({
 }) {
   const custom = listing === "custom";
   const outOfStock = !custom && Number(qty ?? 0) <= 0;
-  const discount = comparePaise && comparePaise > pricePaise ? Math.round((1 - pricePaise / comparePaise) * 100) : 0;
+  const displayCompare = consistentComparePaise(pricePaise, comparePaise);
+  const discount = discountPercent(pricePaise, comparePaise);
   const grouped = typeof optionCount === "number" && optionCount > 1;
+  const needsChoice = cardNeedsChoice({ listing, shadeRequired, optionCount, variantCount, name, brand });
   return (
     <article className={`cm-card flex flex-col p-2 transition hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(20,32,28,.1)] ${outOfStock ? "opacity-70" : ""}`} data-out-of-stock={outOfStock ? "1" : "0"} data-product-card="1">
       <Link href={`/p/${slug}`} className="relative block overflow-hidden rounded-[10px] bg-white p-2" data-product-photo="1">
@@ -59,14 +67,12 @@ export function ProductCard({
       <div className="mt-auto flex items-end justify-between gap-2 px-1 pb-1 pt-2" data-product-meta="1">
         <div>
           <p className="text-[15px] font-extrabold">{custom || grouped ? `From ${formatInr(pricePaise)}` : formatInr(pricePaise)}</p>
-          {discount > 0 && comparePaise ? <p className="text-xs text-[#9A9E9B] line-through">{formatInr(comparePaise)}</p> : null}
+          {discount > 0 && displayCompare ? <p className="text-xs text-[#9A9E9B] line-through">{formatInr(displayCompare)}</p> : null}
         </div>
-        {custom ? (
+        {custom || needsChoice ? (
           <Link href={`/p/${slug}`} className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border-[1.5px] border-coral text-[13px] font-extrabold uppercase tracking-wide text-coral-dk">View</Link>
         ) : outOfStock ? (
           <button type="button" disabled className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border border-line px-2 text-[11px] font-extrabold uppercase tracking-wide text-steel">Out of Stock</button>
-        ) : shadeRequired ? (
-          <Link href={`/p/${slug}`} className="grid h-[34px] min-w-[72px] place-items-center rounded-[9px] border-[1.5px] border-coral text-[13px] font-extrabold uppercase tracking-wide text-coral-dk">View</Link>
         ) : (
           <AddStepper variantId={variantId} itemId={itemId} initialQty={cartQty} analytics={id ? { id: String(id), name, pricePaise, category: categoryName } : undefined} />
         )}

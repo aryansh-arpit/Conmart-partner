@@ -22,13 +22,25 @@ export function formatInr(paise: number): string {
 }
 
 export function formatWhen(iso: string): string {
+  return formatChatWhen(iso, "en");
+}
+
+export function formatChatWhen(iso: string, lang: "en" | "hi" | "hinglish" = "en"): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-IN", {
+  const locale = lang === "hi" ? "hi-IN" : "en-IN";
+  const parts = new Intl.DateTimeFormat(locale, {
     timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value || "";
+  const dayPeriod = pick("dayPeriod").toLowerCase();
+  return `${pick("day")} ${pick("month")} ${pick("year")}, ${pick("hour")}:${pick("minute")} ${dayPeriod}`.replace(/\s+/g, " ").trim();
 }
 
 export function istDay(date = new Date()): string {

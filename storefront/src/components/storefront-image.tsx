@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
+import { PLACEHOLDER_PATH } from "@/lib/image-renditions";
 import { storefrontImageQuality, storefrontImageSrc, shouldUnoptimizeStorefrontImage } from "@/lib/storefront-image";
 
 export function StorefrontImage({
@@ -22,14 +26,19 @@ export function StorefrontImage({
   fill?: boolean;
   srcSet?: string;
 }) {
-  const normalized = storefrontImageSrc(src);
-  if (!normalized) return null;
-  const unoptimized = shouldUnoptimizeStorefrontImage(normalized);
-  const quality = storefrontImageQuality(normalized);
+  const [failed, setFailed] = useState(false);
+  const raw = failed ? PLACEHOLDER_PATH : src;
+  const normalized = storefrontImageSrc(raw) || PLACEHOLDER_PATH;
+  const display = normalized.includes("cdn-upload.hyperzod.app")
+    ? `/api/media?src=${encodeURIComponent(normalized)}&w=640`
+    : normalized;
+  const unoptimized = shouldUnoptimizeStorefrontImage(normalized) || display.startsWith("/api/media?");
+  const quality = unoptimized ? undefined : storefrontImageQuality(normalized);
+  const onError = () => setFailed(true);
   if (fill) {
     return (
       <Image
-        src={normalized}
+        src={display}
         alt={alt}
         fill
         sizes={sizes}
@@ -38,12 +47,13 @@ export function StorefrontImage({
         quality={quality}
         className={className}
         data-srcset={srcSet || undefined}
+        onError={onError}
       />
     );
   }
   return (
     <Image
-      src={normalized}
+      src={display}
       alt={alt}
       width={width || 960}
       height={height || 960}
@@ -53,6 +63,7 @@ export function StorefrontImage({
       quality={quality}
       className={className}
       data-srcset={srcSet || undefined}
+      onError={onError}
     />
   );
 }

@@ -3,6 +3,7 @@ import { searchProjectGuideForChat } from "./chat-projects";
 import { catalogSearchPrompt, stripFillerWords } from "./search-synonyms";
 import { suggestCatalog, type SuggestProduct } from "./search-suggest";
 import { chatProductImages } from "./product-image";
+import { consistentComparePaise } from "./mrp-display";
 import {
   countTintableFinishPaints,
   isPaintShadeQuestion,
@@ -211,11 +212,12 @@ function chatHitFromSuggest(product: SuggestProduct): ChatProductHit {
     title: product.title,
     brand: product.brand,
     pricePaise: product.pricePaise,
-    comparePaise: product.comparePaise,
+    comparePaise: consistentComparePaise(product.pricePaise, product.comparePaise),
     image: photos.image,
     imageUrl: photos.imageUrl,
     inStock: qty > 0,
     qty,
+    shadeRequired: product.shadeRequired,
   };
 }
 
@@ -229,7 +231,7 @@ function paintHits(products: ChatPaintProduct[]): ChatProductHit[] {
       title: product.title,
       brand: product.brand,
       pricePaise: product.pricePaise,
-      comparePaise: product.comparePaise,
+      comparePaise: consistentComparePaise(product.pricePaise, product.comparePaise),
       image: photos.image,
       imageUrl: photos.imageUrl,
       inStock: product.inStock ?? qty > 0,

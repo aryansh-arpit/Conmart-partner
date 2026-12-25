@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { addToCart, decrementCartByVariant, setCartQtyByVariant, updateCartItem } from "@/lib/actions/store";
 import { inrFromPaise, trackAddToCart } from "@/lib/analytics";
+import { reportCartError } from "@/lib/cart-feedback";
 import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
 
 export function AddStepper({
@@ -84,6 +85,7 @@ export function AddStepper({
       if (!result || !result.ok) {
         setQty(previousQty);
         setCurrentItemId(previousItemId);
+        reportCartError(result && "error" in result ? result.error : "Could not update the cart.");
         return;
       }
       if (next <= 0) setCurrentItemId(undefined);

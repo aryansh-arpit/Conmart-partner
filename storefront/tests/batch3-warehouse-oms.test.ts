@@ -317,7 +317,9 @@ test("existing orders stay untouched by the additive migration and qty 0 product
   const journal = JSON.parse(fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
   assert.equal(journal.entries.some((entry) => entry.tag === "0027_procurement_counts_quarantine_exceptions"), true);
   assert.equal(journal.entries.some((entry) => entry.tag === "0029_customer_finance_notifications"), true);
-  assert.equal(journal.entries.at(-1)?.tag, "0031_late_delivery_fee_waiver");
+  assert.equal(journal.entries.some((entry) => entry.tag === "0030_sla_alerts"), true);
+  assert.equal(journal.entries.some((entry) => entry.tag === "0031_conmart_wallet"), true);
+  assert.equal(journal.entries.some((entry) => entry.tag === "0032_late_delivery_fee_waiver"), true);
   const cols = new Set((sqlite.pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
   assert.equal(cols.has("hold_reason"), true);
   const orders = sqlite.prepare(`SELECT COUNT(*) as n FROM orders`).get() as { n: number };

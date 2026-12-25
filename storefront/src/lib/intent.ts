@@ -34,6 +34,8 @@ export type ViewedProduct = {
   variantId: number;
   qty: number;
   listing: string;
+  shadeRequired?: boolean;
+  optionCount?: number;
   at: number;
 };
 
@@ -141,6 +143,8 @@ function trimProduct(product: ViewedProduct): ViewedProduct {
     variantId: Number(product.variantId) || 0,
     qty: Number(product.qty) || 0,
     listing: clip(product.listing, 24) || "priced",
+    shadeRequired: Boolean(product.shadeRequired),
+    optionCount: Number(product.optionCount) || 1,
     at: Number(product.at) || Date.now(),
   };
 }

@@ -27,6 +27,11 @@ export async function handleOpsApi(request: Request, parts: string[]): Promise<R
   const method = request.method.toUpperCase();
   const session = await opsFromRequest(request);
   if (!session) return fail("unauthorized", "Warehouse sign-in required.", 401);
+  if (method === "GET" && ((parts[0] === "sla-alerts" && parts.length === 1) || (parts[0] === "alerts" && parts.length === 1))) {
+    const { listSlaAlerts } = await import("../sla/engine");
+    const alerts = listSlaAlerts({ warehouseId: session.warehouseId });
+    return ok({ alerts, openCount: alerts.length, warehouseId: session.warehouseId });
+  }
   const denied = accessDecision({
     role: session.role,
     perm: "dispatch",

@@ -1,6 +1,6 @@
 -- Conmart Wallet: refunds credit a store wallet instead of the bank/card/UPI.
 -- Additive. Existing orders keep wallet_paid_paise = 0.
--- A concurrent branch may also add 0030; renumber on rebase if needed.
+-- Renumbered to 0031 so it follows staging migration 0030_sla_alerts.
 
 CREATE TABLE IF NOT EXISTS `wallet_accounts` (
   `customer_id` integer PRIMARY KEY NOT NULL,

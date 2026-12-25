@@ -1025,6 +1025,11 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         sweepExpiredOffers();
         return alertsJson(listRiderAlerts(rider.id, readAlertCursor(url)));
       }
+      if (key === "GET rider/sla-alerts") {
+        const { listSlaAlerts } = await import("../sla/engine");
+        const alerts = listSlaAlerts({ riderId: rider.id, roles: ["rider"] });
+        return apiOk({ alerts, openCount: alerts.length });
+      }
       if (key === "POST rider/push-tokens" || key === "DELETE rider/push-tokens") {
         return await riderPushTokens(request, rider.id, method === "DELETE");
       }

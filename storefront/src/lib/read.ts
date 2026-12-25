@@ -12,6 +12,7 @@ import { listedFacetValues, type ListingItem } from "./listing";
 import { attachListingGroups, productGroupFor, type ProductGroupView } from "./product-groups";
 import { productShadeView, type ProductShadeView, type ShadeCard } from "./paint-shades";
 import { reservedCitySql, sellableCitySql } from "./sellable";
+import { consistentComparePaise } from "./mrp-display";
 import { allLucknowOpen, isLucknowPin } from "./store-ops-settings";
 
 export type PinJudge =
@@ -280,7 +281,7 @@ export function productCards(input: {
         brand: product.brand,
         summary: product.summary,
         pricePaise: product.pricePaise,
-        comparePaise: product.mrpPaise,
+        comparePaise: consistentComparePaise(product.pricePaise, product.mrpPaise),
         image: product.image,
         qty: product.qty,
         sellable: product.qty,
@@ -308,7 +309,12 @@ export function productCards(input: {
     ${where}
     ${rankQuery ? sql`` : catalogOrder(input.sort)}
     ${query ? sql`` : sql`LIMIT ${input.limit} OFFSET ${input.offset || 0}`}
-  `).map((card) => ({ ...card, shadePicker: card.shadePicker || "", shadeRequired: Boolean(card.shadeRequired) }));
+  `).map((card) => ({
+    ...card,
+    comparePaise: consistentComparePaise(card.pricePaise, card.comparePaise),
+    shadePicker: card.shadePicker || "",
+    shadeRequired: Boolean(card.shadeRequired),
+  }));
   const plan = rankQuery ? currentSearchPlan(query) : null;
   const kept = plan ? rows.filter((row) => productMatchesPlan(haystackForProduct(row), plan)) : rows;
   const ranked = rankQuery
@@ -418,7 +424,11 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
     WHERE v.product_id = ${product.id} AND v.enabled = 1
     ORDER BY pricePaise
-  `).map((variant) => ({ ...variant, imageUrl: matchVariantImage(variant, images) }));
+  `).map((variant) => ({
+    ...variant,
+    comparePaise: consistentComparePaise(variant.pricePaise, variant.comparePaise),
+    imageUrl: matchVariantImage(variant, images),
+  }));
   const category = one<{ categoryName: string; categorySlug: string }>(sql`
     SELECT c.name as categoryName, c.slug as categorySlug FROM categories c
     JOIN product_categories pc ON pc.category_id = c.id
@@ -535,7 +545,7 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
           name: product.name,
           brand: product.brand,
           pricePaise: product.pricePaise,
-          comparePaise: product.mrpPaise,
+          comparePaise: consistentComparePaise(product.pricePaise, product.mrpPaise),
           image: product.image,
           qty: product.qty,
           variantId: product.variantId,
@@ -637,6 +647,7 @@ export function loadListing(input: { cityId: number; categoryId?: number; includ
       groupId: Number(row.groupId) || null,
       shadePicker: row.shadePicker || "",
       shadeRequired: Boolean(row.shadeRequired),
+      comparePaise: consistentComparePaise(row.pricePaise, row.comparePaise),
       facets: listedFacetValues(facets.get(row.id) || {}, { size: variantSize, name: row.name }),
     };
   }));
@@ -692,7 +703,9 @@ function relatedCardSelect(cityId: number) {
       v.compare_paise as comparePaise,
       (SELECT COALESCE(NULLIF(pi.thumb_url, ''), pi.url) FROM product_images pi
         WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '' ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
-      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as qty
+      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as qty,
+      COALESCE(p.shade_picker, '') as shadePicker,
+      COALESCE(p.shade_required, 0) as shadeRequired
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2
@@ -737,7 +750,7 @@ function relatedFromIds(input: { cityId: number; productId: number; seen: Set<nu
     CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '') THEN 0 ELSE 1 END,
     p.name
     LIMIT ${input.limit}
-  `);
+  `).map(sanitizeProductCard);
 }
 
 function relatedByTerm(input: { cityId: number; term: string; seen: Set<number>; limit: number }): ProductCard[] {
@@ -768,7 +781,16 @@ function relatedByTerm(input: { cityId: number; term: string; seen: Set<number>;
     CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id AND TRIM(COALESCE(pi.url, '')) != '') THEN 0 ELSE 1 END,
     p.name
     LIMIT ${input.limit}
-  `);
+  `).map(sanitizeProductCard);
+}
+
+function sanitizeProductCard(card: ProductCard & { shadeRequired?: number | boolean; shadePicker?: string }): ProductCard {
+  return {
+    ...card,
+    comparePaise: consistentComparePaise(card.pricePaise, card.comparePaise),
+    shadePicker: card.shadePicker || "",
+    shadeRequired: Boolean(card.shadeRequired),
+  };
 }
 
 export function relatedProducts(input: { cityId: number; productId: number; categoryName: string; name: string; brand?: string }) {

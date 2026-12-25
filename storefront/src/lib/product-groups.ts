@@ -2,6 +2,7 @@ import { many, one, sql } from "./db";
 import { sellableCitySql } from "./sellable";
 import type { ListingItem } from "./listing";
 import type { GroupMemberView, ProductGroupView } from "./product-group-view";
+import { consistentComparePaise } from "./mrp-display";
 
 export type { GroupMemberView, ProductGroupView };
 export { findGroupMember, groupOptionAvailable } from "./product-group-view";
@@ -64,6 +65,7 @@ export function productGroupFor(productId: number, cityId: number): ProductGroup
     axes: parseJson<string[]>(group.axes, []),
     members: members.map((member) => ({
       ...member,
+      comparePaise: consistentComparePaise(member.pricePaise, member.comparePaise),
       options: parseJson<Record<string, string>>(member.options, {}),
     })),
   };
@@ -114,14 +116,14 @@ export function collapseGroupedListings<T extends ListingItem>(items: T[]): T[] 
     const members = grouped.get(item.groupId) || [item];
     const priced = [...members].sort((a, b) => Number(b.qty > 0) - Number(a.qty > 0) || a.pricePaise - b.pricePaise);
     const pick = priced[0];
+    const available = members.filter((member) => member.qty > 0);
+    const pool = available.length ? available : members;
+    const pricedMember = [...pool].sort((a, b) => a.pricePaise - b.pricePaise)[0] || pick;
     collapsed.push({
       ...pick,
       name: pick.groupName || pick.name,
-      pricePaise: (() => {
-        const available = members.filter((member) => member.qty > 0);
-        const pool = available.length ? available : members;
-        return Math.min(...pool.map((member) => member.pricePaise));
-      })(),
+      pricePaise: pricedMember.pricePaise,
+      comparePaise: pricedMember.comparePaise,
       qty: members.some((member) => member.qty > 0) ? Math.max(...members.map((member) => member.qty)) : 0,
       optionCount: members.length,
       groupId: item.groupId,

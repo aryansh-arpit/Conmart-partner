@@ -4,6 +4,8 @@ import { loadDashboard } from "@/lib/admin-phase1";
 import { requireStaff } from "@/lib/auth";
 import { adminHref } from "@/lib/admin-phase1";
 import { formatInr } from "@/lib/money";
+import { slaOpenCount } from "@/lib/sla/engine";
+import { emailStatusLabel } from "@/lib/sla/mailer";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ city?: string; store?: string; range?: string; from?: string; to?: string; error?: string; notice?: string; ok?: string }> }) {
   const user = await requireStaff("dashboard");
@@ -35,6 +37,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </form>
       </div>
       {query.error ? <p className="text-sm text-bad">{query.error === "not-allowed" ? "That section is not on your role." : query.error}</p> : null}
+      {slaOpenCount() > 0 ? (
+        <Link href="/admin/alerts" className="block rounded-2xl border border-bad bg-white p-3 text-sm font-semibold text-bad">
+          {slaOpenCount()} live alert{slaOpenCount() === 1 ? "" : "s"} · stuck orders · {emailStatusLabel()} · Open alerts
+        </Link>
+      ) : null}
       {query.notice || query.ok ? <p className="rounded-xl bg-white px-3 py-2 text-sm">{query.notice || query.ok}</p> : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card label="Sales" value={formatInr(data.current.sales)} change={data.change.sales} href={adminHref("/admin/orders", keep)} />

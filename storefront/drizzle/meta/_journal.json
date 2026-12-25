@@ -223,14 +223,21 @@
       "idx": 31,
       "version": "6",
       "when": 1795045000000,
-      "tag": "0030_conmart_wallet",
+      "tag": "0030_sla_alerts",
       "breakpoints": true
     },
     {
       "idx": 32,
       "version": "6",
       "when": 1795046000000,
-      "tag": "0031_late_delivery_fee_waiver",
+      "tag": "0031_conmart_wallet",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795047000000,
+      "tag": "0032_late_delivery_fee_waiver",
       "breakpoints": true
     }
   ]

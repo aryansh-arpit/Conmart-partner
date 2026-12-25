@@ -10,8 +10,10 @@ export async function GET(request: Request) {
   if (!user) return alertsError("unauthorized", "Ops sign-in required.", 401);
   const cursor = readAlertCursor(new URL(request.url));
   const data = listStaffAlerts(staffAlertScopeForWarehouse(user.warehouseId), cursor);
+  const { listSlaAlerts } = await import("@/lib/sla/engine");
   return alertsJson({
     ...data,
+    slaAlerts: listSlaAlerts({ warehouseId: user.warehouseId }),
     scope: { warehouseId: user.warehouseId, warehouseCode: user.warehouseCode },
   });
 }

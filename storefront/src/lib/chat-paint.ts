@@ -2,6 +2,7 @@ import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
 import { chatProductImages } from "./product-image";
 import { sellableCitySql } from "./sellable";
+import { consistentComparePaise } from "./mrp-display";
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
 
@@ -271,7 +272,7 @@ export function listTintableFinishPaints(citySlug: string, finish: PaintFinishKi
         title: row.title,
         brand: row.brand,
         pricePaise: row.pricePaise,
-        comparePaise: row.comparePaise,
+        comparePaise: consistentComparePaise(row.pricePaise, row.comparePaise),
         image: photos.image,
         imageUrl: photos.imageUrl,
         inStock: qty > 0,

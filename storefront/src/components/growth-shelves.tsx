@@ -157,6 +157,8 @@ function recentCard(product: ViewedProduct, cart: Record<number, { qty: number; 
     variantId: product.variantId,
     listing: product.listing,
     qty: product.qty,
+    shadeRequired: product.shadeRequired,
+    optionCount: product.optionCount,
     cartQty: line?.qty || 0,
     itemId: line?.itemId,
     categoryName: product.categoryName,

@@ -120,6 +120,8 @@ export default async function ProductPage({
           variantId: viewed?.id || 0,
           qty: viewed?.qty || 0,
           listing: product.listing,
+          shadeRequired: product.shadeRequired,
+          optionCount: product.group?.members.length || product.variants.length || 1,
         }}
       />
       <JsonLd data={jsonLd} />

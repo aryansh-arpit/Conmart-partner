@@ -249,6 +249,45 @@ export function opsAfterOrderPlaced(orderId: number): void {
   if (!reserved) throw new Error("Stock changed while placing the order. Please try again.");
 }
 
+/**
+ * Legacy checkout deducted inventory at placement and left the reserve row open.
+ * After those orders are marked stock_deducted=1, close the leftover reservation so
+ * sellable equals the already-decremented qty. Does not change inventory or order columns.
+ * Runs once. Safe if 0023/0024 already ran or not: waits until stock_deducted exists.
+ */
+export function closeLegacyDeductedReservations(sqlite = getSqlite()): number {
+  const haveOrders = new Set((sqlite.pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
+  if (!haveOrders.has("stock_deducted")) return 0;
+  const table = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ops_reservations'").get() as { name: string } | undefined;
+  if (!table) return 0;
+  const marker = sqlite.prepare("SELECT value FROM settings WHERE key = ?").get("legacy_reservation_close_v1") as { value: string } | undefined;
+  if (marker?.value === "done") return 0;
+  const open = sqlite
+    .prepare(
+      `SELECT r.warehouse_id as warehouseId, r.order_id as orderId, r.variant_id as variantId, SUM(r.qty_delta) as net
+       FROM ops_reservations r
+       JOIN orders o ON o.id = r.order_id
+       WHERE COALESCE(o.stock_deducted, 0) = 1
+       GROUP BY r.warehouse_id, r.order_id, r.variant_id
+       HAVING SUM(r.qty_delta) > 0`,
+    )
+    .all() as { warehouseId: number; orderId: number; variantId: number; net: number }[];
+  let closed = 0;
+  const stamp = nowIso();
+  const insert = sqlite.prepare(
+    `INSERT INTO ops_reservations (warehouse_id, order_id, variant_id, kind, qty_delta, staff_id, note, created_at)
+     VALUES (?, ?, ?, 'consume', ?, NULL, 'legacy-backfill', ?)`,
+  );
+  for (const row of open) {
+    const consumed = sqlite.prepare(`SELECT 1 as hit FROM ops_reservations WHERE order_id = ? AND variant_id = ? AND kind = 'consume'`).get(row.orderId, row.variantId);
+    if (consumed) continue;
+    insert.run(row.warehouseId, row.orderId, row.variantId, -row.net, stamp);
+    closed += 1;
+  }
+  sqlite.prepare("INSERT INTO settings (key, value) VALUES ('legacy_reservation_close_v1', 'done') ON CONFLICT(key) DO UPDATE SET value = 'done'").run();
+  return closed;
+}
+
 /** Backfill open orders that were never deducted. Orders with stock_deducted=1 get no reservation. */
 export function backfillOpenReservations(): number {
   const sqlite = getSqlite();

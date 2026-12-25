@@ -1,4 +1,4 @@
-import { CHAT_SYSTEM_PROMPT, type ChatSearchResult } from "./chat-search";
+import { CHAT_SYSTEM_PROMPT, chatSystemPrompt, type ChatSearchResult } from "./chat-search";
 import { looksLikeFalsePaintDenial, type ChatTurn } from "./chat-paint";
 
 const GEMINI_TIMEOUT_MS = 12_000;
@@ -66,10 +66,10 @@ export async function synthesizeChatReply(
     .map((turn) => `${turn.role}: ${turn.text}`)
     .join("\n");
   const prompt = [
-    result.prompt || CHAT_SYSTEM_PROMPT,
+    result.prompt || chatSystemPrompt(),
     result.projectContext
       ? "Rewrite the project checklist in the customer's language (English, Hindi, or Hinglish). Keep every numbered stage. Do not invent products, shades, stock, or prices."
-      : "Write a short customer reply in plain English. Do not invent products, shades, stock, or prices.",
+      : "Write a short customer reply in the customer's language: English, Hindi, or Hinglish. Do not invent products, shades, stock, or prices.",
     "If SHADE CARD context is present, you must use it. Never say we only have primer in a colour, and never say finish paint is unavailable just because the colour is missing from a product name.",
     result.projectContext || "",
     historyText ? `Conversation:\n${historyText}` : "",

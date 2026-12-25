@@ -6,9 +6,9 @@ import { getSqlite, nowIso } from "./db";
 import { randomId } from "./passwords";
 import { uploadRoot } from "./media";
 import type { LangMessages } from "./api-errors";
+import { POD_OTP_LOCK_MS, POD_OTP_MAX_ATTEMPTS, podOtpLockMinutes } from "./pod-otp-limits";
 
-export const POD_OTP_MAX_ATTEMPTS = 5;
-export const POD_OTP_LOCK_MS = 15 * 60 * 1000;
+export { POD_OTP_LOCK_MS, POD_OTP_MAX_ATTEMPTS, podOtpLockMinutes };
 
 export const POD_OTP_MISMATCH: LangMessages = {
   en: "That delivery OTP does not match.",
@@ -17,9 +17,9 @@ export const POD_OTP_MISMATCH: LangMessages = {
 };
 
 export const POD_OTP_LOCKED: LangMessages = {
-  en: "Too many wrong delivery OTP attempts. Wait 15 minutes and try again.",
-  hi: "बहुत बार गलत डिलीवरी ओटीपी डाला गया। 15 मिनट बाद फिर कोशिश करें।",
-  hinglish: "Bahut baar galat delivery OTP dala gaya. 15 minute baad phir try karein.",
+  en: `Too many wrong delivery OTP attempts. Wait ${podOtpLockMinutes()} minutes and try again.`,
+  hi: `बहुत बार गलत डिलीवरी ओटीपी डाला गया। ${podOtpLockMinutes()} मिनट बाद फिर कोशिश करें।`,
+  hinglish: `Bahut baar galat delivery OTP dala gaya. ${podOtpLockMinutes()} minute baad phir try karein.`,
 };
 
 function secret(): string {

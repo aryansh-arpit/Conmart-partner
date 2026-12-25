@@ -283,3 +283,34 @@ test("Shade Card follow-up reply has no stray period line", async () => {
   const body = (await posted.json()) as { reply: string };
   assert.equal(body.reply.split(/\r?\n/).some((line) => line.trim() === "."), false);
 });
+
+test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refund cap from live limits", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  const { answerChatQuestion, chatSystemPrompt } = await import("../src/lib/chat-search");
+  const { POD_OTP_MAX_ATTEMPTS, podOtpLockMinutes } = await import("../src/lib/pod-otp-limits");
+  bootstrap();
+  const prompt = chatSystemPrompt("lucknow");
+  assert.match(prompt, new RegExp(String(POD_OTP_MAX_ATTEMPTS)));
+  assert.match(prompt, new RegExp(String(podOtpLockMinutes())));
+  assert.match(prompt, /never more than what was paid/i);
+
+  const otp = answerChatQuestion("delivery otp", { citySlug: "lucknow", lang: "en" });
+  assert.match(otp.reply, new RegExp(String(POD_OTP_MAX_ATTEMPTS)));
+  assert.match(otp.reply, new RegExp(`${podOtpLockMinutes()} minutes`));
+
+  const otpHi = answerChatQuestion("डिलीवरी ओटीपी", { citySlug: "lucknow", lang: "hi" });
+  assert.match(otpHi.reply, /ओटीपी/);
+
+  const cod = answerChatQuestion("cash on delivery", { citySlug: "lucknow", lang: "hinglish" });
+  assert.match(cod.reply, /rider/i);
+
+  const photo = answerChatQuestion("delivery photo", { citySlug: "lucknow", lang: "en" });
+  assert.match(photo.reply, /private/i);
+
+  const tap = answerChatQuestion("double tap place order", { citySlug: "lucknow", lang: "en" });
+  assert.match(tap.reply, /two orders/i);
+
+  const refund = answerChatQuestion("refund", { citySlug: "lucknow", lang: "en" });
+  assert.match(refund.reply, /never more than what was paid/i);
+});
+

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, nowIso } from "@/lib/db";
 import { orders } from "@/lib/db/schema";
+import { paymentFlags } from "@/lib/phase23-read";
 import { razorpaySignature, signaturesMatch } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,10 @@ export async function POST(request: Request) {
   const payment = event.payload?.payment?.entity;
   if (event.event === "payment.captured" && payment?.order_id) {
     const order = getDb().select().from(orders).where(eq(orders.razorpayOrderId, payment.order_id)).get();
-    if (order && Number(payment.amount) === order.totalPaise) {
+    if (!order) return NextResponse.json({ ok: true });
+    if (order.status === "cancelled") return NextResponse.json({ ok: true });
+    if (!paymentFlags(order.cityId).online) return NextResponse.json({ ok: true });
+    if (Number(payment.amount) === order.totalPaise) {
       getDb()
         .update(orders)
         .set({ paymentStatus: "paid", updatedAt: nowIso() })

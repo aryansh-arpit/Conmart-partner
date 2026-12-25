@@ -18,6 +18,10 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
           <select name="cityId" defaultValue={String(store.city_id)} className="h-11 rounded-lg border border-line px-2">{cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select>
           <input name="phone" defaultValue={String(store.phone)} className="h-11 rounded-lg border border-line px-2" />
           <input name="address" defaultValue={String(store.address)} className="h-11 rounded-lg border border-line px-2 md:col-span-2" />
+          <input name="legalName" defaultValue={String(store.legal_name || "")} placeholder="Legal name" className="h-11 rounded-lg border border-line px-2" />
+          <input name="gstin" defaultValue={String(store.gstin || "")} placeholder="GSTIN" className="h-11 rounded-lg border border-line px-2" />
+          <input name="stateCode" defaultValue={String(store.state_code || "")} placeholder="State code" className="h-11 rounded-lg border border-line px-2" />
+          <input name="legalAddress" defaultValue={String(store.legal_address || "")} placeholder="Legal address" className="h-11 rounded-lg border border-line px-2 md:col-span-2" />
           <input name="opens" defaultValue={String(store.opens_at)} className="h-11 rounded-lg border border-line px-2" />
           <input name="closes" defaultValue={String(store.closes_at)} className="h-11 rounded-lg border border-line px-2" />
           <input name="radius" defaultValue={String(store.radius_km)} className="h-11 rounded-lg border border-line px-2" />

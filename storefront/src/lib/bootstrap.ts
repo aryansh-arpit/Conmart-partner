@@ -2,10 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { hashPassword } from "./passwords";
 import { applyCatalog } from "./catalog-seed";
+import { applyBuiltSeed } from "./seed-apply";
 import type { CatalogFile } from "./catalog-types";
-import { getDb, nowIso } from "./db";
+import { getDb, getSqlite, nowIso } from "./db";
 import { banners, cities, coupons, notificationTemplates, pincodes, products, settings, staff, stores } from "./db/schema";
+import { seedPhase2 } from "./phase2-seed";
 import { SETTING_DEFAULTS } from "./settings";
+import { ensurePaintCatalog } from "./paint-shades";
+import { seedPincodeCentres } from "./drop-point";
+import { rewriteDeliveryRadiusCopy } from "./delivery-copy-migrate";
 
 type CitySeed = {
   slug: string;
@@ -54,6 +59,20 @@ const CITY_SEEDS: CitySeed[] = [
 ];
 
 let started = false;
+let bootError: string | null = null;
+
+function shouldSeedDemoWarehouses(): boolean {
+  if ((process.env.SEED_DEMO_WAREHOUSES || "").trim().toLowerCase() === "true") return true;
+  const sqlite = getSqlite();
+  const count = (table: string) => (sqlite.prepare(`SELECT COUNT(*) as n FROM ${table}`).get() as { n: number }).n;
+  const has = (table: string) => Boolean(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+  if (!has("products") || !has("warehouses") || !has("orders")) return false;
+  return count("warehouses") === 0 && count("orders") === 0;
+}
+
+export function bootProblem(): string | null {
+  return bootError;
+}
 
 export function bootstrap(): void {
   if (started) return;
@@ -70,12 +89,12 @@ export function bootstrap(): void {
           enabled: city.enabled,
           minOrderPaise: 49900,
           deliveryBasePaise: 4900,
-          freeDeliveryAbovePaise: 149900,
+          freeDeliveryAbovePaise: null,
           perKmPaise: 1000,
           includedKm: 5,
           perKgPaise: 0,
           surgePercent: 0,
-          deliveryTimeText: "60 minutes",
+          deliveryTimeText: "Fast delivery",
           serviceRadiusKm: 20,
         })
         .run();
@@ -102,10 +121,9 @@ export function bootstrap(): void {
     }
   }
 
-  if (db.select().from(settings).all().length === 0) {
-    for (const [key, value] of Object.entries(SETTING_DEFAULTS)) {
-      db.insert(settings).values({ key, value }).run();
-    }
+  const existingSettings = new Set(db.select().from(settings).all().map((row) => row.key));
+  for (const [key, value] of Object.entries(SETTING_DEFAULTS)) {
+    if (!existingSettings.has(key)) db.insert(settings).values({ key, value }).run();
   }
 
   if (!db.select().from(coupons).all().length) {
@@ -123,7 +141,7 @@ export function bootstrap(): void {
 
   if (!db.select().from(banners).all().length) {
     const rows = [
-      ["Construction materials. On site in 60 minutes.", "Cement, steel, sand, bricks, tiles — Lucknow delivery.", "/c/cement-and-binders"],
+      ["Construction materials, Lucknow.", "Cement, steel, sand, bricks, tiles. ETA depends on your pincode.", "/c/cement-and-binders"],
       ["GST invoice on every order.", "For contractors who need the bill with the material.", "/search?q=cement"],
       ["One cart for the whole site.", "Plumbing, electrical, paint, tools. Check your pincode first.", "/"],
     ];
@@ -148,30 +166,45 @@ export function bootstrap(): void {
   if (existingOwner.length === 0) {
     const env = (process.env.ENV || "development").toLowerCase();
     const password = (process.env.ADMIN_PASSWORD || "").trim();
-    if (!password && env === "production") {
-      throw new Error("ADMIN_PASSWORD is required when ENV=production");
+    const strict = env === "production" || env === "staging";
+    if (!password && strict) {
+      bootError = "ADMIN_PASSWORD is not set. Refusing to create the owner login. Set ADMIN_PASSWORD and ADMIN_EMAIL, then restart.";
+      console.error(bootError);
+    } else {
+      db.insert(staff)
+        .values({
+          name: "Arpit Agarwal",
+          email: ownerEmail,
+          phone: "918417900834",
+          passwordHash: hashPassword(password || "conmart-local"),
+          role: "owner",
+          active: true,
+          commissionPaise: 0,
+          createdAt: nowIso(),
+        })
+        .run();
+      if (!password) console.info(`Storefront owner ${ownerEmail} uses the development password documented in storefront/README.md.`);
     }
-    db.insert(staff)
-      .values({
-        name: "Arpit Agarwal",
-        email: ownerEmail,
-        phone: "918417900834",
-        passwordHash: hashPassword(password || "conmart-local"),
-        role: "owner",
-        active: true,
-        commissionPaise: 0,
-        createdAt: nowIso(),
-      })
-      .run();
-    if (!password) console.info("Storefront owner login: owner@conmart.in / conmart-local");
   }
 
   if (db.select().from(products).all().length === 0) {
-    const filePath = path.join(process.cwd(), "data", "catalog.json");
-    if (fs.existsSync(filePath)) {
-      const file = JSON.parse(fs.readFileSync(filePath, "utf8")) as CatalogFile;
-      const result = applyCatalog(file, "init");
-      console.info(`Seeded catalog: ${result.products} products, ${result.categories} categories`);
+    const seedPath = path.join(process.cwd(), "data", "seed", "catalog-source.json");
+    if (fs.existsSync(seedPath)) {
+      const result = applyBuiltSeed();
+      console.info(`Seeded catalog: ${result.products} construction SKUs, ${result.custom} custom products, ${result.categories} categories`);
+    } else {
+      const filePath = path.join(process.cwd(), "data", "catalog.json");
+      if (fs.existsSync(filePath)) {
+        const file = JSON.parse(fs.readFileSync(filePath, "utf8")) as CatalogFile;
+        const result = applyCatalog(file, "init");
+        console.info(`Seeded legacy catalog.json: ${result.products} products, ${result.categories} categories`);
+      }
     }
   }
+  ensurePaintCatalog();
+  seedPincodeCentres(getSqlite());
+  // Demo warehouses, riders, and godown stock must not land in an existing database.
+  // Seed only a brand-new empty database, or when SEED_DEMO_WAREHOUSES=true.
+  if (shouldSeedDemoWarehouses()) seedPhase2();
+  rewriteDeliveryRadiusCopy(getSqlite());
 }

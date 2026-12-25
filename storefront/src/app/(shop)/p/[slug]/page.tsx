@@ -1,94 +1,182 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import sanitizeHtml from "sanitize-html";
-import { AddButton } from "@/components/add-button";
+import { Suspense } from "react";
+import { ProductSignals } from "@/components/commerce-events";
+import { CustomBuilder } from "@/components/custom-builder";
+import { PdpDetails } from "@/components/pdp-details";
+import { PdpFaqs } from "@/components/pdp-faqs";
+import { PdpInteractive } from "@/components/pdp-interactive";
+import { FrequentlyUsedWith, RelatedProductsSkeleton } from "@/components/pdp-related";
+import { JsonLd } from "@/components/json-ld";
+import type { CustomConfig } from "@/lib/catalog-import";
+import { cityProfile } from "@/lib/city-ui";
 import { t } from "@/lib/i18n";
-import { formatInr } from "@/lib/money";
 import { productBySlug } from "@/lib/read";
+import { sanitizeProductHtml } from "@/lib/sanitize-product-html";
 import { shopContext } from "@/lib/shop-context";
+import { returnWindowCopy } from "@/lib/return-policy";
+import { breadcrumbJsonLd, cleanProductName, formatProductTitle, OG_IMAGE, pageMetadata, productCrumbs, productMetaDescription, SITE_ORIGIN } from "@/lib/seo";
+import { productSeoIndex } from "@/lib/seo-catalog";
+import { absoluteSiteUrl } from "@/lib/site-url";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const shop = await shopContext();
   const product = productBySlug(slug, shop.cityId);
   if (!product) return { title: "Product" };
-  return {
-    title: product.name,
-    description: product.summary || product.name,
-    openGraph: { title: product.name, description: product.summary, images: product.image ? [product.image] : undefined },
-  };
+  const index = productSeoIndex();
+  const row = index.bySlug.get(product.slug);
+  const variant = product.variants[0];
+  const title = index.titles.get(product.slug) || formatProductTitle(cleanProductName(product.name));
+  const description = productMetaDescription({
+    slug: product.slug,
+    name: product.name,
+    summary: product.summary,
+    sku: row?.sku || product.sku,
+    brand: row?.brand || product.brand,
+    categoryName: row?.categoryName || product.categoryName,
+    size: row?.size || variant?.size,
+    grade: row?.grade || variant?.grade,
+    variantName: row?.variantName || variant?.name,
+  });
+  const image = product.image ? absoluteSiteUrl(product.image, SITE_ORIGIN) : OG_IMAGE;
+  return pageMetadata({
+    title,
+    description,
+    path: `/p/${product.slug}`,
+    image,
+  });
 }
 
-export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ProductPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
+  const query = await searchParams;
   const shop = await shopContext();
   const product = productBySlug(slug, shop.cityId);
   if (!product) notFound();
-  const details = sanitizeHtml(product.detailsHtml, {
-    allowedTags: sanitizeHtml.defaults.allowedTags.concat(["h1", "h2", "h3", "img"]),
-    allowedAttributes: { a: ["href"], img: ["src", "alt"] },
+  const details = sanitizeProductHtml(product.detailsHtml);
+  const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
+  let custom: CustomConfig | null = null;
+  if (product.listing === "custom" && product.customConfig) {
+    try {
+      custom = JSON.parse(product.customConfig) as CustomConfig;
+    } catch {
+      custom = null;
+    }
+  }
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value || "");
+  const seoRow = productSeoIndex().bySlug.get(product.slug);
+  const metaDescription = productMetaDescription({
+    slug: product.slug,
+    name: product.name,
+    summary: product.summary,
+    sku: seoRow?.sku || product.sku,
+    brand: seoRow?.brand || product.brand,
+    categoryName: seoRow?.categoryName || product.categoryName,
+    size: seoRow?.size || product.variants[0]?.size,
+    grade: seoRow?.grade || product.variants[0]?.grade,
+    variantName: seoRow?.variantName || product.variants[0]?.name,
   });
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: product.name,
-    description: product.summary,
+    name: cleanProductName(product.name),
+    description: metaDescription,
     sku: product.sku,
     brand: product.brand || "Conmart",
-    image: product.images.map((image) => image.url),
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "INR",
-      price: ((product.variants[0]?.pricePaise || 0) / 100).toFixed(2),
-      availability: (product.variants[0]?.qty || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-    },
+    image: product.images.map((image) => absoluteSiteUrl(image.url)).filter(Boolean),
+    offers: custom
+      ? undefined
+      : {
+          "@type": "Offer",
+          priceCurrency: "INR",
+          price: ((product.variants[0]?.pricePaise || 0) / 100).toFixed(2),
+          availability: (product.variants[0]?.qty || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        },
   };
+  const variantIds = new Set(product.variants.map((variant) => variant.id));
+  const cartLines = shop.lines
+    .filter((item) => variantIds.has(item.variantId))
+    .map((item) => ({ variantId: item.variantId, itemId: item.itemId, qty: item.qty, unitPaise: item.unitPaise, shadeCode: item.shadeCode }));
+  const viewed = product.variants.find((variant) => variant.qty > 0) || product.variants[0];
   return (
-    <article className="grid gap-6 md:grid-cols-2">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <div className="overflow-hidden rounded-3xl border border-line bg-white">
-        {product.image ? <img src={product.image} alt={product.name} className="mx-auto max-h-64 w-full object-contain md:max-h-none md:aspect-square md:object-cover" /> : <div className="grid aspect-square place-items-center display text-6xl text-navy/20">C</div>}
-      </div>
-      <div>
-        {product.categorySlug ? <Link href={`/c/${product.categorySlug}`} className="text-sm font-semibold text-navy-2">{product.categoryName}</Link> : null}
-        <h1 className="display mt-1 text-4xl leading-none text-navy">{product.name}</h1>
-        <p className="mt-3 line-clamp-3 text-sm leading-6">{product.summary}</p>
-        <div className="mt-4 space-y-3">
-          {product.variants.map((variant) => (
-            <div key={variant.id} className="rounded-2xl border border-line bg-white p-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold">{[...new Set([variant.size, variant.grade, variant.name].filter((part) => part && part !== "Standard"))].join(" · ") || "Standard"}</p>
-                  <p className="text-lg font-semibold">{formatInr(variant.pricePaise)}</p>
-                  {variant.comparePaise && variant.comparePaise > variant.pricePaise ? <p className="text-xs text-steel line-through">{formatInr(variant.comparePaise)}</p> : null}
-                  <p className={`text-xs ${variant.qty > 0 ? "text-ok" : "text-bad"}`}>{variant.qty > 0 ? t(shop.lang, "in_stock") : t(shop.lang, "out_of_stock")}</p>
-                </div>
-                {variant.qty > 0 ? (
-                  <AddButton variantId={variant.id} label={t(shop.lang, "add_to_cart")} className="h-11 shrink-0 rounded-xl bg-amber px-4 text-sm font-semibold text-navy disabled:opacity-60" />
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
-        <details className="mt-4 rounded-2xl border border-line bg-white p-3" open>
-          <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_details")}</summary>
-          <div className="prose-details mt-2 text-sm" dangerouslySetInnerHTML={{ __html: details }} />
-        </details>
-        <details className="mt-3 rounded-2xl border border-line bg-white p-3">
-          <summary className="cursor-pointer font-semibold">{t(shop.lang, "product_faqs")}</summary>
-          {product.faqs.length ? (
-            <div className="mt-2 space-y-3">
-              {product.faqs.map((faq) => (
-                <div key={faq.question}>
-                  <p className="font-semibold">{faq.question}</p>
-                  <p className="text-sm text-steel">{faq.answer}</p>
-                </div>
-              ))}
-            </div>
-          ) : <p className="mt-2 text-sm text-steel">{t(shop.lang, "no_faqs")}</p>}
-        </details>
-      </div>
+    <article className="pb-40 md:pb-28">
+      <ProductSignals
+        product={{
+          id: product.id,
+          slug: product.slug,
+          name: product.name,
+          brand: product.brand,
+          categoryName: product.categoryName || "",
+          categorySlug: product.categorySlug || "",
+          pricePaise: viewed?.pricePaise || 0,
+          comparePaise: viewed?.comparePaise ?? null,
+          image: product.image,
+          variantId: viewed?.id || 0,
+          qty: viewed?.qty || 0,
+          listing: product.listing,
+          shadeRequired: product.shadeRequired,
+          optionCount: product.group?.members.length || product.variants.length || 1,
+        }}
+      />
+      <JsonLd data={jsonLd} />
+      <JsonLd
+        data={breadcrumbJsonLd(productCrumbs({
+          name: product.name,
+          slug: product.slug,
+          categoryName: seoRow?.categoryName || product.categoryName,
+          categorySlug: seoRow?.categorySlug || product.categorySlug,
+          parentName: seoRow?.parentName,
+          parentSlug: seoRow?.parentSlug,
+        }))}
+      />
+      <PdpInteractive
+        productId={product.id}
+        name={product.name}
+        categoryName={product.categoryName}
+        categorySlug={product.categorySlug}
+        summary={product.summary}
+        listing={product.listing}
+        images={product.images}
+        cover={product.image}
+        variants={product.variants}
+        cartLines={cartLines}
+        cartTotalPaise={shop.lines.reduce((sum, item) => sum + item.unitPaise * item.qty, 0)}
+        group={product.group}
+        shadePicker={product.shadePicker}
+        shadeRequired={product.shadeRequired}
+        shades={product.shades}
+        city={city}
+        deliveryMinutes={shop.pin?.status === "ok" ? shop.pin.timing : ""}
+        lang={shop.lang}
+        whatsapp={shop.settings.whatsapp || ""}
+        productUrl={absoluteSiteUrl(`/p/${product.slug}`)}
+      >
+        {custom?.rates?.length ? (
+          <div className="mt-4">
+            <CustomBuilder productId={product.id} slug={product.slug} config={custom} error={first(query.error)} preset={{ rate: first(query.rate), width: first(query.width), height: first(query.height), length: first(query.length), sides: first(query.sides) }} />
+          </div>
+        ) : null}
+        <PdpDetails detailsHtml={details} fallbackLabel={t(shop.lang, "product_details")} />
+        <PdpFaqs faqs={product.faqs} title={t(shop.lang, "product_faqs")} />
+      </PdpInteractive>
+      <p className="mt-3 text-sm text-steel" data-testid="return-window-copy">{returnWindowCopy(shop.lang)}</p>
+      <Suspense fallback={<RelatedProductsSkeleton />}>
+        <FrequentlyUsedWith
+          cityId={shop.cityId}
+          productId={product.id}
+          categoryName={product.categoryName || ""}
+          name={product.name}
+          brand={product.brand}
+          lines={shop.lines}
+        />
+      </Suspense>
     </article>
   );
 }

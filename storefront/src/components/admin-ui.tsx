@@ -1,34 +1,26 @@
-import Link from "next/link";
-import { staffLogout } from "@/lib/actions/admin";
+import { Suspense } from "react";
+import { AdminFrame } from "@/components/admin-shell";
+import { acceptOrdersLockedOff, ordersAccepted } from "@/lib/accept-orders";
+import { resolveAdminScope } from "@/lib/admin-scope";
 import type { StaffSession } from "@/lib/auth";
-import { ADMIN_NAV, can } from "@/lib/permissions";
+import { getSqlite } from "@/lib/db";
+import { staffCan } from "@/lib/phase23-read";
+import { ADMIN_NAV } from "@/lib/permissions";
 
 export const inputClass = "h-11 w-full rounded-lg border border-line bg-white px-3 text-base";
 export const buttonClass = "h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white";
 
-export function AdminShell({ user, children, notice }: { user: StaffSession; children: React.ReactNode; notice?: string }) {
-  const links = ADMIN_NAV.filter((item) => can(user.role, item.perm));
+export async function AdminShell({ user, children }: { user: StaffSession; children: React.ReactNode }) {
+  const scope = await resolveAdminScope({});
+  const cities = getSqlite().prepare(`SELECT id, name FROM cities ORDER BY name`).all() as { id: number; name: string }[];
+  const stores = getSqlite().prepare(`SELECT id, name, city_id as cityId FROM stores ORDER BY name`).all() as { id: number; name: string; cityId: number }[];
+  const links = ADMIN_NAV.filter((item) => staffCan(user, item.perm)).map((item) => ({ href: item.href, label: item.label, group: item.group }));
   return (
-    <div className="min-h-dvh bg-paper">
-      <header className="no-print border-b border-line bg-navy text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/admin" className="display text-2xl">CONMART desk</Link>
-          <div className="flex items-center gap-3 text-sm">
-            <span>{user.name} · {user.role.replaceAll("_", " ")}</span>
-            <form action={staffLogout}><button className="rounded-lg bg-white/10 px-3 py-2">Log out</button></form>
-          </div>
-        </div>
-        <nav className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-3 text-sm">
-          {links.map((item) => (
-            <Link key={item.href} href={item.href} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5">{item.label}</Link>
-          ))}
-        </nav>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-4">
-        {notice ? <p className="mb-3 rounded-xl bg-white px-3 py-2 text-sm">{notice}</p> : null}
+    <Suspense fallback={<div className="min-h-dvh bg-paper px-4 py-4">{children}</div>}>
+      <AdminFrame user={user} links={links} cities={cities} stores={stores} scope={scope} accepting={ordersAccepted()} locked={acceptOrdersLockedOff()} canToggle={staffCan(user, "settings.manage")}>
         {children}
-      </main>
-    </div>
+      </AdminFrame>
+    </Suspense>
   );
 }
 

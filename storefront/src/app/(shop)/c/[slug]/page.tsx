@@ -1,30 +1,84 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ProductGrid } from "@/components/shop";
-import { categoryBySlug, productCards } from "@/lib/read";
+import { CatalogBrowser } from "@/components/catalog-browser";
+import { CategorySignals } from "@/components/commerce-events";
+import { JsonLd } from "@/components/json-ld";
+import { loadCategoryShelf } from "@/lib/catalog-shelf";
+import { facetConfigFor, type FacetKind } from "@/lib/facet-config";
+import { parseListingQuery } from "@/lib/listing";
+import { cityProfile } from "@/lib/city-ui";
+import { categoryAndDescendantIds, categoryChildren, categoryNode, facetDefsFor } from "@/lib/read";
+import { breadcrumbJsonLd, categoryCrumbs, categorySeo, pageMetadata } from "@/lib/seo";
+import { categoryActiveProductCount } from "@/lib/seo-catalog";
 import { shopContext } from "@/lib/shop-context";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const category = categoryBySlug(slug);
+  const category = categoryNode(slug);
   if (!category) return { title: "Category" };
-  return {
-    title: category.name,
-    description: `Buy ${category.name} from Conmart. About 60-minute delivery in serviceable Lucknow pincodes.`,
-  };
+  const seo = categorySeo({
+    slug: category.slug,
+    name: category.name,
+    parentSlug: category.parentSlug,
+    activeProducts: categoryActiveProductCount(category.id),
+  });
+  return pageMetadata({
+    title: seo.title,
+    description: seo.description,
+    path: `/c/${category.slug}`,
+    robots: seo.robots,
+  });
 }
 
-export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CategoryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
-  const category = categoryBySlug(slug);
-  if (!category) notFound();
   const shop = await shopContext();
-  const products = productCards({ cityId: shop.cityId, categorySlug: slug, limit: 48 });
+  const query = parseListingQuery(await searchParams);
+  const shelf = loadCategoryShelf(shop.cityId, slug, query.q);
+  if (!shelf) notFound();
+  const { category, listed, items, rootId } = shelf;
+  const child = Boolean(category.parentId);
+  const rootName = category.parentName || category.name;
+  const siblings = categoryChildren(rootId);
+  const scopeOf = (id: number) => new Set(categoryAndDescendantIds(id));
+  const countIn = (id: number) => {
+    const scope = scopeOf(id);
+    return listed.filter((item) => scope.has(item.categoryId)).length;
+  };
+  const chips = [
+    ...(child && category.parentSlug
+      ? [{ href: `/c/${category.parentSlug}`, label: `All ${category.parentName}`, count: listed.length, active: false }]
+      : []),
+    ...siblings.map((item) => ({ href: `/c/${item.slug}`, label: item.name, count: countIn(item.id), active: item.slug === slug })),
+  ];
+  const stored = facetDefsFor(rootId).filter((row) => row.enabled);
+  const defs = stored.length
+    ? stored.map((row) => ({ key: row.key, label: row.label, kind: row.kind as FacetKind }))
+    : facetConfigFor(rootName);
+  const city = cityProfile(shop.pin?.status === "ok" ? shop.pin.citySlug : "lucknow");
+  const cart = Object.fromEntries(shop.lines.map((line) => [line.variantId, { qty: line.qty, itemId: line.itemId }]));
   return (
-    <div className="space-y-4">
-      <h1 className="display text-4xl text-navy">{category.name}</h1>
-      {category.description ? <p className="text-steel">{category.description}</p> : null}
-      <ProductGrid products={products} lang={shop.lang} />
-    </div>
+    <>
+    <CategorySignals slug={category.slug} name={category.name} query={query.q} />
+    <JsonLd data={breadcrumbJsonLd(categoryCrumbs(category))} />
+    <CatalogBrowser
+      path={`/c/${slug}`}
+      title={category.name}
+      description={category.description || `${category.name} for ${city.name} sites. Open a type, then filter by brand, size and price.`}
+      chips={chips}
+      items={items}
+      defs={defs}
+      query={query}
+      cart={cart}
+      citySlug={city.slug}
+      feed={{ scope: "category", slug }}
+    />
+    </>
   );
 }

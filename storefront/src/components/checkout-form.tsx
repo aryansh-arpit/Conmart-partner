@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { confirmRazorpay, placeOrder, type RazorpayPayload } from "@/lib/actions/store";
 
 type Labels = {
@@ -26,17 +26,26 @@ export function CheckoutForm({
   defaults,
   razorpay,
   khata,
+  cod = true,
   coupon,
   pincode,
+  slotId = "",
+  ordersOpen = true,
+  closedMessage = "",
 }: {
   labels: Labels;
   defaults: { name: string; phone: string; email: string; gstin: string };
   razorpay: boolean;
   khata: boolean;
+  cod?: boolean;
   coupon: string;
   pincode: string;
+  slotId?: string;
+  ordersOpen?: boolean;
+  closedMessage?: string;
 }) {
   const [state, action, pending] = useActionState(placeOrder, { error: "" });
+  const [idempotencyKey] = useState(() => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `ck-${Date.now()}`));
   const opened = useRef("");
   useEffect(() => {
     const payload = state.razorpay;
@@ -50,8 +59,10 @@ export function CheckoutForm({
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="pincode" value={pincode} />
+      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+      {slotId ? <input type="hidden" name="slot" value={slotId} /> : null}
       <Field label={labels.name} name="name" required defaultValue={defaults.name} autoComplete="name" />
-      <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="tel" autoComplete="tel" />
+      <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="numeric" autoComplete="tel" readOnly />
       <Field label={labels.email} name="email" defaultValue={defaults.email} autoComplete="email" />
       <Field label={labels.address} name="address" required />
       <Field label={labels.area} name="area" />
@@ -61,18 +72,19 @@ export function CheckoutForm({
       <Field label={labels.coupon} name="coupon" defaultValue={coupon} />
       <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
         <legend className="px-1 text-sm font-semibold">{labels.payment}</legend>
-        <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {labels.cod}</label>
-        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" /> {labels.razorpay}</label> : null}
+        {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {labels.cod}</label> : null}
+        {razorpay ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="razorpay" defaultChecked={!cod} /> {labels.razorpay}</label> : null}
         {khata ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="khata" /> {labels.khata}</label> : null}
       </fieldset>
       {state.error ? <p className="text-sm text-bad">{state.error}</p> : null}
+      {!ordersOpen ? <p className="rounded-xl border border-[#f1d3ca] bg-[#fdf0ec] p-3 text-sm">{closedMessage}</p> : null}
       <p className="text-xs text-steel">{labels.guest}</p>
-      <button disabled={pending} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
+      <button disabled={pending || !ordersOpen} className="mb-2 h-12 w-full scroll-mb-28 rounded-xl bg-amber font-semibold text-navy disabled:opacity-60">{labels.place}</button>
     </form>
   );
 }
 
-function Field(props: { label: string; name: string; defaultValue?: string; required?: boolean; inputMode?: "tel" | "text"; autoComplete?: string; autoCapitalize?: string }) {
+function Field(props: { label: string; name: string; defaultValue?: string; required?: boolean; inputMode?: "tel" | "text" | "numeric"; autoComplete?: string; autoCapitalize?: string; readOnly?: boolean }) {
   return (
     <label className="block text-sm font-semibold">
       {props.label}
@@ -83,7 +95,8 @@ function Field(props: { label: string; name: string; defaultValue?: string; requ
         inputMode={props.inputMode}
         autoComplete={props.autoComplete}
         autoCapitalize={props.autoCapitalize}
-        className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal"
+        readOnly={props.readOnly}
+        className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal read-only:bg-paper"
       />
     </label>
   );

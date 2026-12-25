@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getDb, nowIso } from "./db";
 import { customerSessions, customers, otpChallenges, staff, staffSessions } from "./db/schema";
-import { can, isRole, type Role } from "./permissions";
+import { staffCan } from "./phase23-read";
+import { isRole, type Role } from "./permissions";
 import { randomId } from "./passwords";
 import { readSigned, signValue } from "./security";
 
@@ -19,6 +20,10 @@ export function otpDevMode(): boolean {
   if (process.env.OTP_DEV_MODE === "true") return true;
   if (process.env.OTP_DEV_MODE === "false") return false;
   return (process.env.ENV || "development") !== "production";
+}
+
+export function googleEnabled(): boolean {
+  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
 export function razorpayEnabled(): boolean {
@@ -37,11 +42,16 @@ export function newOtpCode(): string {
   return String(randomInt(100000, 1000000));
 }
 
+/** Session cookies are Secure only when ENV=production. Independent of OTP_DEV_MODE. */
+export function sessionCookiesSecure(): boolean {
+  return process.env.ENV === "production";
+}
+
 function cookieOptions(maxAge: number) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.ENV === "production",
+    secure: sessionCookiesSecure(),
     path: "/",
     maxAge,
   };
@@ -54,6 +64,13 @@ export async function cookieJar() {
 export async function readLang(): Promise<"en" | "hi"> {
   const jar = await cookies();
   return jar.get(LANG_COOKIE)?.value === "hi" ? "hi" : "en";
+}
+
+export async function readCheckoutLang(): Promise<"en" | "hi" | "hinglish"> {
+  const jar = await cookies();
+  const value = jar.get(LANG_COOKIE)?.value;
+  if (value === "hi" || value === "hinglish") return value;
+  return "en";
 }
 
 export async function readPin(): Promise<string> {
@@ -111,10 +128,10 @@ export async function requireStaff(perm?: string): Promise<StaffSession> {
   await assertSameOrigin();
   const user = await currentStaff();
   if (!user) redirect("/admin/login");
-  if (perm && !can(user.role, perm)) {
+  if (perm && !staffCan(user, perm)) {
     if (user.role === "rider") redirect("/rider");
-    if (can(user.role, "ops") && !can(user.role, "dashboard")) redirect("/ops");
-    if (can(user.role, "dashboard")) redirect("/admin?error=not-allowed");
+    if (staffCan(user, "ops") && !staffCan(user, "dashboard")) redirect("/desk");
+    if (staffCan(user, "dashboard")) redirect("/admin?error=not-allowed");
     redirect("/admin/login");
   }
   return user;
@@ -167,11 +184,11 @@ export async function currentCustomer(): Promise<CustomerSession | null> {
   const session = db.select().from(customerSessions).where(eq(customerSessions.id, token)).get();
   if (!session || session.expiresAt < nowIso()) return null;
   const row = db.select().from(customers).where(eq(customers.id, session.customerId)).get();
-  if (!row || !row.phone) return null;
+  if (!row) return null;
   return {
     id: row.id,
     name: row.name,
-    phone: row.phone,
+    phone: row.phone || "",
     email: row.email,
     gstin: row.gstin,
     khataLimitPaise: row.khataLimitPaise,

@@ -1,99 +1,138 @@
 import Link from "next/link";
+import { resolveAdminScope } from "@/lib/admin-scope";
+import { loadDashboard } from "@/lib/admin-phase1";
 import { requireStaff } from "@/lib/auth";
-import { many, one, sql } from "@/lib/db";
-import { formatInr, istDay, startOfIstDay } from "@/lib/money";
+import { adminHref } from "@/lib/admin-phase1";
+import { formatInr } from "@/lib/money";
+import { slaOpenCount } from "@/lib/sla/engine";
+import { emailStatusLabel } from "@/lib/sla/mailer";
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ city?: string; store?: string; error?: string }> }) {
-  await requireStaff("dashboard");
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ city?: string; store?: string; range?: string; from?: string; to?: string; error?: string; notice?: string; ok?: string }> }) {
+  const user = await requireStaff("dashboard");
   const query = await searchParams;
-  const cityId = Number(query.city || 0);
-  const storeId = Number(query.store || 0);
-  const cities = many<{ id: number; name: string }>(sql`SELECT id, name FROM cities ORDER BY name`);
-  const stores = many<{ id: number; name: string; cityId: number }>(sql`SELECT id, name, city_id as cityId FROM stores ORDER BY name`);
-  const since = startOfIstDay();
-  const today = one<{ orders: number; sales: number }>(sql`
-    SELECT COUNT(*) as orders, COALESCE(SUM(total_paise),0) as sales FROM orders
-    WHERE created_at >= ${since} AND status != 'cancelled'
-      AND (${cityId} = 0 OR city_id = ${cityId})
-      AND (${storeId} = 0 OR store_id = ${storeId})
-  `) || { orders: 0, sales: 0 };
-  const days = Array.from({ length: 14 }, (_, index) => {
-    const date = new Date(`${istDay()}T12:00:00+05:30`);
-    date.setDate(date.getDate() - (13 - index));
-    return istDay(date);
-  });
-  const rows = many<{ createdAt: string; total: number }>(sql`
-    SELECT created_at as createdAt, total_paise as total FROM orders
-    WHERE status != 'cancelled' AND created_at >= ${startOfIstDay(days[0])}
-      AND (${cityId} = 0 OR city_id = ${cityId})
-      AND (${storeId} = 0 OR store_id = ${storeId})
-  `);
-  const series = days.map((day) => {
-    const start = new Date(`${day}T00:00:00+05:30`).getTime();
-    const end = start + 24 * 60 * 60 * 1000;
-    const matched = rows.filter((row) => {
-      const time = new Date(row.createdAt).getTime();
-      return time >= start && time < end;
-    });
-    const sales = matched.reduce((sum, row) => sum + row.total, 0);
-    return { day: day.slice(5), orders: matched.length, sales, aov: matched.length ? Math.round(sales / matched.length) : 0 };
-  });
-  const open = one<{ n: number }>(sql`SELECT COUNT(*) as n FROM orders WHERE status IN ('placed','confirmed','out_for_delivery')`) || { n: 0 };
+  const scope = await resolveAdminScope(query);
+  const cityId = user.storeId ? 0 : scope.cityId;
+  const storeId = user.storeId || scope.storeId;
+  const data = loadDashboard({ preset: query.range || "today", from: query.from || "", to: query.to || "", cityId, storeId });
+  const keep = { city: cityId, store: storeId, range: data.preset, from: data.from, to: data.to };
   return (
     <div className="space-y-4">
-      <h1 className="display text-4xl">Dashboard</h1>
-      {query.error ? <p className="text-sm text-bad">That section is not on your role.</p> : null}
-      <form className="flex flex-wrap gap-2">
-        <select name="city" defaultValue={query.city || ""} className="h-11 rounded-lg border border-line bg-white px-2 text-base">
-          <option value="">All cities</option>
-          {cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
-        </select>
-        <select name="store" defaultValue={query.store || ""} className="h-11 rounded-lg border border-line bg-white px-2 text-base">
-          <option value="">All stores</option>
-          {stores.filter((store) => !cityId || store.cityId === cityId).map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
-        </select>
-        <button className="h-11 rounded-lg bg-navy px-4 text-sm font-semibold text-white">Filter</button>
-      </form>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Card label="Today's orders" value={String(today.orders)} />
-        <Card label="Today's sales" value={formatInr(today.sales)} />
-        <Card label="Today's AOV" value={today.orders ? formatInr(Math.round(today.sales / today.orders)) : "₹0"} />
-        <Card label="Open orders" value={String(open.n)} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="display text-3xl sm:text-4xl">Dashboard</h1>
+          <p className="text-sm text-steel">{data.from} to {data.to}</p>
+        </div>
+        <form className="flex flex-wrap gap-2">
+          <input type="hidden" name="city" value={cityId} />
+          <input type="hidden" name="store" value={storeId} />
+          <select name="range" defaultValue={data.preset} className="h-11 rounded-lg border border-line bg-white px-2 text-base">
+            <option value="today">Today</option>
+            <option value="7">7 Days</option>
+            <option value="30">30 Days</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input type="date" name="from" defaultValue={data.from} className="h-11 rounded-lg border border-line px-2 text-base" aria-label="From" />
+          <input type="date" name="to" defaultValue={data.to} className="h-11 rounded-lg border border-line px-2 text-base" aria-label="To" />
+          <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Apply</button>
+        </form>
       </div>
-      <Chart title="Sales" series={series.map((point) => point.sales)} labels={series.map((point) => point.day)} format={formatInr} />
-      <Chart title="Orders" series={series.map((point) => point.orders)} labels={series.map((point) => point.day)} format={(value) => String(value)} />
-      <Chart title="Average order value" series={series.map((point) => point.aov)} labels={series.map((point) => point.day)} format={formatInr} />
-      <Link href="/admin/orders" className="inline-flex h-11 items-center font-semibold text-navy">Open the order board</Link>
+      {query.error ? <p className="text-sm text-bad">{query.error === "not-allowed" ? "That section is not on your role." : query.error}</p> : null}
+      {slaOpenCount() > 0 ? (
+        <Link href="/admin/alerts" className="block rounded-2xl border border-bad bg-white p-3 text-sm font-semibold text-bad">
+          {slaOpenCount()} live alert{slaOpenCount() === 1 ? "" : "s"} · stuck orders · {emailStatusLabel()} · Open alerts
+        </Link>
+      ) : null}
+      {query.notice || query.ok ? <p className="rounded-xl bg-white px-3 py-2 text-sm">{query.notice || query.ok}</p> : null}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card label="Sales" value={formatInr(data.current.sales)} change={data.change.sales} href={adminHref("/admin/orders", keep)} />
+        <Card label="Orders" value={String(data.current.orders)} change={data.change.orders} href={adminHref("/admin/orders", keep)} />
+        <Card label="AOV" value={formatInr(data.current.aov)} change={data.change.aov} />
+        <Card label="Open orders" value={String(data.openOrders)} href={adminHref("/admin/orders", { city: cityId, store: storeId })} />
+        <Card label="Cancelled" value={String(data.current.cancelled)} change={data.change.cancelled} href={adminHref("/admin/orders", { ...keep, status: "cancelled" })} />
+        <Card label="New customers" value={String(data.current.customers)} change={data.change.customers} href="/admin/customers" />
+        <Card label="COD / Online" value={`${data.current.codOrders} / ${data.current.onlineOrders}`} hint={`${formatInr(data.current.codSales)} COD · ${formatInr(data.current.onlineSales)} online`} />
+        <Card label="Low / out of stock" value={`${data.lowStock} / ${data.outOfStock}`} href={adminHref("/admin/products", { city: cityId, store: storeId, stock: "low" })} hint="Low stock links to products. Out of stock is the second number." />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Link href={adminHref("/admin/products", { city: cityId, store: storeId, stock: "out" })} className="rounded-2xl border border-line bg-white p-3 text-sm font-semibold text-navy">Out of stock: {data.outOfStock}</Link>
+        <Link href={adminHref("/admin/orders", { city: cityId, store: storeId, status: "cancelled" })} className="rounded-2xl border border-line bg-white p-3 text-sm font-semibold text-navy">Cancelled in this range: {data.current.cancelled}</Link>
+      </div>
+      <Chart title="Sales" series={data.trend.map((point) => point.sales)} labels={data.trend.map((point) => point.day)} format={formatInr} />
+      <Chart title="Orders" series={data.trend.map((point) => point.orders)} labels={data.trend.map((point) => point.day)} format={(value) => String(value)} />
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Rank title="Top products" rows={data.topProducts.map((row) => ({ label: row.name, value: formatInr(row.sales), hint: `${row.qty} sold` }))} />
+        <Rank title="Top categories" rows={data.topCategories.map((row) => ({ label: row.name, value: formatInr(row.sales), hint: `${row.qty} sold` }))} />
+        <Rank title="Cities" rows={data.cities.map((row) => ({ label: row.name, value: formatInr(row.sales), hint: `${row.orders} orders` }))} />
+      </div>
     </div>
   );
 }
 
-function Card({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-2xl border border-line bg-white p-3"><p className="text-xs text-steel">{label}</p><p className="mt-1 text-xl font-semibold">{value}</p></div>;
+function changeText(change: number | null | undefined) {
+  if (change == null) return "New";
+  if (change === 0) return "0%";
+  return `${change > 0 ? "+" : ""}${change}%`;
+}
+
+function Card({ label, value, change, href, hint }: { label: string; value: string; change?: number | null; href?: string; hint?: string }) {
+  const body = (
+    <>
+      <p className="text-xs text-steel">{label}</p>
+      <p className="mt-1 text-xl font-semibold">{value}</p>
+      {change !== undefined ? <p className="text-xs text-steel">{changeText(change)} vs previous</p> : null}
+      {hint ? <p className="mt-1 text-xs text-steel">{hint}</p> : null}
+    </>
+  );
+  if (!href) return <div className="rounded-2xl border border-line bg-white p-3">{body}</div>;
+  return <Link href={href} className="rounded-2xl border border-line bg-white p-3">{body}</Link>;
 }
 
 function Chart({ title, series, labels, format }: { title: string; series: number[]; labels: string[]; format: (value: number) => string }) {
   const max = Math.max(...series, 1);
   const width = 640;
-  const height = 150;
-  const gap = 8;
-  const bar = (width - gap * series.length) / series.length;
+  const height = 160;
+  const gap = series.length > 20 ? 2 : 6;
+  const bar = Math.max(2, (width - gap * series.length) / Math.max(series.length, 1));
   return (
-    <section className="rounded-2xl border border-line bg-white p-3">
+    <section className="overflow-x-auto rounded-2xl border border-line bg-white p-3">
       <h2 className="mb-2 font-semibold">{title}</h2>
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={title}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-40 w-full min-w-[20rem]" role="img" aria-label={title}>
         {series.map((value, index) => {
-          const barHeight = Math.max(2, Math.round(((height - 24) * value) / max));
+          const barHeight = Math.max(2, Math.round(((height - 28) * value) / max));
           const x = index * (bar + gap);
           return (
-            <g key={labels[index]}>
-              <rect x={x} y={height - 18 - barHeight} width={bar} height={barHeight} rx="3" fill="#10233f" />
-              <text x={x + bar / 2} y={height - 4} textAnchor="middle" fontSize="10" fill="#5d6b80">{labels[index]}</text>
-              <title>{format(value)}</title>
+            <g key={`${labels[index]}-${index}`}>
+              <rect x={x} y={height - 22 - barHeight} width={bar} height={barHeight} rx="2" fill="#0f6b68" />
+              {series.length <= 16 ? <text x={x + bar / 2} y={height - 6} textAnchor="middle" fontSize="9" fill="#6e726f">{labels[index]}</text> : null}
+              <title>{labels[index]} {format(value)}</title>
             </g>
           );
         })}
       </svg>
+    </section>
+  );
+}
+
+function Rank({ title, rows }: { title: string; rows: { label: string; value: string; hint: string }[] }) {
+  const max = Math.max(...rows.map((row) => Number(row.value.replace(/[^\d.]/g, "")) || 0), 1);
+  return (
+    <section className="rounded-2xl border border-line bg-white p-3">
+      <h2 className="mb-2 font-semibold">{title}</h2>
+      {!rows.length ? <p className="text-sm text-steel">No sales in this range.</p> : null}
+      <ul className="space-y-2">
+        {rows.map((row) => (
+          <li key={row.label}>
+            <div className="flex items-baseline justify-between gap-2 text-sm">
+              <span className="truncate font-semibold">{row.label}</span>
+              <span>{row.value}</span>
+            </div>
+            <p className="text-xs text-steel">{row.hint}</p>
+            <div className="mt-1 h-1.5 rounded-full bg-paper">
+              <div className="h-1.5 rounded-full bg-navy" style={{ width: `${Math.max(6, Math.round(((Number(row.value.replace(/[^\d.]/g, "")) || 0) / max) * 100))}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

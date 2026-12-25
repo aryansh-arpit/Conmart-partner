@@ -1,0 +1,804 @@
+{
+  "source": "Conmart_Custom_Products.xlsx sheets 07_Price_Worksheet column G and 12_Grok_Defaults, sizes from 05_Standard_Sizes",
+  "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra.",
+  "products": [
+    {
+      "sku": "CUST-WOOD-CHAUKHAT",
+      "name": "Wooden Chaukhat",
+      "summary": "Custom wooden door frame. Price is running feet of a 3-sided frame (2 × height + width) times the wood rate. 4-sided is optional. Fitting is extra. Made to order, not 60-minute delivery.",
+      "measure": "frame3",
+      "rates": [
+        {
+          "code": "R-TEAK",
+          "label": "Teak / sagwan",
+          "rateRupees": 890,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-SAL",
+          "label": "Sal",
+          "rateRupees": 590,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-HW",
+          "label": "Sheesham / hardwood",
+          "rateRupees": 530,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-RUBBER",
+          "label": "Rubberwood",
+          "rateRupees": 410,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "D-2.5x7",
+          "label": "2.5 × 7 ft",
+          "widthFt": 2.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3x7",
+          "label": "3 × 7 ft",
+          "widthFt": 3,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3.5x7",
+          "label": "3.5 × 7 ft",
+          "widthFt": 3.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-4x7",
+          "label": "4 × 7 ft",
+          "widthFt": 4,
+          "heightFt": 7
+        },
+        {
+          "code": "D-5x7",
+          "label": "5 × 7 ft",
+          "widthFt": 5,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-IRON-CHAUKHAT",
+      "name": "Iron / Japani Chaukhat",
+      "summary": "Steel door frame in 16 or 18 gauge. Running feet of a 3-sided frame times the gauge rate. Fitting is extra. Made to order.",
+      "measure": "frame3",
+      "rates": [
+        {
+          "code": "R-JAP16",
+          "label": "Japani 16 gauge",
+          "rateRupees": 140,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-JAP18",
+          "label": "Japani 18 gauge",
+          "rateRupees": 130,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "D-2.5x7",
+          "label": "2.5 × 7 ft",
+          "widthFt": 2.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3x7",
+          "label": "3 × 7 ft",
+          "widthFt": 3,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3.5x7",
+          "label": "3.5 × 7 ft",
+          "widthFt": 3.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-4x7",
+          "label": "4 × 7 ft",
+          "widthFt": 4,
+          "heightFt": 7
+        },
+        {
+          "code": "D-5x7",
+          "label": "5 × 7 ft",
+          "widthFt": 5,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-WPC-CHAUKHAT",
+      "name": "WPC Chaukhat",
+      "summary": "WPC door frame priced per running foot of a 3-sided frame. Section changes the rate. Fitting is extra. Made to order.",
+      "measure": "frame3",
+      "rates": [
+        {
+          "code": "R-WPC100",
+          "label": "WPC 100×63",
+          "rateRupees": 180,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-WPC125",
+          "label": "WPC 125×63",
+          "rateRupees": 220,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-WPC150",
+          "label": "WPC 150×63",
+          "rateRupees": 280,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "D-2.5x7",
+          "label": "2.5 × 7 ft",
+          "widthFt": 2.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3x7",
+          "label": "3 × 7 ft",
+          "widthFt": 3,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3.5x7",
+          "label": "3.5 × 7 ft",
+          "widthFt": 3.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-4x7",
+          "label": "4 × 7 ft",
+          "widthFt": 4,
+          "heightFt": 7
+        },
+        {
+          "code": "D-5x7",
+          "label": "5 × 7 ft",
+          "widthFt": 5,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-FLUSH-DOOR",
+      "name": "Flush Door",
+      "summary": "Flush door shutter priced per square foot (width × height). Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-MR",
+          "label": "MR plain flush",
+          "rateRupees": 95,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-BWR",
+          "label": "BWR flush",
+          "rateRupees": 150,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-LAM",
+          "label": "Both-side laminate",
+          "rateRupees": 240,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "D-2.5x7",
+          "label": "2.5 × 7 ft",
+          "widthFt": 2.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3x7",
+          "label": "3 × 7 ft",
+          "widthFt": 3,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3.5x7",
+          "label": "3.5 × 7 ft",
+          "widthFt": 3.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-4x7",
+          "label": "4 × 7 ft",
+          "widthFt": 4,
+          "heightFt": 7
+        },
+        {
+          "code": "D-5x7",
+          "label": "5 × 7 ft",
+          "widthFt": 5,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-TEAK-DOOR",
+      "name": "Teak / Hardwood Door",
+      "summary": "Solid teak or hardwood door leaf priced per square foot. Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-TEAK-LEAF",
+          "label": "Teak leaf",
+          "rateRupees": 1360,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-SAL-LEAF",
+          "label": "Sal / hardwood leaf",
+          "rateRupees": 950,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "D-2.5x7",
+          "label": "2.5 × 7 ft",
+          "widthFt": 2.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3x7",
+          "label": "3 × 7 ft",
+          "widthFt": 3,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3.5x7",
+          "label": "3.5 × 7 ft",
+          "widthFt": 3.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-4x7",
+          "label": "4 × 7 ft",
+          "widthFt": 4,
+          "heightFt": 7
+        },
+        {
+          "code": "D-5x7",
+          "label": "5 × 7 ft",
+          "widthFt": 5,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-IRON-DOOR",
+      "name": "Iron Door",
+      "summary": "Iron or steel door priced per square foot of the opening. Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-PLAIN",
+          "label": "Plain",
+          "rateRupees": 930,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-JALI",
+          "label": "Jali",
+          "rateRupees": 1070,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-DES",
+          "label": "Designer",
+          "rateRupees": 1260,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "D-2.5x7",
+          "label": "2.5 × 7 ft",
+          "widthFt": 2.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3x7",
+          "label": "3 × 7 ft",
+          "widthFt": 3,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3.5x7",
+          "label": "3.5 × 7 ft",
+          "widthFt": 3.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-4x7",
+          "label": "4 × 7 ft",
+          "widthFt": 4,
+          "heightFt": 7
+        },
+        {
+          "code": "D-5x7",
+          "label": "5 × 7 ft",
+          "widthFt": 5,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-GLASS-DOOR",
+      "name": "Glass Door",
+      "summary": "Toughened glass door system priced per square foot of the opening. Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-GLASS",
+          "label": "Toughened glass",
+          "rateRupees": 950,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "D-2.5x7",
+          "label": "2.5 × 7 ft",
+          "widthFt": 2.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3x7",
+          "label": "3 × 7 ft",
+          "widthFt": 3,
+          "heightFt": 7
+        },
+        {
+          "code": "D-3.5x7",
+          "label": "3.5 × 7 ft",
+          "widthFt": 3.5,
+          "heightFt": 7
+        },
+        {
+          "code": "D-4x7",
+          "label": "4 × 7 ft",
+          "widthFt": 4,
+          "heightFt": 7
+        },
+        {
+          "code": "D-5x7",
+          "label": "5 × 7 ft",
+          "widthFt": 5,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-MS-GRILL",
+      "name": "MS Grill",
+      "summary": "Window or balcony grill priced per square foot. Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-SIMPLE",
+          "label": "Simple grill",
+          "rateRupees": 450,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-DES",
+          "label": "Designer grill",
+          "rateRupees": 590,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "W-2.5x4",
+          "label": "2.5 × 4 ft",
+          "widthFt": 2.5,
+          "heightFt": 4
+        },
+        {
+          "code": "W-3x3",
+          "label": "3 × 3 ft",
+          "widthFt": 3,
+          "heightFt": 3
+        },
+        {
+          "code": "W-3x4",
+          "label": "3 × 4 ft",
+          "widthFt": 3,
+          "heightFt": 4
+        },
+        {
+          "code": "W-4x3",
+          "label": "4 × 3 ft",
+          "widthFt": 4,
+          "heightFt": 3
+        },
+        {
+          "code": "W-4x4",
+          "label": "4 × 4 ft",
+          "widthFt": 4,
+          "heightFt": 4
+        },
+        {
+          "code": "W-5x4",
+          "label": "5 × 4 ft",
+          "widthFt": 5,
+          "heightFt": 4
+        },
+        {
+          "code": "W-6x4",
+          "label": "6 × 4 ft",
+          "widthFt": 6,
+          "heightFt": 4
+        },
+        {
+          "code": "B-6x3",
+          "label": "6 × 3 ft",
+          "widthFt": 6,
+          "heightFt": 3
+        },
+        {
+          "code": "B-8x3",
+          "label": "8 × 3 ft",
+          "widthFt": 8,
+          "heightFt": 3
+        },
+        {
+          "code": "B-10x3",
+          "label": "10 × 3 ft",
+          "widthFt": 10,
+          "heightFt": 3
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-MS-GATE",
+      "name": "Iron Gate",
+      "summary": "Iron gate priced per square foot of the opening. Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-BASIC",
+          "label": "Basic",
+          "rateRupees": 350,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-DES",
+          "label": "Designer / CNC",
+          "rateRupees": 700,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "G-3.5x6",
+          "label": "3.5 × 6 ft",
+          "widthFt": 3.5,
+          "heightFt": 6
+        },
+        {
+          "code": "G-4x6",
+          "label": "4 × 6 ft",
+          "widthFt": 4,
+          "heightFt": 6
+        },
+        {
+          "code": "G-5x6",
+          "label": "5 × 6 ft",
+          "widthFt": 5,
+          "heightFt": 6
+        },
+        {
+          "code": "G-8x6",
+          "label": "8 × 6 ft",
+          "widthFt": 8,
+          "heightFt": 6
+        },
+        {
+          "code": "G-10x6",
+          "label": "10 × 6 ft",
+          "widthFt": 10,
+          "heightFt": 6
+        },
+        {
+          "code": "G-12x6",
+          "label": "12 × 6 ft",
+          "widthFt": 12,
+          "heightFt": 6
+        },
+        {
+          "code": "G-14x7",
+          "label": "14 × 7 ft",
+          "widthFt": 14,
+          "heightFt": 7
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-WINDOW",
+      "name": "Window",
+      "summary": "Aluminium, uPVC, or MS window priced per square foot of the opening. Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-UPVC",
+          "label": "uPVC sliding",
+          "rateRupees": 650,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-ALU",
+          "label": "Aluminium sliding",
+          "rateRupees": 600,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-MS",
+          "label": "MS window",
+          "rateRupees": 450,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "W-2.5x4",
+          "label": "2.5 × 4 ft",
+          "widthFt": 2.5,
+          "heightFt": 4
+        },
+        {
+          "code": "W-3x3",
+          "label": "3 × 3 ft",
+          "widthFt": 3,
+          "heightFt": 3
+        },
+        {
+          "code": "W-3x4",
+          "label": "3 × 4 ft",
+          "widthFt": 3,
+          "heightFt": 4
+        },
+        {
+          "code": "W-4x3",
+          "label": "4 × 3 ft",
+          "widthFt": 4,
+          "heightFt": 3
+        },
+        {
+          "code": "W-4x4",
+          "label": "4 × 4 ft",
+          "widthFt": 4,
+          "heightFt": 4
+        },
+        {
+          "code": "W-5x4",
+          "label": "5 × 4 ft",
+          "widthFt": 5,
+          "heightFt": 4
+        },
+        {
+          "code": "W-6x4",
+          "label": "6 × 4 ft",
+          "widthFt": 6,
+          "heightFt": 4
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-RAILING",
+      "name": "Railing",
+      "summary": "Balcony or staircase railing priced per running foot of length. Fitting is extra. Made to order.",
+      "measure": "length",
+      "rates": [
+        {
+          "code": "R-MS",
+          "label": "MS railing",
+          "rateRupees": 400,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-SS",
+          "label": "SS railing",
+          "rateRupees": 650,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "R-4",
+          "label": "4 ft run",
+          "widthFt": 4,
+          "heightFt": 0
+        },
+        {
+          "code": "R-6",
+          "label": "6 ft run",
+          "widthFt": 6,
+          "heightFt": 0
+        },
+        {
+          "code": "R-8",
+          "label": "8 ft run",
+          "widthFt": 8,
+          "heightFt": 0
+        },
+        {
+          "code": "R-10",
+          "label": "10 ft run",
+          "widthFt": 10,
+          "heightFt": 0
+        },
+        {
+          "code": "R-12",
+          "label": "12 ft run",
+          "widthFt": 12,
+          "heightFt": 0
+        },
+        {
+          "code": "R-16",
+          "label": "16 ft run",
+          "widthFt": 16,
+          "heightFt": 0
+        },
+        {
+          "code": "R-20",
+          "label": "20 ft run",
+          "widthFt": 20,
+          "heightFt": 0
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-SHUTTER",
+      "name": "Rolling Shutter",
+      "summary": "Rolling shutter priced per square foot of the opening. Motor is included only on the motorised rate. Fitting is extra. Made to order.",
+      "measure": "area",
+      "rates": [
+        {
+          "code": "R-MAN",
+          "label": "Manual",
+          "rateRupees": 210,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-GEAR",
+          "label": "Gear operated",
+          "rateRupees": 260,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-MOTOR",
+          "label": "Motorised",
+          "rateRupees": 340,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [
+        {
+          "code": "S-8x8",
+          "label": "8 × 8 ft",
+          "widthFt": 8,
+          "heightFt": 8
+        },
+        {
+          "code": "S-8x10",
+          "label": "8 × 10 ft",
+          "widthFt": 8,
+          "heightFt": 10
+        },
+        {
+          "code": "S-10x8",
+          "label": "10 × 8 ft",
+          "widthFt": 10,
+          "heightFt": 8
+        },
+        {
+          "code": "S-10x10",
+          "label": "10 × 10 ft",
+          "widthFt": 10,
+          "heightFt": 10
+        },
+        {
+          "code": "S-12x8",
+          "label": "12 × 8 ft",
+          "widthFt": 12,
+          "heightFt": 8
+        },
+        {
+          "code": "S-12x10",
+          "label": "12 × 10 ft",
+          "widthFt": 12,
+          "heightFt": 10
+        },
+        {
+          "code": "S-14x10",
+          "label": "14 × 10 ft",
+          "widthFt": 14,
+          "heightFt": 10
+        }
+      ],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    },
+    {
+      "sku": "CUST-FABRICATION",
+      "name": "Other Custom Fabrication",
+      "summary": "Anything else made to order. The booking figure is a default minimum, not a finished-job price. Ask for a quote with size and a sketch.",
+      "measure": "flat",
+      "rates": [
+        {
+          "code": "R-BOOK",
+          "label": "Booking minimum",
+          "rateRupees": 2500,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        },
+        {
+          "code": "R-VISIT",
+          "label": "Site visit",
+          "rateRupees": 500,
+          "note": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+        }
+      ],
+      "sizes": [],
+      "formulaEnabled": true,
+      "confirmed": false,
+      "internalNote": "Grok default — Arpit must confirm before launch. GST-inclusive. Fitting is extra."
+    }
+  ]
+}

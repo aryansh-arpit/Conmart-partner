@@ -52,10 +52,6 @@ export function deliveryFee(input: {
     extraKm * input.city.perKmPaise +
     kg * input.city.perKgPaise;
   fee = Math.round((fee * (100 + Math.max(0, input.city.surgePercent))) / 100);
-  const freeAt = input.city.freeDeliveryAbovePaise;
-  if (freeAt != null && freeAt > 0 && input.subtotalPaise >= freeAt && input.city.surgePercent === 0) {
-    return 0;
-  }
   return Math.max(0, fee);
 }
 
@@ -65,6 +61,8 @@ export function quote(input: {
   city: CityCharge;
   distanceKm: number;
   deliveryGstBps: number;
+  deliveryPaise?: number;
+  discountPaise?: number;
 }): QuoteResult {
   if (!input.lines.length) return { ok: false, error: "Your cart is empty." };
   for (const line of input.lines) {
@@ -76,7 +74,9 @@ export function quote(input: {
     return { ok: false, error: "Order is below the minimum for this city." };
   }
   let discountPaise = 0;
-  if (input.coupon) {
+  if (input.discountPaise != null) {
+    discountPaise = Math.max(0, Math.min(Math.round(input.discountPaise), subtotalPaise));
+  } else if (input.coupon) {
     if (subtotalPaise < input.coupon.minOrderPaise) {
       return { ok: false, error: "This coupon needs a higher order value." };
     }
@@ -90,12 +90,15 @@ export function quote(input: {
     discountPaise = Math.max(0, Math.min(discountPaise, subtotalPaise));
   }
   const weightGrams = input.lines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
-  const deliveryPaise = deliveryFee({
-    subtotalPaise,
-    weightGrams,
-    distanceKm: input.distanceKm,
-    city: input.city,
-  });
+  const deliveryPaise =
+    input.deliveryPaise != null
+      ? Math.max(0, input.deliveryPaise)
+      : deliveryFee({
+          subtotalPaise,
+          weightGrams,
+          distanceKm: input.distanceKm,
+          city: input.city,
+        });
   const netGoods = subtotalPaise - discountPaise;
   let goodsTax = 0;
   if (subtotalPaise > 0 && netGoods > 0) {

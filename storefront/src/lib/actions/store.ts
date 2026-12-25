@@ -7,22 +7,41 @@ import {
   cartId,
   currentCustomer,
   ensureCartId,
-  hashOtp,
   loginCustomer,
   logoutCustomer,
-  newOtpCode,
-  otpDevMode,
   razorpayEnabled,
+  readCheckoutLang,
   readPin,
-  recentOtpCount,
-  safeEqual,
   setLang,
   setPin,
 } from "../auth";
-import { prepareCheckout, takeStock } from "../checkout";
-import { getDb, nowIso, one, sql } from "../db";
+import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
+import { canPlaceOrder, isTestPhone } from "../sandbox";
+import { assertStock, prepareCheckout } from "../checkout";
+import { persistOrderFee } from "../delivery-fee";
+import { capturePromisedEta } from "../late-fee-waiver";
+import { saveOrderPlan } from "../fleet";
+import { customPrice, type CustomMeasure } from "../custom-pricing";
+import type { CustomConfig } from "../catalog-import";
+import { gstFromInclusive } from "../pricing";
+import { lookupPin, lucknowId } from "../read";
+import { addCartVariant, clearCartItems, decrementCartByVariant as decrementCartVariant, restoreCartItems, setCartQtyByItem, setCartQtyByVariant as writeCartQtyByVariant, type CartSnapshotLine } from "../cart-write";
+import { getDb, getSqlite, nowIso, one, sql } from "../db";
+import { inCheckoutTx } from "../checkout";
+import { sweepExpiredRazorpayOrders } from "../payment-expiry";
+import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
-import { checkoutSchema, otpRequestSchema } from "../validate";
+import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
+import { checkoutSchema } from "../validate";
+import { scheduleStaffHooterStart } from "../fcm-hooter";
+import { checkoutText } from "../checkout-copy";
+import { sanitizeCustomerError, validateCheckoutFields } from "../checkout-validate";
+import { getAddressDto, rememberOrderAddress } from "../saved-addresses";
+import { nearestPincode } from "../nearest-pin";
+import { setExplicitDrop } from "../drop-point";
+import { allocateLineDiscounts, snapshotFields } from "../order-snapshot";
+import { unloadingNoteEnabled } from "../store-ops-settings";
+import { enqueueOrderNotifications, processNotificationOutbox } from "../notification-outbox";
 import {
   cartItems,
   carts,
@@ -32,12 +51,13 @@ import {
   orderEvents,
   orderItems,
   orders,
-  otpChallenges,
+  products,
 } from "../db/schema";
-import { normalizeGstin, normalizePhone, validGstin } from "../phone";
+import { normalizeGstin, normalizePhone } from "../phone";
 import { randomId } from "../passwords";
 import { notifyOrder } from "../notify";
 import { getSetting } from "../settings";
+import { opsAfterOrderPlaced } from "../ops/reservations";
 
 export async function setLanguage(formData: FormData) {
   const lang = formData.get("lang") === "hi" ? "hi" : "en";
@@ -53,145 +73,112 @@ export async function checkPincode(formData: FormData) {
 
 export async function addToCartForm(formData: FormData) {
   const variantId = Number(formData.get("variantId"));
-  if (variantId) await addToCart(variantId);
+  const qty = Number(formData.get("qty") || 1);
+  if (variantId) await addToCart(variantId, qty);
 }
 
-export async function addToCart(variantId: number) {
+async function shopCityId(): Promise<number> {
+  const pinRaw = await readPin();
+  const pin = pinRaw ? lookupPin(pinRaw) : null;
+  return pin?.status === "ok" ? pin.cityId : lucknowId();
+}
+
+export async function addToCart(
+  variantId: number,
+  qty = 1,
+  shade?: { shadeId?: number | null; shadeCode?: string | null; shadeName?: string | null; shadeHex?: string | null },
+) {
   const id = await ensureCartId();
-  const db = getDb();
-  const existingCart = db.select().from(carts).where(eq(carts.id, id)).get();
-  if (!existingCart) {
-    const customer = await currentCustomer();
-    db.insert(carts).values({ id, customerId: customer?.id ?? null, updatedAt: nowIso() }).run();
-  }
-  const existing = db.select().from(cartItems).where(eq(cartItems.cartId, id)).all().find((row) => row.variantId === variantId);
-  if (existing) {
-    db.update(cartItems).set({ qty: existing.qty + 1 }).where(eq(cartItems.id, existing.id)).run();
-  } else {
-    db.insert(cartItems).values({ cartId: id, variantId, qty: 1 }).run();
-  }
-  db.update(carts).set({ updatedAt: nowIso() }).where(eq(carts.id, id)).run();
-  revalidatePath("/", "layout");
+  const customer = await currentCustomer();
+  const result = addCartVariant({
+    cartId: id,
+    variantId,
+    qty,
+    cityId: await shopCityId(),
+    customerId: customer?.id ?? null,
+    shadeId: shade?.shadeId,
+    shadeCode: shade?.shadeCode,
+    shadeName: shade?.shadeName,
+    shadeHex: shade?.shadeHex,
+  });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }
 
 export async function updateCartItem(formData: FormData) {
   const id = await cartId();
-  if (!id) return;
+  if (!id) return { ok: false as const, error: "Cart not found." };
   const itemId = Number(formData.get("itemId"));
   const qty = Number(formData.get("qty"));
-  const db = getDb();
-  const item = db.select().from(cartItems).where(eq(cartItems.id, itemId)).get();
-  if (!item || item.cartId !== id) return;
-  if (!Number.isFinite(qty) || qty <= 0) db.delete(cartItems).where(eq(cartItems.id, itemId)).run();
-  else db.update(cartItems).set({ qty: Math.min(99, Math.floor(qty)) }).where(eq(cartItems.id, itemId)).run();
-  revalidatePath("/cart");
+  const result = setCartQtyByItem({ cartId: id, itemId, qty, cityId: await shopCityId() });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }
 
-export async function requestOtp(formData: FormData): Promise<{ error?: string; sent?: boolean }> {
+export async function setCartQtyByVariant(variantId: number, qty: number) {
+  const id = await cartId();
+  if (!id) return { ok: false as const, error: "Cart not found." };
+  const result = writeCartQtyByVariant({ cartId: id, variantId, qty, cityId: await shopCityId() });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+export async function decrementCartByVariant(variantId: number) {
+  const id = await cartId();
+  if (!id) return { ok: false as const, error: "Cart not found." };
+  const result = decrementCartVariant({ cartId: id, variantId, cityId: await shopCityId() });
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+export async function clearCustomerCart(): Promise<
+  { ok: true; lines: CartSnapshotLine[]; count: number } | { ok: false; error: string }
+> {
+  const id = await cartId();
+  if (!id) return { ok: true, lines: [], count: 0 };
+  const lines = clearCartItems(id);
+  revalidatePath("/", "layout");
+  return { ok: true, lines, count: 0 };
+}
+
+export async function restoreCustomerCart(
+  lines: CartSnapshotLine[],
+): Promise<{ ok: true; lines: CartSnapshotLine[]; count: number } | { ok: false; error: string }> {
+  const id = await ensureCartId();
+  const customer = await currentCustomer();
+  const result = restoreCartItems({ cartId: id, lines, customerId: customer?.id ?? null });
+  if (!result.ok) return result;
+  revalidatePath("/", "layout");
+  const count = result.lines.reduce((sum, line) => sum + line.qty, 0);
+  return { ok: true, lines: result.lines, count };
+}
+
+export async function requestOtp(formData: FormData): Promise<{ error?: string; sent?: boolean; dev?: boolean; devCode?: string }> {
   await assertSameOrigin();
-  if (!rateLimit(`otp-ip:${await clientIp()}`, 10, 60 * 60 * 1000)) return { error: "Too many codes from this network. Try again later." };
-  const parsed = otpRequestSchema.safeParse({
-    channel: String(formData.get("channel") || "sms"),
-    phone: String(formData.get("phone") || ""),
-    email: String(formData.get("email") || ""),
+  const result = await issueCustomerOtp({
+    phoneRaw: String(formData.get("phone") || ""),
+    ip: await clientIp(),
   });
-  if (!parsed.success) return { error: "Check the phone or email and try again." };
-  const channel = parsed.data.channel;
-  const phone = normalizePhone(parsed.data.phone || "");
-  const email = (parsed.data.email || "").trim().toLowerCase();
-  const destination = channel === "email" ? email : phone;
-  if (channel === "email") {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
-    if (!otpDevMode() && !process.env.RESEND_API_KEY) return { error: "Email OTP is not configured." };
-  } else if (!phone) {
-    return { error: "Enter a 10-digit Indian mobile number." };
-  }
-  if (!destination) return { error: "Enter a phone or email." };
-  if (recentOtpCount(destination) >= 5) return { error: "Too many codes. Try again in an hour." };
-  const code = newOtpCode();
-  const dev = otpDevMode();
-  getDb()
-    .insert(otpChallenges)
-    .values({
-      channel,
-      destination,
-      codeHash: hashOtp(code),
-      devCode: dev ? code : null,
-      attempts: 0,
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-      createdAt: nowIso(),
-    })
-    .run();
-  if (dev) console.info(`[conmart otp] ${destination} ${code}`);
-  if (channel === "sms" && process.env.MSG91_AUTHKEY && process.env.MSG91_OTP_TEMPLATE_ID && phone) {
-    const url = new URL("https://control.msg91.com/api/v5/otp");
-    url.searchParams.set("template_id", process.env.MSG91_OTP_TEMPLATE_ID);
-    url.searchParams.set("mobile", phone);
-    url.searchParams.set("otp", code);
-    url.searchParams.set("otp_expiry", "10");
-    const response = await fetch(url, { method: "POST", headers: { authkey: process.env.MSG91_AUTHKEY } });
-    if (!response.ok && !dev) return { error: "Could not send the SMS code." };
-  } else if (channel === "email" && process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
-        to: [email],
-        subject: "Your Conmart code",
-        text: `Your Conmart login code is ${code}. It expires in 10 minutes.`,
-      }),
-    });
-    if (!response.ok && !dev) return { error: "Could not send the email code." };
-  } else if (!dev) {
-    return { error: "OTP is not configured yet. Set MSG91 or turn on OTP_DEV_MODE." };
-  }
+  if (!result.ok) return { error: result.error };
+  if (result.devCode) return { sent: true, dev: true, devCode: result.devCode };
   return { sent: true };
 }
 
-export async function verifyOtp(formData: FormData): Promise<{ error?: string }> {
+export async function verifyOtp(formData: FormData): Promise<{ error?: string; ok?: boolean }> {
   await assertSameOrigin();
-  if (!rateLimit(`otp-verify:${await clientIp()}`, 20, 60 * 60 * 1000)) return { error: "Too many attempts. Try again later." };
-  const channel = String(formData.get("channel") || "sms");
-  const phone = normalizePhone(String(formData.get("phone") || ""));
-  const email = String(formData.get("email") || "").trim().toLowerCase();
-  const destination = channel === "email" ? email : phone;
-  const code = String(formData.get("code") || "").replace(/\D/g, "");
-  if (!destination || code.length !== 6) return { error: "Enter the 6-digit code." };
-  const db = getDb();
-  const challenge = db
-    .select()
-    .from(otpChallenges)
-    .all()
-    .filter((row) => row.destination === destination && !row.consumedAt)
-    .sort((a, b) => b.id - a.id)[0];
-  if (!challenge || challenge.expiresAt < nowIso()) return { error: "That code has expired. Request a new one." };
-  if (challenge.attempts >= 5) return { error: "Too many tries. Request a new code." };
-  if (!safeEqual(challenge.codeHash, hashOtp(code))) {
-    db.update(otpChallenges).set({ attempts: challenge.attempts + 1 }).where(eq(otpChallenges.id, challenge.id)).run();
-    return { error: "That code does not match." };
-  }
-  db.update(otpChallenges).set({ consumedAt: nowIso() }).where(eq(otpChallenges.id, challenge.id)).run();
-  let customer = phone
-    ? db.select().from(customers).where(eq(customers.phone, phone)).get()
-    : db.select().from(customers).all().find((row) => row.email === email);
-  if (!customer) {
-    const inserted = db
-      .insert(customers)
-      .values({
-        phone: phone || null,
-        email: email || "",
-        name: "",
-        createdAt: nowIso(),
-      })
-      .run();
-    customer = db.select().from(customers).where(eq(customers.id, Number(inserted.lastInsertRowid))).get();
-  }
-  if (!customer) return { error: "Could not open the account." };
-  await loginCustomer(customer.id);
+  const result = verifyCustomerOtp({
+    phoneRaw: String(formData.get("phone") || ""),
+    code: String(formData.get("code") || ""),
+  });
+  if (!result.ok) return { error: result.error };
+  const { customerBlocked } = await import("../phase23-read");
+  const { BLOCKED_MESSAGE } = await import("../phase23");
+  if (customerBlocked(result.customerId)) return { error: BLOCKED_MESSAGE };
+  await loginCustomer(result.customerId);
   const id = await cartId();
-  if (id) db.update(carts).set({ customerId: customer.id }).where(eq(carts.id, id)).run();
-  redirect("/account/orders");
+  if (id) getDb().update(carts).set({ customerId: result.customerId }).where(eq(carts.id, id)).run();
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function logout() {
@@ -199,81 +186,161 @@ export async function logout() {
   redirect("/");
 }
 
-export async function placeOrder(_prev: { error: string }, formData: FormData): Promise<{ error: string; razorpay?: RazorpayPayload }> {
+export async function applyCheckoutPin(pincode: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const pin = lookupPin(pincode);
+  if (pin.status !== "ok") return { ok: false, error: pin.status === "invalid" ? "Enter a valid 6-digit pincode" : "This pincode is not serviceable." };
+  await setPin(pin.code);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function resolveCurrentLocation(lat: number, lon: number) {
+  const found = nearestPincode(lat, lon);
+  if (!found) return { ok: false as const, error: "No serviceable pincode is within the delivery radius. Enter the pincode." };
+  await setPin(found.pincode);
+  revalidatePath("/", "layout");
+  return { ok: true as const, ...found, serviceable: found.pin.status === "ok", timing: found.pin.status === "ok" ? found.pin.timing : "" };
+}
+
+export async function placeOrder(_prev: { error: string; fieldErrors?: Record<string, string> }, formData: FormData): Promise<{ error: string; fieldErrors?: Record<string, string>; razorpay?: RazorpayPayload }> {
   await assertSameOrigin();
   if (!rateLimit(`checkout:${await clientIp()}`, 8, 10 * 60 * 1000)) {
     return { error: "Too many checkout attempts. Wait a few minutes." };
   }
   const checkoutCartId = await cartId();
-  const parsed = checkoutSchema.safeParse({
-    name: String(formData.get("name") || ""),
-    phone: String(formData.get("phone") || ""),
+  const customerEarly = await currentCustomer();
+  const lang = await readCheckoutLang();
+  const addressId = Number(formData.get("addressId") || 0) || null;
+  const saved = customerEarly && addressId ? getAddressDto(addressId, customerEarly.id) : null;
+  let pinRaw = String(formData.get("pincode") || saved?.pincode || "");
+  if (saved?.serviceable) pinRaw = saved.pincode;
+  if (!pinRaw) {
+    const headerPin = await readPin();
+    if (lookupPin(headerPin).status === "ok") pinRaw = headerPin;
+  }
+  const parsed = validateCheckoutFields({
+    name: String(formData.get("name") || saved?.name || customerEarly?.name || ""),
+    phone: String(formData.get("phone") || saved?.phone || customerEarly?.phone || ""),
     email: String(formData.get("email") || ""),
-    address: String(formData.get("address") || ""),
-    area: String(formData.get("area") || ""),
-    landmark: String(formData.get("landmark") || ""),
+    address: String(formData.get("address") || saved?.address || ""),
+    area: String(formData.get("area") || saved?.area || ""),
+    landmark: String(formData.get("landmark") || saved?.landmark || ""),
     gstin: String(formData.get("gstin") || ""),
     note: String(formData.get("note") || ""),
     coupon: String(formData.get("coupon") || ""),
-    pincode: String(formData.get("pincode") || (await readPin())),
+    pincode: pinRaw,
     payment: String(formData.get("payment") || "cod"),
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Check the form and try again." };
+    addressId: String(formData.get("addressId") || ""),
+  }, { allowUpi: false, lang });
+  if (!parsed.ok) return { error: parsed.error, fieldErrors: parsed.fieldErrors };
+  const judged = lookupPin(parsed.data.pincode);
+  if (judged.status !== "ok") {
+    const message = judged.status === "invalid" ? checkoutText(lang, "err_pincode") : checkoutText(lang, "pincode_block");
+    return { error: message, fieldErrors: { pincode: message } };
+  }
+  const slotId = Number(formData.get("slot") || 0) || null;
+  const idempotencyKey = String(formData.get("idempotencyKey") || "");
+  const dropLatPreview = Number(formData.get("dropLat") || "");
+  const dropLonPreview = Number(formData.get("dropLon") || "");
   const prepared = prepareCheckout({
     cartId: checkoutCartId,
     pinRaw: parsed.data.pincode,
     couponCode: parsed.data.coupon || "",
+    customerId: customerEarly?.id,
+    slotId,
+    dropLat: Number.isFinite(dropLatPreview) ? dropLatPreview : null,
+    dropLon: Number.isFinite(dropLonPreview) ? dropLonPreview : null,
+    kaarigarCode: String(formData.get("kaarigarCode") || ""),
+    quoteToken: String(formData.get("quoteToken") || ""),
   });
-  if (!prepared.ok) return { error: prepared.error };
+  if (!prepared.ok) return { error: sanitizeCustomerError(prepared.error, lang), fieldErrors: /pincode|deliver|pin/i.test(prepared.error) ? { pincode: checkoutText(lang, "pincode_block") } : undefined };
+  await setPin(prepared.pin.code);
   const name = parsed.data.name;
-  const phone = normalizePhone(parsed.data.phone);
   const email = parsed.data.email || "";
   const address = parsed.data.address;
   const area = parsed.data.area || "";
   const landmark = parsed.data.landmark || "";
   const gstin = normalizeGstin(parsed.data.gstin || "");
   const note = parsed.data.note || "";
-  const method = parsed.data.payment;
-  if (name.length < 2) return { error: "Add the name for the delivery." };
+  const unloadingNote = unloadingNoteEnabled() ? String(formData.get("unloadingNote") || "").trim().slice(0, 240) : "";
+  const method = parsed.data.payment === "upi" ? "cod" : parsed.data.payment;
+  const useWallet = String(formData.get("useWallet") || "") === "on" || String(formData.get("useWallet") || "") === "true";
+  const walletAmountRaw = String(formData.get("walletAmountPaise") || "").trim();
+  const walletAmountPaise = walletAmountRaw ? Number(walletAmountRaw) : null;
+  const dropLat = Number(formData.get("dropLat") || "");
+  const dropLon = Number(formData.get("dropLon") || "");
+  if ((method === "razorpay" || parsed.data.payment === "upi") && !razorpayEnabled()) return { error: "Online payment is not switched on." };
+  const customer = customerEarly;
+  if (!customer) return { error: "Order place karne se pehle mobile number se login karein." };
+  const { paymentFlags } = await import("../phase23-read");
+  const flags = paymentFlags(prepared.pin.cityId);
+  if (method === "cod" && !flags.cod) return { error: "Cash on delivery is turned off for this city." };
+  if ((method === "razorpay" || parsed.data.payment === "upi") && !flags.online) return { error: "Payment is cash on delivery for now." };
+  const phone = normalizePhone(customer.phone);
+  if (!canPlaceOrder(phone)) return { error: ORDERS_CLOSED_MESSAGE };
   if (!phone) return { error: "Add a 10-digit mobile number." };
-  if (address.length < 8) return { error: "Add the site or house address." };
-  if (!validGstin(gstin)) return { error: "That GSTIN does not look valid." };
-  if (method === "razorpay" && !razorpayEnabled()) return { error: "Online payment is not switched on." };
-  const customer = await currentCustomer();
+  const { quoteWalletApply, debitWalletForOrder } = await import("../wallet");
+  const walletQuote = quoteWalletApply({
+    customerId: customer.id,
+    totalPaise: prepared.quote.totalPaise,
+    useWallet,
+    walletAmountPaise,
+    isTest: isTestPhone(customer.phone),
+  });
+  if (!walletQuote.ok) return { error: walletQuote.messages.en };
+  const duePaise = walletQuote.duePaise;
   if (method === "khata") {
-    if (!customer) return { error: "Khata is available after you log in." };
     if (customer.khataLimitPaise <= 0) return { error: "No khata limit is set on this account." };
-    if (customer.khataBalancePaise + prepared.quote.totalPaise > customer.khataLimitPaise) {
+    if (customer.khataBalancePaise + duePaise > customer.khataLimitPaise) {
       return { error: "This order would cross the khata limit." };
     }
   }
+  const { findByIdempotencyKey, findRecentDuplicate, cartFingerprint, stampCheckoutGuard } = await import("../checkout-guard");
+  const fingerprint = cartFingerprint(prepared.lines.map((line) => ({ variantId: line.variantId, qty: line.qty, shadeCode: line.shadeCode })));
+  const duplicate = findByIdempotencyKey(idempotencyKey) || findRecentDuplicate({ phone, fingerprint, payment: method });
+  if (duplicate) {
+    const existing = getDb().select().from(orders).where(eq(orders.id, duplicate.orderId)).get();
+    if (existing) {
+      if (existing.paymentMethod === "razorpay" && existing.razorpayOrderId) {
+        return {
+          error: "",
+          razorpay: {
+            key: process.env.RAZORPAY_KEY_ID || "",
+            orderId: existing.razorpayOrderId,
+            amount: Math.max(0, existing.totalPaise - (existing.walletPaidPaise || 0)),
+            currency: "INR",
+            name: getSetting("store_name"),
+            description: existing.number,
+            number: existing.number,
+            token: existing.publicToken,
+            phone: existing.guestPhone,
+            email: existing.guestEmail,
+          },
+        };
+      }
+      redirect(`/order/${existing.number}?t=${existing.publicToken}`);
+    }
+  }
   const db = getDb();
+  sweepExpiredRazorpayOrders();
   const number = nextOrderNumber();
   const token = randomId(12);
   let orderId = 0;
   try {
-    db.transaction((tx) => {
-      takeStock(prepared.store.id, prepared.lines);
-      let customerId = customer?.id ?? null;
-      const byPhone = tx.select().from(customers).where(eq(customers.phone, phone)).get();
-      if (byPhone) {
-        customerId = byPhone.id;
-        tx.update(customers)
-          .set({
-            name: name || byPhone.name,
-            email: email || byPhone.email,
-            gstin: gstin || byPhone.gstin,
-          })
-          .where(eq(customers.id, byPhone.id))
-          .run();
-      } else if (!customerId) {
-        const inserted = tx
-          .insert(customers)
-          .values({ phone, email, name, gstin, createdAt: nowIso() })
-          .run();
-        customerId = Number(inserted.lastInsertRowid);
-      }
-      const paymentStatus = method === "cod" ? "pending" : method === "khata" ? "credit" : "pending";
+    inCheckoutTx(() => {
+      const tx = getDb();
+      assertStock(prepared.store.id, prepared.lines);
+      const customerId = customer.id;
+      tx.update(customers)
+        .set({
+          name: name || customer.name,
+          email: email || customer.email,
+          gstin: gstin || customer.gstin,
+          cityId: prepared.pin.cityId,
+        })
+        .where(eq(customers.id, customerId))
+        .run();
+      const paymentStatus = duePaise <= 0 ? "paid" : method === "cod" ? "pending" : method === "khata" ? "credit" : "pending";
       const inserted = tx
         .insert(orders)
         .values({
@@ -293,64 +360,120 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
           status: "placed",
           paymentMethod: method,
           paymentStatus,
-          couponCode: prepared.coupon?.code ?? null,
+          couponCode: prepared.coupon?.code ?? (prepared.discountPick.applied === "kaarigar" ? prepared.attribution?.partner.code ?? null : null),
           subtotalPaise: prepared.quote.subtotalPaise,
           discountPaise: prepared.quote.discountPaise,
           deliveryPaise: prepared.quote.deliveryPaise,
           taxPaise: prepared.quote.taxPaise,
           totalPaise: prepared.quote.totalPaise,
+          walletPaidPaise: walletQuote.walletPaidPaise,
           note,
+          unloadingNote,
+          isTest: isTestPhone(phone),
+          deliverySlotId: slotId,
           createdAt: nowIso(),
           updatedAt: nowIso(),
         })
         .run();
       orderId = Number(inserted.lastInsertRowid);
-      for (const line of prepared.lines) {
+      const discounts = allocateLineDiscounts(prepared.lines, prepared.quote.discountPaise);
+      prepared.lines.forEach((line, index) => {
+        const snap = snapshotFields(
+          { variantId: line.variantId, productId: line.productId, gstRateBps: line.gstRateBps, unitPaise: line.unitPaise, qty: line.qty },
+          discounts[index] || 0,
+        );
         tx.insert(orderItems)
           .values({
             orderId,
             variantId: line.variantId,
             name: line.variantName && line.variantName !== "Standard" ? `${line.name} · ${line.variantName}` : line.name,
-            sku: "",
+            sku: snap.sku,
             qty: line.qty,
             unitPaise: line.unitPaise,
-            gstRateBps: line.gstRateBps,
+            gstRateBps: snap.gstRateBps,
             weightGrams: line.weightGrams,
+            shadeCode: line.shadeCode || "",
+            shadeName: line.shadeName || "",
+            shadeHex: line.shadeHex || "",
+            hsn: snap.hsn,
+            discountPaise: snap.discountPaise,
           })
           .run();
-      }
+      });
       tx.insert(orderEvents)
         .values({ orderId, status: "placed", note: method, actor: name, createdAt: nowIso() })
         .run();
+      // Warehouse ops: reserve stock when this store is served by an ops warehouse. No-op otherwise.
+      opsAfterOrderPlaced(orderId);
+      stampCheckoutGuard(orderId, idempotencyKey, fingerprint);
+      persistOrderFee(orderId, prepared.deliveryFee);
+      const { stampOrderAttribution } = require("../kaarigar") as typeof import("../kaarigar");
+      stampOrderAttribution(orderId, prepared.discountPick, { phone, customerId });
+      capturePromisedEta(orderId);
+      const walletDebit = debitWalletForOrder({
+        customerId,
+        orderId,
+        amountPaise: walletQuote.walletPaidPaise,
+        isTest: isTestPhone(phone),
+      });
+      if (!walletDebit.ok) throw new Error(walletDebit.messages.en);
       if (prepared.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, prepared.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();
       }
-      if (method === "khata" && customerId) {
+      if (method === "khata" && customerId && duePaise > 0) {
         const account = tx.select().from(customers).where(eq(customers.id, customerId)).get();
         if (account) {
           tx.update(customers)
-            .set({ khataBalancePaise: account.khataBalancePaise + prepared.quote.totalPaise })
+            .set({ khataBalancePaise: account.khataBalancePaise + duePaise })
             .where(eq(customers.id, customerId))
             .run();
           tx.insert(khataEntries)
             .values({
               customerId,
               orderId,
-              amountPaise: prepared.quote.totalPaise,
+              amountPaise: duePaise,
               note: `Order ${number}`,
               createdAt: nowIso(),
             })
             .run();
         }
       }
-      if (checkoutCartId) tx.delete(cartItems).where(eq(cartItems.cartId, checkoutCartId)).run();
+      if (checkoutCartId) {
+        tx.delete(cartItems).where(eq(cartItems.cartId, checkoutCartId)).run();
+        const { clearCartAttribution } = require("../kaarigar") as typeof import("../kaarigar");
+        clearCartAttribution(checkoutCartId);
+      }
     });
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not place the order." };
   }
-  if (method === "razorpay") {
-    const gateway = await createRazorpayOrder(number, prepared.quote.totalPaise);
+  scheduleStaffHooterStart(orderId);
+  if (Number.isFinite(dropLat) && Number.isFinite(dropLon)) setExplicitDrop(orderId, dropLat, dropLon);
+  rememberOrderAddress({
+    customerId: customer.id,
+    name,
+    phone,
+    email,
+    gstin,
+    address,
+    area,
+    landmark,
+    pincode: prepared.pin.code,
+    cityId: prepared.pin.cityId,
+    lat: Number.isFinite(dropLat) ? dropLat : null,
+    lon: Number.isFinite(dropLon) ? dropLon : null,
+    saveAddress: true,
+  });
+  try {
+    saveOrderPlan(orderId);
+    const { runAutoDispatch } = await import("../phase23-data");
+    runAutoDispatch(orderId, "checkout");
+  } catch (error) {
+    console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
+  }
+  if (method === "razorpay" && duePaise > 0) {
+    const gateway = await createRazorpayOrder(number, duePaise);
     if (!gateway) return { error: "Online payment could not be started. The order is saved as unpaid." };
     getDb().update(orders).set({ razorpayOrderId: gateway.orderId }).where(eq(orders.id, orderId)).run();
     return {
@@ -358,7 +481,7 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
       razorpay: {
         key: process.env.RAZORPAY_KEY_ID || "",
         orderId: gateway.orderId,
-        amount: prepared.quote.totalPaise,
+        amount: duePaise,
         currency: "INR",
         name: getSetting("store_name"),
         description: number,
@@ -370,6 +493,8 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
     };
   }
   await notifyOrder(orderId);
+  enqueueOrderNotifications(orderId, "placed");
+  await processNotificationOutbox();
   revalidatePath("/", "layout");
   redirect(`/order/${number}?t=${token}`);
 }
@@ -377,23 +502,6 @@ export async function placeOrder(_prev: { error: string }, formData: FormData): 
 function nextOrderNumber(): string {
   const row = one<{ value: string }>(sql`UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'order_seq' RETURNING value`);
   return `CM${row?.value || "10001"}`;
-}
-
-async function createRazorpayOrder(receipt: string, amount: number): Promise<{ orderId: string } | null> {
-  const key = process.env.RAZORPAY_KEY_ID;
-  const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!key || !secret) return null;
-  const response = await fetch("https://api.razorpay.com/v1/orders", {
-    method: "POST",
-    headers: {
-      authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ amount, currency: "INR", receipt }),
-  });
-  if (!response.ok) return null;
-  const body = (await response.json()) as { id?: string };
-  return body.id ? { orderId: body.id } : null;
 }
 
 export type RazorpayPayload = {
@@ -427,7 +535,8 @@ export async function confirmRazorpay(formData: FormData): Promise<{ error?: str
   });
   if (!paymentResponse.ok) return { error: "Could not confirm the payment with Razorpay." };
   const payment = (await paymentResponse.json()) as { amount?: number; order_id?: string; status?: string };
-  if (payment.order_id !== razorpayOrderId || Number(payment.amount) !== order.totalPaise) {
+  const duePaise = Math.max(0, order.totalPaise - (order.walletPaidPaise || 0));
+  if (payment.order_id !== razorpayOrderId || Number(payment.amount) !== duePaise) {
     return { error: "Paid amount does not match this order." };
   }
   if (payment.status !== "captured" && payment.status !== "authorized") return { error: "Payment is not complete." };
@@ -438,4 +547,123 @@ export async function confirmRazorpay(formData: FormData): Promise<{ error?: str
     .run();
   await notifyOrder(order.id);
   redirect(`/order/${number}?t=${order.publicToken}`);
+}
+
+export async function placeCustomOrder(formData: FormData) {
+  await assertSameOrigin();
+  if (!rateLimit(`custom:${await clientIp()}`, 8, 10 * 60 * 1000)) {
+    redirect("/checkout?error=rate");
+  }
+  const productId = Number(formData.get("productId"));
+  const product = getDb().select().from(products).where(eq(products.id, productId)).get();
+  if (!product || product.listing !== "custom" || !product.customConfig) redirect("/");
+  const intent = String(formData.get("intent") || "quote") === "order" ? "order" : "quote";
+  const phoneRaw = String(formData.get("phone") || "");
+  if (!ordersAccepted() && !(intent === "order" && canPlaceOrder(phoneRaw))) redirect(`/p/${product.slug}?error=closed`);
+  const config = JSON.parse(product.customConfig) as CustomConfig;
+  const rate = config.rates.find((item) => item.code === String(formData.get("rate") || ""));
+  const preset = String(formData.get("presetSize") || "");
+  const [presetW, presetH] = preset.split("x").map((part) => Number(part));
+  const width = Number(formData.get("width") || 0) || (Number.isFinite(presetW) ? presetW : 0);
+  const height = Number(formData.get("height") || 0) || (Number.isFinite(presetH) ? presetH : 0);
+  const length = Number(formData.get("length") || 0);
+  const sides = String(formData.get("sides") || "") === "4" ? "frame4" : config.measure;
+  const measure: CustomMeasure = config.measure === "frame3" && sides === "frame4" ? "frame4" : config.measure;
+  const priced = customPrice({
+    enabled: config.formulaEnabled,
+    measure,
+    ratePaise: rate?.ratePaise || 0,
+    widthFt: width,
+    heightFt: height,
+    lengthFt: length || width,
+    addonsPaise: 0,
+  });
+  const pin = lookupPin(String(formData.get("pincode") || ""));
+  const name = String(formData.get("name") || "").trim();
+  const phone = normalizePhone(String(formData.get("phone") || ""));
+  const address = String(formData.get("address") || "").trim();
+  if (pin.status !== "ok") redirect(`/p/${product.slug}?error=pin`);
+  if (name.length < 2 || !phone || address.length < 8) redirect(`/p/${product.slug}?error=details`);
+  if (intent === "order" && !priced.ok) redirect(`/p/${product.slug}?error=rate`);
+  const provisional = priced.ok ? priced.totalPaise : 0;
+  const note = [
+    `${rate?.label || "Custom"} · ${measure}`,
+    width || length ? `${width || length} ft × ${height || 0} ft` : "",
+    priced.ok ? `Provisional ${provisional / 100} INR` : "Quote only",
+    config.confirmed ? "" : "Default rate, Arpit has not confirmed it.",
+    String(formData.get("note") || "").slice(0, 400),
+  ]
+    .filter(Boolean)
+    .join(". ");
+  const totalPaise = intent === "quote" ? 0 : provisional;
+  const taxPaise = gstFromInclusive(totalPaise, product.gstRateBps);
+  const db = getDb();
+  const number = nextOrderNumber();
+  const token = randomId(12);
+  let customerId: number | null = null;
+  const byPhone = db.select().from(customers).where(eq(customers.phone, phone)).get();
+  if (byPhone) customerId = byPhone.id;
+  else {
+    const inserted = db.insert(customers).values({ phone, email: "", name, createdAt: nowIso() }).run();
+    customerId = Number(inserted.lastInsertRowid);
+  }
+  const inserted = db
+    .insert(orders)
+    .values({
+      number,
+      publicToken: token,
+      customerId,
+      guestName: name,
+      guestPhone: phone,
+      guestEmail: "",
+      cityId: pin.cityId,
+      addressLine: address,
+      area: String(formData.get("area") || ""),
+      pincode: pin.code,
+      status: intent === "quote" ? "quote" : "placed",
+      paymentMethod: intent === "quote" ? "quote" : "cod",
+      paymentStatus: "pending",
+      subtotalPaise: totalPaise,
+      deliveryPaise: 0,
+      taxPaise,
+      totalPaise,
+      note,
+      isTest: isTestPhone(phone),
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    })
+    .run();
+  const orderId = Number(inserted.lastInsertRowid);
+  capturePromisedEta(orderId);
+  db.insert(orderItems)
+    .values({
+      orderId,
+      variantId: null,
+      name: `${product.name} · ${rate?.label || "custom"}`,
+      sku: product.sku,
+      qty: 1,
+      unitPaise: totalPaise,
+      gstRateBps: product.gstRateBps,
+      weightGrams: 0,
+      hsn: product.hsn || "",
+      discountPaise: 0,
+    })
+    .run();
+  db.insert(orderEvents)
+    .values({
+      orderId,
+      status: intent === "quote" ? "quote" : "placed",
+      note,
+      actor: name,
+      createdAt: nowIso(),
+    })
+    .run();
+  try {
+    saveOrderPlan(orderId);
+  } catch (error) {
+    console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
+  }
+  if (intent !== "quote") scheduleStaffHooterStart(orderId);
+  await notifyOrder(orderId);
+  redirect(`/order/${number}?t=${token}`);
 }

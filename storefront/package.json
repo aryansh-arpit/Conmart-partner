@@ -8,11 +8,17 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 0.0.0.0 --port ${PORT:-3000}",
     "lint": "tsc --noEmit",
     "audit": "npm audit --audit-level=high",
-    "test": "node --import tsx --test tests/**/*.test.ts",
-    "import:hyperzod": "node --import tsx scripts/import-hyperzod.ts"
+    "test": "node --import tsx --experimental-test-isolation=process --test tests/**/*.test.ts",
+    "import:hyperzod": "node --import tsx scripts/import-hyperzod.ts",
+    "seed:ops": "node --import tsx scripts/seed-ops.ts",
+    "seed:ops2": "node --import tsx scripts/seed-ops2.ts",
+    "ops:bootstrap": "node --import tsx scripts/ops-bootstrap.ts",
+    "ops:reconcile": "node --import tsx scripts/reconcile-single-stock.ts",
+    "repair:status": "node --import tsx scripts/repair-status-sync.ts",
+    "repair:pack-mrp": "node --import tsx scripts/repair-pack-mrp.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -21,15 +27,18 @@
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
     "next": "16.4.6",
+    "nodemailer": "^11.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "sanitize-html": "^2.18.2",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/sanitize-html": "^2.16.2",

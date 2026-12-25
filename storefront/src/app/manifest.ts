@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Conmart",
     short_name: "Conmart",
-    description: "Construction materials in 60 minutes",
+    description: "Construction materials with fast delivery",
     start_url: "/",
     display: "standalone",
     background_color: "#10233f",

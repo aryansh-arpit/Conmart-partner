@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { expandSearchTerms, termHits } from "../src/lib/search-suggest";
+
+test("search suggestions expand Hinglish construction words", () => {
+  assert.ok(expandSearchTerms("sariya").includes("tmt"));
+  assert.ok(expandSearchTerms("sariya").includes("rebar"));
+  assert.ok(expandSearchTerms("sariya").includes("steel bar"));
+  assert.equal(expandSearchTerms("sariya").includes("steel"), false);
+  assert.ok(expandSearchTerms("saria").includes("tmt"));
+  assert.ok(expandSearchTerms("sariye").includes("rebar"));
+  assert.ok(expandSearchTerms("siment").includes("cement"));
+  assert.ok(expandSearchTerms("balu").includes("sand"));
+  assert.ok(expandSearchTerms("baalu").includes("sand"));
+  assert.ok(expandSearchTerms("gitti").includes("aggregate"));
+  assert.ok(expandSearchTerms("gitti").includes("stone chips"));
+  assert.ok(expandSearchTerms("eent").includes("brick"));
+  assert.ok(expandSearchTerms("int").includes("brick"));
+  assert.ok(expandSearchTerms("chaukhat").includes("frame"));
+  assert.ok(expandSearchTerms("chaukhat").includes("door frame"));
+  assert.ok(expandSearchTerms("darwaza").includes("door"));
+  assert.ok(expandSearchTerms("putty").includes("putty"));
+  assert.ok(expandSearchTerms("patti").includes("putty"));
+  assert.ok(expandSearchTerms("taar").includes("wire"));
+  assert.ok(expandSearchTerms("nal").includes("tap"));
+  assert.ok(expandSearchTerms("nal").includes("faucet"));
+  assert.ok(expandSearchTerms("tonti").includes("faucet"));
+  assert.ok(expandSearchTerms("paip").includes("pipe"));
+  assert.ok(expandSearchTerms("pankha").includes("fan"));
+  assert.ok(expandSearchTerms("ply").includes("plywood"));
+  assert.ok(expandSearchTerms("commode").includes("wc"));
+  assert.ok(expandSearchTerms("commode").includes("water closet"));
+  assert.equal(expandSearchTerms("commode").includes("pot"), false);
+  assert.ok(expandSearchTerms("jangla").includes("grill"));
+  assert.ok(expandSearchTerms("rang").includes("paint"));
+  assert.deepEqual(expandSearchTerms("  "), []);
+  assert.equal(expandSearchTerms("100%_").some((term) => term.includes("%") || term.includes("_")), false);
+  assert.equal(termHits("Futura PTMT Connection Pipe", "tmt", true), false);
+  assert.equal(termHits("Fe 500D TMT bar 12mm", "tmt", true), true);
+  assert.equal(termHits("TMT-500 rebar", "tmt", true), true);
+  assert.equal(termHits("stainless steel lock", "steel", false), true);
+  assert.equal(termHits("masking tape", "tap", true), false);
+  assert.equal(termHits("pillar tap", "tap", true), true);
+  assert.equal(termHits("internal primer", "int", true), false);
+  assert.equal(termHits("Newcomer paint brush", "wc", true), false);
+  assert.equal(termHits("Jaquar Wall Hung WC", "wc", true), true);
+});
+
+test("partial prefixes match catalog names used by typeahead", async () => {
+  const { wordPrefixHits, productMatchesPlan, planSearchQuery } = await import("../src/lib/search-synonyms");
+  assert.equal(wordPrefixHits("Action Tesa HDHMR Board", "te"), true);
+  assert.equal(wordPrefixHits("Action Tesa HDHMR Board", "tes"), true);
+  assert.equal(productMatchesPlan("Action Tesa HDHMR Board Action Tesa", planSearchQuery("Action te")), true);
+  assert.equal(productMatchesPlan("Anchor Roma Bell Push Switch spring-return action", planSearchQuery("Action te")), false);
+});

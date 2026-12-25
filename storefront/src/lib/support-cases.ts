@@ -84,6 +84,13 @@ export function createSupportCase(input: {
   return { ok: true, case: created };
 }
 
+export function listSupportCasesForOrder(orderId: number, customerId: number): SupportCaseDto[] {
+  const ids = getSqlite()
+    .prepare("SELECT id FROM support_cases WHERE order_id = ? AND customer_id = ? ORDER BY id DESC")
+    .all(orderId, customerId) as { id: number }[];
+  return ids.map((row) => caseDto(row.id)).filter((row): row is SupportCaseDto => Boolean(row));
+}
+
 export function listCustomerSupport(customerId: number): SupportCaseDto[] {
   const ids = getSqlite()
     .prepare("SELECT id FROM support_cases WHERE customer_id = ? ORDER BY id DESC")

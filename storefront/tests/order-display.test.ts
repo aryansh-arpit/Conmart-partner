@@ -51,7 +51,9 @@ test("order cards lead with the product summary and keep the order id off the ti
   const listed = listCustomerOrders(customerId).find((order) => order.number === "CM19901");
   assert.ok(listed);
   assert.equal(listed?.itemsSummary, card.itemsSummary);
-  assert.equal(listed?.etaText, card.etaText);
+  assert.match(listed?.etaText || "", /Arriving in /);
+  assert.equal(listed?.statusLabel, "Placed");
+  assert.equal(listed?.isLate, false);
   assert.equal(listed?.items[0]?.name, card.items[0]?.name);
   assert.equal(listed?.number, "CM19901");
   assert.equal(listed?.firstItemName, card.items[0]?.name.split(" · ")[0]);

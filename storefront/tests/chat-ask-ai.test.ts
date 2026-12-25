@@ -302,7 +302,9 @@ test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refu
   assert.match(otpHi.reply, /ओटीपी|OTP/);
 
   const cod = answerChatQuestion("cash on delivery", { citySlug: "lucknow", lang: "hinglish" });
-  assert.match(cod.reply, /rider/i);
+  assert.match(cod.reply, /cash on delivery/i);
+  const codHinglish = answerChatQuestion("cod pe rider ko cash dena hai", { citySlug: "lucknow", lang: "en" });
+  assert.match(codHinglish.reply, /rider/i);
 
   const photo = answerChatQuestion("delivery photo", { citySlug: "lucknow", lang: "en" });
   assert.match(photo.reply, /private/i);

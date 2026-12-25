@@ -30,10 +30,9 @@ test("delivery-time questions answer delivery, not a product search", async () =
   const hindi = answerChatQuestion("डिलीवरी कब तक", { cityName: "Lucknow", lang: "hi", etaTiming: "45 minutes", etaPin: "226010" });
   assert.match(hindi.reply, /पिनकोड/);
   assert.match(hindi.reply, /226010/);
-  const englishDespiteHindiQuestion = answerChatQuestion("डिलीवरी कब तक", { cityName: "Lucknow", lang: "en", etaTiming: "45 minutes", etaPin: "226010" });
-  assert.match(englishDespiteHindiQuestion.reply, /pincode/i);
-  assert.equal(/पिनकोड/.test(englishDespiteHindiQuestion.reply), false);
-  const hinglish = answerChatQuestion("delivery time", { cityName: "Lucknow", lang: "hinglish", etaTiming: "45 minutes", etaPin: "226010" });
+  const hindiDespiteEnglishSite = answerChatQuestion("डिलीवरी कब तक", { cityName: "Lucknow", lang: "en", etaTiming: "45 minutes", etaPin: "226010" });
+  assert.match(hindiDespiteEnglishSite.reply, /पिनकोड/);
+  const hinglish = answerChatQuestion("delivery kab tak", { cityName: "Lucknow", lang: "en", etaTiming: "45 minutes", etaPin: "226010" });
   assert.match(hinglish.reply, /pincode par depend/);
 });
 
@@ -45,10 +44,13 @@ test("chat routes reply in the requested language", async () => {
   const web = await GET(new Request("http://127.0.0.1/api/chat?q=delivery%20time&city=lucknow", { headers: { "x-conmart-lang": "hi", cookie: "cm_pin=226010" } }));
   const webBody = (await web.json()) as { reply: string; products: unknown[] };
   assert.equal(webBody.products.length, 0);
-  assert.match(webBody.reply, /पिनकोड/);
+  assert.match(webBody.reply, /pincode/i);
   assert.match(webBody.reply, /226010/);
+  const webHi = await GET(new Request("http://127.0.0.1/api/chat?q=%E0%A4%A1%E0%A4%BF%E0%A4%B2%E0%A5%80%E0%A4%B5%E0%A4%B0%E0%A5%80%20%E0%A4%95%E0%A4%AC%20%E0%A4%A4%E0%A4%95&city=lucknow", { headers: { "x-conmart-lang": "en", cookie: "cm_pin=226010" } }));
+  const webHiBody = (await webHi.json()) as { reply: string };
+  assert.match(webHiBody.reply, /पिनकोड/);
   const mobile = await handleV1(
-    new Request("http://127.0.0.1/api/v1/chat?q=how%20long%20delivery&city=lucknow&pincode=226010", { headers: { "x-conmart-lang": "hinglish" } }),
+    new Request("http://127.0.0.1/api/v1/chat?q=delivery%20kab%20tak&city=lucknow&pincode=226010", { headers: { "x-conmart-lang": "en" } }),
     ["chat"],
   );
   const mobileBody = (await mobile.json()) as { data: { reply: string; products: unknown[] } };

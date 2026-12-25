@@ -1,5 +1,5 @@
 import { getSqlite } from "./db";
-import { arrivingText, loadOrderCard, orderStillArriving, orderTiming, overdueEtaText, shortProductName, shortTiming } from "./order-display";
+import { arrivingText, loadOrderCard, orderStillArriving, orderTiming, overdueEtaText, shortProductName, shortTiming, showsLateDeliveryCopy } from "./order-display";
 import { normalizePhone } from "./phone";
 import type { UiLang } from "./i18n";
 import { t } from "./i18n";
@@ -34,6 +34,7 @@ export type LiveOrderCard = {
   etaMinutes: number | null;
   etaState: EtaState;
   etaText: string;
+  isLate: boolean;
   itemCount: number;
   totalPaise: number;
   deliveryFeeWaivedPaise: number;
@@ -73,6 +74,7 @@ export type CustomerTrackDetail = {
   etaMinutes: number | null;
   etaState: EtaState;
   etaText: string;
+  isLate: boolean;
   itemCount: number;
   totalPaise: number;
   walletPaidPaise: number;
@@ -275,11 +277,24 @@ export function computeEtaState(
   return { etaMinutes: remaining, etaState: "on_time", dueAt };
 }
 
-function etaFor(order: OrderRow, lang: UiLang = "en"): { etaMinutes: number | null; etaState: EtaState; etaText: string } {
-  const computed = computeEtaState(order);
-  if (computed.etaState === "none") return { etaMinutes: null, etaState: "none", etaText: "" };
-  if (computed.etaState === "overdue") return { etaMinutes: null, etaState: "overdue", etaText: overdueEtaText(lang) };
-  return { etaMinutes: computed.etaMinutes, etaState: "on_time", etaText: arrivingText(lang, `${computed.etaMinutes} min`) };
+export function customerFacingEta(
+  order: { status: string; deliveryStatus: string; createdAt: string; confirmedAt?: string | null; pincode: string; cityId: number },
+  lang: UiLang = "en",
+  now = Date.now(),
+): { etaMinutes: number | null; etaState: EtaState; etaText: string; isLate: boolean } {
+  const computed = computeEtaState(order, now);
+  if (computed.etaState === "none") return { etaMinutes: null, etaState: "none", etaText: "", isLate: false };
+  if (computed.etaState === "overdue") {
+    if (showsLateDeliveryCopy(order.status, order.deliveryStatus)) {
+      return { etaMinutes: null, etaState: "overdue", etaText: overdueEtaText(lang), isLate: true };
+    }
+    return { etaMinutes: null, etaState: "none", etaText: "", isLate: false };
+  }
+  return { etaMinutes: computed.etaMinutes, etaState: "on_time", etaText: arrivingText(lang, `${computed.etaMinutes} min`), isLate: false };
+}
+
+function etaFor(order: OrderRow, lang: UiLang = "en"): { etaMinutes: number | null; etaState: EtaState; etaText: string; isLate: boolean } {
+  return customerFacingEta(order, lang);
 }
 
 function riderFor(order: OrderRow, allowCall: boolean): TrackRider | null {
@@ -334,6 +349,7 @@ export function toLiveOrderCard(order: OrderRow, lang: UiLang = "en"): LiveOrder
     etaMinutes: eta.etaMinutes,
     etaState: eta.etaState,
     etaText: eta.etaText,
+    isLate: eta.isLate,
     itemCount,
     totalPaise: order.totalPaise,
     ...(() => {
@@ -438,6 +454,7 @@ export function customerTrackDetail(
     etaMinutes: eta.etaMinutes,
     etaState: eta.etaState,
     etaText: eta.etaText,
+    isLate: eta.isLate,
     itemCount,
     totalPaise: order.totalPaise,
     walletPaidPaise: order.walletPaidPaise || 0,
@@ -498,6 +515,25 @@ function holdReasonFor(orderId: number): string {
   } catch {
     return "";
   }
+}
+
+export function facingStatusForOrderId(orderId: number, lang: UiLang = "en"): {
+  statusLabel: string;
+  etaText: string;
+  etaState: EtaState;
+  isLate: boolean;
+  step: CustomerStepKey | "cancelled";
+} | null {
+  const order = loadOrder("o.id = ?", orderId);
+  if (!order) return null;
+  const eta = etaFor(order, lang);
+  return {
+    statusLabel: statusChipLabel(lang, order.status, order.deliveryStatus),
+    etaText: eta.etaText,
+    etaState: eta.etaState,
+    isLate: eta.isLate,
+    step: customerStepKey(order.status, order.deliveryStatus),
+  };
 }
 
 export function trackDetailForCustomer(orderId: number, customerId: number, lang: UiLang = "en"): CustomerTrackDetail | null {

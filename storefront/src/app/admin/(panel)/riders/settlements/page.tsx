@@ -14,7 +14,13 @@ const COPY = {
     pending: "Cash pending",
     collected: "Collected",
     settled: "Deposited",
-    mismatch: "Collected amount differs from the order total",
+    mismatch: "COD mismatches",
+    order: "Order",
+    expected: "Expected",
+    collectedAmt: "Collected",
+    difference: "Difference",
+    rider: "Rider",
+    time: "Time",
     settle: "Mark deposited",
     amount: "Amount ₹",
     note: "Note",
@@ -27,7 +33,13 @@ const COPY = {
     pending: "बाकी नकद",
     collected: "ली गई",
     settled: "जमा",
-    mismatch: "ली गई राशि ऑर्डर कुल से अलग है",
+    mismatch: "COD अंतर",
+    order: "ऑर्डर",
+    expected: "अपेक्षित",
+    collectedAmt: "ली गई",
+    difference: "अंतर",
+    rider: "राइडर",
+    time: "समय",
     settle: "जमा दर्ज करें",
     amount: "राशि ₹",
     note: "नोट",
@@ -40,7 +52,13 @@ const COPY = {
     pending: "Pending cash",
     collected: "Collected",
     settled: "Deposited",
-    mismatch: "Collected amount order total se alag hai",
+    mismatch: "COD mismatches",
+    order: "Order",
+    expected: "Expected",
+    collectedAmt: "Collected",
+    difference: "Difference",
+    rider: "Rider",
+    time: "Time",
     settle: "Deposit mark karein",
     amount: "Amount ₹",
     note: "Note",
@@ -73,11 +91,33 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
             <p>{copy.collected} {formatInr(rider.collectedPaise)} · {copy.settled} {formatInr(rider.settledPaise)} · {copy.pending} {formatInr(rider.pendingCashPaise)}</p>
             {earned ? <p>Earned {formatInr(earned.earned)} · Paid {formatInr(earned.paid)} · Due {formatInr(earned.due)}</p> : null}
             {rider.mismatches.length ? (
-              <ul className="rounded-xl bg-[#fdf0ec] p-2 text-xs text-bad">
-                {rider.mismatches.map((row) => (
-                  <li key={row.id}>{row.number}: {copy.mismatch} · {formatInr(row.collectedPaise)} / {formatInr(row.totalPaise)}</li>
-                ))}
-              </ul>
+              <div className="overflow-x-auto rounded-xl bg-[#fdf0ec] p-2 text-xs text-bad">
+                <p className="mb-1 font-semibold">{copy.mismatch}</p>
+                <table className="w-full text-left">
+                  <thead>
+                    <tr>
+                      <th className="pr-2">{copy.order}</th>
+                      <th className="pr-2">{copy.expected}</th>
+                      <th className="pr-2">{copy.collectedAmt}</th>
+                      <th className="pr-2">{copy.difference}</th>
+                      <th className="pr-2">{copy.rider}</th>
+                      <th>{copy.time}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rider.mismatches.map((row) => (
+                      <tr key={row.id}>
+                        <td className="pr-2">{row.number}</td>
+                        <td className="pr-2">{formatInr(row.expectedPaise ?? row.totalPaise)}</td>
+                        <td className="pr-2">{formatInr(row.collectedPaise)}</td>
+                        <td className="pr-2">{formatInr(row.differencePaise ?? row.collectedPaise - row.totalPaise)}</td>
+                        <td className="pr-2">{row.riderName || rider.name}</td>
+                        <td>{row.collectedAt ? formatWhen(row.collectedAt) : ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : null}
             {earned ? (
               <form action={saveRate} className="flex flex-wrap gap-2">

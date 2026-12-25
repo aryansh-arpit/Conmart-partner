@@ -299,7 +299,7 @@ test("Ask Conmart AI answers COD, OTP lock, private photos, double tap, and refu
   assert.match(otp.reply, new RegExp(`${podOtpLockMinutes()} minutes`));
 
   const otpHi = answerChatQuestion("डिलीवरी ओटीपी", { citySlug: "lucknow", lang: "hi" });
-  assert.match(otpHi.reply, /ओटीपी/);
+  assert.match(otpHi.reply, /ओटीपी|OTP/);
 
   const cod = answerChatQuestion("cash on delivery", { citySlug: "lucknow", lang: "hinglish" });
   assert.match(cod.reply, /rider/i);

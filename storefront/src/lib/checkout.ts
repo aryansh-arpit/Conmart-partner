@@ -6,6 +6,15 @@ import { cartLines, lookupPin, type CartLine, type PinJudge } from "./read";
 import { intSetting } from "./settings";
 import { BLOCKED_MESSAGE, couponDecision, deliveryCharge } from "./phase23";
 import { customerBlocked, customerCouponUses, loadSlabs, maintenanceState, slotFeePaise } from "./phase23-read";
+import { sellableForStore } from "./sellable";
+import { getSqlite } from "./db";
+
+/** Immediate transaction so two last-unit checkouts cannot both reserve the same unit. */
+export function inCheckoutTx<T>(fn: () => T): T {
+  const sqlite = getSqlite();
+  if (sqlite.inTransaction) return fn();
+  return sqlite.transaction(fn).immediate();
+}
 
 export type ReadyCheckout = {
   ok: true;
@@ -55,14 +64,7 @@ export function fulfillingStore(cityId: number, lines: { variantId: number; qty:
     sql`SELECT id, name FROM stores WHERE city_id = ${cityId} AND enabled = 1 ORDER BY id`,
   );
   for (const store of candidates) {
-    const ok = lines.every((line) => {
-      const row = getDb()
-        .select({ qty: inventory.qty, inStock: inventory.inStock })
-        .from(inventory)
-        .where(and(eq(inventory.variantId, line.variantId), eq(inventory.storeId, store.id)))
-        .get();
-      return Boolean(row && row.inStock && row.qty >= line.qty);
-    });
+    const ok = lines.every((line) => sellableForStore(store.id, line.variantId) >= line.qty);
     if (ok) return store;
   }
   return null;
@@ -121,14 +123,8 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
 }
 
 export function assertStock(storeId: number, lines: { variantId: number; qty: number }[]) {
-  const db = getDb();
   for (const line of lines) {
-    const row = db
-      .select({ qty: inventory.qty, inStock: inventory.inStock })
-      .from(inventory)
-      .where(and(eq(inventory.variantId, line.variantId), eq(inventory.storeId, storeId)))
-      .get();
-    if (!row || !row.inStock || row.qty < line.qty) throw new Error("Stock changed while placing the order. Please try again.");
+    if (sellableForStore(storeId, line.variantId) < line.qty) throw new Error("Stock changed while placing the order. Please try again.");
   }
 }
 

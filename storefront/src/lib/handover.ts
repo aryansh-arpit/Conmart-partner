@@ -1,6 +1,6 @@
 import { getSqlite, nowIso } from "./db";
 import { takeStock } from "./checkout";
-import { warehouseForStore, warehouseLink } from "./ops/reservations";
+import { consumeOpenForOrder, warehouseForStore, warehouseLink } from "./ops/reservations";
 import { audit } from "./notify";
 import type { LangMessages } from "./api-errors";
 
@@ -61,6 +61,7 @@ export function deductStockOnce(orderId: number): { ok: true; deducted: boolean 
   }
   const marked = sqlite.prepare("UPDATE orders SET stock_deducted = 1, updated_at = ? WHERE id = ? AND COALESCE(stock_deducted, 0) = 0").run(nowIso(), orderId);
   if (marked.changes !== 1) return { ok: true, deducted: false };
+  consumeOpenForOrder(orderId, null, "handover");
   return { ok: true, deducted: Boolean(storeId && lines.length) };
 }
 
@@ -69,6 +70,8 @@ export function handoverOrder(input: {
   riderId: number;
   actor: string;
   staffId?: number | null;
+  staffName?: string;
+  staffKind?: "admin" | "ops";
 }): { ok: true; replayed: boolean; stockDeducted: boolean } | { ok: false; error: string; code: string } {
   const sqlite = getSqlite();
   const order = sqlite
@@ -92,11 +95,24 @@ export function handoverOrder(input: {
   const stock = deductStockOnce(input.orderId);
   if (!stock.ok) return { ok: false, error: stock.error, code: "stock" };
   const now = nowIso();
+  const staffName = (input.staffName || input.actor).slice(0, 120);
+  const staffKind = input.staffKind || "admin";
+  const have = cols();
+  if (have.has("handed_over_staff_id")) {
+    sqlite
+      .prepare(
+        "UPDATE orders SET handed_over_at = ?, handed_over_rider_id = ?, delivery_rider_id = COALESCE(delivery_rider_id, ?), handed_over_staff_id = ?, handed_over_staff_name = ?, handed_over_staff_kind = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(now, input.riderId, input.riderId, input.staffId ?? null, staffName, staffKind, now, input.orderId);
+  } else {
+    sqlite
+      .prepare("UPDATE orders SET handed_over_at = ?, handed_over_rider_id = ?, delivery_rider_id = COALESCE(delivery_rider_id, ?), updated_at = ? WHERE id = ?")
+      .run(now, input.riderId, input.riderId, now, input.orderId);
+  }
   sqlite
-    .prepare("UPDATE orders SET handed_over_at = ?, handed_over_rider_id = ?, delivery_rider_id = COALESCE(delivery_rider_id, ?), updated_at = ? WHERE id = ?")
-    .run(now, input.riderId, input.riderId, now, input.orderId);
-  sqlite.prepare("INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'handed_over', ?, ?, ?)").run(input.orderId, `Handed to rider ${input.riderId}`, input.actor.slice(0, 120), now);
-  audit(input.staffId ?? null, "order.handover", "order", String(input.orderId), `rider ${input.riderId}`);
+    .prepare("INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'handed_over', ?, ?, ?)")
+    .run(input.orderId, `Handed to rider ${input.riderId} by ${staffName}`, input.actor.slice(0, 120), now);
+  audit(input.staffKind === "ops" ? null : input.staffId ?? null, "order.handover", "order", String(input.orderId), `rider ${input.riderId} staff ${input.staffId ?? ""} ${staffName}`);
   return { ok: true, replayed: false, stockDeducted: stock.deducted };
 }
 

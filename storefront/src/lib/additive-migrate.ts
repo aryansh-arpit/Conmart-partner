@@ -66,6 +66,9 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "stock_deducted", "ALTER TABLE orders ADD COLUMN stock_deducted integer NOT NULL DEFAULT 0"],
   ["orders", "idempotency_key", "ALTER TABLE orders ADD COLUMN idempotency_key text"],
   ["orders", "checkout_fingerprint", "ALTER TABLE orders ADD COLUMN checkout_fingerprint text NOT NULL DEFAULT ''"],
+  ["orders", "handed_over_staff_id", "ALTER TABLE orders ADD COLUMN handed_over_staff_id integer"],
+  ["orders", "handed_over_staff_name", "ALTER TABLE orders ADD COLUMN handed_over_staff_name text NOT NULL DEFAULT ''"],
+  ["orders", "handed_over_staff_kind", "ALTER TABLE orders ADD COLUMN handed_over_staff_kind text NOT NULL DEFAULT ''"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";

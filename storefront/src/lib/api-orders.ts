@@ -3,6 +3,8 @@ import { ORDERS_CLOSED_MESSAGE } from "./accept-orders";
 import { canPlaceOrder, isTestPhone } from "./sandbox";
 import { assertStock, fulfillingStore } from "./checkout";
 import { getDb, getSqlite, nowIso } from "./db";
+import { inCheckoutTx } from "./checkout";
+import { sweepExpiredRazorpayOrders } from "./payment-expiry";
 import { setExplicitDrop } from "./drop-point";
 import { customers, khataEntries, orderEvents, orderItems, orders } from "./db/schema";
 import { saveOrderPlan } from "./fleet";
@@ -53,6 +55,7 @@ export async function createApiOrder(
   const method = paymentOf(input.payment);
   if (!method) return { ok: false, code: "invalid", error: "Payment must be cod, razorpay, upi, or khata." };
   const { findByIdempotencyKey, findRecentDuplicate, cartFingerprint, stampCheckoutGuard } = await import("./checkout-guard");
+  sweepExpiredRazorpayOrders();
   const replay = findByIdempotencyKey(input.idempotencyKey || "");
   if (replay) return replayPlacedOrder(replay.orderId);
   if (!canPlaceOrder(input.phone)) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
@@ -176,7 +179,8 @@ export async function createApiOrder(
   const token = randomId(12);
   let orderId = 0;
   try {
-    db.transaction((tx) => {
+    inCheckoutTx(() => {
+      const tx = getDb();
       assertStock(
         store.id,
         pricedLines.map((line) => ({ variantId: line.variantId, qty: line.qty })),

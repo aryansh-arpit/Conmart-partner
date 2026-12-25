@@ -1,4 +1,5 @@
 import { getSqlite, nowIso } from "../db";
+import { sellableForStore } from "../sellable";
 import { adjustStoreInventory } from "./stock";
 
 /**
@@ -8,10 +9,11 @@ import { adjustStoreInventory } from "./stock";
  * the website sells and what /ops/lookup shows as the total. Bin rows in ops_stock are only a
  * location breakdown, updated through the ledger in stock.ts together with inventory.
  *
- * Order placement already deducts inventory (takeStock). Reservations record the promise for
- * picking. They do not deduct inventory again. Dispatch reduces the bin and writes the ledger,
- * and puts short (unpicked) units back. Cancel returns stock through returnStock, then this
- * module only releases the reservation.
+ * Order placement reserves sellable stock and does not deduct physical inventory. The website
+ * shows sellable = on-hand minus active reservations. Handover converts the reservation into a
+ * physical deduction exactly once. Dispatch reduces the bin and writes the ledger, and puts
+ * short (unpicked) units back when stock was already deducted. Cancel releases the reservation,
+ * and returns physical stock only when handover already deducted it.
  */
 
 export type WarehouseLink = { id: number; code: string; storeId: number };
@@ -56,9 +58,34 @@ export function reservedInWarehouse(warehouseId: number, variantId: number): num
   return row.qty;
 }
 
-/** Sellable quantity: the storefront inventory row for this warehouse's store. Already net of orders. */
+/** Sellable quantity: on-hand minus active reservations for this warehouse's store. */
 export function availableInWarehouse(warehouseId: number, variantId: number): number {
-  return storefrontQty(warehouseId, variantId).qty;
+  const link = warehouseLink(warehouseId);
+  if (!link) return 0;
+  return sellableForStore(link.storeId, variantId);
+}
+
+/** Create a warehouse link when a store has none, so every order can reserve per warehouse. */
+export function ensureWarehouseForStore(storeId: number): WarehouseLink | null {
+  const existing = warehouseForStore(storeId);
+  if (existing) return existing;
+  const store = getSqlite().prepare(`SELECT id, city_id as cityId, name, slug FROM stores WHERE id = ?`).get(storeId) as
+    | { id: number; cityId: number; name: string; slug: string }
+    | undefined;
+  if (!store) return null;
+  const code = `S${store.id}`.slice(0, 16);
+  try {
+    getSqlite()
+      .prepare(`INSERT INTO ops_warehouses (city_id, code, name, address, active, store_id, stock_sync) VALUES (?, ?, ?, '', 1, ?, 1)`)
+      .run(store.cityId, code, store.name || `Store ${store.id}`, store.id);
+  } catch {
+    const raced = warehouseForStore(storeId);
+    if (raced) return raced;
+    getSqlite()
+      .prepare(`INSERT INTO ops_warehouses (city_id, code, name, address, active, store_id, stock_sync) VALUES (?, ?, ?, '', 1, ?, 1)`)
+      .run(store.cityId, `${code}-${Date.now()}`.slice(0, 16), store.name || `Store ${store.id}`, store.id);
+  }
+  return warehouseForStore(storeId);
 }
 
 export function storefrontQty(warehouseId: number, variantId: number): { linked: boolean; qty: number } {
@@ -110,17 +137,21 @@ function insertReservation(input: { warehouseId: number; orderId: number; varian
 
 /**
  * Reserve an order's lines in the warehouse that serves its store. Idempotent per order and variant.
- * Does not change inventory. The website order flow already deducted it via takeStock, which is the
- * only oversell check. A second check here would block real website stock that has not been binned yet.
+ * Does not change physical inventory. sellable drops by the reserved qty. Throws when sellable
+ * cannot cover a line that is not already reserved, so checkout can roll back.
  */
-export function reserveForOrder(orderId: number, options: { staffId?: number | null } = {}): { warehouseId: number; created: number; variantIds: number[] } | null {
+export function reserveForOrder(orderId: number, options: { staffId?: number | null; requireStock?: boolean } = {}): { warehouseId: number; created: number; variantIds: number[] } | null {
   return inTx(() => {
-    const order = getSqlite().prepare(`SELECT id, store_id as storeId, status FROM orders WHERE id = ?`).get(orderId) as
-      | { id: number; storeId: number | null; status: string }
-      | undefined;
+    const order = getSqlite()
+      .prepare(`SELECT id, store_id as storeId, status, COALESCE(stock_deducted, 0) as stockDeducted FROM orders WHERE id = ?`)
+      .get(orderId) as { id: number; storeId: number | null; status: string; stockDeducted: number } | undefined;
     if (!order || !order.storeId) return null;
     if (!["placed", "confirmed"].includes(order.status)) return null;
-    const link = warehouseForStore(order.storeId);
+    if (order.stockDeducted && !options.staffId) {
+      const already = getSqlite().prepare(`SELECT 1 as hit FROM ops_reservations WHERE order_id = ? AND kind = 'reserve'`).get(orderId);
+      if (!already) return { warehouseId: warehouseForStore(order.storeId)?.id || 0, created: 0, variantIds: [] };
+    }
+    const link = ensureWarehouseForStore(order.storeId);
     if (!link) return null;
     let created = 0;
     const lines = orderVariantQty(orderId);
@@ -129,6 +160,9 @@ export function reserveForOrder(orderId: number, options: { staffId?: number | n
         .prepare(`SELECT 1 as hit FROM ops_reservations WHERE order_id = ? AND variant_id = ? AND kind = 'reserve'`)
         .get(orderId, line.variantId);
       if (exists) continue;
+      if (!order.stockDeducted && sellableForStore(order.storeId, line.variantId) < line.qty) {
+        throw new Error("Stock changed while placing the order. Please try again.");
+      }
       insertReservation({ warehouseId: link.id, orderId, variantId: line.variantId, kind: "reserve", qtyDelta: line.qty, staffId: options.staffId ?? null, note: "order" });
       created += 1;
     }
@@ -173,10 +207,10 @@ export function releaseForOrder(orderId: number, staffId: number | null = null, 
 export function restoreUnpickedToStorefront(orderId: number, picked: Map<number, number>): void {
   const order = getSqlite().prepare(`SELECT store_id as storeId, COALESCE(stock_deducted, 1) as stockDeducted FROM orders WHERE id = ?`).get(orderId) as { storeId: number | null; stockDeducted: number } | undefined;
   if (!order?.storeId || !order.stockDeducted) return;
-  for (const row of openReservations(orderId)) {
-    const take = Math.min(row.net, Math.max(0, picked.get(row.variantId) || 0));
-    const rest = row.net - take;
-    if (rest > 0) adjustStoreInventory(order.storeId, row.variantId, rest);
+  for (const line of orderVariantQty(orderId)) {
+    const take = Math.min(line.qty, Math.max(0, picked.get(line.variantId) || 0));
+    const rest = line.qty - take;
+    if (rest > 0) adjustStoreInventory(order.storeId, line.variantId, rest);
   }
 }
 
@@ -196,12 +230,49 @@ export function consumeForOrder(orderId: number, picked: Map<number, number>, st
   });
 }
 
+/** Convert every open reservation on the order into a consume row. Idempotent. */
+export function consumeOpenForOrder(orderId: number, staffId: number | null, note: string): void {
+  inTx(() => {
+    for (const row of openReservations(orderId)) {
+      if (hasKind(orderId, row.variantId, "consume")) continue;
+      insertReservation({ warehouseId: row.warehouseId, orderId, variantId: row.variantId, kind: "consume", qtyDelta: -row.net, staffId, note });
+    }
+  });
+}
+
 /**
- * Storefront hook, called inside the placeOrder transaction after order_items are written
- * and takeStock has already deducted inventory. Records the reservation only.
+ * Storefront hook, called inside the placeOrder transaction after order_items are written.
+ * Records the reservation. Physical inventory stays until handover.
  */
 export function opsAfterOrderPlaced(orderId: number): void {
-  reserveForOrder(orderId);
+  const reserved = reserveForOrder(orderId);
+  if (!reserved) throw new Error("Stock changed while placing the order. Please try again.");
+}
+
+/** Backfill open orders that were never deducted. Orders with stock_deducted=1 get no reservation. */
+export function backfillOpenReservations(): number {
+  const sqlite = getSqlite();
+  const marker = sqlite.prepare("SELECT value FROM settings WHERE key = ?").get("stock_reservation_backfill_v1") as { value: string } | undefined;
+  if (marker?.value === "done") return 0;
+  let created = 0;
+  try {
+    const rows = sqlite
+      .prepare(
+        `SELECT id FROM orders
+         WHERE COALESCE(stock_deducted, 0) = 0
+           AND status NOT IN ('cancelled', 'delivered')
+           AND store_id IS NOT NULL`,
+      )
+      .all() as { id: number }[];
+    for (const row of rows) {
+      const reserved = reserveForOrder(row.id);
+      if (reserved?.created) created += reserved.created;
+    }
+  } catch (error) {
+    console.error("reservation backfill", error instanceof Error ? error.message : "error");
+  }
+  sqlite.prepare("INSERT INTO settings (key, value) VALUES ('stock_reservation_backfill_v1', 'done') ON CONFLICT(key) DO UPDATE SET value = 'done'").run();
+  return created;
 }
 
 /**

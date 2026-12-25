@@ -1,4 +1,5 @@
 import { many, one, sql } from "./db";
+import { sellableCitySql } from "./sellable";
 import type { ListingItem } from "./listing";
 import type { GroupMemberView, ProductGroupView } from "./product-group-view";
 
@@ -44,9 +45,7 @@ export function productGroupFor(productId: number, cityId: number): ProductGroup
     SELECT p.id as productId, p.slug, p.name, m.options, m.swatch_hex as swatchHex, m.sort_order as sortOrder,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
-      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-        JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as qty,
+      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as qty,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image
     FROM product_group_members m
     JOIN products p ON p.id = m.product_id AND p.enabled = 1 AND p.deleted_at IS NULL

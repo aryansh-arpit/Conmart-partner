@@ -91,12 +91,11 @@ async function fixture() {
   }
 
   let orderSeq = 0;
-  /** Mirrors the placeOrder transaction: takeStock, order + items, then the ops hook. */
+  /** Mirrors the placeOrder transaction: order + items, then reserve sellable stock. */
   function placeOrder(lines: { variantId: number; qty: number }[], payment = "cod", paymentStatus = "pending"): number {
     orderSeq += 1;
     let orderId = 0;
     db.transaction((txn) => {
-      ctx.checkout.takeStock(storeId, lines);
       const now = new Date().toISOString();
       orderId = Number(
         txn.insert(schema.orders)
@@ -125,7 +124,7 @@ async function fixture() {
       txn.insert(schema.orderEvents).values({ orderId, status: "placed", note: payment, actor: "Ramesh", createdAt: now }).run();
       ctx.res.opsAfterOrderPlaced(orderId);
     });
-    sqlite.prepare("UPDATE orders SET stock_deducted = 1 WHERE id = ?").run(orderId);
+    sqlite.prepare("UPDATE orders SET stock_deducted = 0 WHERE id = ?").run(orderId);
     return orderId;
   }
 
@@ -229,16 +228,15 @@ test("order reservation follows website stock, and cancel returns it once", asyn
   const first = fx.placeOrder([{ variantId: fx.variantId, qty: 6 }]);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 6);
   assert.equal(fx.res.availableInWarehouse(fx.warehouseId, fx.variantId), 4);
-  assert.equal(fx.inv(fx.variantId), 4);
+  assert.equal(fx.inv(fx.variantId), 10, "placement reserves sellable stock and leaves physical qty");
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 10, "reservation does not move the bin");
   assert.throws(() => fx.placeOrder([{ variantId: fx.variantId, qty: 5 }]), /Stock changed/);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 6, "failed order left no reservation");
   assert.equal(fx.res.reserveForOrder(first)?.created, 0);
   fx.sqlite.prepare(`UPDATE inventory SET qty = 20 WHERE variant_id = ? AND store_id = ?`).run(fx.variantB, fx.storeId);
   fx.placeOrder([{ variantId: fx.variantB, qty: 2 }]);
-  assert.equal(fx.inv(fx.variantB), 18, "website qty is sellable even when the bin is empty");
+  assert.equal(fx.inv(fx.variantB), 20, "physical qty stays until handover");
   fx.sqlite.prepare(`UPDATE orders SET status = 'cancelled' WHERE id = ?`).run(first);
-  fx.checkout.returnStock(fx.storeId, [{ variantId: fx.variantId, qty: 6 }]);
   fx.res.opsAfterOrderCancelled(first, "owner@test");
   fx.res.opsAfterOrderCancelled(first, "owner@test");
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 0);
@@ -256,7 +254,7 @@ test("empty bins do not block an order when the website still has stock", async 
   const orderId = fx.placeOrder([{ variantId: fx.variantId, qty: 5 }]);
   assert.ok(orderId > 0);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 5);
-  assert.equal(fx.inv(fx.variantId), 45);
+  assert.equal(fx.inv(fx.variantId), 50);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 0);
 });
 
@@ -271,7 +269,7 @@ test("pick, pack and dispatch: bin order, scans, short pick, ledger effects, ord
     { variantId: fx.variantB, qty: 2 },
     { variantId: fx.variantId, qty: 7 },
   ]);
-  assert.equal(fx.inv(fx.variantId), 1);
+  assert.equal(fx.inv(fx.variantId), 8);
   const queue = fx.fulfil.listOrdersToPick(fx.warehouseId);
   assert.deepEqual(queue.map((row) => row.id), [orderId]);
 
@@ -372,7 +370,6 @@ test("cancel during picking stops the work and releases stock; unpaid online ord
   if (!created.ok) return;
   assert.equal(fx.fulfil.opsCounts(fx.warehouseId).picking, 1);
   fx.sqlite.prepare(`UPDATE orders SET status = 'cancelled' WHERE id = ?`).run(orderId);
-  fx.checkout.returnStock(fx.storeId, [{ variantId: fx.variantId, qty: 4 }]);
   fx.res.opsAfterOrderCancelled(orderId, "owner@test");
   assert.equal(fx.fulfil.getPickList(created.id)?.status, "cancelled");
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 0);
@@ -407,7 +404,7 @@ test("inter-city transfer: draft, dispatched through the ledger, received with v
   assert.equal(fx.transfers.addTransferLine(dispatcher, { transferId: created.id, variantId: fx.variantId, qty: 4, fromLocationId: fx.binA1 }).ok, true);
   assert.equal(fx.transfers.dispatchTransfer(dispatcher, { transferId: created.id, vehicleNo: "UP32 T 1234", driverName: "Ram" }).ok, true);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.binA1), 6);
-  assert.equal(fx.inv(fx.variantId), 1, "storefront drops when stock leaves");
+  assert.equal(fx.inv(fx.variantId), 6, "storefront drops when stock leaves");
   assert.equal(fx.stock.incomingForVariant(fx.variantId, fx.knpWarehouse).transit, 4);
   assert.equal(fx.fulfil.opsCounts(fx.knpWarehouse).transfersIn, 1);
   const t1 = fx.transfers.getTransfer(created.id);

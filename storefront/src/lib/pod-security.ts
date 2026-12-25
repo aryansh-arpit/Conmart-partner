@@ -100,6 +100,28 @@ export function revealPodOtp(orderId: number): string {
   return unsealPodOtp(row?.sealed || "");
 }
 
+export function unlockPodOtp(orderId: number, actor: { id: number; name: string; email: string }): { ok: true; unlocked: boolean } | { ok: false; error: string } {
+  const sqlite = getSqlite();
+  const cols = orderCols();
+  if (!cols.has("pod_otp_attempts")) return { ok: false, error: "OTP lock is not available on this order." };
+  const row = sqlite.prepare("SELECT id, pod_otp_attempts as attempts, pod_otp_locked_until as lockedUntil FROM orders WHERE id = ?").get(orderId) as
+    | { id: number; attempts: number; lockedUntil: string | null }
+    | undefined;
+  if (!row) return { ok: false, error: "Order not found." };
+  const now = nowIso();
+  sqlite.prepare("UPDATE orders SET pod_otp_attempts = 0, pod_otp_locked_until = NULL, updated_at = ? WHERE id = ?").run(now, orderId);
+  try {
+    sqlite
+      .prepare("INSERT INTO pod_otp_attempt_log (order_id, actor, ok, result, created_at) VALUES (?, ?, 1, 'unlock', ?)")
+      .run(orderId, `${actor.email}`.slice(0, 120), now);
+  } catch {
+    /* table is created by migration */
+  }
+  const { audit } = require("./notify") as typeof import("./notify");
+  audit(actor.id, "order.pod_otp_unlock", "order", String(orderId), `unlocked by ${actor.name || actor.email} at ${now}`);
+  return { ok: true, unlocked: Boolean(row.lockedUntil || row.attempts) };
+}
+
 export function verifyPodOtp(orderId: number, givenRaw: string, actor: string): { ok: true } | { ok: false; code: "POD_OTP_MISMATCH" | "POD_OTP_LOCKED"; messages: LangMessages } {
   ensureHashedPodOtp(orderId);
   const sqlite = getSqlite();

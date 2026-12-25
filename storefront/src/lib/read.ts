@@ -11,6 +11,7 @@ import type { CityCharge } from "./pricing";
 import { listedFacetValues, type ListingItem } from "./listing";
 import { attachListingGroups, productGroupFor, type ProductGroupView } from "./product-groups";
 import { productShadeView, type ProductShadeView, type ShadeCard } from "./paint-shades";
+import { reservedCitySql, sellableCitySql } from "./sellable";
 
 export type PinJudge =
   | { status: "invalid"; code: string }
@@ -142,6 +143,8 @@ export type ProductCard = {
   comparePaise: number | null;
   image: string | null;
   qty: number;
+  sellable?: number;
+  reserved?: number;
   variantId: number;
   shadeRequired?: boolean;
   shadePicker?: string;
@@ -176,11 +179,11 @@ function catalogFilter(input: { cityId: number; categorySlug?: string; query?: s
 }
 
 function catalogOrder(sort?: CatalogSort) {
-  if (sort === "price_asc") return sql`ORDER BY pricePaise ASC, p.name`;
-  if (sort === "price_desc") return sql`ORDER BY pricePaise DESC, p.name`;
-  if (sort === "name") return sql`ORDER BY p.name`;
-  if (sort === "newest") return sql`ORDER BY p.id DESC`;
-  return sql`ORDER BY p.featured DESC, p.name`;
+  if (sort === "price_asc") return sql`ORDER BY CASE WHEN qty > 0 THEN 0 ELSE 1 END, pricePaise ASC, p.name`;
+  if (sort === "price_desc") return sql`ORDER BY CASE WHEN qty > 0 THEN 0 ELSE 1 END, pricePaise DESC, p.name`;
+  if (sort === "name") return sql`ORDER BY CASE WHEN qty > 0 THEN 0 ELSE 1 END, p.name`;
+  if (sort === "newest") return sql`ORDER BY CASE WHEN qty > 0 THEN 0 ELSE 1 END, p.id DESC`;
+  return sql`ORDER BY CASE WHEN qty > 0 THEN 0 ELSE 1 END, p.featured DESC, p.name`;
 }
 
 export function productCardTotal(input: { cityId: number; categorySlug?: string; query?: string; featured?: boolean; brand?: string }): number {
@@ -232,6 +235,8 @@ export function productCards(input: {
         comparePaise: product.mrpPaise,
         image: product.image,
         qty: product.qty,
+        sellable: product.qty,
+        reserved: product.reserved || 0,
         variantId: product.variantId,
         shadeRequired: product.shadeRequired,
         shadePicker: product.shadePicker,
@@ -247,9 +252,9 @@ export function productCards(input: {
       v.compare_paise as comparePaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
         WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
-      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-        JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty,
+      ${sql.raw(sellableCitySql("v.id", String(city)))} as qty,
+      ${sql.raw(sellableCitySql("v.id", String(city)))} as sellable,
+      ${sql.raw(reservedCitySql("v.id", String(city)))} as reserved,
       COALESCE(p.shade_picker, '') as shadePicker,
       COALESCE(p.shade_required, 0) as shadeRequired
     ${where}
@@ -282,6 +287,8 @@ export type VariantView = {
   pricePaise: number;
   comparePaise: number | null;
   qty: number;
+  sellable?: number;
+  reserved?: number;
   imageUrl: string | null;
 };
 
@@ -356,9 +363,9 @@ export function productBySlug(slug: string, cityId: number): ProductView | null 
     SELECT v.id, v.name, v.sku, v.brand, v.size, v.grade,
       COALESCE(cp.price_paise, v.price_paise) as pricePaise,
       v.compare_paise as comparePaise,
-      (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv
-        JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as qty,
+      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as sellable,
+      ${sql.raw(reservedCitySql("v.id", String(cityId)))} as reserved
     FROM variants v
     LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ${cityId}
     WHERE v.product_id = ${product.id} AND v.enabled = 1
@@ -395,6 +402,8 @@ export type CartLine = {
   weightGrams: number;
   image: string | null;
   stock: number;
+  sellable?: number;
+  reserved?: number;
   listing: string;
   minOrderQty: number | null;
   maxOrderQty: number | null;
@@ -418,8 +427,9 @@ export function cartLines(cartId: string, cityId: number): CartLine[] {
         v.price_paise
       ) as unitPaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC LIMIT 1) as image,
-      (SELECT COALESCE(SUM(inv.qty),0) FROM inventory inv JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as stock,
+      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as stock,
+      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as sellable,
+      ${sql.raw(reservedCitySql("v.id", String(cityId)))} as reserved,
       ci.shade_id as shadeId, COALESCE(ci.shade_code, '') as shadeCode, COALESCE(ci.shade_name, '') as shadeName, COALESCE(ci.shade_hex, '') as shadeHex,
       COALESCE(p.shade_picker, '') as shadePicker, COALESCE(p.shade_required, 0) as shadeRequired
     FROM cart_items ci
@@ -507,9 +517,7 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
       v.compare_paise as comparePaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
         WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
-      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-        JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1) as qty,
+      ${sql.raw(sellableCitySql("v.id", String(city)))} as qty,
       (SELECT c.id FROM product_categories pc
         JOIN categories c ON c.id = pc.category_id
         WHERE pc.product_id = p.id AND c.enabled = 1
@@ -533,9 +541,7 @@ export function listingItems(input: { cityId: number; categoryId?: number; inclu
         WHERE pc.product_id = p.id AND ${inScope()}
       ))
     ORDER BY CASE WHEN (
-      SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-      JOIN stores s ON s.id = inv.store_id
-      WHERE inv.variant_id = v.id AND s.city_id = ${city} AND s.enabled = 1 AND inv.in_stock = 1
+      ${sql.raw(sellableCitySql("v.id", String(city)))}
     ) > 0 THEN 0 ELSE 1 END, p.name
   `);
   if (!query) return rows;
@@ -638,9 +644,7 @@ function relatedCardSelect(cityId: number) {
       v.compare_paise as comparePaise,
       (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi
         WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
-      (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-        JOIN stores s ON s.id = inv.store_id
-        WHERE inv.variant_id = v.id AND s.city_id = ${cityId} AND s.enabled = 1 AND inv.in_stock = 1) as qty
+      ${sql.raw(sellableCitySql("v.id", String(cityId)))} as qty
     FROM products p
     JOIN variants v ON v.id = (
       SELECT v2.id FROM variants v2
@@ -680,9 +684,7 @@ function relatedFromIds(input: { cityId: number; productId: number; seen: Set<nu
       ${categoryClause}
       ${brandClause}
     ORDER BY CASE WHEN (
-      SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-      JOIN stores s ON s.id = inv.store_id
-      WHERE inv.variant_id = v.id AND s.city_id = ${input.cityId} AND s.enabled = 1 AND inv.in_stock = 1
+      ${sql.raw(sellableCitySql("v.id", String(input.cityId)))}
     ) > 0 THEN 0 ELSE 1 END,
     CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id) THEN 0 ELSE 1 END,
     p.name
@@ -713,9 +715,7 @@ function relatedByTerm(input: { cityId: number; term: string; seen: Set<number>;
       )
     ORDER BY CASE WHEN p.name LIKE ${like} COLLATE NOCASE THEN 0 ELSE 1 END,
     CASE WHEN (
-      SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv
-      JOIN stores s ON s.id = inv.store_id
-      WHERE inv.variant_id = v.id AND s.city_id = ${input.cityId} AND s.enabled = 1 AND inv.in_stock = 1
+      ${sql.raw(sellableCitySql("v.id", String(input.cityId)))}
     ) > 0 THEN 0 ELSE 1 END,
     CASE WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id) THEN 0 ELSE 1 END,
     p.name

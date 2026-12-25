@@ -72,6 +72,7 @@ import { buildGoogleRss, buildMetaCsv, FEED_CACHE_CONTROL, loadCatalogFeedItems 
 import { chatAbsoluteImageUrl } from "../product-image";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
+import { handleOpsApi } from "./ops";
 import { alertsJson, listRiderAlerts, readAlertCursor } from "../order-alerts";
 import { normalizeFcmToken, parseDeviceId, parseRegisterBody, removeFcmToken, saveFcmToken } from "../fcm-tokens";
 import { requestLang } from "../api-lang";
@@ -237,23 +238,29 @@ function publicProduct(slug: string, cityId: number) {
     variants: product.variants.map((variant) => ({
       ...variant,
       imageUrl: absoluteImageUrl(variant.imageUrl),
+      qty: variant.sellable ?? variant.qty,
+      sellable: variant.sellable ?? variant.qty,
+      reserved: variant.reserved ?? 0,
     })),
   };
 }
 
 function apiCard(card: ProductCard) {
   const imageUrl = absoluteImageUrl(card.image);
-  return { ...card, image: imageUrl, imageUrl };
+  const sellable = card.sellable ?? card.qty;
+  return { ...card, image: imageUrl, imageUrl, qty: sellable, sellable, reserved: card.reserved ?? 0 };
 }
 
 function apiLine(line: CartLine) {
   const imageUrl = absoluteImageUrl(line.image);
-  return { ...line, image: imageUrl, imageUrl };
+  const sellable = line.sellable ?? line.stock;
+  return { ...line, image: imageUrl, imageUrl, stock: sellable, sellable, reserved: line.reserved ?? 0 };
 }
 
 function apiSuggestProduct(product: SuggestProduct) {
   const imageUrl = absoluteImageUrl(product.image);
-  return { ...product, image: imageUrl, imageUrl };
+  const sellable = product.qty ?? 0;
+  return { ...product, image: imageUrl, imageUrl, qty: sellable, sellable, reserved: product.reserved ?? 0 };
 }
 
 async function cartContext(request: Request, body: Record<string, unknown>) {
@@ -307,6 +314,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     }
 
     if (parts[0] === "admin") return handleAdminApi(request, parts.slice(1));
+    if (parts[0] === "ops") return handleOpsApi(request, parts.slice(1));
 
     if (key === "GET config") return apiOk(storeConfig());
     if (key === "GET cities") return apiOk({ cities: listCities().map((city) => ({ ...city, enabled: city.enabled === 1 })) });

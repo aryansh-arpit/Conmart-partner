@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TestTag } from "@/components/test-tag";
 import { eq } from "drizzle-orm";
-import { handoverOrderAction, refundOrder, setOrderStatus } from "@/lib/actions/admin";
+import { handoverOrderAction, refundOrder, setOrderStatus, unlockPodOtpAction } from "@/lib/actions/admin";
 import { assignOrderRider, saveOrderAddress, saveOrderNote } from "@/lib/actions/admin-phase1";
 import { listDeliveryRiders, orderTimeline } from "@/lib/admin-phase1";
 import { readCheckoutLang, requireStaff } from "@/lib/auth";
@@ -26,7 +26,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const events = orderTimeline(order.id);
   const riders = listDeliveryRiders(order.cityId);
   const city = getSqlite().prepare("SELECT name FROM cities WHERE id = ?").get(order.cityId) as { name: string };
-  const delivery = getSqlite().prepare(`SELECT r.name as name, o.delivery_status as deliveryStatus FROM orders o LEFT JOIN riders r ON r.id = o.delivery_rider_id WHERE o.id = ?`).get(order.id) as { name: string | null; deliveryStatus: string };
+  const delivery = getSqlite().prepare(`SELECT r.name as name, o.delivery_status as deliveryStatus, o.pod_otp_locked_until as otpLockedUntil, COALESCE(o.pod_otp_attempts, 0) as otpAttempts, COALESCE(o.handed_over_staff_name, '') as handoverStaff FROM orders o LEFT JOIN riders r ON r.id = o.delivery_rider_id WHERE o.id = ?`).get(order.id) as { name: string | null; deliveryStatus: string; otpLockedUntil: string | null; otpAttempts: number; handoverStaff: string };
   const refunds = listRefunds(order.id);
   const refundKey = randomId(12);
   const lang = await readCheckoutLang();
@@ -58,6 +58,8 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         <p>Subtotal {formatInr(order.subtotalPaise)} · Discount {formatInr(order.discountPaise)} · Delivery {formatInr(order.deliveryPaise)}</p>
         <p className="font-semibold">Total {formatInr(order.totalPaise)} · GST included {formatInr(order.taxPaise)}{order.refundPaise ? ` · Refunded ${formatInr(order.refundPaise)}` : ""}</p>
         {delivery.name ? <p>Delivery partner {delivery.name}</p> : null}
+        {delivery.handoverStaff ? <p>Handed over by {delivery.handoverStaff}</p> : null}
+        {delivery.otpLockedUntil && delivery.otpLockedUntil > new Date().toISOString() ? <p className="text-bad">Delivery OTP locked until {formatWhen(delivery.otpLockedUntil)} after {delivery.otpAttempts} wrong tries.</p> : null}
         {order.cancelReason ? <p>Cancel reason: {order.cancelReason}</p> : null}
         {order.note ? <p>Note: {order.note}</p> : null}
         <a className="mt-2 inline-block font-semibold text-navy" href={`https://wa.me/${whatsapp}?text=${text}`}>WhatsApp the store</a>
@@ -106,6 +108,12 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         </form>
       ) : null}
       {!riders.length && can(user.role, "orders.assign") ? <p className="text-sm text-steel">No active delivery partners in {city.name}. Add one under Riders.</p> : null}
+      {can(user.role, "orders.update") && (user.role === "owner" || user.role === "store_manager" || user.role === "support") && (delivery.otpLockedUntil || delivery.otpAttempts > 0) ? (
+        <form action={unlockPodOtpAction} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">
+          <input type="hidden" name="id" value={order.id} />
+          <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Unlock delivery OTP</button>
+        </form>
+      ) : null}
       {can(user.role, "orders.update") && delivery.deliveryStatus && !["PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"].includes(delivery.deliveryStatus) ? (
         <form action={handoverOrderAction} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">
           <input type="hidden" name="id" value={order.id} />

@@ -1,6 +1,7 @@
 import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
 import { chatProductImages } from "./product-image";
+import { sellableCitySql } from "./sellable";
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
 
@@ -231,7 +232,7 @@ export function listTintableFinishPaints(citySlug: string, finish: PaintFinishKi
               (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
               COALESCE(p.shade_picker, '') as shadePicker,
               COALESCE(p.shade_required, 0) as shadeRequired,
-              (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv JOIN stores s ON s.id = inv.store_id WHERE inv.variant_id = v.id AND s.city_id = ? AND s.enabled = 1 AND inv.in_stock = 1) as qty
+              ${sellableCitySql("v.id", String(cityId))} as qty
        FROM products p
        JOIN variants v ON v.id = (
          SELECT v2.id FROM variants v2 WHERE v2.product_id = p.id AND v2.enabled = 1 ORDER BY v2.price_paise LIMIT 1
@@ -239,7 +240,7 @@ export function listTintableFinishPaints(citySlug: string, finish: PaintFinishKi
        LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ?
        WHERE p.enabled = 1 AND p.deleted_at IS NULL AND COALESCE(p.shade_picker, '') != ''`,
     )
-    .all(cityId, cityId) as {
+    .all(cityId) as {
     id: number;
     slug: string;
     title: string;

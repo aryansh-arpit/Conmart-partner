@@ -220,6 +220,7 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts[2] === "refund" && method === "POST") return orderRefund(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "refunds" && method === "GET") return orderRefunds(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "handover" && method === "POST") return orderHandover(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "pod-otp" && parts[3] === "unlock" && method === "POST") return orderPodOtpUnlock(user, positiveId(parts[1]));
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
   if (head === "categories" && parts.length === 2 && method === "PATCH") return patchCategory(user, positiveId(parts[1]), await readJson(request));
@@ -593,7 +594,7 @@ async function orderHandover(user: AdminPrincipal, id: number, body: Record<stri
   if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
   const riderId = num(body.riderId) || order.riderId || 0;
   const { handoverOrder } = await import("../handover");
-  const saved = handoverOrder({ orderId: id, riderId, actor: gate.email, staffId: gate.id });
+  const saved = handoverOrder({ orderId: id, riderId, actor: gate.email, staffId: gate.id, staffName: gate.name || gate.email, staffKind: "admin" });
   if (!saved.ok) {
     const lang = await requestLang(request);
     const messages = {
@@ -604,7 +605,22 @@ async function orderHandover(user: AdminPrincipal, id: number, body: Record<stri
     return NextResponse.json({ ok: false, error: { code: saved.code, message: messages[lang], messages } }, { status: saved.code === "not_found" ? 404 : 409 });
   }
   logChange(gate, "order.handover", "order", String(id), `rider ${riderId}`);
-  return ok({ id, riderId, handedOver: true, replayed: saved.replayed, stockDeducted: saved.stockDeducted });
+  return ok({ id, riderId, handedOver: true, replayed: saved.replayed, stockDeducted: saved.stockDeducted, staffId: gate.id, staffName: gate.name || gate.email });
+}
+
+function orderPodOtpUnlock(user: AdminPrincipal, id: number) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (gate.role !== "owner" && gate.role !== "store_manager" && gate.role !== "support") return fail("forbidden", "Only an admin or owner can unlock a delivery OTP.", 403);
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
+  if (!order) return fail("not_found", "That order was not found.", 404);
+  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  const { unlockPodOtp } = require("../pod-security") as typeof import("../pod-security");
+  const saved = unlockPodOtp(id, { id: gate.id, name: gate.name, email: gate.email });
+  if (!saved.ok) return fail("invalid", saved.error, 400);
+  logChange(gate, "order.pod_otp_unlock", "order", String(id), `unlocked by ${gate.name || gate.email}`);
+  return ok({ id, unlocked: true, attempts: 0, lockedUntil: null });
 }
 
 function orderRefunds(user: AdminPrincipal, id: number) {

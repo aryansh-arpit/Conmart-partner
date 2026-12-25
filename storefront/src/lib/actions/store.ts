@@ -24,7 +24,9 @@ import type { CustomConfig } from "../catalog-import";
 import { gstFromInclusive } from "../pricing";
 import { lookupPin, lucknowId } from "../read";
 import { addCartVariant, clearCartItems, decrementCartByVariant as decrementCartVariant, restoreCartItems, setCartQtyByItem, setCartQtyByVariant as writeCartQtyByVariant, type CartSnapshotLine } from "../cart-write";
-import { getDb, nowIso, one, sql } from "../db";
+import { getDb, getSqlite, nowIso, one, sql } from "../db";
+import { inCheckoutTx } from "../checkout";
+import { sweepExpiredRazorpayOrders } from "../payment-expiry";
 import { createRazorpayOrder } from "../payments";
 import { assertSameOrigin, clientIp, rateLimit, razorpaySignature, signaturesMatch } from "../security";
 import { issueCustomerOtp, verifyCustomerOtp } from "../otp";
@@ -295,11 +297,13 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
     }
   }
   const db = getDb();
+  sweepExpiredRazorpayOrders();
   const number = nextOrderNumber();
   const token = randomId(12);
   let orderId = 0;
   try {
-    db.transaction((tx) => {
+    inCheckoutTx(() => {
+      const tx = getDb();
       assertStock(prepared.store.id, prepared.lines);
       const customerId = customer.id;
       tx.update(customers)

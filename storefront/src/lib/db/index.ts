@@ -19,7 +19,7 @@ const globalForDb = globalThis as unknown as {
 };
 
 const CATALOG_WRITE = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i;
-const CATALOG_TABLE = /\b(products|categories|product_categories|variants|inventory|city_prices|settings|product_images|product_groups|product_group_members|stores|cities)\b/i;
+const CATALOG_TABLE = /\b(products|categories|product_categories|variants|inventory|city_prices|settings|product_images|product_groups|product_group_members|stores|cities|ops_reservations)\b/i;
 
 export function setCatalogWriteHook(hook: (() => void) | null) {
   globalForDb.conmartCatalogWriteHook = hook;
@@ -83,17 +83,19 @@ export function getDb(): DB {
   } catch (error) {
     console.error("pod security migrate", error instanceof Error ? error.message : "error");
   }
-  try {
-    const { backfillHandoverAndStock } = require("../handover") as typeof import("../handover");
-    backfillHandoverAndStock(sqlite);
-    sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key ON orders (idempotency_key) WHERE idempotency_key IS NOT NULL AND idempotency_key != ''");
-  } catch (error) {
-    console.error("handover migrate", error instanceof Error ? error.message : "error");
-  }
   rewriteDeliveryRadiusCopy(sqlite);
   wrapCatalogWrites(sqlite);
   globalForDb.conmartSqlite = sqlite;
   globalForDb.conmartDb = db;
+  try {
+    const { backfillHandoverAndStock } = require("../handover") as typeof import("../handover");
+    backfillHandoverAndStock(sqlite);
+    sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key ON orders (idempotency_key) WHERE idempotency_key IS NOT NULL AND idempotency_key != ''");
+    const { backfillOpenReservations } = require("../ops/reservations") as typeof import("../ops/reservations");
+    backfillOpenReservations();
+  } catch (error) {
+    console.error("handover migrate", error instanceof Error ? error.message : "error");
+  }
   return db;
 }
 

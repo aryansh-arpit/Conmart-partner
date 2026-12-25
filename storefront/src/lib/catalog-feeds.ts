@@ -13,6 +13,7 @@
 import { bootstrap } from "./bootstrap";
 import { getSqlite } from "./db";
 import { resolveProductPrimaryImage } from "./product-image";
+import { sellableCitySql } from "./sellable";
 
 export const FEED_SITE = "https://www.conmart.in";
 export const FEED_CACHE_CONTROL = "public, max-age=1800";
@@ -203,7 +204,7 @@ export function loadCatalogFeedItems(): FeedItem[] {
       `SELECT p.id, p.slug, p.name, p.summary, p.brand,
         COALESCE(cp.price_paise, v.price_paise) as pricePaise,
         (SELECT COALESCE(NULLIF(pi.thumb_url, ''), pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order, pi.id LIMIT 1) as image,
-        (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv JOIN stores s ON s.id = inv.store_id WHERE inv.variant_id = v.id AND s.city_id = ? AND s.enabled = 1 AND inv.in_stock = 1) as qty,
+        ${sellableCitySql("v.id", String(cityId))} as qty,
         (SELECT GROUP_CONCAT(c.name, ' > ') FROM product_categories pc JOIN categories c ON c.id = pc.category_id AND c.enabled = 1 WHERE pc.product_id = p.id) as productType
       FROM products p
       JOIN variants v ON v.id = (
@@ -217,7 +218,7 @@ export function loadCatalogFeedItems(): FeedItem[] {
       WHERE p.enabled = 1 AND p.deleted_at IS NULL
       ORDER BY p.id`,
     )
-    .all(cityId, cityId, cityId) as RawFeedRow[];
+    .all(cityId, cityId) as RawFeedRow[];
   const withImages = rows.map((row) => ({
     ...row,
     image: (row.image || "").trim() || resolveProductPrimaryImage(row.id),

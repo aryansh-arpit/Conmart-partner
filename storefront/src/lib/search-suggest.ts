@@ -29,6 +29,8 @@ export type SuggestProduct = {
   categoryName: string;
   inStock?: boolean;
   qty?: number;
+  sellable?: number;
+  reserved?: number;
 };
 
 export type SearchPlanWithCustom = SearchPlan;
@@ -187,6 +189,8 @@ export function suggestCatalog(
       categoryName: product.categoryName,
       inStock: product.inStock,
       qty: product.qty,
+      sellable: product.qty,
+      reserved: product.reserved || 0,
     })),
     total: found.total,
     expandedTerms: found.plan.terms.map((term) => term.text),

@@ -176,6 +176,13 @@
       "when": 1795038000000,
       "tag": "0023_handover_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795039000000,
+      "tag": "0024_stock_reservations",
+      "breakpoints": true
     }
   ]
 }

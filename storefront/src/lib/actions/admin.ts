@@ -179,12 +179,22 @@ export async function assignRider(formData: FormData) {
   go(`/admin/orders/${id}`, "Rider assigned");
 }
 
+export async function unlockPodOtpAction(formData: FormData) {
+  const user = await requireStaff("orders.update");
+  if (user.role !== "owner" && user.role !== "store_manager" && user.role !== "support") redirect(`/admin/orders/${Number(formData.get("id"))}?error=unlock`);
+  const id = Number(formData.get("id"));
+  const { unlockPodOtp } = await import("../pod-security");
+  const saved = unlockPodOtp(id, { id: user.id, name: user.name, email: user.email });
+  if (!saved.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(saved.error)}`);
+  go(`/admin/orders/${id}`, "Delivery OTP unlocked");
+}
+
 export async function handoverOrderAction(formData: FormData) {
   const user = await requireStaff("orders.update");
   const id = Number(formData.get("id"));
   const riderId = Number(formData.get("riderId"));
   const { handoverOrder } = await import("../handover");
-  const saved = handoverOrder({ orderId: id, riderId, actor: user.email, staffId: user.id });
+  const saved = handoverOrder({ orderId: id, riderId, actor: user.email, staffId: user.id, staffName: user.name || user.email, staffKind: "admin" });
   if (!saved.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(saved.error)}`);
   go(`/admin/orders/${id}`, saved.replayed ? "Already handed over" : "Handed over to rider");
 }

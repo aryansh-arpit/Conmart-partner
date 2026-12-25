@@ -155,11 +155,28 @@ export function riderCashRows(cityId = 0) {
     const pendingCashPaise = collected - settled;
     const mismatches = sqlite
       .prepare(
-        `SELECT id, number, total_paise as totalPaise, COALESCE(cod_collected_paise, 0) as collectedPaise, COALESCE(cod_mismatch, 0) as mismatch
-         FROM orders WHERE delivery_rider_id = ? AND payment_method = 'cod' AND COALESCE(cod_mismatch, 0) = 1
-         ORDER BY id DESC LIMIT 20`,
+        `SELECT o.id, o.number, o.total_paise as expectedPaise, o.total_paise as totalPaise,
+                COALESCE(o.cod_collected_paise, 0) as collectedPaise, COALESCE(o.cod_mismatch, 0) as mismatch,
+                COALESCE(o.cod_collected_paise, 0) - o.total_paise as differencePaise,
+                COALESCE(o.cod_collected_at, o.updated_at) as collectedAt,
+                COALESCE(r.name, '') as riderName, o.delivery_rider_id as riderId
+         FROM orders o
+         LEFT JOIN riders r ON r.id = o.delivery_rider_id
+         WHERE o.delivery_rider_id = ? AND o.payment_method = 'cod' AND COALESCE(o.cod_mismatch, 0) = 1
+         ORDER BY o.id DESC LIMIT 20`,
       )
-      .all(rider.id) as { id: number; number: string; totalPaise: number; collectedPaise: number; mismatch: number }[];
+      .all(rider.id) as {
+      id: number;
+      number: string;
+      expectedPaise: number;
+      totalPaise: number;
+      collectedPaise: number;
+      mismatch: number;
+      differencePaise: number;
+      collectedAt: string;
+      riderName: string;
+      riderId: number | null;
+    }[];
     return {
       ...rider,
       collectedPaise: collected,

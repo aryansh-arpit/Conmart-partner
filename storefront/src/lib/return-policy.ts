@@ -66,6 +66,13 @@ export function returnWindowHours(reason: "damage" | "change_of_mind" | "any" = 
   return Math.max(damage, change);
 }
 
+/** Live exchange rider fee. Stored as `exchange_rider_fee_paise` (default ₹49). */
+export function exchangeRiderFeePaise(): number {
+  const row = getSqlite().prepare("SELECT value FROM settings WHERE key = 'exchange_rider_fee_paise'").get() as { value?: string } | undefined;
+  const parsed = Number(row?.value || 4900);
+  return Math.max(0, Number.isFinite(parsed) ? parsed : 4900);
+}
+
 export function withinReturnWindow(orderId: number, now = new Date(), reason: "damage" | "change_of_mind" | "any" = "any"): boolean {
   const stamp = deliveredStamp(orderId);
   if (!stamp) return false;

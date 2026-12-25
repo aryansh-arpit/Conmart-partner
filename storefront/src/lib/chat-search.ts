@@ -22,6 +22,7 @@ import { isKaarigarQuestion, kaarigarChatReply } from "./chat-kaarigar";
 import { detectChatLang, type ChatLang } from "./chat-lang";
 import { answerOrderChat, isOrderAgentQuestion, type ChatBlock, type ChatClientAction, type ChatOrderState } from "./chat-orders";
 import { answerReturnChat, isReturnAgentQuestion } from "./chat-returns";
+import { answerReturnPolicyChat, isReturnPolicyQuestion } from "./chat-return-policy";
 import { answerRefundChat, isRefundAgentQuestion } from "./chat-refunds";
 import { chatWelcomeAll } from "./chat-welcome";
 
@@ -317,6 +318,25 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   if (looksLikeConmartEmailQuestion(trimmed)) {
     return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
+  const policy = answerReturnPolicyChat({
+    question: trimmed,
+    lang: options?.lang,
+    customerId: options?.customerId,
+    action: options?.action,
+  });
+  if (policy) {
+    return {
+      reply: policy.reply,
+      products: [],
+      cleanedQuery: cleaned,
+      expandedTerms: [],
+      prompt: chatSystemPrompt(citySlug),
+      actions: policy.actions,
+      blocks: policy.blocks,
+      state: policy.state,
+      displayText: policy.displayText,
+    };
+  }
   const refunded = answerRefundChat({
     question: trimmed,
     lang: options?.lang,
@@ -468,6 +488,7 @@ export async function answerChatQuestionLive(question: string, options?: ChatAns
     isOpsSupportQuestion(question.trim()) ||
     isKaarigarQuestion(question.trim()) ||
     isOrderAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
+    isReturnPolicyQuestion(question.trim()) ||
     isReturnAgentQuestion(question.trim(), historyFrom(options), options?.state, options?.action) ||
     isRefundAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
     result.blocks?.length

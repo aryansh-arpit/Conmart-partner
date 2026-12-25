@@ -261,6 +261,9 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   const note = parsed.data.note || "";
   const unloadingNote = unloadingNoteEnabled() ? String(formData.get("unloadingNote") || "").trim().slice(0, 240) : "";
   const method = parsed.data.payment === "upi" ? "cod" : parsed.data.payment;
+  const useWallet = String(formData.get("useWallet") || "") === "on" || String(formData.get("useWallet") || "") === "true";
+  const walletAmountRaw = String(formData.get("walletAmountPaise") || "").trim();
+  const walletAmountPaise = walletAmountRaw ? Number(walletAmountRaw) : null;
   const dropLat = Number(formData.get("dropLat") || "");
   const dropLon = Number(formData.get("dropLon") || "");
   if ((method === "razorpay" || parsed.data.payment === "upi") && !razorpayEnabled()) return { error: "Online payment is not switched on." };
@@ -273,9 +276,19 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   const phone = normalizePhone(customer.phone);
   if (!canPlaceOrder(phone)) return { error: ORDERS_CLOSED_MESSAGE };
   if (!phone) return { error: "Add a 10-digit mobile number." };
+  const { quoteWalletApply, debitWalletForOrder } = await import("../wallet");
+  const walletQuote = quoteWalletApply({
+    customerId: customer.id,
+    totalPaise: prepared.quote.totalPaise,
+    useWallet,
+    walletAmountPaise,
+    isTest: isTestPhone(customer.phone),
+  });
+  if (!walletQuote.ok) return { error: walletQuote.messages.en };
+  const duePaise = walletQuote.duePaise;
   if (method === "khata") {
     if (customer.khataLimitPaise <= 0) return { error: "No khata limit is set on this account." };
-    if (customer.khataBalancePaise + prepared.quote.totalPaise > customer.khataLimitPaise) {
+    if (customer.khataBalancePaise + duePaise > customer.khataLimitPaise) {
       return { error: "This order would cross the khata limit." };
     }
   }
@@ -291,7 +304,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
           razorpay: {
             key: process.env.RAZORPAY_KEY_ID || "",
             orderId: existing.razorpayOrderId,
-            amount: existing.totalPaise,
+            amount: Math.max(0, existing.totalPaise - (existing.walletPaidPaise || 0)),
             currency: "INR",
             name: getSetting("store_name"),
             description: existing.number,
@@ -324,7 +337,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
         })
         .where(eq(customers.id, customerId))
         .run();
-      const paymentStatus = method === "cod" ? "pending" : method === "khata" ? "credit" : "pending";
+      const paymentStatus = duePaise <= 0 ? "paid" : method === "cod" ? "pending" : method === "khata" ? "credit" : "pending";
       const inserted = tx
         .insert(orders)
         .values({
@@ -350,6 +363,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
           deliveryPaise: prepared.quote.deliveryPaise,
           taxPaise: prepared.quote.taxPaise,
           totalPaise: prepared.quote.totalPaise,
+          walletPaidPaise: walletQuote.walletPaidPaise,
           note,
           unloadingNote,
           isTest: isTestPhone(phone),
@@ -390,22 +404,29 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, idempotencyKey, fingerprint);
       persistOrderFee(orderId, prepared.deliveryFee);
+      const walletDebit = debitWalletForOrder({
+        customerId,
+        orderId,
+        amountPaise: walletQuote.walletPaidPaise,
+        isTest: isTestPhone(phone),
+      });
+      if (!walletDebit.ok) throw new Error(walletDebit.messages.en);
       if (prepared.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, prepared.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();
       }
-      if (method === "khata" && customerId) {
+      if (method === "khata" && customerId && duePaise > 0) {
         const account = tx.select().from(customers).where(eq(customers.id, customerId)).get();
         if (account) {
           tx.update(customers)
-            .set({ khataBalancePaise: account.khataBalancePaise + prepared.quote.totalPaise })
+            .set({ khataBalancePaise: account.khataBalancePaise + duePaise })
             .where(eq(customers.id, customerId))
             .run();
           tx.insert(khataEntries)
             .values({
               customerId,
               orderId,
-              amountPaise: prepared.quote.totalPaise,
+              amountPaise: duePaise,
               note: `Order ${number}`,
               createdAt: nowIso(),
             })
@@ -441,8 +462,8 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   } catch (error) {
     console.error("logistics annotate failed", error instanceof Error ? error.message : "error");
   }
-  if (method === "razorpay") {
-    const gateway = await createRazorpayOrder(number, prepared.quote.totalPaise);
+  if (method === "razorpay" && duePaise > 0) {
+    const gateway = await createRazorpayOrder(number, duePaise);
     if (!gateway) return { error: "Online payment could not be started. The order is saved as unpaid." };
     getDb().update(orders).set({ razorpayOrderId: gateway.orderId }).where(eq(orders.id, orderId)).run();
     return {
@@ -450,7 +471,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
       razorpay: {
         key: process.env.RAZORPAY_KEY_ID || "",
         orderId: gateway.orderId,
-        amount: prepared.quote.totalPaise,
+        amount: duePaise,
         currency: "INR",
         name: getSetting("store_name"),
         description: number,
@@ -504,7 +525,8 @@ export async function confirmRazorpay(formData: FormData): Promise<{ error?: str
   });
   if (!paymentResponse.ok) return { error: "Could not confirm the payment with Razorpay." };
   const payment = (await paymentResponse.json()) as { amount?: number; order_id?: string; status?: string };
-  if (payment.order_id !== razorpayOrderId || Number(payment.amount) !== order.totalPaise) {
+  const duePaise = Math.max(0, order.totalPaise - (order.walletPaidPaise || 0));
+  if (payment.order_id !== razorpayOrderId || Number(payment.amount) !== duePaise) {
     return { error: "Paid amount does not match this order." };
   }
   if (payment.status !== "captured" && payment.status !== "authorized") return { error: "Payment is not complete." };

@@ -75,6 +75,7 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "purchase_event_at", "ALTER TABLE orders ADD COLUMN purchase_event_at text"],
   ["orders", "unloading_note", "ALTER TABLE orders ADD COLUMN unloading_note text NOT NULL DEFAULT ''"],
   ["partner_payouts", "idempotency_key", "ALTER TABLE partner_payouts ADD COLUMN idempotency_key text"],
+  ["orders", "wallet_paid_paise", "ALTER TABLE orders ADD COLUMN wallet_paid_paise integer NOT NULL DEFAULT 0"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";
@@ -212,6 +213,31 @@ const TABLES = [
     created_at text NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS pod_otp_attempt_log_order ON pod_otp_attempt_log (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS wallet_accounts (
+    customer_id integer PRIMARY KEY NOT NULL,
+    balance_paise integer NOT NULL DEFAULT 0,
+    updated_at text NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS wallet_ledger (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    customer_id integer NOT NULL,
+    type text NOT NULL,
+    amount_paise integer NOT NULL,
+    reason text NOT NULL,
+    order_id integer,
+    refund_id integer,
+    return_id integer,
+    note text NOT NULL DEFAULT '',
+    created_by integer,
+    idempotency_key text NOT NULL,
+    created_at text NOT NULL,
+    balance_after integer NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS wallet_ledger_idempotency ON wallet_ledger (idempotency_key)`,
+  `CREATE INDEX IF NOT EXISTS wallet_ledger_customer ON wallet_ledger (customer_id, id)`,
+  `CREATE INDEX IF NOT EXISTS wallet_ledger_order ON wallet_ledger (order_id, id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -400,6 +426,14 @@ export function ensureAdditive(sqlite: Database.Database): void {
     if (tableExists(sqlite, "customers")) {
       sqlite.exec(TABLES[8]);
       sqlite.exec(TABLES[9]);
+      sqlite.exec(TABLES[21]);
+      sqlite.exec(TABLES[22]);
+      sqlite.exec(TABLES[23]);
+      sqlite.exec(TABLES[24]);
+      sqlite.exec(TABLES[25]);
+    }
+    if (tableExists(sqlite, "settings")) {
+      sqlite.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('wallet_enabled', 'true')").run();
     }
     if (tableExists(sqlite, "customer_addresses") && columnNames(sqlite, "customer_addresses").has("updated_at")) {
       sqlite.exec("UPDATE customer_addresses SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = ''");

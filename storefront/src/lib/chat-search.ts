@@ -35,7 +35,7 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order. When the order is out for delivery, Track shows the 4-digit delivery OTP. Share that OTP with the rider only at the door." },
-  { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
+  { test: /return|refund|wapas|wallet/i, answer: "A refund is never more than what was paid. Refunds are added to your Conmart Wallet, not sent to a bank, card, or UPI. For help, open the order and tap Need help." },
   { test: /pay|paisa|cod|upi|card/i, answer: "Payment is cash on delivery for now." },
   { test: /cancel/i, answer: "You can cancel your order from Track until it is handed to the rider." },
   { test: /bulk|contractor|bada order/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
@@ -133,8 +133,8 @@ function looksLikeSupportQuestion(question: string): boolean {
   return isDeliveryTimeQuestion(question) || isOpsSupportQuestion(question) || SUPPORT_REPLIES.some((row) => row.test.test(question));
 }
 
-function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = "", lang: "en" | "hi" | "hinglish" = "en", citySlug = "lucknow"): string | null {
-  const ops = opsSupportReply(question, lang, citySlug);
+function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = "", lang: "en" | "hi" | "hinglish" = "en", citySlug = "lucknow", customerId?: number | null): string | null {
+  const ops = opsSupportReply(question, lang, citySlug, customerId);
   if (ops) return ops;
   const hit = SUPPORT_REPLIES.find((row) => row.test.test(question));
   if (!hit) return null;
@@ -306,7 +306,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   }
   if (isOpsSupportQuestion(trimmed)) {
     const lang = chatReplyLang(trimmed, options?.lang);
-    const reply = opsSupportReply(trimmed, lang, citySlug);
+    const reply = opsSupportReply(trimmed, lang, citySlug, options?.customerId);
     if (reply) {
       return { reply, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
     }
@@ -346,13 +346,13 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
     if (searched.products.length) return withCleanReply(searched);
     if (!looksLikeSupportQuestion(trimmed)) return withCleanReply(searched);
   }
-  const support = supportAnswer(trimmed, rain, cityName, options?.etaTiming || "", chatReplyLang(trimmed, options?.lang), citySlug);
+  const support = supportAnswer(trimmed, rain, cityName, options?.etaTiming || "", chatReplyLang(trimmed, options?.lang), citySlug, options?.customerId);
   if (support) {
     return { reply: support, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
   if (productish) return withCleanReply(searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history));
   return {
-    reply: "I'll connect you to our team. Call the store number in the footer.",
+    reply: "I'll connect you to our team. Open the order and tap Need help.",
     products: [],
     cleanedQuery: cleaned,
     expandedTerms: [],

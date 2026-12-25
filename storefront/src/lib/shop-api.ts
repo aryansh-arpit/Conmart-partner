@@ -27,6 +27,7 @@ export function storeConfig() {
     tagline: getSetting("tagline"),
     phone: getSetting("phone"),
     deliveryTiming: getSetting("delivery_timing"),
+    walletEnabled: getSetting("wallet_enabled") !== "false",
     ...(awaitOpsConfig()),
   };
 }
@@ -269,6 +270,8 @@ export async function placeCartOrder(input: {
   idempotencyKey?: string;
   slotId?: number | null;
   slotDate?: string;
+  useWallet?: boolean;
+  walletAmountPaise?: number | null;
 }) {
   if (!canPlaceOrder(input.phone)) return { ok: false as const, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const prepared = prepareCheckout({ cartId: input.cartId, pinRaw: input.pincode, couponCode: input.coupon || "", customerId: input.customerId, slotId: input.slotId, slotDate: input.slotDate, dropLat: input.dropLat, dropLon: input.dropLon });
@@ -292,6 +295,8 @@ export async function placeCartOrder(input: {
     coupon: input.coupon,
     slotId: input.slotId,
     slotDate: input.slotDate,
+    useWallet: input.useWallet,
+    walletAmountPaise: input.walletAmountPaise,
     lines: prepared.lines.map((line) => ({
       variantId: line.variantId,
       qty: line.qty,

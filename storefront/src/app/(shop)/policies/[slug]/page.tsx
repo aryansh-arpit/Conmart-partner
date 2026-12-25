@@ -40,7 +40,7 @@ const PAGES: Record<string, { title: string; body: string[] }> = {
       "Damaged, wrong, or short-delivered material can be reported the same day with photos. We will replace the item or refund the affected amount after the store checks it.",
       "Opened cement, paint, adhesives and cut-to-size material may not be returnable once the seal is broken, unless we sent the wrong product.",
       "Custom-made frames, doors, grills, gates, windows and shutters are made to the size you confirm. They are not returned for a change of mind after production starts.",
-      "Cash-on-delivery refunds are paid back by the method the store agrees with you. Online payments, when enabled, are refunded to the original method.",
+      "Any refund is credited to your Conmart Wallet. Refunds are not sent back to a bank, card, or UPI. You can use the wallet balance on a later order. Wallet money cannot be withdrawn.",
       "Arpit should replace the windows and exceptions on this page before launch.",
     ],
   },

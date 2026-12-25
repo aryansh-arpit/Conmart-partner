@@ -7,7 +7,11 @@ import { createCustomRequest } from "../custom-request";
 import { customerFromToken, requestCustomerOtp, revokeCustomerToken, verifyCustomerOtp } from "../customer-api";
 import { bootstrap } from "../bootstrap";
 import { prepareCheckout } from "../checkout";
+import fs from "node:fs";
 import { getSqlite } from "../db";
+import { adminFromBearer } from "../admin-api-auth";
+import { currentStaff } from "../auth";
+import { publicPodUrl, resolvePrivatePod } from "../pod-security";
 import {
   completePod,
   isDeliveryStatus,
@@ -68,6 +72,7 @@ import { buildGoogleRss, buildMetaCsv, FEED_CACHE_CONTROL, loadCatalogFeedItems 
 import { chatAbsoluteImageUrl } from "../product-image";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
+import { handleOpsApi } from "./ops";
 import { alertsJson, listRiderAlerts, readAlertCursor } from "../order-alerts";
 import { normalizeFcmToken, parseDeviceId, parseRegisterBody, removeFcmToken, saveFcmToken } from "../fcm-tokens";
 import { requestLang } from "../api-lang";
@@ -233,23 +238,29 @@ function publicProduct(slug: string, cityId: number) {
     variants: product.variants.map((variant) => ({
       ...variant,
       imageUrl: absoluteImageUrl(variant.imageUrl),
+      qty: variant.sellable ?? variant.qty,
+      sellable: variant.sellable ?? variant.qty,
+      reserved: variant.reserved ?? 0,
     })),
   };
 }
 
 function apiCard(card: ProductCard) {
   const imageUrl = absoluteImageUrl(card.image);
-  return { ...card, image: imageUrl, imageUrl };
+  const sellable = card.sellable ?? card.qty;
+  return { ...card, image: imageUrl, imageUrl, qty: sellable, sellable, reserved: card.reserved ?? 0 };
 }
 
 function apiLine(line: CartLine) {
   const imageUrl = absoluteImageUrl(line.image);
-  return { ...line, image: imageUrl, imageUrl };
+  const sellable = line.sellable ?? line.stock;
+  return { ...line, image: imageUrl, imageUrl, stock: sellable, sellable, reserved: line.reserved ?? 0 };
 }
 
 function apiSuggestProduct(product: SuggestProduct) {
   const imageUrl = absoluteImageUrl(product.image);
-  return { ...product, image: imageUrl, imageUrl };
+  const sellable = product.qty ?? 0;
+  return { ...product, image: imageUrl, imageUrl, qty: sellable, sellable, reserved: product.reserved ?? 0 };
 }
 
 async function cartContext(request: Request, body: Record<string, unknown>) {
@@ -284,6 +295,10 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     const url = new URL(request.url);
     const key = `${method} ${parts.join("/")}`;
 
+    if (method === "GET" && parts[0] === "pod" && parts[1]) {
+      return servePodPhoto(request, num(parts[1]), url);
+    }
+
     if (method === "GET" && parts.length === 2 && parts[0] === "feeds" && (parts[1] === "google.xml" || parts[1] === "meta.csv")) {
       try {
         const items = loadCatalogFeedItems();
@@ -299,6 +314,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
     }
 
     if (parts[0] === "admin") return handleAdminApi(request, parts.slice(1));
+    if (parts[0] === "ops") return handleOpsApi(request, parts.slice(1));
 
     if (key === "GET config") return apiOk(storeConfig());
     if (key === "GET cities") return apiOk({ cities: listCities().map((city) => ({ ...city, enabled: city.enabled === 1 })) });
@@ -722,6 +738,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           dropLat,
           dropLon,
           saveAddress,
+          idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
         });
         if (!placed.ok) {
           if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
@@ -745,6 +762,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         dropLat,
         dropLon,
         saveAddress,
+        idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
           return {
@@ -919,7 +937,16 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           actor: `rider:${rider.id}`,
           pickupPhotoUrl,
         });
-        if (!moved.ok) return apiError("invalid", moved.error, 400);
+        if (!moved.ok) {
+          if (moved.messages && moved.code) {
+            const lang = await requestLang(request);
+            return NextResponse.json(
+              { ok: false, error: { code: moved.code, message: moved.messages[lang] || moved.messages.en, messages: moved.messages } },
+              { status: 409 },
+            );
+          }
+          return apiError("invalid", moved.error, 400);
+        }
         return apiOk({ status, pickupPhotoUrl: absoluteImageUrl(pickupPhotoUrl) });
       }
       if (method === "POST" && parts[1] === "orders" && parts[3] === "pod") {
@@ -930,9 +957,17 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
             if (saved.code === "POD_PHOTO_TOO_LARGE" || saved.code === "POD_PHOTO_INVALID") {
               return apiPodPhotoError(request, new PodPhotoError(saved.code));
             }
+            if (saved.messages && saved.code) {
+              const lang = await requestLang(request);
+              const status = saved.code === "POD_OTP_LOCKED" ? 429 : 400;
+              return NextResponse.json(
+                { ok: false, error: { code: saved.code, message: saved.messages[lang] || saved.messages.en, messages: saved.messages } },
+                { status },
+              );
+            }
             return apiError("invalid", saved.error, 400);
           }
-          return apiOk({ status: "DELIVERED" });
+          return apiOk({ status: "DELIVERED", paymentStatus: saved.paymentStatus, collectedPaise: saved.collectedPaise, mismatch: saved.mismatch });
         } catch (error) {
           if (isPodPhotoError(error)) return apiPodPhotoError(request, error);
           if (error instanceof Error && error.message === "too_large") return apiPodPhotoError(request, new PodPhotoError("POD_PHOTO_TOO_LARGE"));
@@ -1069,7 +1104,7 @@ async function saveDevice(
   return apiOk({ app, platform: input.platform, citySlug: saved.citySlug, customerId: saved.customerId, riderId: saved.riderId });
 }
 
-async function readPod(request: Request): Promise<{ otp: string; recipient: string; note: string; photo: { bytes: Buffer; contentType: string; filename: string } }> {
+async function readPod(request: Request): Promise<{ otp: string; recipient: string; note: string; collectedPaise: number | null; collectedAmount: number | null; photo: { bytes: Buffer; contentType: string; filename: string } }> {
   const declared = Number(request.headers.get("content-length") || 0);
   if (Number.isFinite(declared) && declared > 0) assertPodBodySize(declared);
   const type = request.headers.get("content-type") || "";
@@ -1088,6 +1123,8 @@ async function readPod(request: Request): Promise<{ otp: string; recipient: stri
       otp: String(body.otp || ""),
       recipient: String(body.recipient || ""),
       note: String(body.note || ""),
+      collectedPaise: body.collectedPaise == null || body.collectedPaise === "" ? null : num(body.collectedPaise),
+      collectedAmount: body.collectedAmount == null || body.collectedAmount === "" ? (body.amount == null || body.amount === "" ? null : num(body.amount)) : num(body.collectedAmount),
       photo: { bytes, contentType: String(body.contentType || "image/jpeg"), filename: "pod.jpg" },
     };
   }
@@ -1098,10 +1135,50 @@ async function readPod(request: Request): Promise<{ otp: string; recipient: stri
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!bytes.length) throw new PodPhotoError("POD_PHOTO_INVALID");
   assertPodImageSize(bytes.length);
+  const collectedPaiseRaw = form.get("collectedPaise");
+  const collectedAmountRaw = form.get("collectedAmount") || form.get("amount");
   return {
     otp: String(form.get("otp") || ""),
     recipient: String(form.get("recipient") || ""),
     note: String(form.get("note") || ""),
+    collectedPaise: collectedPaiseRaw == null || String(collectedPaiseRaw) === "" ? null : num(collectedPaiseRaw),
+    collectedAmount: collectedAmountRaw == null || String(collectedAmountRaw) === "" ? null : num(collectedAmountRaw),
     photo: { bytes, contentType: file.type || "image/jpeg", filename: file.name || "pod.jpg" },
   };
+}
+
+async function servePodPhoto(request: Request, orderId: number, url: URL): Promise<Response> {
+  if (!orderId) return apiError("not_found", "That photo was not found.", 404);
+  const order = getSqlite()
+    .prepare("SELECT id, customer_id as customerId, delivery_rider_id as riderId, public_token as publicToken, pod_photo_url as photo FROM orders WHERE id = ?")
+    .get(orderId) as { id: number; customerId: number | null; riderId: number | null; publicToken: string; photo: string } | undefined;
+  if (!order?.photo) return apiError("not_found", "That photo was not found.", 404);
+  let staff: { id: number } | null = adminFromBearer(request);
+  if (!staff) {
+    try {
+      staff = await currentStaff();
+    } catch {
+      staff = null;
+    }
+  }
+  const rider = riderFromToken(await tokenFrom(request, "cm_rider"));
+  const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+  const token = url.searchParams.get("token") || url.searchParams.get("t") || "";
+  const allowed =
+    Boolean(staff) ||
+    Boolean(rider && order.riderId === rider.id) ||
+    Boolean(customer && order.customerId === customer.id) ||
+    Boolean(token && token === order.publicToken);
+  if (!allowed) return apiError("unauthorized", "Sign in to view this delivery photo.", 401);
+  let file = resolvePrivatePod(order.photo);
+  if (!file && order.photo.startsWith("/uploads/pod/")) {
+    const { migratePublicPodFiles } = await import("../pod-security");
+    migratePublicPodFiles();
+    const refreshed = getSqlite().prepare("SELECT pod_photo_url as photo FROM orders WHERE id = ?").get(orderId) as { photo: string };
+    file = resolvePrivatePod(refreshed.photo);
+  }
+  if (!file) return apiError("not_found", "That photo was not found.", 404);
+  return new NextResponse(fs.readFileSync(file.file), {
+    headers: { "content-type": file.contentType, "cache-control": "private, no-store", "x-content-type-options": "nosniff" },
+  });
 }

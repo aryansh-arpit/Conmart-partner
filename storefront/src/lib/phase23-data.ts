@@ -5,6 +5,7 @@ import { seedPincodeCentres } from "./drop-point";
 import { assignRider, recordUnassigned } from "./delivery";
 import { saveOrderPlan, haversineKm, orderCementBags } from "./fleet";
 import { audit } from "./notify";
+import { markCodSettled } from "./cod-collection";
 import { parseCsv } from "./tabular";
 import { coupons } from "./db/schema";
 import { intSetting } from "./settings";
@@ -637,11 +638,8 @@ export function settlementRows(cityId: number) {
 }
 
 export function recordHandover(riderId: number, amountPaise: number, note: string, actor: string): { ok: true } | { ok: false; error: string } {
-  if (amountPaise <= 0) return { ok: false, error: "Enter the cash amount handed over." };
-  getSqlite()
-    .prepare("INSERT INTO rider_cod_entries (rider_id, order_id, task_id, kind, amount_paise, note, actor, created_at) VALUES (?, NULL, NULL, 'handover', ?, ?, ?, ?)")
-    .run(riderId, amountPaise, note.slice(0, 240), actor.slice(0, 80), nowIso());
-  audit(null, "rider.handover", "rider", String(riderId), `${amountPaise} ${note}`);
+  const settled = markCodSettled({ riderId, amountPaise, note, actor });
+  if (!settled.ok) return { ok: false, error: settled.error };
   return { ok: true };
 }
 

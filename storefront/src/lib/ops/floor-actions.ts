@@ -88,6 +88,31 @@ export async function packOrderAction(formData: FormData) {
   redirect(`/ops/pack/${fulfilmentId}?ok=packed`);
 }
 
+export async function handoverOpsAction(formData: FormData) {
+  const session = await requireOps("dispatch");
+  await assertSameOrigin();
+  const orderId = Number(formData.get("orderId"));
+  const riderId = Number(formData.get("riderId"));
+  const { handoverOrder } = await import("../handover");
+  const { warehouseLink } = await import("./reservations");
+  const { getSqlite } = await import("../db");
+  const link = warehouseLink(session.warehouseId);
+  const order = getSqlite().prepare("SELECT store_id as storeId FROM orders WHERE id = ?").get(orderId) as { storeId: number | null } | undefined;
+  if (!link || !order || order.storeId !== link.storeId) go("/ops/handover", "warehouse");
+  const saved = handoverOrder({
+    orderId,
+    riderId,
+    actor: session.name,
+    staffId: session.staffId,
+    staffName: session.name,
+    staffKind: "ops",
+  });
+  if (!saved.ok) go("/ops/handover", saved.error);
+  const { opsAudit } = await import("./audit");
+  opsAudit(session.staffId, session.warehouseId, "order.handover", "order", String(orderId), `rider ${riderId} ${session.name}`);
+  redirect(`/ops/handover?ok=${encodeURIComponent(saved.replayed ? "Already handed over" : "Handed over to rider")}`);
+}
+
 export async function dispatchAction(formData: FormData) {
   const session = await requireOps("dispatch");
   await assertSameOrigin();

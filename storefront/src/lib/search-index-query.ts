@@ -30,6 +30,8 @@ export type SearchIndexProduct = {
   variantId: number;
   listing: string;
   qty: number;
+  sellable?: number;
+  reserved?: number;
   shadeRequired: boolean;
   shadePicker: string;
   optionCount: number;

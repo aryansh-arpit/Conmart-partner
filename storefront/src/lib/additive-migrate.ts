@@ -54,6 +54,21 @@ const COLUMNS: [string, string, string][] = [
   ["customer_addresses", "last_used_at", "ALTER TABLE customer_addresses ADD COLUMN last_used_at text"],
   ["customer_addresses", "updated_at", "ALTER TABLE customer_addresses ADD COLUMN updated_at text NOT NULL DEFAULT ''"],
   ["customer_addresses", "deleted_at", "ALTER TABLE customer_addresses ADD COLUMN deleted_at text"],
+  ["orders", "cod_collected_paise", "ALTER TABLE orders ADD COLUMN cod_collected_paise integer"],
+  ["orders", "cod_collected_at", "ALTER TABLE orders ADD COLUMN cod_collected_at text"],
+  ["orders", "cod_collected_rider_id", "ALTER TABLE orders ADD COLUMN cod_collected_rider_id integer"],
+  ["orders", "cod_mismatch", "ALTER TABLE orders ADD COLUMN cod_mismatch integer NOT NULL DEFAULT 0"],
+  ["orders", "pod_otp_sealed", "ALTER TABLE orders ADD COLUMN pod_otp_sealed text NOT NULL DEFAULT ''"],
+  ["orders", "pod_otp_attempts", "ALTER TABLE orders ADD COLUMN pod_otp_attempts integer NOT NULL DEFAULT 0"],
+  ["orders", "pod_otp_locked_until", "ALTER TABLE orders ADD COLUMN pod_otp_locked_until text"],
+  ["orders", "handed_over_at", "ALTER TABLE orders ADD COLUMN handed_over_at text"],
+  ["orders", "handed_over_rider_id", "ALTER TABLE orders ADD COLUMN handed_over_rider_id integer"],
+  ["orders", "stock_deducted", "ALTER TABLE orders ADD COLUMN stock_deducted integer NOT NULL DEFAULT 0"],
+  ["orders", "idempotency_key", "ALTER TABLE orders ADD COLUMN idempotency_key text"],
+  ["orders", "checkout_fingerprint", "ALTER TABLE orders ADD COLUMN checkout_fingerprint text NOT NULL DEFAULT ''"],
+  ["orders", "handed_over_staff_id", "ALTER TABLE orders ADD COLUMN handed_over_staff_id integer"],
+  ["orders", "handed_over_staff_name", "ALTER TABLE orders ADD COLUMN handed_over_staff_name text NOT NULL DEFAULT ''"],
+  ["orders", "handed_over_staff_kind", "ALTER TABLE orders ADD COLUMN handed_over_staff_kind text NOT NULL DEFAULT ''"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";
@@ -167,6 +182,30 @@ const TABLES = [
   `CREATE UNIQUE INDEX IF NOT EXISTS fcm_push_tokens_rider_account_device ON fcm_push_tokens (rider_id, device_id) WHERE app = 'rider' AND rider_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS fcm_push_tokens_staff ON fcm_push_tokens (staff_id)`,
   `CREATE INDEX IF NOT EXISTS fcm_push_tokens_rider ON fcm_push_tokens (rider_id)`,
+  `CREATE TABLE IF NOT EXISTS order_refunds (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    amount_paise integer NOT NULL,
+    reason text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'recorded',
+    actor text NOT NULL DEFAULT '',
+    staff_id integer,
+    idempotency_key text NOT NULL,
+    detail text NOT NULL DEFAULT '',
+    created_at text NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS order_refunds_idempotency ON order_refunds (idempotency_key)`,
+  `CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS pod_otp_attempt_log (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    order_id integer NOT NULL,
+    actor text NOT NULL DEFAULT '',
+    ok integer NOT NULL DEFAULT 0,
+    result text NOT NULL DEFAULT '',
+    created_at text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS pod_otp_attempt_log_order ON pod_otp_attempt_log (order_id, id)`,
 ];
 
 function columnNames(sqlite: Database.Database, table: string): Set<string> {
@@ -333,6 +372,11 @@ export function ensureAdditive(sqlite: Database.Database): void {
       sqlite.exec("CREATE INDEX IF NOT EXISTS variants_product_id ON variants (product_id)");
     }
     if (tableExists(sqlite, "orders")) {
+      sqlite.exec(TABLES[16]);
+      sqlite.exec(TABLES[17]);
+      sqlite.exec(TABLES[18]);
+      sqlite.exec(TABLES[19]);
+      sqlite.exec(TABLES[20]);
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_store_status_id ON orders (store_id, status, id)");
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_city_status_id ON orders (city_id, status, id)");
       sqlite.exec("CREATE INDEX IF NOT EXISTS orders_updated_at ON orders (updated_at)");

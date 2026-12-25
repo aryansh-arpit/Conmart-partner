@@ -5,6 +5,7 @@ import { getSqlite, setCatalogWriteHook } from "./db";
 import { listAllSynonymGroups } from "./search-synonym-store";
 import { absoluteImageUrl } from "./site-url";
 import { prepareSearchIndex, type SearchIndexCategory, type SearchIndexPayload, type SearchIndexProduct } from "./search-index-query";
+import { reservedCitySql, sellableCitySql } from "./sellable";
 
 export type { SearchIndexCategory, SearchIndexPayload, SearchIndexProduct };
 export { querySearchIndex, suggestFromIndex, planIndexQuery } from "./search-index-query";
@@ -108,7 +109,8 @@ export function buildSearchIndex(citySlug: string): SearchIndexPayload | null {
         COALESCE(cp.price_paise, v.price_paise) as pricePaise,
         v.compare_paise as comparePaise,
         (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
-        (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv JOIN stores s ON s.id = inv.store_id WHERE inv.variant_id = v.id AND s.city_id = ? AND s.enabled = 1 AND inv.in_stock = 1) as qty,
+        ${sellableCitySql("v.id", String(city.id))} as qty,
+        ${reservedCitySql("v.id", String(city.id))} as reserved,
         (SELECT c.id FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = p.id AND c.enabled = 1 ORDER BY CASE WHEN c.parent_id IS NULL THEN 1 ELSE 0 END, c.id LIMIT 1) as categoryId,
         (SELECT c.name FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = p.id AND c.enabled = 1 ORDER BY CASE WHEN c.parent_id IS NULL THEN 1 ELSE 0 END, c.id LIMIT 1) as categoryName,
         (SELECT m.group_id FROM product_group_members m WHERE m.product_id = p.id) as groupId,
@@ -124,7 +126,7 @@ export function buildSearchIndex(citySlug: string): SearchIndexPayload | null {
       LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ?
       WHERE p.enabled = 1 AND p.deleted_at IS NULL`,
     )
-    .all(city.id, city.id) as {
+    .all(city.id) as {
     id: number;
     slug: string;
     name: string;
@@ -140,6 +142,7 @@ export function buildSearchIndex(citySlug: string): SearchIndexPayload | null {
     comparePaise: number | null;
     image: string | null;
     qty: number;
+    reserved: number;
     categoryId: number | null;
     categoryName: string | null;
     groupId: number | null;
@@ -170,6 +173,8 @@ export function buildSearchIndex(citySlug: string): SearchIndexPayload | null {
       variantId: row.variantId,
       listing: row.listing || "priced",
       qty,
+      sellable: qty,
+      reserved: Number(row.reserved) || 0,
       shadeRequired: Boolean(row.shadeRequired),
       shadePicker: row.shadePicker || "",
       optionCount: groupId ? groupCounts.get(groupId) || 1 : 1,

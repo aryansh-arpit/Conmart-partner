@@ -6,6 +6,7 @@ import { deliveryTimeline } from "@/lib/delivery";
 import { formatKg } from "@/lib/fleet";
 import { formatInr, formatWhen } from "@/lib/money";
 import { recentSync } from "@/lib/partner-sync";
+import { revealPodOtp } from "@/lib/pod-security";
 
 export const dynamic = "force-dynamic";
 
@@ -68,9 +69,9 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
               </form>
             </div>
             {events.length ? <ol className="text-xs text-steel">{events.map((event) => <li key={`${event.status}${event.at}`}>{formatWhen(event.at)} · {event.status} · {event.note}</li>)}</ol> : null}
-            {order.podOtp ? <p className="text-sm">Delivery OTP <span className="font-mono">{order.podOtp}</span> · not sent to the customer</p> : null}
+            {revealPodOtp(Number(order.id)) ? <p className="text-sm">Delivery OTP <span className="font-mono">{revealPodOtp(Number(order.id))}</span> · shown to the customer on Track while out for delivery</p> : null}
             {order.podRecipient ? <p className="text-sm">POD {order.podRecipient}</p> : null}
-            {order.podPhoto ? <img src={String(order.podPhoto)} alt="Proof of delivery" className="max-h-40 rounded-xl" /> : null}
+            {order.podPhoto ? <img src={`/api/v1/pod/${order.id}`} alt="Proof of delivery" className="max-h-40 rounded-xl" /> : null}
             {order.failureReason ? <p className="text-sm text-bad">{order.failureReason}</p> : null}
           </article>
         );

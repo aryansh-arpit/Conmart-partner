@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, nowIso } from "./db";
-import { cartItems, carts, inventory, products, stores, variants } from "./db/schema";
+import { cartItems, carts, products, variants } from "./db/schema";
 import { resolveShadeChoice, type ShadeChoice } from "./paint-shades";
+import { sellableForCity } from "./sellable";
 
 export type CartWriteResult =
   | { ok: true; itemId: number; qty: number }
@@ -15,16 +16,7 @@ export type CartShadeInput = {
 };
 
 function stockFor(variantId: number, cityId: number): number {
-  const db = getDb();
-  const rows = db
-    .select({ qty: inventory.qty, inStock: inventory.inStock, enabled: stores.enabled, cityId: stores.cityId })
-    .from(inventory)
-    .innerJoin(stores, eq(stores.id, inventory.storeId))
-    .where(eq(inventory.variantId, variantId))
-    .all();
-  return rows
-    .filter((row) => row.cityId === cityId && row.enabled && row.inStock)
-    .reduce((sum, row) => sum + Number(row.qty || 0), 0);
+  return sellableForCity(cityId, variantId);
 }
 
 function ensureCart(cartId: string, customerId?: number | null) {

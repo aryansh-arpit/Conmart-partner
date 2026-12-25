@@ -278,6 +278,8 @@ test("expo push tokens, status payloads, and device cleanup", async () => {
     const acceptedMessages = acceptedSends[0].body as Sent[];
     assert.equal(acceptedMessages[0].data.status, "dispatched");
     assert.equal(delivery.transitionDelivery(orderId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+    const { handoverForPickup } = await import("./handover-helper");
+    await handoverForPickup(orderId, rider.id);
     assert.equal(delivery.transitionDelivery(orderId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
     await push.flushPushes();
     calls.length = 0;
@@ -292,7 +294,8 @@ test("expo push tokens, status payloads, and device cleanup", async () => {
     assert.equal(outMessages[0].body, "Aapka order CM-PUSH-KNP delivery ke liye nikal gaya hai.");
     assert.deepEqual(outMessages[0].data, { type: "order_status", orderId, citySlug: "kanpur", status: "out_for_delivery" });
 
-    const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string }).otp;
+    const { revealPodOtp } = await import("../src/lib/pod-security");
+    const otp = revealPodOtp(orderId);
     calls.length = 0;
     const sharp = (await import("sharp")).default;
     const podJpeg = await sharp({ create: { width: 12, height: 12, channels: 3, background: { r: 30, g: 90, b: 40 } } }).jpeg().toBuffer();

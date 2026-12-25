@@ -7,6 +7,7 @@ import { lookupBarcode } from "./catalog";
 import { OpsError } from "./errors";
 import type { Actor } from "./grn";
 import { closePickListIfDone, committedAt, consumeForOrder, reserveForOrder, restoreUnpickedToStorefront, warehouseLink } from "./reservations";
+import { deductStockOnce } from "../handover";
 import { accessDecision, type OpsPerm } from "./roles";
 import { onHandAt, postMovementBatch, type MovementInput } from "./stock";
 
@@ -698,6 +699,8 @@ export function dispatchOrders(
             affectsStorefront: false,
           });
         }
+        const converted = deductStockOnce(order.id);
+        if (!converted.ok) throw new OpsError("bin_stock");
         restoreUnpickedToStorefront(order.id, picked);
         consumeForOrder(order.id, picked, actor.staffId, number);
         sqlite.prepare(`UPDATE ops_fulfilments SET status = 'dispatched', dispatch_id = ?, updated_at = ? WHERE id = ?`).run(dispatchId, stamp, f.id);

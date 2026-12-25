@@ -68,6 +68,8 @@ type OrderRow = {
   isTest: number;
   assignmentMode: string;
   offerExpiresAt: string | null;
+  paymentMethod: string;
+  totalPaise: number;
 };
 
 function readOrder(orderId: number): OrderRow | undefined {
@@ -76,7 +78,8 @@ function readOrder(orderId: number): OrderRow | undefined {
       `SELECT id, number, city_id as cityId, status, delivery_status as deliveryStatus, delivery_rider_id as riderId,
               warehouse_id as warehouseId, store_id as storeId, load_grams as loadGrams, vehicle_class as vehicleClass,
               pod_otp as podOtp, failure_reason as failureReason, is_test as isTest,
-              assignment_mode as assignmentMode, offer_expires_at as offerExpiresAt
+              assignment_mode as assignmentMode, offer_expires_at as offerExpiresAt,
+              payment_method as paymentMethod, total_paise as totalPaise
        FROM orders WHERE id = ?`,
     )
     .get(orderId) as OrderRow | undefined;
@@ -484,7 +487,7 @@ export function transitionDelivery(
   riderId: number,
   next: DeliveryStatus,
   input: { reason?: string; actor: string; pickupPhotoUrl?: string },
-): { ok: true } | { ok: false; error: string } {
+): { ok: true } | { ok: false; error: string; code?: string; messages?: { en: string; hi: string; hinglish: string } } {
   if (next === "DELIVERED") return { ok: false, error: "Delivered orders need a photo and the delivery OTP." };
   if (next === "ASSIGNED") return { ok: false, error: "Assignment is done from dispatch." };
   const order = readOrder(orderId);
@@ -499,13 +502,22 @@ export function transitionDelivery(
   if (next === "FAILED" && reason.length < 3) return { ok: false, error: "Add a failure reason." };
   const pickupGuard = guardOrderPickup(orderId, next, input.pickupPhotoUrl);
   if (!pickupGuard.ok) return pickupGuard;
+  if (next === "PICKED_UP") {
+    const { orderHandedOver } = require("./handover") as typeof import("./handover");
+    const handed = orderHandedOver(orderId, riderId);
+    if (!handed.ok) return { ok: false, error: handed.messages.en, code: handed.code, messages: handed.messages };
+  }
   const sqlite = getSqlite();
   const now = nowIso();
   if (next === "OUT_FOR_DELIVERY") {
     const otp = String(randomInt(1000, 10000));
     const moved = sqlite
-      .prepare("UPDATE orders SET delivery_status = ?, pod_otp = ?, failure_reason = '', updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ?")
-      .run(next, otp, now, orderId, riderId);
+      .prepare("UPDATE orders SET delivery_status = ?, failure_reason = '', updated_at = ? WHERE id = ? AND status != 'cancelled' AND delivery_rider_id = ?")
+      .run(next, now, orderId, riderId);
+    if (moved.changes === 1) {
+      const { issuePodOtp } = require("./pod-security") as typeof import("./pod-security");
+      issuePodOtp(orderId, otp);
+    }
     if (moved.changes !== 1) return readOrder(orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   } else if (next === "FAILED") {
     const moved = sqlite
@@ -567,7 +579,12 @@ export async function completePod(input: {
   note: string;
   photo: { bytes: Buffer; contentType: string; filename: string };
   actor: string;
-}): Promise<{ ok: true } | { ok: false; error: string; code?: string }> {
+  collectedPaise?: number | null;
+  collectedAmount?: number | null;
+}): Promise<
+  | { ok: true; paymentStatus: string; collectedPaise: number; mismatch: boolean }
+  | { ok: false; error: string; code?: string; messages?: { en: string; hi: string; hinglish: string } }
+> {
   const order = readOrder(input.orderId);
   if (!order) return { ok: false, error: "Order not found." };
   if (order.status === "cancelled") return cancelledOrder();
@@ -575,13 +592,20 @@ export async function completePod(input: {
   if (order.deliveryStatus !== "OUT_FOR_DELIVERY") return { ok: false, error: "Start the drop before collecting proof of delivery." };
   const recipient = input.recipient.trim().slice(0, 80);
   if (recipient.length < 2) return { ok: false, error: "Add the recipient's name." };
-  const otp = input.otp.replace(/\D/g, "");
-  if (!codesMatch(otp, order.podOtp)) return { ok: false, error: "That delivery OTP does not match." };
+  const { verifyPodOtp } = await import("./pod-security");
+  const otpCheck = verifyPodOtp(input.orderId, input.otp, input.actor);
+  if (!otpCheck.ok) return { ok: false, error: otpCheck.messages.en, code: otpCheck.code, messages: otpCheck.messages };
+  const { parseCollectedPaise, recordCodCollection } = await import("./cod-collection");
+  const cash = parseCollectedPaise(order.totalPaise, order.paymentMethod, {
+    collectedPaise: input.collectedPaise,
+    collectedAmount: input.collectedAmount,
+  });
+  if (!cash.ok) return { ok: false, error: cash.messages.en, code: cash.code, messages: cash.messages };
   let photoUrl = "";
   try {
     const prepared = await preparePodPhoto(input.photo.bytes, input.photo.contentType);
-    const stored = await storeMedia({ bytes: prepared.bytes, contentType: prepared.contentType, folder: "pod", filename: prepared.filename });
-    photoUrl = stored.url;
+    const { storePrivatePod } = await import("./pod-security");
+    photoUrl = storePrivatePod(prepared.bytes, prepared.contentType).url;
   } catch (error) {
     if (isPodPhotoError(error)) return { ok: false, error: podPhotoMessage(error.code, "en"), code: error.code };
     return { ok: false, error: error instanceof Error ? error.message : "Could not store the photo." };
@@ -598,8 +622,18 @@ export async function completePod(input: {
     return readOrder(input.orderId)?.status === "cancelled" ? cancelledOrder() : { ok: false, error: "That status change is not available." };
   }
   addEvent(input.orderId, "DELIVERED", `POD ${recipient}`, input.actor, input.riderId);
+  if (order.paymentMethod === "cod") {
+    recordCodCollection({
+      orderId: input.orderId,
+      riderId: input.riderId,
+      collectedPaise: cash.collectedPaise,
+      expectedPaise: cash.expectedPaise,
+      actor: input.actor,
+    });
+  }
   mirrorCommerce(input.orderId, input.actor);
-  return { ok: true };
+  const paid = getSqlite().prepare("SELECT payment_status as paymentStatus FROM orders WHERE id = ?").get(input.orderId) as { paymentStatus: string } | undefined;
+  return { ok: true, paymentStatus: paid?.paymentStatus || (order.paymentMethod === "cod" ? "collected" : "paid"), collectedPaise: cash.collectedPaise, mismatch: cash.mismatch };
 }
 
 export function recordRiderLocation(
@@ -726,6 +760,10 @@ export type RiderJob = {
   offerExpiresAt: string | null;
   pickup: { lat: number | null; lon: number | null };
   drop: { lat: number | null; lon: number | null };
+  paymentMethod: string;
+  paymentStatus: string;
+  totalPaise: number;
+  collectDuePaise: number;
 };
 
 function mapRiderJob(
@@ -753,6 +791,9 @@ function mapRiderJob(
     dropLat: number | null;
     dropLon: number | null;
     acceptedAt?: string | null;
+    paymentMethod?: string;
+    paymentStatus?: string;
+    totalPaise?: number;
   },
 ): RiderJob {
   const sqlite = getSqlite();
@@ -778,6 +819,10 @@ function mapRiderJob(
     offerExpiresAt: order.offerExpiresAt,
     pickup: { lat: order.pickupLat, lon: order.pickupLon },
     drop: { lat: order.dropLat, lon: order.dropLon },
+    paymentMethod: order.paymentMethod || "",
+    paymentStatus: order.paymentStatus || "",
+    totalPaise: order.totalPaise || 0,
+    collectDuePaise: order.paymentMethod === "cod" ? order.totalPaise || 0 : 0,
   };
 }
 
@@ -785,6 +830,7 @@ const RIDER_JOB_SQL = `SELECT o.id, o.number, o.status, o.delivery_status as del
               o.address_line as address, o.area, o.pincode, o.landmark, o.load_grams as loadGrams, o.vehicle_class as vehicleClass,
               o.eta_minutes as etaMinutes, o.failure_reason as failureReason, o.offer_expires_at as offerExpiresAt,
               o.drop_lat as dropLat, o.drop_lon as dropLon, o.accepted_at as acceptedAt,
+              o.payment_method as paymentMethod, o.payment_status as paymentStatus, o.total_paise as totalPaise,
               COALESCE(w.name, '') as pickupName, COALESCE(w.address, '') as pickupAddress, w.lat as pickupLat, w.lon as pickupLon
        FROM orders o LEFT JOIN warehouses w ON w.id = o.warehouse_id`;
 
@@ -828,6 +874,9 @@ export function listRiderJobs(riderId: number): RiderJob[] {
       dropLat: number | null;
       dropLon: number | null;
       acceptedAt: string | null;
+      paymentMethod: string;
+      paymentStatus: string;
+      totalPaise: number;
     }[];
   return orders.map((order) => mapRiderJob(rider, order));
 }
@@ -1013,12 +1062,16 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
         }
       : null,
     timeline,
-    pod: order.podVerifiedAt ? { recipient: order.podRecipient, note: order.podNote, photoUrl: order.podPhoto, verifiedAt: order.podVerifiedAt } : null,
+    pod: order.podVerifiedAt ? { recipient: order.podRecipient, note: order.podNote, photoUrl: order.podPhoto ? `/api/v1/pod/${order.id}` : "", verifiedAt: order.podVerifiedAt } : null,
     failureReason: order.deliveryStatus === "FAILED" ? order.failureReason : "",
   };
   if (toWarehouse) data.etaToWarehouseMinutes = minutes;
   if (toDrop) data.etaToDropMinutes = minutes;
-  if (customerOwns && order.deliveryStatus === "OUT_FOR_DELIVERY" && order.podOtp) data.deliveryOtp = order.podOtp;
+  if (customerOwns && order.deliveryStatus === "OUT_FOR_DELIVERY") {
+    const { revealPodOtp } = require("./pod-security") as typeof import("./pod-security");
+    const otp = revealPodOtp(order.id);
+    if (otp) data.deliveryOtp = otp;
+  }
   return { ok: true, data };
 }
 

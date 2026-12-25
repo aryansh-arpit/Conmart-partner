@@ -297,9 +297,12 @@ test("sandbox orders are marked, excluded, and delivered by a test rider", async
   assert.equal(refused.ok, false);
   assert.equal(transitionDelivery(orderId, riders[0].id, "ACCEPTED", { actor: "sandbox" }).ok, true);
   assert.equal(transitionDelivery(orderId, riders[0].id, "AT_WAREHOUSE", { actor: "sandbox" }).ok, true);
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(orderId, riders[0].id);
   assert.equal(transitionDelivery(orderId, riders[0].id, "PICKED_UP", { actor: "sandbox" }).ok, true);
   assert.equal(transitionDelivery(orderId, riders[0].id, "OUT_FOR_DELIVERY", { actor: "sandbox" }).ok, true);
-  const otp = sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string };
+  const { revealPodOtp } = await import("../src/lib/pod-security");
+  const otp = { otp: revealPodOtp(orderId) };
   const sharp = (await import("sharp")).default;
   const podJpeg = await sharp({ create: { width: 12, height: 12, channels: 3, background: { r: 30, g: 90, b: 40 } } }).jpeg().toBuffer();
   const delivered = await completePod({

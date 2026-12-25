@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { confirmRazorpay, placeOrder, type RazorpayPayload } from "@/lib/actions/store";
 
 type Labels = {
@@ -45,6 +45,7 @@ export function CheckoutForm({
   closedMessage?: string;
 }) {
   const [state, action, pending] = useActionState(placeOrder, { error: "" });
+  const [idempotencyKey] = useState(() => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `ck-${Date.now()}`));
   const opened = useRef("");
   useEffect(() => {
     const payload = state.razorpay;
@@ -58,6 +59,7 @@ export function CheckoutForm({
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="pincode" value={pincode} />
+      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       {slotId ? <input type="hidden" name="slot" value={slotId} /> : null}
       <Field label={labels.name} name="name" required defaultValue={defaults.name} autoComplete="name" />
       <Field label={labels.phone} name="phone" required defaultValue={defaults.phone} inputMode="numeric" autoComplete="tel" readOnly />

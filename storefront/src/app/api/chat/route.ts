@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bootstrap } from "@/lib/bootstrap";
-import { answerChatQuestionLive, CHAT_SYSTEM_PROMPT, latestChatQuestion, readChatTurns } from "@/lib/chat-search";
+import { answerChatQuestionLive, chatSystemPrompt, latestChatQuestion, readChatTurns } from "@/lib/chat-search";
 import { clientIp, rateLimit } from "@/lib/security";
 import { lookupPin } from "@/lib/read";
 import { requestLang } from "@/lib/api-lang";
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     expandedTerms: result.expandedTerms,
     shades: result.shades || [],
     actions: result.actions || [],
-    prompt: CHAT_SYSTEM_PROMPT,
+    prompt: chatSystemPrompt(city),
   });
 }
 

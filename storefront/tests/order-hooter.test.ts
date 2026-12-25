@@ -447,6 +447,8 @@ test("cancelled rider jobs stop ringing, refuse steps, and stay off the next off
   assert.equal(delivery.assignRider(pickedId, rider.id, "test", "manual").ok, true);
   assert.equal(delivery.transitionDelivery(pickedId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(pickedId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(pickedId, rider.id);
   assert.equal(delivery.transitionDelivery(pickedId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(phase.cancelOrderRecord(pickedId, "owner@conmart.in", "Customer refused").ok, true);
   const picked = delivery.listRiderJobs(rider.id).find((job) => job.id === pickedId);
@@ -460,9 +462,11 @@ test("cancelled rider jobs stop ringing, refuse steps, and stay off the next off
   assert.equal(delivery.assignRider(podId, rider.id, "test", "manual").ok, true);
   assert.equal(delivery.transitionDelivery(podId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(podId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  await handoverForPickup(podId, rider.id);
   assert.equal(delivery.transitionDelivery(podId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(podId, rider.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
-  const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(podId) as { otp: string }).otp;
+  const { revealPodOtp } = await import("../src/lib/pod-security");
+  const otp = revealPodOtp(podId);
   assert.equal(phase.cancelOrderRecord(podId, "owner@conmart.in", "Stop the drop").ok, true);
   const pod = await delivery.completePod({
     orderId: podId,

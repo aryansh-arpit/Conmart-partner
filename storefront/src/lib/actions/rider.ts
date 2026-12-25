@@ -92,6 +92,7 @@ export async function riderPod(formData: FormData) {
     note: String(formData.get("note") || ""),
     photo: { bytes: Buffer.from(await file.arrayBuffer()), contentType: file.type || "image/jpeg", filename: file.name || "pod.jpg" },
     actor: `rider:${rider.id}`,
+    collectedAmount: formData.get("collectedAmount") == null || String(formData.get("collectedAmount") || "") === "" ? null : Number(formData.get("collectedAmount")),
   });
   if (!saved.ok) redirect(`/rider?error=${encodeURIComponent(saved.error)}`);
   redirect("/rider?ok=Delivered");

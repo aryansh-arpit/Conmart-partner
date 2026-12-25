@@ -53,6 +53,7 @@ export function CheckoutFlow({
   const [editing, setEditing] = useState<AddressDto | null>(null);
   const [savedNote, setSavedNote] = useState("");
   const [state, action, pending] = useActionState(placeOrder, { error: "" });
+  const [idempotencyKey] = useState(() => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `ck-${Date.now()}`));
   const opened = useRef("");
   useEffect(() => {
     const payload = state.razorpay;
@@ -133,6 +134,7 @@ export function CheckoutFlow({
           state={state}
           action={action}
           pending={pending}
+          idempotencyKey={idempotencyKey}
           onChangeAddress={() => setStep("address")}
         />
       ) : null}
@@ -438,6 +440,7 @@ function PlaceOrderStep({
   state,
   action,
   pending,
+  idempotencyKey,
   onChangeAddress,
 }: {
   copy: (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => string;
@@ -456,6 +459,7 @@ function PlaceOrderStep({
   state: { error: string; fieldErrors?: Record<string, string> };
   action: (formData: FormData) => void;
   pending: boolean;
+  idempotencyKey: string;
   onChangeAddress: () => void;
 }) {
   const [gstinOpen, setGstinOpen] = useState(Boolean(profile.gstin));
@@ -483,6 +487,7 @@ function PlaceOrderStep({
   const phone = useMemo(() => (address.phone || profile.phone).replace(/^91/, ""), [address.phone, profile.phone]);
   return (
     <form action={action} className="space-y-3" data-testid="place-order-step">
+      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       <input type="hidden" name="addressId" value={address.id} />
       <input type="hidden" name="name" value={address.name || profile.name} />
       <input type="hidden" name="phone" value={phone} />

@@ -26,6 +26,9 @@ import { adminScopeFromLogin, parseDeviceId, parseRegisterBody, removeFcmToken, 
 import { clientIpFromHeaders, rateLimit } from "../security";
 import { ORDER_STATUSES, type OrderStatus, allowedTargets } from "../permissions";
 import { cashInHand } from "../phase23";
+import { markCodSettled, riderCashRows } from "../cod-collection";
+import { requestLang } from "../api-lang";
+import { listRefunds } from "../refunds";
 import {
   fleetRows,
   gstReport,
@@ -214,13 +217,20 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts.length === 2 && method === "GET") return orderDetail(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "status" && method === "PATCH") return orderStatus(user, positiveId(parts[1]), await readJson(request), request);
   if (head === "orders" && parts[2] === "assign" && method === "POST") return orderAssign(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "refund" && method === "POST") return orderRefund(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "refunds" && method === "GET") return orderRefunds(user, positiveId(parts[1]));
+  if (head === "orders" && parts[2] === "handover" && method === "POST") return orderHandover(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "orders" && parts[2] === "pod-otp" && parts[3] === "unlock" && method === "POST") return orderPodOtpUnlock(user, positiveId(parts[1]));
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
   if (head === "categories" && parts.length === 2 && method === "PATCH") return patchCategory(user, positiveId(parts[1]), await readJson(request));
   if (head === "riders" && parts.length === 1 && method === "GET") return riderList(user, url);
   if (head === "riders" && parts.length === 1 && method === "POST") return riderCreate(user, await readJson(request));
+  if (head === "riders" && parts[1] === "settlements" && parts.length === 2 && method === "GET") return riderSettlements(user, url);
   if (head === "riders" && parts.length === 2 && method === "PATCH") return riderPatch(user, positiveId(parts[1]), await readJson(request));
   if (head === "riders" && parts[2] === "pin" && method === "POST") return riderPin(user, positiveId(parts[1]), await readJson(request));
+  if (head === "riders" && parts[2] === "settle" && method === "POST") return riderSettle(user, positiveId(parts[1]), await readJson(request), request);
+  if (head === "riders" && parts[2] === "cod-ledger" && method === "GET") return riderCodLedger(user, positiveId(parts[1]));
   if (head === "auto-dispatch" && parts.length === 1 && method === "GET") return autoDispatchGet(user, url);
   if (head === "auto-dispatch" && parts.length === 1 && method === "PATCH") return autoDispatchPatch(user, url, await readJson(request));
   if (head === "kaarigar" && parts.length === 1 && method === "GET") return kaarigarList(user, url);
@@ -527,7 +537,7 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
     .prepare(
       `UPDATE orders SET status = ?, cancel_reason = ?, payment_status = ?, updated_at = ? WHERE id = ? AND status = ?`,
     )
-    .run(status, order.cancelReason, status === "delivered" && order.paymentMethod === "cod" ? "paid" : order.paymentStatus, now, id, order.status);
+    .run(status, order.cancelReason, status === "delivered" && order.paymentMethod === "cod" && order.paymentStatus !== "paid" ? "collected" : order.paymentStatus, now, id, order.status);
   sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, status, note, gate.email, now);
   logChange(gate, "order.status", "order", String(id), `${order.status} -> ${status}`);
   syncFromCommerce(id, { actor: gate.email, staffId: gate.id, note, source: "commerce" });
@@ -547,6 +557,77 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
 
 function adminLang(request: Request): "en" | "hi" | "hinglish" {
   return asCheckoutLang((request.headers.get("x-conmart-lang") || "").trim().toLowerCase());
+}
+
+async function orderRefund(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "orders.refund");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
+  if (!order) return fail("not_found", "That order was not found.", 404);
+  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  const amountPaise = body.amountPaise != null ? Math.round(num(body.amountPaise)) : parseRupees(String(body.amount || "")) ?? 0;
+  const key = String(body.idempotencyKey || request.headers.get("idempotency-key") || "").trim();
+  const { recordRefund } = await import("../refunds");
+  const saved = await recordRefund({
+    orderId: id,
+    amountPaise,
+    reason: String(body.reason || ""),
+    actor: gate.email,
+    staffId: gate.id,
+    idempotencyKey: key,
+  });
+  if (!saved.ok) {
+    const lang = await requestLang(request);
+    return NextResponse.json({ ok: false, error: { code: saved.code, message: saved.messages[lang], messages: saved.messages } }, { status: saved.status });
+  }
+  logChange(gate, "order.refund", "order", String(id), `${amountPaise} ${saved.replayed ? "replay" : "recorded"}`);
+  return ok({ id, refundPaise: saved.refundPaise, paymentStatus: saved.paymentStatus, refundId: saved.refundId, replayed: saved.replayed });
+}
+
+async function orderHandover(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  const order = getSqlite().prepare("SELECT id, store_id as storeId, delivery_rider_id as riderId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null; riderId: number | null } | undefined;
+  if (!order) return fail("not_found", "That order was not found.", 404);
+  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  const riderId = num(body.riderId) || order.riderId || 0;
+  const { handoverOrder } = await import("../handover");
+  const saved = handoverOrder({ orderId: id, riderId, actor: gate.email, staffId: gate.id, staffName: gate.name || gate.email, staffKind: "admin" });
+  if (!saved.ok) {
+    const lang = await requestLang(request);
+    const messages = {
+      en: saved.error,
+      hi: saved.code === "HANDOVER_WRONG_RIDER" ? "यह ऑर्डर किसी और राइडर को सौंपा गया है।" : saved.error,
+      hinglish: saved.code === "HANDOVER_WRONG_RIDER" ? "Yeh order kisi aur rider ko handover hua hai." : saved.error,
+    };
+    return NextResponse.json({ ok: false, error: { code: saved.code, message: messages[lang], messages } }, { status: saved.code === "not_found" ? 404 : 409 });
+  }
+  logChange(gate, "order.handover", "order", String(id), `rider ${riderId}`);
+  return ok({ id, riderId, handedOver: true, replayed: saved.replayed, stockDeducted: saved.stockDeducted, staffId: gate.id, staffName: gate.name || gate.email });
+}
+
+function orderPodOtpUnlock(user: AdminPrincipal, id: number) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (gate.role !== "owner" && gate.role !== "store_manager" && gate.role !== "support") return fail("forbidden", "Only an admin or owner can unlock a delivery OTP.", 403);
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
+  if (!order) return fail("not_found", "That order was not found.", 404);
+  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  const { unlockPodOtp } = require("../pod-security") as typeof import("../pod-security");
+  const saved = unlockPodOtp(id, { id: gate.id, name: gate.name, email: gate.email });
+  if (!saved.ok) return fail("invalid", saved.error, 400);
+  logChange(gate, "order.pod_otp_unlock", "order", String(id), `unlocked by ${gate.name || gate.email}`);
+  return ok({ id, unlocked: true, attempts: 0, lockedUntil: null });
+}
+
+function orderRefunds(user: AdminPrincipal, id: number) {
+  const gate = guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Order id is required.", 400);
+  return ok({ refunds: listRefunds(id) });
 }
 
 function orderAssign(user: AdminPrincipal, id: number, body: Record<string, unknown>, request: Request) {
@@ -777,6 +858,50 @@ function patchCategory(user: AdminPrincipal, id: number, body: Record<string, un
     )
     .get(id);
   return ok({ category });
+}
+
+function riderSettlements(user: AdminPrincipal, url: URL) {
+  const gate = guard(user, "riders.manage");
+  if (isResponse(gate)) return gate;
+  const scope = resolveScope(url);
+  if (scopeError(scope)) return fail("city", scope.error, scope.status);
+  return ok({ riders: riderCashRows(scope.cityId) });
+}
+
+async function riderSettle(user: AdminPrincipal, riderId: number, body: Record<string, unknown>, request: Request) {
+  const gate = guard(user, "riders.manage");
+  if (isResponse(gate)) return gate;
+  if (!riderId) return fail("invalid", "Rider id is required.", 400);
+  const rider = getSqlite().prepare("SELECT id FROM riders WHERE id = ?").get(riderId);
+  if (!rider) return fail("not_found", "That rider was not found.", 404);
+  const amountPaise = body.amountPaise != null ? Math.round(num(body.amountPaise)) : parseRupees(String(body.amount || "")) ?? 0;
+  const settled = markCodSettled({
+    riderId,
+    amountPaise,
+    note: String(body.note || "Cash deposited"),
+    actor: gate.email,
+    staffId: gate.id,
+  });
+  if (!settled.ok) {
+    const lang = await requestLang(request);
+    const messages = {
+      en: settled.error,
+      hi: settled.code === "COD_SETTLE_OVER" ? "यह राशि राइडर के पास बाकी नकद से अधिक है।" : "जमा की गई नकद राशि दर्ज करें।",
+      hinglish: settled.code === "COD_SETTLE_OVER" ? "Yeh amount rider ke paas pending cash se zyada hai." : "Deposit ki gayi cash amount daalein.",
+    };
+    return NextResponse.json({ ok: false, error: { code: settled.code, message: messages[lang], messages } }, { status: 400 });
+  }
+  logChange(gate, "rider.cod_settle", "rider", String(riderId), String(amountPaise));
+  return ok({ riderId, pendingCashPaise: settled.pendingCashPaise, settledPaise: amountPaise });
+}
+
+function riderCodLedger(user: AdminPrincipal, riderId: number) {
+  const gate = guard(user, "riders.manage");
+  if (isResponse(gate)) return gate;
+  if (!riderId) return fail("invalid", "Rider id is required.", 400);
+  const row = riderCashRows(0).find((item) => item.id === riderId);
+  if (!row) return fail("not_found", "That rider was not found.", 404);
+  return ok({ rider: row });
 }
 
 function riderList(user: AdminPrincipal, url: URL) {

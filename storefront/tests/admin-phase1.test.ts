@@ -259,6 +259,7 @@ test("admin stock, import, catalog, orders, rider assign, and invoices share one
   assert.equal(cod.rows.find((row) => row.number === `CM-P-${tag}`)?.isTest, 0);
 
   sqlite.prepare(`UPDATE inventory SET qty = 8 WHERE variant_id = ? AND store_id = ?`).run(variantId, storeId);
+  sqlite.prepare(`UPDATE orders SET stock_deducted = 1 WHERE id = ?`).run(placed);
   db.insert(schema.coupons).values({ code: `OFF-${tag}`, type: "flat", value: 1000, usedCount: 1, active: true }).run();
   sqlite.prepare(`UPDATE orders SET coupon_code = ? WHERE id = ?`).run(`OFF-${tag}`, placed);
   const firstCancel = phase.cancelOrderRecord(placed, "owner@conmart.in", "Customer changed the site");

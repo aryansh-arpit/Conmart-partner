@@ -117,9 +117,12 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   assert.equal(assigned.riderId, loader.id);
   assert.equal(transitionDelivery(orderId, loader.id, "ACCEPTED", { actor: "test" }).ok, true);
   assert.equal(transitionDelivery(orderId, loader.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(orderId, loader.id);
   assert.equal(transitionDelivery(orderId, loader.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(transitionDelivery(orderId, loader.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
-  const otp = (sqlite.prepare("SELECT pod_otp as otp FROM orders WHERE id = ?").get(orderId) as { otp: string }).otp;
+  const { revealPodOtp } = await import("../src/lib/pod-security");
+  const otp = revealPodOtp(orderId);
   assert.equal(otp.length, 4);
   const bad = await completePod({
     orderId,

@@ -9,6 +9,7 @@ import { getSqlite } from "./db";
 import { absoluteImageUrl } from "./site-url";
 import { currentSearchPlan, haystackForProduct } from "./search-suggest";
 import { needsBoundary, productMatchesPlan, rankSearchHit, termHits } from "./search-synonyms";
+import { sellableCitySql } from "./sellable";
 
 export const VOICE_ORDER_TEXT_MAX = 2000;
 export const VOICE_ORDER_QTY_MIN = 1;
@@ -539,8 +540,7 @@ function searchVoiceCatalog(query: string, cityId: number): CatalogHit[] {
               COALESCE(cp.price_paise, v.price_paise) as pricePaise,
               v.compare_paise as mrpPaise,
               (SELECT COALESCE(pi.thumb_url, pi.url) FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order LIMIT 1) as image,
-              (SELECT COALESCE(SUM(inv.qty), 0) FROM inventory inv JOIN stores s ON s.id = inv.store_id
-                WHERE inv.variant_id = v.id AND s.city_id = ? AND s.enabled = 1 AND inv.in_stock = 1) as stock,
+              ${sellableCitySql("v.id", String(cityId))} as stock,
               COALESCE(p.shade_picker, '') as shadePicker,
               COALESCE(p.shade_required, 0) as shadeRequired,
               (SELECT GROUP_CONCAT(vsku.sku, ' ') FROM variants vsku WHERE vsku.product_id = p.id AND vsku.enabled = 1) as variantSkus,
@@ -552,7 +552,7 @@ function searchVoiceCatalog(query: string, cityId: number): CatalogHit[] {
        LEFT JOIN city_prices cp ON cp.variant_id = v.id AND cp.city_id = ?
        WHERE p.enabled = 1 AND p.deleted_at IS NULL`,
     )
-    .all(cityId, cityId) as {
+    .all(cityId) as {
     productId: number;
     slug: string;
     name: string;

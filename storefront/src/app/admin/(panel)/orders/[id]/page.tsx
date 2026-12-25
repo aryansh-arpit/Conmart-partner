@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TestTag } from "@/components/test-tag";
 import { eq } from "drizzle-orm";
-import { refundOrder, setOrderStatus } from "@/lib/actions/admin";
+import { handoverOrderAction, refundOrder, setOrderStatus, unlockPodOtpAction } from "@/lib/actions/admin";
 import { assignOrderRider, saveOrderAddress, saveOrderNote } from "@/lib/actions/admin-phase1";
 import { listDeliveryRiders, orderTimeline } from "@/lib/admin-phase1";
 import { readCheckoutLang, requireStaff } from "@/lib/auth";
@@ -10,6 +10,8 @@ import { orderHasAssignedRider, riderRequiredMessage, statusRequiresRider } from
 import { getDb, getSqlite } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
 import { formatInr, formatWhen } from "@/lib/money";
+import { listRefunds } from "@/lib/refunds";
+import { randomId } from "@/lib/passwords";
 import { allowedTargets, can, type OrderStatus } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
 
@@ -24,7 +26,9 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const events = orderTimeline(order.id);
   const riders = listDeliveryRiders(order.cityId);
   const city = getSqlite().prepare("SELECT name FROM cities WHERE id = ?").get(order.cityId) as { name: string };
-  const delivery = getSqlite().prepare(`SELECT r.name as name, o.delivery_status as deliveryStatus FROM orders o LEFT JOIN riders r ON r.id = o.delivery_rider_id WHERE o.id = ?`).get(order.id) as { name: string | null; deliveryStatus: string };
+  const delivery = getSqlite().prepare(`SELECT r.name as name, o.delivery_status as deliveryStatus, o.pod_otp_locked_until as otpLockedUntil, COALESCE(o.pod_otp_attempts, 0) as otpAttempts, COALESCE(o.handed_over_staff_name, '') as handoverStaff FROM orders o LEFT JOIN riders r ON r.id = o.delivery_rider_id WHERE o.id = ?`).get(order.id) as { name: string | null; deliveryStatus: string; otpLockedUntil: string | null; otpAttempts: number; handoverStaff: string };
+  const refunds = listRefunds(order.id);
+  const refundKey = randomId(12);
   const lang = await readCheckoutLang();
   const riderAssigned = orderHasAssignedRider(order.id);
   const targets = allowedTargets(order.status as OrderStatus, user.role).filter((status) => status !== "cancelled");
@@ -54,6 +58,8 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         <p>Subtotal {formatInr(order.subtotalPaise)} · Discount {formatInr(order.discountPaise)} · Delivery {formatInr(order.deliveryPaise)}</p>
         <p className="font-semibold">Total {formatInr(order.totalPaise)} · GST included {formatInr(order.taxPaise)}{order.refundPaise ? ` · Refunded ${formatInr(order.refundPaise)}` : ""}</p>
         {delivery.name ? <p>Delivery partner {delivery.name}</p> : null}
+        {delivery.handoverStaff ? <p>Handed over by {delivery.handoverStaff}</p> : null}
+        {delivery.otpLockedUntil && delivery.otpLockedUntil > new Date().toISOString() ? <p className="text-bad">Delivery OTP locked until {formatWhen(delivery.otpLockedUntil)} after {delivery.otpAttempts} wrong tries.</p> : null}
         {order.cancelReason ? <p>Cancel reason: {order.cancelReason}</p> : null}
         {order.note ? <p>Note: {order.note}</p> : null}
         <a className="mt-2 inline-block font-semibold text-navy" href={`https://wa.me/${whatsapp}?text=${text}`}>WhatsApp the store</a>
@@ -102,6 +108,21 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         </form>
       ) : null}
       {!riders.length && can(user.role, "orders.assign") ? <p className="text-sm text-steel">No active delivery partners in {city.name}. Add one under Riders.</p> : null}
+      {can(user.role, "orders.update") && (user.role === "owner" || user.role === "store_manager" || user.role === "support") && (delivery.otpLockedUntil || delivery.otpAttempts > 0) ? (
+        <form action={unlockPodOtpAction} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">
+          <input type="hidden" name="id" value={order.id} />
+          <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Unlock delivery OTP</button>
+        </form>
+      ) : null}
+      {can(user.role, "orders.update") && delivery.deliveryStatus && !["PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"].includes(delivery.deliveryStatus) ? (
+        <form action={handoverOrderAction} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">
+          <input type="hidden" name="id" value={order.id} />
+          <select name="riderId" className="h-11 min-w-48 rounded-lg border border-line bg-white px-2 text-base" aria-label="Handover rider" defaultValue={delivery && "riderId" in delivery ? undefined : undefined}>
+            {riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}</option>)}
+          </select>
+          <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Hand over to rider</button>
+        </form>
+      ) : null}
       {can(user.role, "orders.update") ? (
         <form action={saveOrderAddress} className="grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-2">
           <input type="hidden" name="id" value={order.id} />
@@ -130,9 +151,21 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
       {can(user.role, "orders.refund") && order.status !== "cancelled" ? (
         <form action={refundOrder} className="flex flex-wrap gap-2">
           <input type="hidden" name="id" value={order.id} />
+          <input type="hidden" name="idempotencyKey" value={refundKey} />
           <input name="amount" placeholder="Refund ₹" className="h-11 rounded-lg border border-line px-3 text-base" />
+          <input name="reason" placeholder="Reason" className="h-11 min-w-40 flex-1 rounded-lg border border-line px-3 text-base" />
           <button className="h-11 rounded-lg border border-bad px-3 text-sm text-bad">Record refund</button>
         </form>
+      ) : null}
+      {refunds.length ? (
+        <section className="rounded-2xl border border-line bg-white p-4 text-sm">
+          <h2 className="font-semibold">Refund history</h2>
+          <ul className="mt-2 space-y-1 text-steel">
+            {refunds.map((row) => (
+              <li key={row.id}>{formatWhen(row.createdAt)} · {formatInr(row.amountPaise)} · {row.status} · {row.actor} · {row.reason}</li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       <section className="rounded-2xl border border-line bg-white p-4">
         <h2 className="font-semibold">Timeline</h2>

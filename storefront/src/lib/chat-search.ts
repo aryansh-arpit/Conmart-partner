@@ -17,6 +17,11 @@ import {
   type ChatTurn,
 } from "./chat-paint";
 import { chatOrderStatusReply } from "./order-tracking";
+import { isOpsSupportQuestion, opsKnowledgeForPrompt, opsSupportReply } from "./chat-ops-knowledge";
+
+export function chatSystemPrompt(citySlug = "lucknow"): string {
+  return `${catalogSearchPrompt()} ${opsKnowledgeForPrompt(citySlug)}`;
+}
 
 export const CHAT_SYSTEM_PROMPT = catalogSearchPrompt();
 export const CHAT_PRODUCT_LIMIT = 10;
@@ -26,9 +31,9 @@ const SUPPORT_REPLIES: { test: RegExp; answer: string }[] = [
   { test: /all over|anywhere|poore|पूरे|kahin bhi|कहीं भी|deliver all over/i, answer: "Yes. We deliver across Lucknow, anywhere, at the pincodes we serve. The delivery aim is the time for your pincode." },
   { test: /pincode|pin code|deliver|kitni der|delivery time|\bkab\b|eta/i, answer: "Enter your pincode in the checker at the top, or type it on the add-address sheet. The pincode is checked while you type, and the same delivery aim is shown on the cart, address, and place-order screens. A pincode we do not deliver to cannot be used for the order. Choosing a saved address we deliver to still works if the header pincode is not serviceable." },
   { test: /order placed|order confirmation|order confirm|order ho gaya|ऑर्डर हो गया/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the delivery address, the bill total, and cash on delivery. Track order and Continue shopping are on that page. The order ID is a small line for support." },
-  { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order." },
-  { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
-  { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
+  { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order and its status right away. No order number is needed. Logged-out customers can log in with OTP, or enter the order number and the mobile used on the order. When the order is out for delivery, Track shows the 4-digit delivery OTP. Share that OTP with the rider only at the door." },
+  { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
+  { test: /pay|paisa|cod|upi|card/i, answer: "For cash on delivery, pay the rider in cash at delivery. The rider records the amount. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
   { test: /bulk|contractor|bada order/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];
@@ -112,10 +117,12 @@ function deliveryTimeReply(cityName: string, lang: "en" | "hi" | "hinglish", eta
 }
 
 function looksLikeSupportQuestion(question: string): boolean {
-  return isDeliveryTimeQuestion(question) || SUPPORT_REPLIES.some((row) => row.test.test(question));
+  return isDeliveryTimeQuestion(question) || isOpsSupportQuestion(question) || SUPPORT_REPLIES.some((row) => row.test.test(question));
 }
 
-function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = ""): string | null {
+function supportAnswer(question: string, rain: boolean, cityName: string, etaTiming = "", lang: "en" | "hi" | "hinglish" = "en", citySlug = "lucknow"): string | null {
+  const ops = opsSupportReply(question, lang, citySlug);
+  if (ops) return ops;
   const hit = SUPPORT_REPLIES.find((row) => row.test.test(question));
   if (!hit) return null;
   if (rain && /deliver|time|eta|kab/i.test(question)) return `Rain can add 15–30 minutes in ${cityName}. Aim for 75–90 minutes.`;
@@ -206,7 +213,7 @@ export function searchPaintShadesForChat(query: string, citySlug = "lucknow", hi
     products: rankChatProducts(paintHits(products)),
     cleanedQuery: cleaned,
     expandedTerms: [intent.colour?.label, intent.finish, "shade card", "tintable paint"].filter((item): item is string => Boolean(item)),
-    prompt: CHAT_SYSTEM_PROMPT,
+    prompt: chatSystemPrompt(citySlug),
     shades,
     paintContext: paintContextBlock(intent, shades, products),
     actions: viewAllAction(cleaned, total, products.length, "paints-and-finishes"),
@@ -231,7 +238,7 @@ export function searchProductsForChat(query: string, citySlug = "lucknow", limit
       products,
       cleanedQuery: cleaned,
       expandedTerms: found.expandedTerms,
-      prompt: CHAT_SYSTEM_PROMPT,
+      prompt: chatSystemPrompt(citySlug),
       actions: viewAllAction(cleaned || query, found.total, products.length, categorySlug),
     };
   }
@@ -242,7 +249,7 @@ export function searchProductsForChat(query: string, citySlug = "lucknow", limit
     products,
     cleanedQuery: cleaned,
     expandedTerms: found.expandedTerms,
-    prompt: CHAT_SYSTEM_PROMPT,
+    prompt: chatSystemPrompt(citySlug),
     actions: [],
   };
 }
@@ -255,7 +262,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
   const trimmed = question.trim();
   const cleaned = stripFillerWords(trimmed);
   if (looksLikeConmartEmailQuestion(trimmed)) {
-    return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
+    return { reply: conmartEmailReply(), products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
   if (!shadeQuestionWins(trimmed, history)) {
     const project = searchProjectGuideForChat(trimmed, citySlug);
@@ -269,9 +276,16 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
       products: [],
       cleanedQuery: cleaned,
       expandedTerms: [],
-      prompt: CHAT_SYSTEM_PROMPT,
+      prompt: chatSystemPrompt(citySlug),
       actions: [],
     };
+  }
+  if (isOpsSupportQuestion(trimmed)) {
+    const lang = chatReplyLang(trimmed, options?.lang);
+    const reply = opsSupportReply(trimmed, lang, citySlug);
+    if (reply) {
+      return { reply, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
+    }
   }
   if (isOrderTrackQuestion(trimmed)) {
     const lang = chatReplyLang(trimmed, options?.lang);
@@ -283,7 +297,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
         products: [],
         cleanedQuery: cleaned,
         expandedTerms: [],
-        prompt: CHAT_SYSTEM_PROMPT,
+        prompt: chatSystemPrompt(citySlug),
         actions: [{ type: "view_all", label: trackLabel, href: live.href }],
       };
     }
@@ -298,7 +312,7 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
       products: [],
       cleanedQuery: cleaned,
       expandedTerms: [],
-      prompt: CHAT_SYSTEM_PROMPT,
+      prompt: chatSystemPrompt(citySlug),
       actions: [{ type: "view_all", label: trackLabel, href: "/track" }],
     };
   }
@@ -308,9 +322,9 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
     if (searched.products.length) return withCleanReply(searched);
     if (!looksLikeSupportQuestion(trimmed)) return withCleanReply(searched);
   }
-  const support = supportAnswer(trimmed, rain, cityName, options?.etaTiming || "");
+  const support = supportAnswer(trimmed, rain, cityName, options?.etaTiming || "", chatReplyLang(trimmed, options?.lang), citySlug);
   if (support) {
-    return { reply: support, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: CHAT_SYSTEM_PROMPT, actions: [] };
+    return { reply: support, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [] };
   }
   if (productish) return withCleanReply(searchProductsForChat(trimmed, citySlug, CHAT_PRODUCT_LIMIT, history));
   return {
@@ -318,14 +332,14 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
     products: [],
     cleanedQuery: cleaned,
     expandedTerms: [],
-    prompt: CHAT_SYSTEM_PROMPT,
+    prompt: chatSystemPrompt(citySlug),
     actions: [],
   };
 }
 
 export async function answerChatQuestionLive(question: string, options?: ChatAnswerOptions): Promise<ChatSearchResult> {
   const result = answerChatQuestion(question, options);
-  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim()) || isOrderTrackQuestion(question.trim())) return result;
+  if (looksLikeConmartEmailQuestion(question.trim()) || isDeliveryTimeQuestion(question.trim()) || isOrderTrackQuestion(question.trim()) || isOpsSupportQuestion(question.trim())) return result;
   const { synthesizeChatReply } = await import("./chat-gemini");
   const synthesized = await synthesizeChatReply(question, result, historyFrom(options));
   if (!synthesized) return result;

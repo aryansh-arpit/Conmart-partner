@@ -159,6 +159,7 @@ test("bearer login, me, revocation, and admin read/write round-trips", async () 
       .run(kanpur.id, kanpurStore.id, stamp, stamp).lastInsertRowid,
   );
   sqlite.prepare("INSERT INTO order_items (order_id, variant_id, name, sku, qty, unit_paise, gst_rate_bps, weight_grams) VALUES (?, ?, 'Test Cement', 'CEM-MOB', 2, 10000, 1800, 500)").run(cancelId, variant.variantId);
+  sqlite.prepare("UPDATE orders SET stock_deducted = 1 WHERE id = ?").run(cancelId);
   const assignId = Number(
     sqlite
       .prepare(

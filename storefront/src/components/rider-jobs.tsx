@@ -50,6 +50,9 @@ export function RiderAssignedJobs({ jobs }: { jobs: RiderJob[] }) {
               <input name="otp" inputMode="numeric" placeholder="4-digit delivery OTP" required className={inputClass} />
               <input name="recipient" placeholder="Recipient name" required className={inputClass} />
               <input name="note" placeholder="Note (optional)" className={inputClass} />
+              {job.paymentMethod === "cod" ? (
+                <input name="collectedAmount" inputMode="decimal" placeholder={`Cash collected ₹ (due ${(job.collectDuePaise / 100).toFixed(0)})`} required className={inputClass} />
+              ) : null}
               <button className="h-12 w-full rounded-xl bg-navy text-base font-semibold text-white">Confirm delivery</button>
             </form>
           ) : null}

@@ -7,6 +7,18 @@ function cookieLang(request: Request): string {
   return match ? decodeURIComponent(match[1]).trim().toLowerCase() : "";
 }
 
+function langFromAccept(header: string): CheckoutLang | null {
+  for (const part of header.split(",")) {
+    const tag = part.trim().split(";")[0]?.trim().toLowerCase() || "";
+    if (!tag) continue;
+    if (tag === "hinglish" || tag.startsWith("hi-latn")) return "hinglish";
+    if (tag === "hi" || tag.startsWith("hi-")) return "hi";
+    if (tag === "en" || tag.startsWith("en-")) return "en";
+  }
+  return null;
+}
+
+/** X-Conmart-Lang, then cm_lang, then Accept-Language, else English. */
 export async function requestLang(request: Request): Promise<CheckoutLang> {
   const header = (request.headers.get("x-conmart-lang") || "").trim().toLowerCase();
   if (header === "en" || header === "hi" || header === "hinglish") return header;
@@ -14,8 +26,10 @@ export async function requestLang(request: Request): Promise<CheckoutLang> {
   if (fromRequest === "en" || fromRequest === "hi" || fromRequest === "hinglish") return fromRequest;
   try {
     const jar = await cookies();
-    return asCheckoutLang(jar.get("cm_lang")?.value);
+    const fromCookie = asCheckoutLang(jar.get("cm_lang")?.value);
+    if (fromCookie !== "en" || jar.get("cm_lang")?.value) return fromCookie;
   } catch {
-    return "en";
+    /* cookies() is unavailable outside a Next request */
   }
+  return langFromAccept(request.headers.get("accept-language") || "") || "en";
 }

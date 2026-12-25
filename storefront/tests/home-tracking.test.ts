@@ -201,6 +201,8 @@ test("home feed, rider offers, catalog gaps, and tracking payload", async () => 
 
   assert.equal(transitionDelivery(orderId, rickshaw.id, "ACCEPTED", { actor: "test" }).ok, true);
   assert.equal(transitionDelivery(orderId, rickshaw.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(orderId, rickshaw.id);
   const picked = await handleV1(new Request(`http://127.0.0.1/api/v1/rider/orders/${orderId}/status`, {
     method: "POST",
     headers: { authorization: `Bearer ${riderSession.data?.token}`, "content-type": "application/json" },

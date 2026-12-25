@@ -87,7 +87,6 @@ async function fixture() {
     orderSeq += 1;
     let orderId = 0;
     db.transaction((txn) => {
-      ctx.checkout.takeStock(storeId, [{ variantId, qty }]);
       const now = new Date().toISOString();
       orderId = Number(
         txn.insert(schema.orders)
@@ -114,6 +113,7 @@ async function fixture() {
       txn.insert(schema.orderEvents).values({ orderId, status: "placed", note: "cod", actor: "Ramesh", createdAt: now }).run();
       ctx.res.opsAfterOrderPlaced(orderId);
     });
+    sqlite.prepare("UPDATE orders SET stock_deducted = 0 WHERE id = ?").run(orderId);
     return orderId;
   }
   function receive(actor: { staffId: number; role: Role; warehouseId: number; assignedWarehouseIds: number[] }, approver: typeof actor, variant: number, qty: number, locationId: number) {
@@ -251,7 +251,7 @@ test("dispatch writes the ledger but does not deduct website stock a second time
   fx.link();
   assert.equal(fx.receive(fx.rcv, fx.sup, fx.variantId, 10, fx.bin).ok, true);
   const orderId = fx.placeOrder(4);
-  assert.equal(fx.inv(fx.variantId), 6);
+  assert.equal(fx.inv(fx.variantId), 10);
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.bin), 10);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 4);
   const created = fx.fulfil.createPickList(fx.picker, { orderIds: [orderId] });
@@ -264,7 +264,7 @@ test("dispatch writes the ledger but does not deduct website stock a second time
   assert.equal(fx.fulfil.packOrder(fx.packer, { fulfilmentId: list.lines[0].fulfilmentId, weightKg: "10", photoUrl: "", packages: 1, shortAck: true }).ok, true);
   const sent = fx.fulfil.dispatchOrders(fx.dispatcher, { fulfilmentIds: [list.lines[0].fulfilmentId], driverName: "Suresh", driverPhone: "9812345678", vehicleNo: "UP32 AB 1234" });
   assert.equal(sent.ok, true);
-  assert.equal(fx.inv(fx.variantId), 6, "order already deducted the website qty");
+  assert.equal(fx.inv(fx.variantId), 6, "dispatch converts the reservation into a physical deduction");
   assert.equal(fx.stock.onHandAt(fx.variantId, fx.bin), 6);
   assert.equal(fx.res.reservedInWarehouse(fx.warehouseId, fx.variantId), 0);
   const moves = fx.db

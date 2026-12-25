@@ -179,36 +179,43 @@ export async function assignRider(formData: FormData) {
   go(`/admin/orders/${id}`, "Rider assigned");
 }
 
+export async function unlockPodOtpAction(formData: FormData) {
+  const user = await requireStaff("orders.update");
+  if (user.role !== "owner" && user.role !== "store_manager" && user.role !== "support") redirect(`/admin/orders/${Number(formData.get("id"))}?error=unlock`);
+  const id = Number(formData.get("id"));
+  const { unlockPodOtp } = await import("../pod-security");
+  const saved = unlockPodOtp(id, { id: user.id, name: user.name, email: user.email });
+  if (!saved.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(saved.error)}`);
+  go(`/admin/orders/${id}`, "Delivery OTP unlocked");
+}
+
+export async function handoverOrderAction(formData: FormData) {
+  const user = await requireStaff("orders.update");
+  const id = Number(formData.get("id"));
+  const riderId = Number(formData.get("riderId"));
+  const { handoverOrder } = await import("../handover");
+  const saved = handoverOrder({ orderId: id, riderId, actor: user.email, staffId: user.id, staffName: user.name || user.email, staffKind: "admin" });
+  if (!saved.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(saved.error)}`);
+  go(`/admin/orders/${id}`, saved.replayed ? "Already handed over" : "Handed over to rider");
+}
+
 export async function refundOrder(formData: FormData) {
   const user = await requireStaff("orders.refund");
   const id = Number(formData.get("id"));
   const amount = parseRupees(String(formData.get("amount") || ""));
-  const order = getDb().select().from(orders).where(eq(orders.id, id)).get();
-  if (!order || amount == null) redirect(`/admin/orders/${id}?error=refund`);
-  const refundPaise = Math.min(order.totalPaise, amount);
-  let detail = "recorded";
-  if (order.paymentMethod === "razorpay" && order.razorpayPaymentId && process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
-    const response = await fetch(`https://api.razorpay.com/v1/payments/${order.razorpayPaymentId}/refund`, {
-      method: "POST",
-      headers: {
-        authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ amount: refundPaise }),
-    });
-    detail = response.ok ? "razorpay" : await response.text();
-  }
-  getDb()
-    .update(orders)
-    .set({
-      refundPaise: order.refundPaise + refundPaise,
-      paymentStatus: order.refundPaise + refundPaise >= order.totalPaise ? "refunded" : "partially_refunded",
-      updatedAt: nowIso(),
-    })
-    .where(eq(orders.id, id))
-    .run();
-  audit(user.id, "order.refund", "order", String(id), `${refundPaise} ${detail.slice(0, 180)}`);
-  go(`/admin/orders/${id}`, "Refund recorded");
+  if (!id || amount == null) redirect(`/admin/orders/${id}?error=refund`);
+  const { recordRefund } = await import("../refunds");
+  const key = String(formData.get("idempotencyKey") || "").trim() || `web-${id}-${amount}-${user.id}-${Date.now()}`;
+  const saved = await recordRefund({
+    orderId: id,
+    amountPaise: amount,
+    reason: String(formData.get("reason") || "Admin refund"),
+    actor: user.email,
+    staffId: user.id,
+    idempotencyKey: key,
+  });
+  if (!saved.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(saved.messages.en)}`);
+  go(`/admin/orders/${id}`, saved.replayed ? "Refund already recorded" : "Refund recorded");
 }
 
 export async function saveProduct(formData: FormData) {

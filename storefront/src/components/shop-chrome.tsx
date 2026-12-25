@@ -18,6 +18,7 @@ import { deliveryAcrossCopy, noticeText, type CityProfile, type CopyLang } from 
 import { localizedTiming } from "@/lib/checkout-copy";
 import { formatInr } from "@/lib/money";
 import { t } from "@/lib/i18n";
+import { POD_OTP_MAX_ATTEMPTS, podOtpLockMinutes } from "@/lib/pod-otp-limits";
 
 export type PinSummary = { code: string; status: "invalid" | "unknown" | "soon" | "ok"; cityName: string; timing: string } | null;
 type WeatherKind = "rain" | "hot" | "cold" | "clear" | "loading";
@@ -334,8 +335,11 @@ const REPLIES: { test: RegExp; answer: string }[] = [
   { test: /pincode|pin code|deliver|kab|kitni|time|eta/i, answer: "Enter your pincode in the checker at the top. The time shown there is the aim for that pin." },
   { test: /order placed|order confirmation|order confirm|order ho gaya/i, answer: "After you place an order, the confirmation says Order placed and shows the delivery aim, the items, the address, the bill total, and cash on delivery. Track order is on that page. The order ID is a small line for support." },
   { test: /track|order|status/i, answer: "Tap the Track icon at the top, the Track tab, or open /track. Logged-in customers see every live order right away. No order number is needed." },
-  { test: /return|refund|wapas/i, answer: "Damaged or wrong material can be reported the same day. The refund note is on the Refunds page." },
-  { test: /pay|paisa|cod|upi|card/i, answer: "Cash on delivery is available. Online payment shows only when it is switched on." },
+  { test: /delivery otp|otp.*(deliver|rider)|deliver.*otp/i, answer: `At delivery, share the delivery OTP with the rider. After ${POD_OTP_MAX_ATTEMPTS} wrong tries, the delivery OTP locks for ${podOtpLockMinutes()} minutes.` },
+  { test: /delivery photo|pod photo|proof of delivery/i, answer: "Delivery photos are private. Only you can see them in your order." },
+  { test: /double tap|place.?order twice|two orders|duplicate order/i, answer: "Double tapping Place order will not create two orders." },
+  { test: /return|refund|wapas/i, answer: "A refund is never more than what was paid. Damaged or wrong material can be reported the same day." },
+  { test: /pay|paisa|cod|upi|card/i, answer: "For cash on delivery, pay the rider in cash at delivery. The rider records the amount. Online payment shows only when it is switched on." },
   { test: /cancel/i, answer: "Open the order from Account, or call the store number in the footer." },
   { test: /bulk|contractor|bada/i, answer: "Tell us the site, the material and the quantity. We will price a contractor order." },
 ];

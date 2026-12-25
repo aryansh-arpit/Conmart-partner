@@ -54,6 +54,19 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   sms_notifications: "false",
   in_app_notifications: "true",
   vehicle_max_length_cm: "",
+  sla_alert_emails_enabled: "false",
+  sla_ack_pause_minutes: "15",
+  sla_digest_cap: "5",
+  sla_travel_buffer_minutes: "15",
+  alert_cc_support: "",
+  alert_cc_sales: "",
+  alert_cc_ho: "",
+  alert_email_store_manager: "",
+  alert_email_warehouse: "",
+  alert_email_dispatcher: "",
+  alert_email_rider: "",
+  alert_email_support: "",
+  alert_email_ho: "",
 };
 
 export function allSettings(): Record<string, string> {

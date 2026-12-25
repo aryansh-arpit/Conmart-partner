@@ -103,6 +103,19 @@ const SETTING_KEYS = new Set([
   "sms_notifications",
   "in_app_notifications",
   "vehicle_max_length_cm",
+  "sla_alert_emails_enabled",
+  "sla_ack_pause_minutes",
+  "sla_digest_cap",
+  "sla_travel_buffer_minutes",
+  "alert_cc_support",
+  "alert_cc_sales",
+  "alert_cc_ho",
+  "alert_email_store_manager",
+  "alert_email_warehouse",
+  "alert_email_dispatcher",
+  "alert_email_rider",
+  "alert_email_support",
+  "alert_email_ho",
 ]);
 
 function ok(data: unknown, status = 200) {
@@ -245,6 +258,9 @@ async function routeAdmin(request: Request, parts: string[]): Promise<Response> 
   if (head === "orders" && parts[2] === "returns" && parts[3] === "receive" && method === "POST") return orderReturnReceive(user, positiveId(parts[1]), await readJson(request));
   if (head === "exceptions" && parts.length === 1 && method === "GET") return exceptionList(user);
   if (head === "exceptions" && parts[2] === "assign" && method === "POST") return exceptionAssign(user, positiveId(parts[1]), await readJson(request));
+  if (head === "sla-alerts" && parts.length === 1 && method === "GET") return slaAlertList(user);
+  if (head === "sla-alerts" && parts[2] === "ack" && method === "POST") return slaAlertAck(user, positiveId(parts[1]), await readJson(request));
+  if (head === "sla-alerts" && parts[2] === "resolve" && method === "POST") return slaAlertResolve(user, positiveId(parts[1]));
   if (head === "orders" && parts[2] === "pod-otp" && parts[3] === "unlock" && method === "POST") return orderPodOtpUnlock(user, positiveId(parts[1]));
   if (head === "products" && parts[1] === "auto-group" && (method === "POST" || method === "GET")) return autoGroupAdmin(user, method === "GET" || url.searchParams.get("dryRun") === "1", method === "POST" ? await readJson(request) : {});
   if (head === "products" && parts.length === 2 && method === "PATCH") return patchProduct(user, positiveId(parts[1]), url, await readJson(request));
@@ -395,6 +411,7 @@ function dashboard(user: AdminPrincipal, url: URL) {
     },
     recentOrders: recent,
     period: { from: data.from, to: data.to },
+    slaOpenCount: (require("../sla/engine") as typeof import("../sla/engine")).slaOpenCount(),
   });
 }
 
@@ -476,7 +493,13 @@ function orderList(user: AdminPrincipal, url: URL) {
        ${from} WHERE ${where} ORDER BY o.id DESC LIMIT @limit OFFSET @offset`,
     )
     .all(params);
-  return ok({ orders, total, page, limit });
+  const { slaAlertsForOrder } = require("../sla/engine") as typeof import("../sla/engine");
+  return ok({
+    orders: (orders as { id: number }[]).map((order) => ({ ...order, slaAlerts: slaAlertsForOrder(order.id) })),
+    total,
+    page,
+    limit,
+  });
 }
 
 function orderDetail(user: AdminPrincipal, id: number) {
@@ -512,12 +535,14 @@ function orderDetail(user: AdminPrincipal, id: number) {
        FROM order_items WHERE order_id = ? ORDER BY id`,
     )
     .all(id);
+  const { slaAlertsForOrder } = require("../sla/engine") as typeof import("../sla/engine");
   return ok({
     order: {
       ...order,
       rider: order.riderId ? { id: order.riderId, name: order.riderName, phone: order.riderPhone, vehicleType: order.riderVehicle } : null,
       items,
       history: orderTimeline(id),
+      slaAlerts: slaAlertsForOrder(id),
     },
   });
 }
@@ -1622,6 +1647,38 @@ function exceptionAssign(user: AdminPrincipal, id: number, body: Record<string, 
   }
   logChange(gate, "exception.assign", "exception", String(id), `owner ${ownerStaffId}`);
   return ok({ id, ownerStaffId });
+}
+
+function slaAlertList(user: AdminPrincipal) {
+  const gate = guard(user, "orders.read");
+  if (isResponse(gate)) return gate;
+  const { listSlaAlerts, slaOpenCount } = require("../sla/engine") as typeof import("../sla/engine");
+  const { emailStatusLabel } = require("../sla/mailer") as typeof import("../sla/mailer");
+  const alerts = listSlaAlerts({ storeId: gate.storeId });
+  return ok({ alerts, openCount: slaOpenCount(), email: emailStatusLabel() });
+}
+
+async function slaAlertAck(user: AdminPrincipal, id: number, body: Record<string, unknown>) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Alert id is required.", 400);
+  const { acknowledgeSlaAlert } = require("../sla/engine") as typeof import("../sla/engine");
+  const minutes = body.minutes == null ? undefined : Number(body.minutes);
+  const saved = acknowledgeSlaAlert(id, gate.id, Number.isFinite(minutes) ? minutes : undefined);
+  if (!saved.ok) return fail(saved.code, saved.error, saved.code === "not_found" ? 404 : 409);
+  logChange(gate, "sla.ack", "sla_alert", String(id), `until ${saved.acknowledgedUntil}`);
+  return ok({ id, acknowledgedUntil: saved.acknowledgedUntil });
+}
+
+function slaAlertResolve(user: AdminPrincipal, id: number) {
+  const gate = guard(user, "orders.update");
+  if (isResponse(gate)) return gate;
+  if (!id) return fail("invalid", "Alert id is required.", 400);
+  const { resolveSlaAlert } = require("../sla/engine") as typeof import("../sla/engine");
+  const saved = resolveSlaAlert(id, gate.id);
+  if (!saved.ok) return fail(saved.code, saved.error, saved.code === "not_found" ? 404 : 409);
+  logChange(gate, "sla.resolve", "sla_alert", String(id), "manual resolve");
+  return ok({ id, resolved: true });
 }
 
 async function orderReturnReceive(user: AdminPrincipal, id: number, body: Record<string, unknown>) {

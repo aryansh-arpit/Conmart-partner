@@ -12,7 +12,7 @@ export default async function ExceptionsPage() {
   return (
     <div className="space-y-4">
       <h1 className="display text-4xl">Exceptions</h1>
-      <p className="text-sm text-steel">Unassigned too long, short pick, failed delivery, COD mismatch, OTP locked, and late orders.</p>
+      <p className="text-sm text-steel">Unassigned too long, short pick, failed delivery, COD mismatch, OTP locked, and late orders. Repeating SLA alerts for stuck stages are on <a href="/admin/alerts" className="font-semibold text-navy">Live alerts</a>.</p>
       {!rows.length ? <p>No open exceptions.</p> : null}
       {rows.map((row) => (
         <article key={row.id} className="space-y-2 rounded-2xl border border-line bg-white p-3">

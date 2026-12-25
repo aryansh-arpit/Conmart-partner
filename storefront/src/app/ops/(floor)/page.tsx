@@ -4,6 +4,7 @@ import { listGrns } from "@/lib/ops/grn";
 import { opsErrorText } from "@/lib/ops/errors";
 import { opsCan } from "@/lib/ops/roles";
 import { requireOps } from "@/lib/ops/session";
+import { listSlaAlerts } from "@/lib/sla/engine";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,11 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         {counts.linked ? " Website stock isi warehouse ke store se aata hai." : " Store link nahi hai. GRN approve nahi hoga."}
       </p>
       <ErrorBanner message={opsErrorText(query.error)} />
+      {listSlaAlerts({ warehouseId: session.warehouseId }).length ? (
+        <p className="rounded-2xl border border-bad bg-white p-3 text-lg font-semibold text-bad">
+          {listSlaAlerts({ warehouseId: session.warehouseId }).length} order alert{listSlaAlerts({ warehouseId: session.warehouseId }).length === 1 ? "" : "s"} stuck at this warehouse. Check pick, pack, or handover.
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {canPick ? <Tile href="/ops/orders" title="Pick karna hai" count={counts.toPick} sub={`${counts.openPickLists} pick list chal rahi`} /> : null}
         {opsCan(role, "pack") ? <Tile href="/ops/pack" title="Pack karna hai" count={counts.toPack} sub={`${counts.picking} abhi pick mein`} /> : null}

@@ -1116,9 +1116,41 @@ export const opsExceptions = sqliteTable(
     createdAt: text("created_at").notNull(),
     assignedAt: text("assigned_at"),
     resolvedAt: text("resolved_at"),
+    lastNotifiedAt: text("last_notified_at"),
+    notifyCount: integer("notify_count").notNull().default(0),
+    acknowledgedUntil: text("acknowledged_until"),
+    acknowledgedBy: integer("acknowledged_by"),
+    escalated: integer("escalated").notNull().default(0),
+    cityId: integer("city_id"),
+    warehouseId: integer("warehouse_id"),
+    stage: text("stage").notNull().default(""),
+    stuckSince: text("stuck_since"),
   },
   (table) => [index("ops_exceptions_status").on(table.status, table.kind)],
 );
+
+export const slaRules = sqliteTable(
+  "sla_rules",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    ruleKey: text("rule_key").notNull(),
+    cityId: integer("city_id").notNull().default(0),
+    warehouseId: integer("warehouse_id").notNull().default(0),
+    enabled: integer("enabled").notNull().default(1),
+    thresholdMinutes: integer("threshold_minutes").notNull(),
+    responsibleRoles: text("responsible_roles").notNull().default(""),
+    repeatIntervalMinutes: integer("repeat_interval_minutes").notNull().default(5),
+    escalateAfterRepeats: integer("escalate_after_repeats").notNull().default(3),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [uniqueIndex("sla_rules_scope").on(table.ruleKey, table.cityId, table.warehouseId)],
+);
+
+export const slaSchedulerLock = sqliteTable("sla_scheduler_lock", {
+  id: integer("id").primaryKey(),
+  holder: text("holder").notNull().default(""),
+  lockedUntil: text("locked_until").notNull().default(""),
+});
 
 export const opsReturns = sqliteTable("ops_returns", {
   id: integer("id").primaryKey({ autoIncrement: true }),

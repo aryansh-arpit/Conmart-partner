@@ -8,6 +8,9 @@ import { allSettings } from "@/lib/settings";
 import { saveGlobalDeliveryEngine } from "@/lib/actions/delivery-fee-admin";
 import { deliveryFeeEngineRequested, engineEnableBlockReason } from "@/lib/delivery-fee";
 import { decryptSecret } from "@/lib/totp";
+import { saveSlaOverrideAction, saveSlaSettingsAction } from "@/lib/actions/sla";
+import { listSlaRules, SLA_RULE_COPY, SLA_RULE_KEYS } from "@/lib/sla/rules";
+import { emailStatusLabel, smtpConfigured } from "@/lib/sla/mailer";
 
 function pendingTotpSetupKey(staffId: number): string {
   const row = getSqlite()
@@ -31,6 +34,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const toggleFor = (cityId: number) => toggles.find((row) => row.cityId === cityId);
   const liveCities = getSqlite().prepare("SELECT id, name FROM cities WHERE enabled = 1 ORDER BY name").all() as { id: number; name: string }[];
   const engineBlocks = liveCities.map((city) => ({ city, reason: engineEnableBlockReason(city.id) })).filter((row) => row.reason);
+  const slaRules = listSlaRules().filter((rule) => rule.cityId === 0 && rule.warehouseId === 0);
+  let warehouses: { id: number; name: string }[] = [];
+  try {
+    warehouses = getSqlite().prepare("SELECT id, name FROM ops_warehouses WHERE active = 1 ORDER BY name").all() as { id: number; name: string }[];
+  } catch {
+    warehouses = [];
+  }
   const fields = ["store_name", "legal_name", "tagline", "phone", "email", "whatsapp", "address", "gstin", "state_name", "state_code", "delivery_timing", "theme_navy", "theme_amber", "logo_url", "default_gst_bps", "delivery_gst_bps"];
   return (
     <div>
@@ -73,6 +83,108 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </label>
       <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save settings</button>
     </form>
+    <section className="mt-6 max-w-3xl space-y-3 rounded-2xl border border-line bg-white p-4">
+      <h2 className="font-semibold">Live order SLA alerts</h2>
+      <p className="text-sm text-steel">Internal alerts for stuck live orders. Emails go only to staff lists. Customers never receive these. Status: {emailStatusLabel()}{smtpConfigured() ? "" : " · SMTP env missing"}.</p>
+      <form action={saveSlaSettingsAction} className="space-y-3">
+        <input type="hidden" name="cityId" value="0" />
+        <input type="hidden" name="warehouseId" value="0" />
+        <label className="flex gap-2 text-sm"><input type="checkbox" name="sla_alert_emails_enabled" defaultChecked={settings.sla_alert_emails_enabled === "true"} /> Send SLA alert emails</label>
+        <p className="text-sm text-steel">Stays off until you turn it on. Without SMTP_HOST and ALERT_FROM_EMAIL the job logs a dry-run and does not send.</p>
+        <label className="block text-sm font-semibold">Acknowledge pause (minutes)
+          <input name="sla_ack_pause_minutes" defaultValue={settings.sla_ack_pause_minutes || "15"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">Digest when more than this many alerts fire in one tick
+          <input name="sla_digest_cap" defaultValue={settings.sla_digest_cap || "5"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">Travel buffer before ETA (minutes)
+          <input name="sla_travel_buffer_minutes" defaultValue={settings.sla_travel_buffer_minutes || "15"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">CC Support
+          <input name="alert_cc_support" defaultValue={settings.alert_cc_support || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" placeholder="support@conmart.in" />
+        </label>
+        <label className="block text-sm font-semibold">CC Sales
+          <input name="alert_cc_sales" defaultValue={settings.alert_cc_sales || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">CC HO
+          <input name="alert_cc_ho" defaultValue={settings.alert_cc_ho || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">Store manager emails
+          <input name="alert_email_store_manager" defaultValue={settings.alert_email_store_manager || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">Warehouse emails
+          <input name="alert_email_warehouse" defaultValue={settings.alert_email_warehouse || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">Dispatcher emails
+          <input name="alert_email_dispatcher" defaultValue={settings.alert_email_dispatcher || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">Rider desk emails
+          <input name="alert_email_rider" defaultValue={settings.alert_email_rider || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">Support role emails
+          <input name="alert_email_support" defaultValue={settings.alert_email_support || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold">HO emails
+          <input name="alert_email_ho" defaultValue={settings.alert_email_ho || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+        </label>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-steel">
+                <th className="py-2">Rule</th>
+                <th>On</th>
+                <th>Minutes</th>
+                <th>Roles</th>
+                <th>Repeat</th>
+                <th>Escalate after</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SLA_RULE_KEYS.map((key) => {
+                const rule = slaRules.find((row) => row.ruleKey === key);
+                return (
+                  <tr key={key} className="border-t border-line">
+                    <td className="py-2 font-semibold">{SLA_RULE_COPY[key].title}</td>
+                    <td><input type="checkbox" name={`${key}_enabled`} defaultChecked={rule?.enabled !== false} /></td>
+                    <td><input name={`${key}_threshold`} defaultValue={String(rule?.thresholdMinutes ?? 0)} className="h-11 w-16 rounded-lg border border-line px-2" /></td>
+                    <td><input name={`${key}_roles`} defaultValue={(rule?.responsibleRoles || []).join(",")} className="h-11 w-40 rounded-lg border border-line px-2" /></td>
+                    <td><input name={`${key}_repeat`} defaultValue={String(rule?.repeatIntervalMinutes ?? 5)} className="h-11 w-16 rounded-lg border border-line px-2" /></td>
+                    <td><input name={`${key}_escalate`} defaultValue={String(rule?.escalateAfterRepeats ?? 3)} className="h-11 w-16 rounded-lg border border-line px-2" /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-steel">These rows are the site-wide defaults. Use the override form for one city or warehouse.</p>
+        <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save SLA alerts</button>
+      </form>
+      <form action={saveSlaOverrideAction} className="grid gap-2 border-t border-line pt-3 md:grid-cols-2">
+        <label className="block text-sm font-semibold">Override city
+          <select name="cityId" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal">
+            <option value="0">All cities</option>
+            {cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-semibold">Override warehouse
+          <select name="warehouseId" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal">
+            <option value="0">All warehouses</option>
+            {warehouses.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-semibold">Rule
+          <select name="ruleKey" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal">
+            {SLA_RULE_KEYS.map((key) => <option key={key} value={key}>{SLA_RULE_COPY[key].title}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked /> Enabled</label>
+        <label className="block text-sm font-semibold">Minutes<input name="thresholdMinutes" defaultValue="5" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+        <label className="block text-sm font-semibold">Roles<input name="responsibleRoles" defaultValue="store_manager" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+        <label className="block text-sm font-semibold">Repeat minutes<input name="repeatIntervalMinutes" defaultValue="5" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+        <label className="block text-sm font-semibold">Escalate after<input name="escalateAfterRepeats" defaultValue="3" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+        <button className="h-11 rounded-lg bg-navy px-3 text-sm text-white md:col-span-2">Save city or warehouse override</button>
+      </form>
+    </section>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">
       <h2 className="font-semibold">Distance delivery fee engine</h2>
       <p className="text-sm text-steel">This is the same switch as distance_fee_engine. It stays off until godown coordinates are set. While off, every order pays the flat city base fee.</p>

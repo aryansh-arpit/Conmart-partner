@@ -81,6 +81,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", perm: "dashboard", group: "Overview" },
   { href: "/admin/orders", label: "Orders", perm: "orders.read", group: "Orders" },
   { href: "/admin/exceptions", label: "Exceptions", perm: "orders.read", group: "Orders" },
+  { href: "/admin/alerts", label: "Live alerts", perm: "orders.read", group: "Orders" },
   { href: "/admin/support", label: "Support", perm: "orders.read", group: "Orders" },
   { href: "/admin/dispatch", label: "Dispatch", perm: "orders.assign", group: "Orders" },
   { href: "/admin/dispatch/trips", label: "Delivery trips", perm: "orders.assign", group: "Orders" },

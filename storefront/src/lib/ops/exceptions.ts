@@ -3,6 +3,12 @@ import { getSetting, intSetting } from "../settings";
 
 export type ExceptionKind = "unassigned" | "short_pick" | "failed_delivery" | "cod_mismatch" | "otp_locked" | "late";
 
+export const SLA_EXCEPTION_PREFIX = "sla_";
+
+export function isSlaExceptionKind(kind: string): boolean {
+  return kind.startsWith(SLA_EXCEPTION_PREFIX);
+}
+
 export type ExceptionRow = {
   id: number;
   orderId: number;
@@ -98,7 +104,7 @@ export function listExceptions(): ExceptionRow[] {
        FROM ops_exceptions e
        JOIN orders o ON o.id = e.order_id
        LEFT JOIN staff s ON s.id = e.owner_staff_id
-       WHERE e.status = 'open'
+       WHERE e.status = 'open' AND e.kind NOT LIKE 'sla_%'
        ORDER BY e.due_at, e.id`,
     )
     .all() as ExceptionRow[];

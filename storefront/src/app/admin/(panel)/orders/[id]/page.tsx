@@ -15,6 +15,7 @@ import { randomId } from "@/lib/passwords";
 import { allowedTargets, can, type OrderStatus } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
 import { assertOrderScope } from "@/lib/order-scope";
+import { slaAlertsForOrder } from "@/lib/sla/engine";
 
 export default async function OrderDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const user = await requireStaff("orders.read");
@@ -61,6 +62,9 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         {delivery.name ? <p>Delivery partner {delivery.name}</p> : null}
         {delivery.handoverStaff ? <p>Handed over by {delivery.handoverStaff}</p> : null}
         {delivery.otpLockedUntil && delivery.otpLockedUntil > new Date().toISOString() ? <p className="text-bad">Delivery OTP locked until {formatWhen(delivery.otpLockedUntil)} after {delivery.otpAttempts} wrong tries.</p> : null}
+        {slaAlertsForOrder(order.id).map((alert) => (
+          <p key={alert.rule} className="text-bad">SLA: {alert.rule.replaceAll("_", " ")} · stuck {alert.minutesStuck} min · notified {alert.notifyCount}</p>
+        ))}
         {order.cancelReason ? <p>Cancel reason: {order.cancelReason}</p> : null}
         {order.note ? <p>Note: {order.note}</p> : null}
         <a className="mt-2 inline-block font-semibold text-navy" href={`https://wa.me/${whatsapp}?text=${text}`}>WhatsApp the store</a>

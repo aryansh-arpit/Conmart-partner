@@ -298,7 +298,7 @@ function summaryText(lang: ChatLang, order: OrderRow, state: ChatOrderState): st
   const reason = reasonLabel(lang, (state.returnReason as ReturnReasonId) || "other");
   const refund = refundDestinationCopy(lang, order.paymentMethod);
   const photos = liveReturnPolicy().photosMentioned
-    ? copy(lang, "The store may ask for photos. Need help on the order is text-only today.", "स्टोर फ़ोटो माँग सकता है। ऑर्डर पर Need help अभी केवल टेक्स्ट लेता है।", "Store photo maang sakta hai. Order par Need help abhi sirf text leta hai.")
+    ? copy(lang, "The store may ask for photos.", "स्टोर फ़ोटो माँग सकता है।", "Store photo maang sakta hai.")
     : "";
   return copy(
     lang,

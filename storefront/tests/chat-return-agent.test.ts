@@ -95,6 +95,7 @@ test("return flow asks for order, item, qty, reason, and confirmation before ope
   assert.match(reason.displayText || reason.reply, /Should I send this return request for CM30009/);
   assert.equal(reason.blocks?.some((block) => block.type === "confirm_return"), true);
   assert.equal(/bank/i.test(reason.reply), false);
+  assert.equal(/text-only|केवल टेक्स्ट|sirf text/i.test(reason.reply), false);
   assert.equal((sqlite.prepare("SELECT COUNT(*) as n FROM support_cases").get() as { n: number }).n, 0);
 
   const confirmed = answerChatQuestion("yes", { lang: "en", customerId, state: reason.state, history: [{ role: "user", text: "Damaged" }, { role: "assistant", text: reason.reply }] });

@@ -273,11 +273,16 @@ function orderCard(order: OrderRow, lang: ChatLang): ChatOrderCard {
   const eta = customerFacingEta(order, lang);
   const rider = riderStatusText(lang, order);
   const expectedMinutes = pincodeEtaMinutes(order.pincode, order.cityId);
-  const expectedText =
-    eta.etaText ||
-    (expectedMinutes && isActiveCustomerOrder(order.status, order.deliveryStatus) && !eta.isLate
-      ? copy(lang, `Expected ${expectedMinutes} min`, `${expectedMinutes} मिनट अपेक्षित`, `Expected ${expectedMinutes} min`)
-      : "");
+  const pastAim = computeEtaState(order).etaState === "overdue";
+  const expectedText = eta.etaText
+    ? eta.etaText
+    : pastAim && isActiveCustomerOrder(order.status, order.deliveryStatus) && !eta.isLate
+      ? rider.riderName
+        ? rider.riderStatus
+        : copy(lang, "Rider assignment pending", "राइडर असाइन होना बाकी है", "Rider jald assign hoga")
+      : expectedMinutes && isActiveCustomerOrder(order.status, order.deliveryStatus) && !eta.isLate
+        ? copy(lang, `Expected ${expectedMinutes} min`, `${expectedMinutes} मिनट अपेक्षित`, `Expected ${expectedMinutes} min`)
+        : "";
   return {
     id: order.id,
     number: order.number,
@@ -296,7 +301,7 @@ function orderCard(order: OrderRow, lang: ChatLang): ChatOrderCard {
     etaText: expectedText,
     etaState: eta.etaState,
     isLate: eta.isLate,
-    pastAim: computeEtaState(order).etaState === "overdue",
+    pastAim,
     riderStatus: rider.riderStatus,
     riderName: rider.riderName,
     trackPath: `/orders/${order.id}/track`,

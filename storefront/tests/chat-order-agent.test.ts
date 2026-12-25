@@ -239,3 +239,32 @@ test("order card uses the product 160/320 image rendition when the item has a ph
     assert.match(card.order.etaText, /Arriving in |Expected /);
   }
 });
+
+test("overdue placed order card shows rider assignment pending instead of a fresh expected time", async () => {
+  const { bootstrap } = await import("../src/lib/bootstrap");
+  bootstrap();
+  const { getSqlite } = await import("../src/lib/db");
+  const { answerChatQuestion } = await import("../src/lib/chat-search");
+  const sqlite = getSqlite();
+  const city = sqlite.prepare("SELECT id FROM cities WHERE slug = 'lucknow'").get() as { id: number };
+  const customerId = Number(sqlite.prepare("INSERT INTO customers (phone, name, created_at) VALUES ('919811100092', 'Late Placed', datetime('now'))").run().lastInsertRowid);
+  insertOrder(sqlite, { number: "CM20300", customerId, cityId: city.id, status: "placed", minutesAgo: 180, items: ["UltraTech Cement"] });
+  insertOrder(sqlite, { number: "CM20301", customerId, cityId: city.id, status: "confirmed", minutesAgo: 180, items: ["River sand"] });
+  insertOrder(sqlite, { number: "CM20302", customerId, cityId: city.id, status: "packed", deliveryStatus: "AT_WAREHOUSE", minutesAgo: 180, items: ["TMT bar"] });
+
+  for (const [number, lang, next] of [
+    ["CM20300", "en", /Rider assignment pending/],
+    ["CM20301", "hinglish", /Rider jald assign hoga/],
+    ["CM20302", "hi", /राइडर असाइन होना बाकी है/],
+  ] as const) {
+    const picked = answerChatQuestion(number, { lang, customerId, state: { intent: "track" } });
+    assert.match(picked.displayText || picked.reply, /taking longer than expected|expected time se zyada|अपेक्षा से अधिक/);
+    const card = picked.blocks?.find((block) => block.type === "order_card");
+    assert.equal(card?.type, "order_card");
+    if (card?.type === "order_card") {
+      assert.equal(/Expected \d+ min|मिनट अपेक्षित/.test(card.order.etaText), false);
+      assert.match(card.order.etaText, next);
+      assert.equal(card.order.isLate, false);
+    }
+  }
+});

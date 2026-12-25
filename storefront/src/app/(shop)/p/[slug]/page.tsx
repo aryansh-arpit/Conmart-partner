@@ -152,7 +152,7 @@ export default async function ProductPage({
         city={city}
         deliveryMinutes={shop.pin?.status === "ok" ? shop.pin.timing : ""}
         lang={shop.lang}
-        whatsapp={shop.settings.whatsapp || ""}
+        whatsapp=""
         productUrl={absoluteSiteUrl(`/p/${product.slug}`)}
       >
         {custom?.rates?.length ? (

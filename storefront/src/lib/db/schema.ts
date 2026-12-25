@@ -509,6 +509,8 @@ export const orders = sqliteTable(
     codMismatch: integer("cod_mismatch").notNull().default(0),
     invoiceNumber: text("invoice_number"),
     invoiceIssuedAt: text("invoice_issued_at"),
+    purchaseEventAt: text("purchase_event_at"),
+    unloadingNote: text("unloading_note").notNull().default(""),
     deliverySlotId: integer("delivery_slot_id"),
     publicTokenExpiresAt: text("public_token_expires_at"),
     createdAt: text("created_at").notNull(),
@@ -538,6 +540,8 @@ export const orderItems = sqliteTable("order_items", {
   shadeCode: text("shade_code").notNull().default(""),
   shadeName: text("shade_name").notNull().default(""),
   shadeHex: text("shade_hex").notNull().default(""),
+  hsn: text("hsn").notNull().default(""),
+  discountPaise: integer("discount_paise").notNull().default(0),
 });
 
 export const orderEvents = sqliteTable("order_events", {
@@ -569,6 +573,80 @@ export const riderPayouts = sqliteTable("rider_payouts", {
     .references(() => staff.id),
   amountPaise: integer("amount_paise").notNull(),
   note: text("note").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+});
+
+export const creditNotes = sqliteTable("credit_notes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id),
+  number: text("number"),
+  amountPaise: integer("amount_paise").notNull().default(0),
+  reason: text("reason").notNull().default(""),
+  hidden: integer("hidden", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const supportCases = sqliteTable("support_cases", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id),
+  customerId: integer("customer_id"),
+  status: text("status").notNull().default("open"),
+  subject: text("subject").notNull().default(""),
+  channel: text("channel").notNull().default("email"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const supportCaseMessages = sqliteTable("support_case_messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  caseId: integer("case_id")
+    .notNull()
+    .references(() => supportCases.id),
+  authorKind: text("author_kind").notNull(),
+  authorId: integer("author_id"),
+  body: text("body").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const notificationOutbox = sqliteTable("notification_outbox", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  eventKey: text("event_key").notNull().unique(),
+  channel: text("channel").notNull(),
+  destination: text("destination").notNull().default(""),
+  templateKey: text("template_key").notNull().default(""),
+  body: text("body").notNull().default(""),
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: text("next_attempt_at"),
+  lastError: text("last_error").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const inAppNotifications = sqliteTable("in_app_notifications", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  customerId: integer("customer_id"),
+  orderId: integer("order_id"),
+  eventKey: text("event_key").notNull().unique(),
+  title: text("title").notNull().default(""),
+  body: text("body").notNull().default(""),
+  readAt: text("read_at"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const riderIncentiveSnapshots = sqliteTable("rider_incentive_snapshots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  riderId: integer("rider_id").notNull(),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id),
+  baseRatePaise: integer("base_rate_paise").notNull().default(0),
+  rulesJson: text("rules_json").notNull().default("[]"),
+  earnedPaise: integer("earned_paise").notNull().default(0),
   createdAt: text("created_at").notNull(),
 });
 

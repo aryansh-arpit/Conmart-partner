@@ -10,6 +10,7 @@ import { sellableForStore } from "./sellable";
 import { getSqlite } from "./db";
 import { deliveryFeeEngineOn as cityEngineOn, quoteCheckoutFee, type DeliveryFeeQuote } from "./delivery-fee";
 import type { LangMessages } from "./api-errors";
+import { checkoutOpsBlock } from "./store-ops-settings";
 
 /** Immediate transaction so two last-unit checkouts cannot both reserve the same unit. */
 export function inCheckoutTx<T>(fn: () => T): T {
@@ -106,6 +107,8 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
   if (pin.status === "invalid") return { ok: false, error: "Enter a 6-digit pincode we can check." };
   if (pin.status === "unknown") return { ok: false, error: "That pincode is outside our delivery map." };
   if (pin.status === "soon") return { ok: false, error: `${pin.cityName} is listed, but delivery is not open there yet.` };
+  const ops = checkoutOpsBlock();
+  if (ops) return { ok: false, error: ops.messages.en, code: ops.code, messages: ops.messages };
   if (maintenanceState().on) return { ok: false, error: "The store is in maintenance. Please try again later." };
   if (customerBlocked(input.customerId)) return { ok: false, error: BLOCKED_MESSAGE };
   if (!input.cartId) return { ok: false, error: "Your cart is empty." };

@@ -38,6 +38,9 @@ import { sanitizeCustomerError, validateCheckoutFields } from "../checkout-valid
 import { getAddressDto, rememberOrderAddress } from "../saved-addresses";
 import { nearestPincode } from "../nearest-pin";
 import { setExplicitDrop } from "../drop-point";
+import { allocateLineDiscounts, snapshotFields } from "../order-snapshot";
+import { unloadingNoteEnabled } from "../store-ops-settings";
+import { enqueueOrderNotifications, processNotificationOutbox } from "../notification-outbox";
 import {
   cartItems,
   carts,
@@ -256,6 +259,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   const landmark = parsed.data.landmark || "";
   const gstin = normalizeGstin(parsed.data.gstin || "");
   const note = parsed.data.note || "";
+  const unloadingNote = unloadingNoteEnabled() ? String(formData.get("unloadingNote") || "").trim().slice(0, 240) : "";
   const method = parsed.data.payment === "upi" ? "cod" : parsed.data.payment;
   const dropLat = Number(formData.get("dropLat") || "");
   const dropLon = Number(formData.get("dropLon") || "");
@@ -347,6 +351,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
           taxPaise: prepared.quote.taxPaise,
           totalPaise: prepared.quote.totalPaise,
           note,
+          unloadingNote,
           isTest: isTestPhone(phone),
           deliverySlotId: slotId,
           createdAt: nowIso(),
@@ -354,23 +359,30 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
         })
         .run();
       orderId = Number(inserted.lastInsertRowid);
-      for (const line of prepared.lines) {
+      const discounts = allocateLineDiscounts(prepared.lines, prepared.quote.discountPaise);
+      prepared.lines.forEach((line, index) => {
+        const snap = snapshotFields(
+          { variantId: line.variantId, productId: line.productId, gstRateBps: line.gstRateBps, unitPaise: line.unitPaise, qty: line.qty },
+          discounts[index] || 0,
+        );
         tx.insert(orderItems)
           .values({
             orderId,
             variantId: line.variantId,
             name: line.variantName && line.variantName !== "Standard" ? `${line.name} · ${line.variantName}` : line.name,
-            sku: "",
+            sku: snap.sku,
             qty: line.qty,
             unitPaise: line.unitPaise,
-            gstRateBps: line.gstRateBps,
+            gstRateBps: snap.gstRateBps,
             weightGrams: line.weightGrams,
             shadeCode: line.shadeCode || "",
             shadeName: line.shadeName || "",
             shadeHex: line.shadeHex || "",
+            hsn: snap.hsn,
+            discountPaise: snap.discountPaise,
           })
           .run();
-      }
+      });
       tx.insert(orderEvents)
         .values({ orderId, status: "placed", note: method, actor: name, createdAt: nowIso() })
         .run();
@@ -450,6 +462,8 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
     };
   }
   await notifyOrder(orderId);
+  enqueueOrderNotifications(orderId, "placed");
+  await processNotificationOutbox();
   revalidatePath("/", "layout");
   redirect(`/order/${number}?t=${token}`);
 }
@@ -598,6 +612,8 @@ export async function placeCustomOrder(formData: FormData) {
       unitPaise: totalPaise,
       gstRateBps: product.gstRateBps,
       weightGrams: 0,
+      hsn: product.hsn || "",
+      discountPaise: 0,
     })
     .run();
   db.insert(orderEvents)

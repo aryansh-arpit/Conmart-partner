@@ -28,6 +28,7 @@ export function CheckoutFlow({
   bill,
   pinMessage,
   deliveryTiming,
+  unloadingNoteEnabled = false,
 }: {
   lang: CheckoutLang | "en" | "hi";
   loggedIn: boolean;
@@ -44,6 +45,7 @@ export function CheckoutFlow({
   bill: Bill;
   pinMessage: string;
   deliveryTiming: string;
+  unloadingNoteEnabled?: boolean;
 }) {
   const copy = (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => checkoutText(lang, key, vars);
   const router = useRouter();
@@ -136,6 +138,7 @@ export function CheckoutFlow({
           pending={pending}
           idempotencyKey={idempotencyKey}
           onChangeAddress={() => setStep("address")}
+          unloadingNoteEnabled={unloadingNoteEnabled}
         />
       ) : null}
     </div>
@@ -442,6 +445,7 @@ function PlaceOrderStep({
   pending,
   idempotencyKey,
   onChangeAddress,
+  unloadingNoteEnabled = false,
 }: {
   copy: (key: Parameters<typeof checkoutText>[1], vars?: Record<string, string | number>) => string;
   address: AddressDto;
@@ -461,6 +465,7 @@ function PlaceOrderStep({
   pending: boolean;
   idempotencyKey: string;
   onChangeAddress: () => void;
+  unloadingNoteEnabled?: boolean;
 }) {
   const [gstinOpen, setGstinOpen] = useState(Boolean(profile.gstin));
   const [couponOpen, setCouponOpen] = useState(Boolean(coupon));
@@ -522,6 +527,7 @@ function PlaceOrderStep({
       {errors.gstin ? <p className="text-sm text-bad">{errors.gstin}</p> : null}
       {couponOpen ? <input name="coupon" defaultValue={coupon} placeholder="Coupon" className="h-11 w-full rounded-xl border border-line px-3" /> : <input type="hidden" name="coupon" value={coupon} />}
       {noteOpen ? <input name="note" placeholder="Note" className="h-11 w-full rounded-xl border border-line px-3" /> : <input type="hidden" name="note" value="" />}
+      {unloadingNoteEnabled ? <input name="unloadingNote" placeholder="Unloading note" className="h-11 w-full rounded-xl border border-line px-3" /> : null}
       <fieldset className="space-y-2 rounded-2xl border border-line bg-white p-3">
         <legend className="px-1 text-sm font-medium">{copy("payment")}</legend>
         {cod ? <label className="flex items-center gap-2"><input type="radio" name="payment" value="cod" defaultChecked /> {copy("cod")}</label> : null}

@@ -44,6 +44,16 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   customer_cancel_before_handover: "true",
   exception_unassigned_minutes: "15",
   exception_due_minutes: "60",
+  served_pin_enforcement: "all_lucknow",
+  hours_enforced: "false",
+  store_hours_open: "",
+  store_hours_close: "",
+  order_cutoff_text: "",
+  capacity_orders_per_hour: "0",
+  unloading_note_enabled: "false",
+  sms_notifications: "false",
+  in_app_notifications: "true",
+  vehicle_max_length_cm: "",
 };
 
 export function allSettings(): Record<string, string> {

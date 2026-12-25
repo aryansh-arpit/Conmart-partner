@@ -645,6 +645,12 @@ export async function completePod(input: {
     });
   }
   mirrorCommerce(input.orderId, input.actor);
+  try {
+    const { snapshotIncentiveOnDelivery } = require("./rider-ledger") as typeof import("./rider-ledger");
+    snapshotIncentiveOnDelivery(input.orderId, input.riderId);
+  } catch (error) {
+    console.error("incentive snapshot", error instanceof Error ? error.message : "error");
+  }
   stampTrackingExpiry(input.orderId);
   const paid = getSqlite().prepare("SELECT payment_status as paymentStatus FROM orders WHERE id = ?").get(input.orderId) as { paymentStatus: string } | undefined;
   return { ok: true, paymentStatus: paid?.paymentStatus || (order.paymentMethod === "cod" ? "collected" : "paid"), collectedPaise: cash.collectedPaise, mismatch: cash.mismatch };

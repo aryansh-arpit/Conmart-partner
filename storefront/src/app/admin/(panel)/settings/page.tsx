@@ -52,6 +52,25 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <textarea name="maintenance_message" defaultValue={settings.maintenance_message || ""} className="mt-1 min-h-20 w-full rounded-lg border border-line p-2 font-normal" />
       </label>
       <p className="text-sm text-steel">Maintenance stays off until you turn it on. Admin, warehouse, store desk, and the health check stay open.</p>
+      <h2 className="pt-4 text-xl font-extrabold">Delivery area, hours, and capacity</h2>
+      <p className="text-sm text-steel">Hours are not decided yet. Defaults leave hours unenforced and hide cutoff text. Served-PIN enforcement defaults to all Lucknow, so an unlisted Lucknow pincode is not blocked.</p>
+      <label className="block text-sm font-semibold">Served PIN enforcement
+        <select name="served_pin_enforcement" defaultValue={settings.served_pin_enforcement || "all_lucknow"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal">
+          <option value="all_lucknow">All Lucknow (no blocking)</option>
+          <option value="listed">Listed pincodes only</option>
+        </select>
+      </label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="hours_enforced" defaultChecked={settings.hours_enforced === "true"} /> Enforce store hours</label>
+      <label className="block text-sm font-semibold">Hours open<input name="store_hours_open" defaultValue={settings.store_hours_open || ""} placeholder="HH:MM" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+      <label className="block text-sm font-semibold">Hours close<input name="store_hours_close" defaultValue={settings.store_hours_close || ""} placeholder="HH:MM" className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+      <label className="block text-sm font-semibold">Cutoff text (leave blank to hide)<input name="order_cutoff_text" defaultValue={settings.order_cutoff_text || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+      <label className="block text-sm font-semibold">Capacity orders per hour (0 = unlimited)<input name="capacity_orders_per_hour" defaultValue={settings.capacity_orders_per_hour || "0"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" /></label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="unloading_note_enabled" defaultChecked={settings.unloading_note_enabled === "true"} /> Ask for an unloading note at checkout</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="in_app_notifications" defaultChecked={settings.in_app_notifications !== "false"} /> In-app notifications</label>
+      <p className="text-sm text-steel">SMS stays off until DLT templates are approved.</p>
+      <label className="block text-sm font-semibold">Max length per vehicle (cm, JSON or blank)
+        <input name="vehicle_max_length_cm" defaultValue={settings.vehicle_max_length_cm || ""} placeholder='{"bike":180}' className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
       <button className="h-11 rounded-lg bg-amber px-4 font-semibold text-navy">Save settings</button>
     </form>
     <section className="mt-6 max-w-xl space-y-3 rounded-2xl border border-line bg-white p-4">

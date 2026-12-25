@@ -10,6 +10,7 @@ import { paymentFlags } from "@/lib/phase23-read";
 import { t } from "@/lib/i18n";
 import { listAddressDtos } from "@/lib/saved-addresses";
 import { shopContext } from "@/lib/shop-context";
+import { unloadingNoteEnabled } from "@/lib/store-ops-settings";
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ coupon?: string; slot?: string }> }) {
   const { coupon = "", slot = "" } = await searchParams;
@@ -79,6 +80,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         bill={preview.ok ? { subtotalPaise: preview.quote.subtotalPaise, deliveryPaise: preview.quote.deliveryPaise, discountPaise: preview.quote.discountPaise, totalPaise: preview.quote.totalPaise, taxPaise: preview.quote.taxPaise, engineEnabled: preview.deliveryFee.engineEnabled, isMaximum: preview.deliveryFee.isMaximum } : null}
         pinMessage={pinMessage}
         deliveryTiming={preview.ok ? localizedTiming(lang, preview.pin.timing) : ""}
+        unloadingNoteEnabled={unloadingNoteEnabled()}
       />
     </div>
   );

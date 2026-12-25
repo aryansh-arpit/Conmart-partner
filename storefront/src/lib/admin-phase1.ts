@@ -1164,7 +1164,6 @@ export function buildInvoice(input: {
 }
 
 export function loadInvoice(orderId: number) {
-  const invoiceNumber = ensureInvoiceNumber(orderId);
   const sqlite = getSqlite();
   const order = sqlite
     .prepare(
@@ -1202,7 +1201,8 @@ export function loadInvoice(orderId: number) {
   if (!order) return null;
   const items = sqlite
     .prepare(
-      `SELECT oi.name, oi.sku, oi.qty, oi.unit_paise as unitPaise, oi.gst_rate_bps as gstRateBps, COALESCE(p.hsn, '') as hsn,
+      `SELECT oi.name, oi.sku, oi.qty, oi.unit_paise as unitPaise, oi.gst_rate_bps as gstRateBps,
+              COALESCE(NULLIF(oi.hsn, ''), p.hsn, '') as hsn,
               COALESCE(oi.shade_code, '') as shadeCode, COALESCE(oi.shade_name, '') as shadeName, COALESCE(oi.shade_hex, '') as shadeHex
        FROM order_items oi
        LEFT JOIN variants v ON v.id = oi.variant_id
@@ -1222,7 +1222,16 @@ export function loadInvoice(orderId: number) {
     deliveryGstBps: Number(settings.delivery_gst_bps || 1800) || 0,
     intraState,
   });
-  return { order: { ...order, invoiceNumber }, items, invoice, settings, intraState };
+  const gstPending = !(settings.gstin || "").trim();
+  return {
+    order: { ...order, invoiceNumber: order.invoiceNumber || "" },
+    items,
+    invoice,
+    settings,
+    intraState,
+    gstPending,
+    gstPendingMessage: gstPending ? "GST invoice will be available once billing details are finalised" : "",
+  };
 }
 
 function pdfEscape(value: string): string {
@@ -1266,19 +1275,27 @@ export function textPdf(lines: string[]): Buffer {
   return Buffer.from(pdf);
 }
 
-export function invoicePdfLines(loaded: NonNullable<ReturnType<typeof loadInvoice>>, slip = false): string[] {
+export function invoicePdfLines(loaded: NonNullable<ReturnType<typeof loadInvoice>> | {
+  order: NonNullable<ReturnType<typeof loadInvoice>>["order"];
+  invoice: NonNullable<ReturnType<typeof loadInvoice>>["invoice"];
+  settings: Record<string, string>;
+  intraState?: boolean;
+  gstPending?: boolean;
+  gstPendingMessage?: string;
+}, slip = false): string[] {
   const { order, invoice, settings } = loaded;
   const lines = [
     settings.legal_name || "Conmart",
     settings.address || "",
     `GSTIN ${settings.gstin || "Not set"}  ${settings.state_name || ""} (${settings.state_code || ""})`,
+    loaded.gstPending && !slip ? loaded.gstPendingMessage || "" : "",
     slip ? "PACKING SLIP" : "TAX INVOICE",
-    `Invoice ${order.invoiceNumber}`,
+    `Invoice ${order.invoiceNumber || "Not issued"}`,
     `Order ${order.number}${order.isTest ? " TEST" : ""}`,
     `Place of supply: ${order.cityName}`,
     `Bill to: ${order.guestName}`,
     `${order.addressLine}, ${order.area} ${order.landmark} ${order.pincode}`,
-    `${order.guestPhone}${order.gstin ? `  GSTIN ${order.gstin}` : ""}`,
+    `${order.gstin ? `GSTIN ${order.gstin}` : ""}`,
     "",
   ];
   if (slip) {

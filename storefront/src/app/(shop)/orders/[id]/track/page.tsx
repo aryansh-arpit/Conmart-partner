@@ -4,6 +4,7 @@ import { currentCustomer, currentStaff, readCheckoutLang } from "@/lib/auth";
 import { bootstrap } from "@/lib/bootstrap";
 import { t } from "@/lib/i18n";
 import { trackDetailForToken } from "@/lib/order-tracking";
+import { NeedHelp } from "@/components/need-help";
 
 export const dynamic = "force-dynamic";
 
@@ -28,5 +29,10 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
   const poll = customer
     ? `/api/v1/me/orders/${detail.id}`
     : `/api/v1/orders/${detail.id}/status${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-  return <OrderTrackView initial={detail} lang={lang} pollUrl={poll} />;
+  return (
+    <div className="space-y-3">
+      <OrderTrackView initial={detail} lang={lang} pollUrl={poll} />
+      <NeedHelp orderId={detail.id} token={token} />
+    </div>
+  );
 }

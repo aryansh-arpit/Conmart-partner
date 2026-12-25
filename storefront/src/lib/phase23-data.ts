@@ -649,11 +649,11 @@ export function recordHandover(riderId: number, amountPaise: number, note: strin
   return { ok: true };
 }
 
-export function recordPartnerPayout(riderId: number, amountPaise: number, note: string, actor: string): { ok: true } | { ok: false; error: string } {
-  if (amountPaise <= 0) return { ok: false, error: "Enter the payout amount." };
-  getSqlite()
-    .prepare("INSERT INTO partner_payouts (rider_id, amount_paise, note, actor, created_at) VALUES (?, ?, ?, ?, ?)")
-    .run(riderId, amountPaise, note.slice(0, 240), actor.slice(0, 80), nowIso());
+export function recordPartnerPayout(riderId: number, amountPaise: number, note: string, actor: string, idempotencyKey = ""): { ok: true } | { ok: false; error: string } {
+  const { recordRiderPayout } = require("./rider-ledger") as typeof import("./rider-ledger");
+  const key = idempotencyKey.trim() || `admin:${riderId}:${amountPaise}:${Date.now()}`;
+  const saved = recordRiderPayout({ riderId, amountPaise, note, actor, idempotencyKey: key });
+  if (!saved.ok) return { ok: false, error: saved.messages.en };
   audit(null, "rider.payout", "rider", String(riderId), `${amountPaise} ${note}`);
   return { ok: true };
 }

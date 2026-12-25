@@ -83,13 +83,15 @@ export function PurchaseSignals({
   orderId,
   items,
   valuePaise,
+  fire = true,
 }: {
   orderId: string;
   items: { id: string; name: string; quantity: number; pricePaise: number }[];
   valuePaise: number;
+  fire?: boolean;
 }) {
   useEffect(() => {
-    if (!orderId || !analyticsActive(analyticsIdsFromEnv())) return;
+    if (!fire || !orderId || !analyticsActive(analyticsIdsFromEnv())) return;
     const key = `cm_purchase_${orderId}`;
     try {
       if (sessionStorage.getItem(key)) return;

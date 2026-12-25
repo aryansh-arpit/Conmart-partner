@@ -53,9 +53,10 @@ export async function notifyOrder(orderId: number) {
   if (whatsapp) {
     logOut("whatsapp", whatsapp, "order_status_customer", customerBody, "link", `https://wa.me/${whatsapp}?text=${encodeURIComponent(customerBody)}`);
   }
+  const { smsNotificationsOn } = await import("./store-ops-settings");
   const authkey = process.env.MSG91_AUTHKEY;
   const smsTemplate = process.env.MSG91_ORDER_TEMPLATE_ID;
-  if (authkey && smsTemplate && order.guestPhone) {
+  if (smsNotificationsOn() && authkey && smsTemplate && order.guestPhone) {
     try {
       const response = await fetch("https://control.msg91.com/api/v5/flow", {
         method: "POST",
@@ -72,7 +73,7 @@ export async function notifyOrder(orderId: number) {
       logOut("sms", order.guestPhone, "order_status_customer", customerBody, "failed", String(error));
     }
   } else {
-    logOut("sms", order.guestPhone, "order_status_customer", customerBody, "skipped", "MSG91 order template is not set");
+    logOut("sms", order.guestPhone, "order_status_customer", customerBody, "skipped", "SMS stays off until DLT.");
   }
 
   const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || getSetting("email");

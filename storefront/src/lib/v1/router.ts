@@ -71,6 +71,10 @@ import { readListOrderScanRequest, scanPaperList } from "../list-order";
 import { absoluteImageUrl } from "../site-url";
 import { buildGoogleRss, buildMetaCsv, FEED_CACHE_CONTROL, loadCatalogFeedItems } from "../catalog-feeds";
 import { chatAbsoluteImageUrl } from "../product-image";
+import { imageContract } from "../image-renditions";
+import { createSupportCase, listCustomerSupport } from "../support-cases";
+import { riderLedger } from "../rider-ledger";
+import { claimPurchaseEvent } from "../purchase-event";
 import { addCartItem, ensureApiCart, listCities, placeCartOrder, placeCustomApiOrder, quoteCustom, setCartQty, storeConfig } from "../shop-api";
 import { handleAdminApi } from "./admin";
 import { handleOpsApi } from "./ops";
@@ -230,13 +234,15 @@ function publicProduct(slug: string, cityId: number) {
       custom = null;
     }
   }
-  const imageUrl = absoluteImageUrl(product.image);
+  const imagesMeta = imageContract(product.image);
+  const imageUrl = imagesMeta.imageUrl;
   return {
     ...product,
     customConfig: undefined,
     custom,
+    ...imagesMeta,
     image: imageUrl,
-    imageUrl,
+    imageUrl: imageUrl,
     images: product.images.map((image) => ({
       url: absoluteImageUrl(image.url) || "",
       thumb: absoluteImageUrl(image.thumb),
@@ -253,9 +259,9 @@ function publicProduct(slug: string, cityId: number) {
 }
 
 function apiCard(card: ProductCard) {
-  const imageUrl = absoluteImageUrl(card.image);
+  const images = imageContract(card.image);
   const sellable = card.sellable ?? card.qty;
-  return { ...card, image: imageUrl, imageUrl, qty: sellable, sellable, reserved: card.reserved ?? 0 };
+  return { ...card, ...images, qty: sellable, sellable, reserved: card.reserved ?? 0 };
 }
 
 function apiLine(line: CartLine) {
@@ -817,6 +823,29 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       }
       return apiOk(placed, 201);
     }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "support") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      const body = await readJson(request);
+      const created = createSupportCase({
+        orderId: num(parts[1]),
+        customerId: customer?.id ?? null,
+        token: String(body.token || body.t || url.searchParams.get("token") || url.searchParams.get("t") || ""),
+        message: String(body.message || body.note || ""),
+        subject: String(body.subject || ""),
+      });
+      if (!created.ok) return apiLangError(created.code, created.messages, created.status, lang);
+      return apiOk({ case: created.case }, 201);
+    }
+    if (key === "GET me/support") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, await requestLang(request));
+      return apiOk({ cases: listCustomerSupport(customer.id) });
+    }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "purchase-event") {
+      const claimed = claimPurchaseEvent(num(parts[1]));
+      return apiOk({ fired: claimed, once: true });
+    }
     if (method === "POST" && parts[0] === "orders" && parts[2] === "cancel") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const lang = await requestLang(request);
@@ -944,6 +973,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         return apiOk({ rider: loadRider(rider.id) });
       }
       if (key === "GET rider/orders") return apiOk({ orders: listRiderJobs(rider.id) });
+      if (key === "GET rider/ledger") return apiOk(riderLedger(rider.id));
       if (key === "GET rider/alerts") {
         sweepExpiredOffers();
         return alertsJson(listRiderAlerts(rider.id, readAlertCursor(url)));

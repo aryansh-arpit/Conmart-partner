@@ -28,11 +28,12 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <h1 className="display text-3xl sm:text-4xl">{settings.legal_name || "Conmart"}</h1>
           <p>{settings.address}</p>
           <p>GSTIN {settings.gstin || "Not set"} · {settings.state_name} ({settings.state_code})</p>
-          <p>{settings.phone} · {settings.email}</p>
+          {loaded.gstPending ? <p className="font-semibold text-navy">{loaded.gstPendingMessage}</p> : null}
+          <p>{settings.email}</p>
         </div>
         <div className="text-left sm:text-right">
           <p className="font-semibold">{slip ? "Packing slip" : "Tax invoice"}</p>
-          <p>{order.invoiceNumber}</p>
+          <p>{order.invoiceNumber || "Invoice number not issued"}</p>
           <p>Order {order.number}{order.isTest ? " · TEST" : ""}</p>
           <p>{formatWhen(order.issuedAt || order.createdAt)}</p>
           <p>Place of supply: {order.cityName}</p>
@@ -43,7 +44,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         <p className="font-semibold">{slip ? "Deliver to" : "Bill to"}</p>
         <p>{order.guestName}</p>
         <p>{order.addressLine}, {order.area} {order.landmark} {order.pincode}</p>
-        <p>{order.guestPhone}{order.gstin ? ` · GSTIN ${order.gstin}` : ""}</p>
+        <p>{order.gstin ? `GSTIN ${order.gstin}` : ""}</p>
       </div>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[36rem] border-collapse">

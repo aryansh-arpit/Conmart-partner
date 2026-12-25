@@ -35,6 +35,7 @@ export function shouldUnoptimizeStorefrontImage(url: string | null | undefined):
   const src = storefrontImageSrc(url);
   if (!src) return false;
   if (isUploadsImage(src)) return true;
+  if (src.startsWith("/images/product-placeholder.svg")) return true;
   return /\.webp(?:$|\?)/i.test(src) && src.startsWith("/");
 }
 

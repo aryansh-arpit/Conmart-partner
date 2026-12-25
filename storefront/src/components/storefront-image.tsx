@@ -10,6 +10,7 @@ export function StorefrontImage({
   priority,
   className,
   fill,
+  srcSet,
 }: {
   src: string;
   alt: string;
@@ -19,6 +20,7 @@ export function StorefrontImage({
   priority?: boolean;
   className?: string;
   fill?: boolean;
+  srcSet?: string;
 }) {
   const normalized = storefrontImageSrc(src);
   if (!normalized) return null;
@@ -35,6 +37,7 @@ export function StorefrontImage({
         unoptimized={unoptimized}
         quality={quality}
         className={className}
+        data-srcset={srcSet || undefined}
       />
     );
   }
@@ -49,6 +52,7 @@ export function StorefrontImage({
       unoptimized={unoptimized}
       quality={quality}
       className={className}
+      data-srcset={srcSet || undefined}
     />
   );
 }

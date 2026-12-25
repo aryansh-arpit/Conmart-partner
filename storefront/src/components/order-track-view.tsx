@@ -113,11 +113,7 @@ export function OrderTrackView({
       {detail.rider?.name ? (
         <section className="rounded-2xl border border-line bg-white p-3" data-rider-card="1">
           <p className="text-sm font-semibold text-navy">{t(lang, "rider_label")} {detail.rider.name}</p>
-          {detail.rider.call && detail.rider.phone ? (
-            <a href={`tel:${detail.rider.phone}`} className="mt-2 inline-flex h-11 items-center rounded-xl bg-navy px-4 text-sm font-semibold text-white">
-              {t(lang, "call_rider")}
-            </a>
-          ) : null}
+          {null}
         </section>
       ) : null}
 

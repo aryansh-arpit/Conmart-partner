@@ -3,6 +3,7 @@ import { haversineKm } from "./fleet";
 import { getSqlite } from "./db";
 import { lookupPin, type PinJudge } from "./read";
 import { seedPincodeCentres } from "./drop-point";
+import { allLucknowOpen } from "./store-ops-settings";
 
 export type NearestPin = {
   pincode: string;
@@ -49,7 +50,9 @@ export function nearestPincode(lat: number, lon: number): NearestPin | null {
   }
   if (!nearestCity) return null;
   const radiusKm = nearestCity.radiusKm > 0 ? nearestCity.radiusKm : 20;
-  if (nearestCityKm > radiusKm) return null;
+  const lucknowOpen = allLucknowOpen() && nearestCity.slug === "lucknow";
+  const lucknowBoundKm = 80;
+  if (lucknowOpen ? nearestCityKm > lucknowBoundKm : nearestCityKm > radiusKm) return null;
 
   const rows = sqlite
     .prepare(
@@ -68,7 +71,7 @@ export function nearestPincode(lat: number, lon: number): NearestPin | null {
       best = row;
     }
   }
-  if (!best || bestKm > radiusKm) return null;
+  if (!best || (lucknowOpen ? bestKm > lucknowBoundKm : bestKm > radiusKm)) return null;
   const pin = lookupPin(best.code);
   if (pin.status !== "ok") return null;
   return {

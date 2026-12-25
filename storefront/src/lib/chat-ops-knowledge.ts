@@ -70,6 +70,10 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
     `Double tapping Place order does not create two orders. The same checkout is reused for ${facts.checkoutWindowSeconds} seconds.`,
     "A refund is never more than what was paid.",
     "You can cancel your order from Track until it is handed to the rider.",
+    "Some products may not have a photo yet; the details and price are correct.",
+    "For help with an order, open the order and tap Need help.",
+    "Delivery across Lucknow, anywhere.",
+    "GST invoice will be available once billing details are finalised.",
     "If an item is short at the warehouse, our team will contact you; we do not send partial orders.",
     "Stock answers use sellable quantity and exclude quarantined stock.",
     "Hindi: अभी भुगतान कैश ऑन डिलीवरी है। आपकी सुरक्षा के लिए राइडर की लाइव लोकेशन केवल तब दिखती है जब ऑर्डर रास्ते में हो। " +

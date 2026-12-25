@@ -57,6 +57,7 @@ function securityHeaders() {
 }
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   serverExternalPackages: ["better-sqlite3", "@node-rs/argon2", "sharp", "nodemailer"],
   experimental: {
     serverActions: {

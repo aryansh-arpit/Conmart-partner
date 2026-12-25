@@ -54,6 +54,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   sms_notifications: "false",
   in_app_notifications: "true",
   vehicle_max_length_cm: "",
+  kaarigar_quote_expiry_days: "7",
   wallet_enabled: "true",
   late_fee_waiver_enabled: "true",
   late_fee_waiver_grace_min: "0",

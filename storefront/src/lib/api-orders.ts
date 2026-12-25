@@ -50,6 +50,9 @@ export type ApiOrderInput = {
   coupon?: string;
   slotId?: number | null;
   slotDate?: string;
+  kaarigarCode?: string;
+  quoteToken?: string;
+  cartId?: string | null;
   useWallet?: boolean;
   walletAmountPaise?: number | null;
 };
@@ -63,7 +66,7 @@ function paymentOf(value: string | undefined): ApiPayment | null {
 export async function createApiOrder(
   input: ApiOrderInput,
 ): Promise<
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; walletPaidPaise: number; duePaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote> }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; walletPaidPaise: number; duePaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote>; kaarigarDiscountPaise: number; kaarigar: { name: string; code: string } | null }
   | { ok: false; code: string; error: string; messages?: { en: string; hi: string; hinglish: string } }
 > {
   const method = paymentOf(input.payment);
@@ -164,8 +167,27 @@ export async function createApiOrder(
   const weightGrams = pricedLines.reduce((sum, line) => sum + line.weightGrams * line.qty, 0);
   const slot = resolveSlotFee(input.slotId, pin.cityId, input.slotDate);
   if (!slot.ok) return { ok: false, code: "SLOT_INVALID", error: slot.messages.en };
+  const { pickCheckoutDiscount, resolveAttribution, stampOrderAttribution } = await import("./kaarigar");
+  const attribution = resolveAttribution({
+    cityId: pin.cityId,
+    cartId: input.cartId,
+    kaarigarCode: input.kaarigarCode,
+    quoteToken: input.quoteToken,
+    couponCode: input.coupon,
+  });
   const loadedCoupon = loadCoupon(input.coupon || "", pin.cityId, input.customerId);
-  if (loadedCoupon.error) return { ok: false, code: "invalid", error: loadedCoupon.error };
+  if (loadedCoupon.error && !attribution) return { ok: false, code: "invalid", error: loadedCoupon.error };
+  if (loadedCoupon.error && attribution && (input.coupon || "").trim() && loadedCoupon.error) {
+    const same = attribution.partner.code.toUpperCase() === (input.coupon || "").trim().toUpperCase();
+    if (!same) return { ok: false, code: "invalid", error: loadedCoupon.error };
+  }
+  const discountPick = pickCheckoutDiscount({
+    subtotalPaise,
+    attribution,
+    coupon: loadedCoupon.coupon,
+    couponError: loadedCoupon.error,
+  });
+  if (discountPick.couponError && !discountPick.discountPaise) return { ok: false, code: "invalid", error: discountPick.couponError };
   const quoted = quoteCheckoutFee({
     cityId: pin.cityId,
     pincode: pin.code,
@@ -184,11 +206,12 @@ export async function createApiOrder(
       gstRateBps: line.gstRateBps,
       weightGrams: line.weightGrams,
     })),
-    coupon: loadedCoupon.coupon?.spec ?? null,
+    coupon: discountPick.coupon?.spec ?? null,
     city: pin.charge,
     distanceKm: pin.distanceKm,
     deliveryGstBps: intSetting("delivery_gst_bps", 1800),
     deliveryPaise,
+    discountPaise: discountPick.discountPaise,
   });
   if (!priced.ok) return { ok: false, code: "invalid", error: priced.error };
   const db = getDb();
@@ -256,7 +279,7 @@ export async function createApiOrder(
           taxPaise: priced.taxPaise,
           totalPaise: priced.totalPaise,
           walletPaidPaise: walletQuote.walletPaidPaise,
-          couponCode: loadedCoupon.coupon?.code || null,
+          couponCode: discountPick.coupon?.code || (discountPick.applied === "kaarigar" ? discountPick.attribution?.partner.code ?? null : null),
           deliverySlotId: input.slotId || null,
           note: (input.note || "").slice(0, 400),
           isTest: isTestPhone(phone),
@@ -293,6 +316,7 @@ export async function createApiOrder(
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, input.idempotencyKey || "", fingerprint);
       persistOrderFee(orderId, quoted.fee);
+      stampOrderAttribution(orderId, discountPick, { phone, customerId });
       const { capturePromisedEta } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
       capturePromisedEta(orderId);
       if (customerId) {
@@ -306,8 +330,8 @@ export async function createApiOrder(
       } else if (walletQuote.walletPaidPaise > 0) {
         throw new Error("Log in to use Conmart Wallet.");
       }
-      if (loadedCoupon.coupon) {
-        const row = tx.select().from(coupons).where(eq(coupons.id, loadedCoupon.coupon.id)).get();
+      if (discountPick.coupon) {
+        const row = tx.select().from(coupons).where(eq(coupons.id, discountPick.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();
       }
       if (method === "khata" && khataCustomer && duePaise > 0) {
@@ -374,12 +398,15 @@ export async function createApiOrder(
   }
   enqueueOrderNotifications(orderId, "placed");
   void processNotificationOutbox();
-  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, walletPaidPaise: walletQuote.walletPaidPaise, duePaise, paymentMethod: method, paymentStatus: duePaise <= 0 ? "paid" : method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId, deliveryFee: feeContractFromQuote(quoted.fee) };
+  const { orderKaarigarFields } = await import("./kaarigar");
+  const kaarigarFields = orderKaarigarFields(orderId);
+  return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, walletPaidPaise: walletQuote.walletPaidPaise, duePaise, paymentMethod: method, paymentStatus: duePaise <= 0 ? "paid" : method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId, deliveryFee: feeContractFromQuote(quoted.fee), ...kaarigarFields };
 }
 
 function replayPlacedOrder(orderId: number):
-  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; walletPaidPaise: number; duePaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote> }
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; walletPaidPaise: number; duePaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null; deliveryFee: ReturnType<typeof feeContractFromQuote>; kaarigarDiscountPaise: number; kaarigar: { name: string; code: string } | null }
   | { ok: false; code: string; error: string } {
+  const { orderKaarigarFields } = require("./kaarigar") as typeof import("./kaarigar");
   const cols = new Set((getSqlite().pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
   const walletExpr = cols.has("wallet_paid_paise") ? "COALESCE(wallet_paid_paise, 0)" : "0";
   const order = getSqlite()
@@ -406,6 +433,7 @@ function replayPlacedOrder(orderId: number):
     etaText: card.etaText,
     savedAddressId: null,
     deliveryFee: feeContractFromQuote(stored || flatDeliveryQuote(0)),
+    ...orderKaarigarFields(order.id),
   };
 }
 

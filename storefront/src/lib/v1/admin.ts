@@ -535,7 +535,8 @@ function orderDetail(user: AdminPrincipal, id: number) {
               COALESCE(NULLIF(o.guest_name, ''), cu.name, '') as customerName,
               COALESCE(NULLIF(o.guest_phone, ''), cu.phone, '') as customerPhone,
               c.slug as citySlug, c.name as cityName, s.name as storeName,
-              dr.name as riderName, dr.phone as riderPhone, dr.vehicle_type as riderVehicle
+              dr.name as riderName, dr.phone as riderPhone, dr.vehicle_type as riderVehicle,
+              COALESCE(o.kaarigar_code, '') as kaarigarCode, COALESCE(o.kaarigar_discount_paise, 0) as kaarigarDiscountPaise, COALESCE(o.kaarigar_attribution, '') as kaarigarAttribution
        FROM orders o
        JOIN cities c ON c.id = o.city_id
        LEFT JOIN stores s ON s.id = o.store_id

@@ -447,6 +447,8 @@ export const carts = sqliteTable("carts", {
   id: text("id").primaryKey(),
   customerId: integer("customer_id").references(() => customers.id),
   updatedAt: text("updated_at").notNull(),
+  kaarigarCode: text("kaarigar_code").notNull().default(""),
+  kaarigarQuoteToken: text("kaarigar_quote_token").notNull().default(""),
 });
 
 export const cartItems = sqliteTable(
@@ -531,6 +533,11 @@ export const orders = sqliteTable(
     extraRiderFeeKind: text("extra_rider_fee_kind").notNull().default(""),
     exchangeOfOrderId: integer("exchange_of_order_id"),
     exchangeOfItemId: integer("exchange_of_item_id"),
+    kaarigarPartnerId: integer("kaarigar_partner_id"),
+    kaarigarCode: text("kaarigar_code").notNull().default(""),
+    kaarigarQuoteId: integer("kaarigar_quote_id"),
+    kaarigarDiscountPaise: integer("kaarigar_discount_paise").notNull().default(0),
+    kaarigarAttribution: text("kaarigar_attribution").notNull().default(""),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -1251,3 +1258,66 @@ export const walletLedger = sqliteTable(
     index("wallet_ledger_order").on(table.orderId, table.id),
   ],
 );
+
+export const kaarigarPartners = sqliteTable("kaarigar_partners", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().default(""),
+  cityId: integer("city_id").references(() => cities.id),
+  code: text("code").notNull().unique(),
+  discountBps: integer("discount_bps").notNull().default(150),
+  commissionBps: integer("commission_bps").notNull().default(100),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const kaarigarLedger = sqliteTable("kaarigar_ledger", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  partnerId: integer("partner_id")
+    .notNull()
+    .references(() => kaarigarPartners.id),
+  orderId: integer("order_id"),
+  kind: text("kind").notNull(),
+  amountPaise: integer("amount_paise").notNull(),
+  note: text("note").notNull().default(""),
+  actor: text("actor").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  status: text("status").notNull().default("approved"),
+});
+
+export const kaarigarQuotes = sqliteTable("kaarigar_quotes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  partnerId: integer("partner_id")
+    .notNull()
+    .references(() => kaarigarPartners.id),
+  token: text("token").notNull().unique(),
+  customerName: text("customer_name").notNull().default(""),
+  customerPhone: text("customer_phone").notNull().default(""),
+  siteNote: text("site_note").notNull().default(""),
+  cityId: integer("city_id"),
+  status: text("status").notNull().default("sent"),
+  expiresAt: text("expires_at").notNull(),
+  openedAt: text("opened_at"),
+  orderedAt: text("ordered_at"),
+  orderId: integer("order_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const kaarigarQuoteItems = sqliteTable("kaarigar_quote_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  quoteId: integer("quote_id")
+    .notNull()
+    .references(() => kaarigarQuotes.id),
+  variantId: integer("variant_id").notNull(),
+  productId: integer("product_id").notNull(),
+  qty: integer("qty").notNull(),
+  shadeId: integer("shade_id"),
+  shadeCode: text("shade_code").notNull().default(""),
+  shadeName: text("shade_name").notNull().default(""),
+  shadeHex: text("shade_hex").notNull().default(""),
+  name: text("name").notNull().default(""),
+  unitPaise: integer("unit_paise").notNull().default(0),
+  mrpPaise: integer("mrp_paise"),
+});
+

@@ -18,6 +18,7 @@ import {
   type ChatTurn,
 } from "./chat-paint";
 import { isOpsSupportQuestion, opsKnowledgeForPrompt, opsSupportReply } from "./chat-ops-knowledge";
+import { isKaarigarQuestion, kaarigarChatReply } from "./chat-kaarigar";
 import { detectChatLang, type ChatLang } from "./chat-lang";
 import { answerOrderChat, isOrderAgentQuestion, type ChatBlock, type ChatClientAction, type ChatOrderState } from "./chat-orders";
 import { answerReturnChat, isReturnAgentQuestion } from "./chat-returns";
@@ -379,6 +380,10 @@ export function answerChatQuestion(question: string, options?: ChatAnswerOptions
       displayText: order.displayText,
     };
   }
+  if (isKaarigarQuestion(trimmed)) {
+    const reply = kaarigarChatReply(trimmed, chatReplyLang(trimmed, options?.lang));
+    if (reply) return { reply, products: [], cleanedQuery: cleaned, expandedTerms: [], prompt: chatSystemPrompt(citySlug), actions: [{ type: "view_all", label: "Kaarigar portal", href: "/kaarigar" }] };
+  }
   if (!shadeQuestionWins(trimmed, history)) {
     const project = searchProjectGuideForChat(trimmed, citySlug);
     if (project) return withCleanReply(project);
@@ -461,6 +466,7 @@ export async function answerChatQuestionLive(question: string, options?: ChatAns
     isDeliveryTimeQuestion(question.trim()) ||
     isOrderTrackQuestion(question.trim()) ||
     isOpsSupportQuestion(question.trim()) ||
+    isKaarigarQuestion(question.trim()) ||
     isOrderAgentQuestion(question.trim(), historyFrom(options), options?.state) ||
     isReturnAgentQuestion(question.trim(), historyFrom(options), options?.state, options?.action) ||
     isRefundAgentQuestion(question.trim(), historyFrom(options), options?.state) ||

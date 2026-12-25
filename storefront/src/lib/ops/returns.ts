@@ -130,6 +130,12 @@ export function qcReturn(
         sqlite.prepare(`UPDATE ops_return_lines SET qc_sellable = ?, qc_quarantine = ? WHERE return_id = ? AND variant_id = ?`).run(qc.sellable, qc.quarantine, ret.id, line.variantId);
       }
       sqlite.prepare(`UPDATE ops_returns SET status = 'qc_done', qc_by = ?, qc_at = ?, qc_result = ? WHERE id = ?`).run(staffId, nowIso(), "done", ret.id);
+      try {
+        const { reverseCommission } = require("../kaarigar") as typeof import("../kaarigar");
+        reverseCommission(orderId, "Returned");
+      } catch {
+        /* kaarigar ledger is additive */
+      }
     }).immediate();
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String((error as { code: string }).code) : "failed";

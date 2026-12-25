@@ -62,6 +62,7 @@ export function quote(input: {
   distanceKm: number;
   deliveryGstBps: number;
   deliveryPaise?: number;
+  discountPaise?: number;
 }): QuoteResult {
   if (!input.lines.length) return { ok: false, error: "Your cart is empty." };
   for (const line of input.lines) {
@@ -73,7 +74,9 @@ export function quote(input: {
     return { ok: false, error: "Order is below the minimum for this city." };
   }
   let discountPaise = 0;
-  if (input.coupon) {
+  if (input.discountPaise != null) {
+    discountPaise = Math.max(0, Math.min(Math.round(input.discountPaise), subtotalPaise));
+  } else if (input.coupon) {
     if (subtotalPaise < input.coupon.minOrderPaise) {
       return { ok: false, error: "This coupon needs a higher order value." };
     }

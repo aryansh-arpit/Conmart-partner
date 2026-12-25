@@ -64,6 +64,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         <p>{order.area} {order.landmark} {order.pincode}</p>
         {order.gstin ? <p>GSTIN {order.gstin}</p> : null}
         <p className="mt-2">Payment {order.paymentMethod} · {order.paymentStatus}{order.couponCode ? ` · ${order.couponCode}` : ""}</p>
+        {order.kaarigarCode ? <p>Kaarigar {order.kaarigarCode}{order.kaarigarAttribution ? ` · ${order.kaarigarAttribution}` : ""}{order.kaarigarDiscountPaise ? ` · discount ${formatInr(order.kaarigarDiscountPaise)}` : ""}</p> : null}
         <p>Subtotal {formatInr(order.subtotalPaise)} · Discount {formatInr(order.discountPaise)} · Delivery {waiver.deliveryFeeWaivedPaise ? <><s>{formatInr(waiver.deliveryFeeOriginalPaise)}</s> {formatInr(0)}</> : formatInr(order.deliveryPaise)}</p>
         {waiver.deliveryFeeWaivedPaise > 0 ? (
           <p className="font-semibold text-ok" data-testid="admin-fee-waived">

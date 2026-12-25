@@ -1,5 +1,5 @@
 import { getSqlite, nowIso } from "./db";
-import { commissionPaise, pickupAllowed } from "./phase23";
+import { pickupAllowed } from "./phase23";
 
 function tableExists(name: string): boolean {
   const row = getSqlite().prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) as { name: string } | undefined;
@@ -83,20 +83,9 @@ export function recordDeliveredSideEffects(orderId: number): void {
         )
         .run(order.riderId, order.id, collected, now);
     }
-    const code = (order.coupon || "").trim().toUpperCase();
-    if (!code || !tableExists("kaarigar_ledger")) return;
-    const partner = sqlite
-      .prepare("SELECT id, commission_bps as bps, active FROM kaarigar_partners WHERE code = ? COLLATE NOCASE")
-      .get(code) as { id: number; bps: number; active: number } | undefined;
-    if (!partner || !partner.active) return;
-    const amount = commissionPaise(order.subtotal - order.discount, partner.bps);
-    if (amount <= 0) return;
-    sqlite
-      .prepare(
-        `INSERT OR IGNORE INTO kaarigar_ledger (partner_id, order_id, kind, amount_paise, note, actor, created_at)
-         VALUES (?, ?, 'commission', ?, 'Delivered order', 'delivery', ?)`,
-      )
-      .run(partner.id, order.id, amount, now);
+    if (!tableExists("kaarigar_ledger")) return;
+    const { approveCommissionOnDelivery } = require("./kaarigar") as typeof import("./kaarigar");
+    approveCommissionOnDelivery(orderId);
   } catch (error) {
     console.error("delivery side effects", error instanceof Error ? error.message : "error");
   }

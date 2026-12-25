@@ -14,7 +14,6 @@ import { sendCampaignMessages } from "./push";
 import {
   canAdvanceTask,
   cashInHand,
-  commissionPaise,
   incentiveForDeliveries,
   parsePincodeImport,
   payoutDue,
@@ -592,21 +591,23 @@ export function syncCodAndCommissions() {
          AND NOT EXISTS (SELECT 1 FROM rider_cod_entries e WHERE e.order_id = o.id AND e.kind = 'collected')`,
     )
     .run(now);
+  const orderCols = new Set((sqlite.pragma("table_info(orders)") as { name: string }[]).map((col) => col.name));
+  const attrSql = orderCols.has("kaarigar_code")
+    ? `(COALESCE(o.kaarigar_code, '') != '' AND NOT EXISTS (SELECT 1 FROM kaarigar_ledger l WHERE l.order_id = o.id AND l.kind = 'commission' AND COALESCE(l.status, 'approved') = 'approved')) OR `
+    : "";
   const pending = sqlite
     .prepare(
-      `SELECT o.id, o.subtotal_paise as subtotal, o.discount_paise as discount, o.coupon_code as coupon, p.id as partnerId, p.commission_bps as bps
-       FROM orders o JOIN kaarigar_partners p ON p.code = o.coupon_code COLLATE NOCASE AND p.active = 1
+      `SELECT o.id
+       FROM orders o
        WHERE o.status = 'delivered' AND COALESCE(o.is_test,0)=0
-         AND NOT EXISTS (SELECT 1 FROM kaarigar_ledger l WHERE l.partner_id = p.id AND l.order_id = o.id AND l.kind = 'commission')`,
+         AND (
+           ${attrSql}(o.coupon_code IS NOT NULL AND EXISTS (SELECT 1 FROM kaarigar_partners p WHERE p.code = o.coupon_code COLLATE NOCASE AND p.active = 1)
+               AND NOT EXISTS (SELECT 1 FROM kaarigar_ledger l WHERE l.order_id = o.id AND l.kind = 'commission' AND COALESCE(l.status, 'approved') IN ('approved', 'reversed')))
+         )`,
     )
-    .all() as { id: number; subtotal: number; discount: number; coupon: string; partnerId: number; bps: number }[];
-  const insert = sqlite.prepare(
-    `INSERT OR IGNORE INTO kaarigar_ledger (partner_id, order_id, kind, amount_paise, note, actor, created_at) VALUES (?, ?, 'commission', ?, 'Delivered order', 'sync', ?)`,
-  );
-  for (const row of pending) {
-    const amount = commissionPaise(row.subtotal - row.discount, row.bps);
-    if (amount > 0) insert.run(row.partnerId, row.id, amount, now);
-  }
+    .all() as { id: number }[];
+  const { approveCommissionOnDelivery } = require("./kaarigar") as typeof import("./kaarigar");
+  for (const row of pending) approveCommissionOnDelivery(row.id);
 }
 
 export function settlementRows(cityId: number) {
@@ -785,7 +786,7 @@ export function kaarigarRows(): KaarigarRow[] {
   const partners = sqlite
     .prepare(
       `SELECT p.id, p.name, p.phone, p.city_id, p.code, p.discount_bps, p.commission_bps, p.active, COALESCE(c.name, '') as city,
-        (SELECT COALESCE(SUM(amount_paise),0) FROM kaarigar_ledger WHERE partner_id = p.id AND kind = 'commission') as earned,
+        (SELECT COALESCE(SUM(amount_paise),0) FROM kaarigar_ledger WHERE partner_id = p.id AND kind = 'commission' AND COALESCE(status, 'approved') = 'approved') as earned,
         (SELECT COALESCE(SUM(amount_paise),0) FROM kaarigar_ledger WHERE partner_id = p.id AND kind = 'payout') as paid
        FROM kaarigar_partners p LEFT JOIN cities c ON c.id = p.city_id ORDER BY p.name`,
     )
@@ -796,7 +797,7 @@ export function kaarigarRows(): KaarigarRow[] {
 export function recordKaarigarPayout(partnerId: number, amountPaise: number, note: string, actor: string): { ok: true } | { ok: false; error: string } {
   if (amountPaise <= 0) return { ok: false, error: "Enter the payout amount." };
   getSqlite()
-    .prepare("INSERT INTO kaarigar_ledger (partner_id, order_id, kind, amount_paise, note, actor, created_at) VALUES (?, NULL, 'payout', ?, ?, ?, ?)")
+    .prepare("INSERT INTO kaarigar_ledger (partner_id, order_id, kind, amount_paise, note, actor, created_at, status) VALUES (?, NULL, 'payout', ?, ?, ?, ?, 'paid')")
     .run(partnerId, amountPaise, note.slice(0, 240), actor.slice(0, 80), nowIso());
   audit(null, "kaarigar.payout", "kaarigar", String(partnerId), note);
   return { ok: true };

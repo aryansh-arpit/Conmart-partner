@@ -10,7 +10,7 @@ import type { AddressDto } from "@/lib/saved-addresses";
 
 type Step = "address" | "add" | "pay";
 
-type Bill = { subtotalPaise: number; deliveryPaise: number; discountPaise: number; totalPaise: number; taxPaise: number; engineEnabled?: boolean; isMaximum?: boolean } | null;
+type Bill = { subtotalPaise: number; deliveryPaise: number; discountPaise: number; totalPaise: number; taxPaise: number; engineEnabled?: boolean; isMaximum?: boolean; kaarigarDiscountPaise?: number; kaarigarName?: string; discountApplied?: string } | null;
 type WalletBill = { enabled: boolean; balancePaise: number } | null;
 
 export function CheckoutFlow({
@@ -561,7 +561,7 @@ function PlaceOrderStep({
           {bill.engineEnabled ? <p className="text-xs text-steel">Delivery charge (maximum) {formatInr(bill.deliveryPaise)}. If your order is delivered together with nearby orders, this can be lower and your cash amount will be reduced.</p> : null}
           {bill.engineEnabled ? <p className="text-xs text-steel">Delivery across Lucknow</p> : null}
           <p className="flex justify-between"><span>Other charges</span><span>{formatInr(0)}</span></p>
-          {bill.discountPaise ? <p className="flex justify-between"><span>Discount</span><span>{formatInr(bill.discountPaise)}</span></p> : null}
+          {bill.discountPaise ? <p className="flex justify-between" data-testid="checkout-discount"><span>{bill.discountApplied === "kaarigar" ? `Kaarigar discount${bill.kaarigarName ? ` · ${bill.kaarigarName}` : ""}` : "Discount"}</span><span>-{formatInr(bill.discountPaise)}</span></p> : null}
           <p className="flex justify-between font-medium"><span>{copy("grand_total")}</span><span>{formatInr(bill.totalPaise)}</span></p>
           {walletApply ? <p className="flex justify-between" data-testid="checkout-wallet-applied"><span>{copy("wallet_applied")}</span><span>−{formatInr(walletApply)}</span></p> : null}
           {walletApply ? <p className="flex justify-between font-medium"><span>{copy("amount_due")}</span><span>{formatInr(duePaise)}</span></p> : null}

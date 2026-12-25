@@ -253,6 +253,13 @@
       "when": 1795049000000,
       "tag": "0034_guided_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1795050000000,
+      "tag": "0035_kaarigar_quotes",
+      "breakpoints": true
     }
   ]
 }

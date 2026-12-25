@@ -191,6 +191,12 @@ export function recordRefundSync(input: {
     return refundId;
   }).immediate();
   audit(input.staffId ?? null, "order.refund", "order", String(input.orderId), `${input.amountPaise} wallet ${input.reason}`.slice(0, 240));
+  try {
+    const { adjustCommissionAfterRefund } = require("./kaarigar") as typeof import("./kaarigar");
+    adjustCommissionAfterRefund(input.orderId);
+  } catch {
+    /* kaarigar ledger is additive */
+  }
   return {
     ok: true,
     replayed: false,

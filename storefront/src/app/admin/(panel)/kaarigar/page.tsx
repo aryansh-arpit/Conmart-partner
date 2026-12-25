@@ -23,7 +23,7 @@ export default async function KaarigarPage({ searchParams }: { searchParams: Pro
       </div>
       {query.ok ? <p className="text-sm">{query.ok}</p> : null}
       {query.error ? <p className="text-sm text-bad">{query.error}</p> : null}
-      <p className="text-sm text-steel">Customer discount defaults to 1.5% and partner commission to 1% of goods value on delivered orders that used the code. Saving a partner also keeps a matching coupon.</p>
+      <p className="text-sm text-steel">Customer discount defaults to 1.5% and partner commission to 1% of goods value after discount. Commission is pending when the order is placed and approved after delivery. Saving a partner also keeps a matching coupon. Quote links live at /q/… and referral links at /k/CODE.</p>
       {rows.map((row) => (
         <article key={String(row.id)} className="space-y-2 rounded-2xl border border-line bg-white p-3">
           <form action={savePartner} className="grid gap-2 md:grid-cols-4">

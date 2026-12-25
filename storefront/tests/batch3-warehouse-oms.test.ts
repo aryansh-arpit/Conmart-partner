@@ -324,6 +324,7 @@ test("existing orders stay untouched by the additive migration and qty 0 product
   assert.equal(journal.entries.some((entry) => entry.tag === "0032_late_delivery_fee_waiver"), true);
   assert.equal(journal.entries.some((entry) => entry.tag === "0033_late_order_cancel_reasons"), true);
   assert.equal(journal.entries.some((entry) => entry.tag === "0034_guided_returns"), true);
+  assert.equal(journal.entries.at(-1)?.tag, "0035_kaarigar_quotes");
   const cols = new Set((sqlite.pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
   assert.equal(cols.has("hold_reason"), true);
   const orders = sqlite.prepare(`SELECT COUNT(*) as n FROM orders`).get() as { n: number };

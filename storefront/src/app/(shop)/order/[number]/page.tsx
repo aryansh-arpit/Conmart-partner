@@ -107,7 +107,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           {t(lang, "continue_shopping")}
         </Link>
       </div>
-      <NeedHelp orderId={order.id} token={order.publicToken} policy={returnWindowCopy(lang)} />
+      <NeedHelp orderId={order.id} token={order.publicToken} policy={returnWindowCopy(lang)} lang={lang} delivered={order.status === "delivered"} loggedIn={Boolean(customer)} />
     </div>
   );
 }

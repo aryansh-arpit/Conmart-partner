@@ -47,9 +47,10 @@ export type ChatOrderState = {
   pendingCancelOrderId?: number | null;
   lang?: ChatLang | null;
   apologizedOrderIds?: number[];
-  returnStep?: "order" | "items" | "qty" | "more" | "reason" | "confirm" | null;
+  returnStep?: "order" | "items" | "qty" | "more" | "reason" | "photo" | "confirm" | null;
   returnItems?: ChatReturnItemPick[];
   returnReason?: string | null;
+  returnPhotoUrl?: string | null;
   pendingReturnItemId?: number | null;
   pendingReturnOrderId?: number | null;
   cancelStep?: "reason" | "comment" | "confirm" | "address" | null;

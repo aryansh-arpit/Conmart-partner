@@ -398,6 +398,7 @@ type HelpState = {
   pendingCancelOrderId?: number | null;
   lang?: string | null;
   returnStep?: string | null;
+  returnPhotoUrl?: string | null;
   returnItems?: { itemId: number; qty: number }[];
   returnReason?: string | null;
   pendingReturnItemId?: number | null;
@@ -733,6 +734,35 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
             ) : null}
           </div>
         ))}
+        {chatState?.returnStep === "photo" ? (
+          <label className="mx-2 mb-2 block text-xs font-semibold text-navy">
+            Photo
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="mt-1 block w-full text-xs"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                const orderId = chatState.selectedOrderId;
+                if (!file || !orderId) return;
+                void (async () => {
+                  const buffer = await file.arrayBuffer();
+                  const bytes = new Uint8Array(buffer);
+                  let binary = "";
+                  for (const byte of bytes) binary += String.fromCharCode(byte);
+                  const uploaded = await fetch(`/api/v1/orders/${orderId}/returns/photo`, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ photoBase64: btoa(binary), contentType: file.type || "image/jpeg" }),
+                  });
+                  const json = (await uploaded.json()) as { ok?: boolean; data?: { photoUrl?: string } };
+                  if (json.ok && json.data?.photoUrl) void reply(json.data.photoUrl);
+                })();
+              }}
+            />
+          </label>
+        ) : null}
         {flowActive ? null : (
         <div className="flex flex-wrap gap-1">
           {chips.map((chip) => (

@@ -462,7 +462,26 @@ function afterReason(lang: ChatLang, order: OrderRow, reason: ReturnReasonId, st
       : copy(lang, `${names} cannot be returned for that reason.`, `${names} उस वजह से रिटर्न नहीं हो सकता।`, `${names} us wajah se return nahi ho sakta.`);
     return ineligible(lang, order, why, false);
   }
+  if ((reason === "damaged" || reason === "quality_issue") && !state.returnPhotoUrl) {
+    return askPhoto(lang, order, { ...state, returnReason: reason });
+  }
   return askConfirm(lang, order, { ...state, returnReason: reason });
+}
+
+function askPhoto(lang: ChatLang, order: OrderRow, state: ChatOrderState): ChatOrderResult {
+  const displayText = copy(
+    lang,
+    `Please send a photo of the damaged or defective item for ${order.number}. You can also type skip.`,
+    `${order.number} के डैमेज या खराब आइटम की फ़ोटो भेजें। skip भी लिख सकते हैं।`,
+    `${order.number} ke damaged ya defective item ki photo bhejo. skip bhi likh sakte ho.`,
+  );
+  return {
+    reply: displayText,
+    displayText,
+    blocks: [{ type: "text", text: displayText }],
+    actions: [{ type: "prompt", label: copy(lang, "Skip photo", "फ़ोटो छोड़ें", "Photo skip karo"), query: "skip", orderId: order.id }],
+    state: { ...state, intent: "return", selectedOrderId: order.id, returnStep: "photo", lang },
+  };
 }
 
 function remainingItems(orderId: number, picks: ChatReturnItemPick[]): ItemRow[] {
@@ -570,6 +589,7 @@ export function answerReturnChat(input: {
       qty: picks[0]!.qty,
       reason: guided,
       reasonText: reason,
+      photoUrl: state.returnPhotoUrl || "",
     });
     if (!opened.ok) {
       const reply = opened.messages[lang] || opened.messages.en;
@@ -636,6 +656,13 @@ export function answerReturnChat(input: {
     const reason = parseReason(input.question, action);
     if (reason) return afterReason(lang, selected, reason, state);
     return askReason(lang, selected, state);
+  }
+
+  if (state.returnStep === "photo" && selected) {
+    const skip = /^(skip|photo skip|photo nahi|no photo|bina photo)$/i.test(input.question.trim());
+    const url = (input.question.match(/\/api\/v1\/returns\/photos\/[a-zA-Z0-9._-]+|https:\/\/\S+/) || [])[0] || "";
+    if (!skip && !url) return askPhoto(lang, selected, state);
+    return askConfirm(lang, selected, { ...state, returnPhotoUrl: skip ? "" : url, returnStep: "confirm" });
   }
 
   if (selected && (state.intent === "return" || detectReturnIntent(input.question) || action?.type === "select_order" || named)) {

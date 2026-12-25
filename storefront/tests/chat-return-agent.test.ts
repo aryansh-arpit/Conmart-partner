@@ -91,7 +91,9 @@ test("return flow asks for order, item, qty, reason, and confirmation before ope
   assert.match(more.displayText || more.reply, /reason for the return/i);
   assert.equal(more.blocks?.some((block) => block.type === "return_reason"), true);
 
-  const reason = answerChatQuestion("Damaged", { lang: "en", customerId, state: more.state, history: [{ role: "user", text: "no" }, { role: "assistant", text: more.reply }] });
+  const reasonAsk = answerChatQuestion("Damaged", { lang: "en", customerId, state: more.state, history: [{ role: "user", text: "no" }, { role: "assistant", text: more.reply }] });
+  assert.match(reasonAsk.displayText || reasonAsk.reply, /photo/i);
+  const reason = answerChatQuestion("skip", { lang: "en", customerId, state: reasonAsk.state, history: [{ role: "user", text: "Damaged" }, { role: "assistant", text: reasonAsk.reply }] });
   assert.match(reason.displayText || reason.reply, /Should I send this return request for CM30009/);
   assert.equal(reason.blocks?.some((block) => block.type === "confirm_return"), true);
   assert.equal(/bank/i.test(reason.reply), false);

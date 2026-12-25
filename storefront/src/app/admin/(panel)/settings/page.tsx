@@ -94,6 +94,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <label className="block text-sm font-semibold">Change-of-mind exchange window (hours)
         <input name="return_change_of_mind_window_hours" defaultValue={settings.return_change_of_mind_window_hours || "72"} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
       </label>
+      <label className="block text-sm font-semibold">Refund method (English)
+        <input name="refund_method_en" defaultValue={settings.refund_method_en || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Refund method (Hindi)
+        <input name="refund_method_hi" defaultValue={settings.refund_method_hi || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
+      <label className="block text-sm font-semibold">Refund method (Hinglish)
+        <input name="refund_method_hinglish" defaultValue={settings.refund_method_hinglish || ""} className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />
+      </label>
       <p className="text-sm text-steel">SMS stays off until DLT templates are approved.</p>
       <label className="block text-sm font-semibold">Max length per vehicle (cm, JSON or blank)
         <input name="vehicle_max_length_cm" defaultValue={settings.vehicle_max_length_cm || ""} placeholder='{"bike":180}' className="mt-1 h-11 w-full rounded-lg border border-line px-2 font-normal" />

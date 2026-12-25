@@ -497,7 +497,7 @@ export function readChatState(value: unknown): ChatOrderState | null {
   const pendingReturnOrderId = Number(row.pendingReturnOrderId);
   const pendingReturnItemId = Number(row.pendingReturnItemId);
   const returnStep =
-    row.returnStep === "order" || row.returnStep === "items" || row.returnStep === "qty" || row.returnStep === "more" || row.returnStep === "reason" || row.returnStep === "confirm"
+    row.returnStep === "order" || row.returnStep === "items" || row.returnStep === "qty" || row.returnStep === "more" || row.returnStep === "reason" || row.returnStep === "photo" || row.returnStep === "confirm"
       ? row.returnStep
       : null;
   return {
@@ -513,6 +513,7 @@ export function readChatState(value: unknown): ChatOrderState | null {
           .filter((pick) => Number.isFinite(pick.itemId) && pick.itemId > 0 && Number.isFinite(pick.qty) && pick.qty > 0)
       : [],
     returnReason: typeof row.returnReason === "string" ? row.returnReason : null,
+    returnPhotoUrl: typeof row.returnPhotoUrl === "string" ? row.returnPhotoUrl.slice(0, 500) : null,
     pendingReturnItemId: Number.isFinite(pendingReturnItemId) && pendingReturnItemId > 0 ? pendingReturnItemId : null,
     pendingReturnOrderId: Number.isFinite(pendingReturnOrderId) && pendingReturnOrderId > 0 ? pendingReturnOrderId : null,
     cancelStep: row.cancelStep === "reason" || row.cancelStep === "comment" || row.cancelStep === "confirm" || row.cancelStep === "address" ? row.cancelStep : null,

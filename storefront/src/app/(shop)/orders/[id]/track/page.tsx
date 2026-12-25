@@ -33,7 +33,7 @@ export default async function TrackPage({ params, searchParams }: { params: Prom
   return (
     <div className="space-y-3">
       <OrderTrackView initial={detail} lang={lang} pollUrl={poll} />
-      <NeedHelp orderId={detail.id} token={token} policy={returnWindowCopy(lang)} />
+      <NeedHelp orderId={detail.id} token={token} policy={returnWindowCopy(lang)} lang={lang} delivered={detail.step === "delivered"} loggedIn={Boolean(customer)} />
     </div>
   );
 }

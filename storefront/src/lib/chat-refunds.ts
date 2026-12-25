@@ -199,7 +199,7 @@ function explain(lang: ChatLang, order: OrderRow): ChatOrderResult {
       lang,
       `${order.number} was delivered and paid in cash. Step 1: raise a return with reason and quantity. Step 2: pickup with a QC check. Step 3: the refund. ${returnWindowCopy("en")} ${method} ${statusLine}`,
       `${order.number} डिलीवर हो चुका है और नकद भुगतान हुआ। स्टेप 1: वजह और मात्रा के साथ रिटर्न। स्टेप 2: QC जाँच के साथ पिकअप। स्टेप 3: रिफंड। ${returnWindowCopy("hi")} ${method} ${statusLine}`,
-      `${order.number} deliver ho chuka hai aur cash pay hua. Step 1: reason aur qty ke saath return. Step 2: QC check ke saath pickup. Step 3: refund. ${returnWindowCopy("hinglish")} ${method} ${statusLine}`,
+      `${order.number} deliver ho chuka hai aur cash pay hua. Step 1: reason aur qty ke saath return. Step 2: QC check ke saath pickup. Step 3: refund. ${returnWindowCopy("hinglish")}. ${method} ${statusLine}`,
     );
     actions.push(
       { type: "prompt", label: copy(lang, "Return shuru karo", "रिटर्न शुरू करें", "Return shuru karo"), query: `return ${order.number}`, orderId: order.id },

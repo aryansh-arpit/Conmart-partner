@@ -873,12 +873,39 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const { listDeliveredReturnItems } = await import("../guided-return");
       return apiOk({ items: listDeliveredReturnItems(customer.id) });
     }
+    if (method === "POST" && parts[0] === "orders" && parts[2] === "returns" && parts[3] === "photo") {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const lang = await requestLang(request);
+      if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
+      const body = await readJson(request, 6_000_000);
+      const { saveReturnPhoto } = await import("../guided-return");
+      const saved = saveReturnPhoto({ customerId: customer.id, photoBase64: String(body.photoBase64 || ""), contentType: String(body.contentType || "") });
+      if (!saved.ok) return apiLangError("VALIDATION", { en: "Send a JPEG, PNG, or WebP photo under 4 MB.", hi: "4 MB से छोटी JPEG, PNG या WebP फ़ोटो भेजें।", hinglish: "4 MB se chhoti JPEG, PNG ya WebP photo bhejo." }, 400, lang);
+      return apiOk({ photoUrl: saved.photoUrl });
+    }
+    if (method === "GET" && parts[0] === "returns" && parts[1] === "photos" && parts[2]) {
+      const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
+      const staff = await currentStaff();
+      if (!customer && !staff) return apiError("unauthorized", "Sign in required.", 401);
+      if (customer && !parts[2].startsWith(`${customer.id}-`) && !staff) return apiError("not_found", "Photo not found.", 404);
+      const { returnPhotoFile } = await import("../guided-return");
+      const file = returnPhotoFile(parts[2]);
+      if (!file) return apiError("not_found", "Photo not found.", 404);
+      const bytes = fs.readFileSync(file);
+      const type = file.endsWith(".png") ? "image/png" : file.endsWith(".webp") ? "image/webp" : "image/jpeg";
+      return new NextResponse(bytes, { headers: { "content-type": type, "cache-control": "private, no-store" } });
+    }
     if (method === "POST" && parts[0] === "orders" && parts[2] === "returns") {
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const lang = await requestLang(request);
       if (!customer) return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
-      const body = await readJson(request);
-      const { mapGuidedReason, openGuidedReturn } = await import("../guided-return");
+      const body = await readJson(request, 6_000_000);
+      const { mapGuidedReason, openGuidedReturn, saveReturnPhoto } = await import("../guided-return");
+      let photoUrl = String(body.photoUrl || "");
+      if (!photoUrl && body.photoBase64) {
+        const saved = saveReturnPhoto({ customerId: customer.id, photoBase64: String(body.photoBase64), contentType: String(body.contentType || "image/jpeg") });
+        if (saved.ok) photoUrl = saved.photoUrl;
+      }
       const opened = openGuidedReturn({
         orderId: num(parts[1]),
         customerId: customer.id,
@@ -886,7 +913,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         qty: num(body.qty) || 1,
         reason: mapGuidedReason(String(body.reasonCode || body.reason || "")),
         reasonText: String(body.reasonText || ""),
-        photoUrl: String(body.photoUrl || ""),
+        photoUrl,
       });
       if (!opened.ok) return apiLangError(opened.code, opened.messages, opened.status, lang);
       return apiOk(opened, 201);

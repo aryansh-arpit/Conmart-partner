@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { getSqlite, nowIso } from "./db";
+import { randomId } from "./passwords";
+import { recordRefundSync } from "./refunds";
 import { createSupportCase } from "./support-cases";
 import { deliveredStamp, returnWindowHours, withinReturnWindow } from "./return-policy";
 import { startWarehouseReturn } from "./ops/returns";
@@ -215,6 +219,66 @@ export function settleExchangeAfterQc(returnCaseId: number): { ok: true; walletC
   }
   getSqlite().prepare(`UPDATE return_cases SET qc_status = 'passed', wallet_refund_paise = ?, status = 'qc_done' WHERE id = ?`).run(credit, row.id);
   return { ok: true, walletCreditedPaise: credit };
+}
+
+function returnPhotoDir(): string {
+  return path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "return-photos");
+}
+
+export function saveReturnPhoto(input: { customerId: number; photoBase64: string; contentType: string }): { ok: true; photoUrl: string } | { ok: false; code: string } {
+  const mime = input.contentType.trim().toLowerCase();
+  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/jpeg" || mime === "image/jpg" ? "jpg" : "";
+  if (!ext) return { ok: false, code: "VALIDATION" };
+  const raw = input.photoBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
+  let buf: Buffer;
+  try {
+    buf = Buffer.from(raw, "base64");
+  } catch {
+    return { ok: false, code: "VALIDATION" };
+  }
+  if (buf.length < 24 || buf.length > 4 * 1024 * 1024) return { ok: false, code: "VALIDATION" };
+  const name = `${input.customerId}-${randomId(12)}.${ext}`;
+  const dir = returnPhotoDir();
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(/*turbopackIgnore: true*/ dir, name), buf);
+  return { ok: true, photoUrl: `/api/v1/returns/photos/${name}` };
+}
+
+export function returnPhotoFile(name: string): string | null {
+  if (!/^\d+-[a-f0-9]{24}\.(jpg|png|webp)$/.test(name)) return null;
+  const file = path.resolve(/*turbopackIgnore: true*/ returnPhotoDir(), name);
+  if (!file.startsWith(path.resolve(/*turbopackIgnore: true*/ returnPhotoDir()))) return null;
+  return fs.existsSync(file) ? file : null;
+}
+
+export function settleGuidedReturnsAfterQc(orderId: number): void {
+  const rows = getSqlite()
+    .prepare(`SELECT id, kind, order_item_id as itemId, qty, customer_id as customerId, qc_status as qcStatus FROM return_cases WHERE order_id = ?`)
+    .all(orderId) as { id: number; kind: string; itemId: number | null; qty: number; customerId: number | null; qcStatus: string }[];
+  for (const row of rows) {
+    if (row.qcStatus === "passed") continue;
+    if (row.kind === "exchange") {
+      settleExchangeAfterQc(row.id);
+      continue;
+    }
+    const item = row.itemId
+      ? (getSqlite().prepare(`SELECT unit_paise as unitPaise FROM order_items WHERE id = ?`).get(row.itemId) as { unitPaise: number } | undefined)
+      : undefined;
+    const amount = Math.max(0, (item?.unitPaise || 0) * Math.max(1, row.qty || 1));
+    let credited = 0;
+    if (amount > 0) {
+      const refunded = recordRefundSync({
+        orderId,
+        amountPaise: amount,
+        reason: "Return QC passed; refund credited to Conmart Wallet",
+        actor: "qc",
+        idempotencyKey: `return-qc-${row.id}`,
+        returnId: row.id,
+      });
+      if (refunded.ok) credited = refunded.walletCreditedPaise;
+    }
+    getSqlite().prepare(`UPDATE return_cases SET qc_status = 'passed', wallet_refund_paise = ?, status = 'qc_done' WHERE id = ?`).run(credited, row.id);
+  }
 }
 
 export function listReturnCasesAdmin() {

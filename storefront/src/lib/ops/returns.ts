@@ -137,6 +137,12 @@ export function qcReturn(
     return { ok: false, error: "Could not finish QC.", code: "failed", messages: RETURN_MESSAGES.RETURN_NOT_READY };
   }
   resolveExceptions(orderId, "failed_delivery");
+  try {
+    const { settleGuidedReturnsAfterQc } = require("../guided-return") as typeof import("../guided-return");
+    settleGuidedReturnsAfterQc(orderId);
+  } catch {
+    /* guided return tables may be missing on older databases */
+  }
   void link;
   return { ok: true };
 }

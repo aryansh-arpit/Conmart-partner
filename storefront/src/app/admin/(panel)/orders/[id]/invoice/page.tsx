@@ -3,15 +3,17 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/ops/print-button";
 import { loadInvoice } from "@/lib/admin-phase1";
 import { requireStaff } from "@/lib/auth";
+import { assertOrderScope } from "@/lib/order-scope";
 import { formatInr, formatWhen } from "@/lib/money";
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ slip?: string }> }) {
-  await requireStaff("orders.read");
+  const user = await requireStaff("orders.read");
   const { id } = await params;
   const query = await searchParams;
   const slip = query.slip === "1";
   const loaded = loadInvoice(Number(id));
   if (!loaded) notFound();
+  if (!assertOrderScope(user, { id: loaded.order.id, storeId: loaded.order.storeId }).ok) notFound();
   const { order, invoice, settings } = loaded;
   return (
     <article className="mx-auto max-w-3xl bg-white p-4 text-sm sm:p-6">

@@ -52,10 +52,6 @@ export function deliveryFee(input: {
     extraKm * input.city.perKmPaise +
     kg * input.city.perKgPaise;
   fee = Math.round((fee * (100 + Math.max(0, input.city.surgePercent))) / 100);
-  const freeAt = input.city.freeDeliveryAbovePaise;
-  if (freeAt != null && freeAt > 0 && input.subtotalPaise >= freeAt && input.city.surgePercent === 0) {
-    return 0;
-  }
   return Math.max(0, fee);
 }
 

@@ -44,10 +44,7 @@ export async function riderShift(formData: FormData) {
   const saved = setRiderShift({
     riderId: rider.id,
     online: formData.get("online") === "1",
-    vehicleType: String(formData.get("vehicleType") || rider.vehicleType),
-    maxLoadKg: Number(formData.get("maxLoadKg") || rider.maxLoadKg),
-    cityId: Number(formData.get("cityId") || 0) || null,
-    warehouseId: Number(formData.get("warehouseId") || 0) || null,
+    actor: "rider",
   });
   if (!saved.ok) redirect(`/rider?error=${encodeURIComponent(saved.error)}`);
   redirect("/rider");

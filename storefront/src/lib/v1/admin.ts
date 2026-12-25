@@ -29,6 +29,7 @@ import { cashInHand } from "../phase23";
 import { markCodSettled, riderCashRows } from "../cod-collection";
 import { requestLang } from "../api-lang";
 import { listRefunds } from "../refunds";
+import { assertOrderScope } from "../order-scope";
 import {
   fleetRows,
   gstReport,
@@ -473,7 +474,7 @@ function orderDetail(user: AdminPrincipal, id: number) {
     )
     .get(id) as { storeId: number | null; riderId: number | null; riderName: string | null; riderPhone: string | null; riderVehicle: string | null } | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
-  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
   const items = sqlite
     .prepare(
       `SELECT id, variant_id as variantId, name, sku, qty, unit_paise as unitPaise, gst_rate_bps as gstRateBps, weight_grams as weightGrams,
@@ -502,7 +503,7 @@ async function orderStatus(user: AdminPrincipal, id: number, body: Record<string
     | { id: number; status: string; storeId: number | null; paymentMethod: string; paymentStatus: string; cancelReason: string }
     | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
-  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
   if (!allowedTargets(order.status as OrderStatus, gate.role).includes(status)) {
     return fail("conflict", "That status change is not allowed.", 409);
   }
@@ -565,7 +566,7 @@ async function orderRefund(user: AdminPrincipal, id: number, body: Record<string
   if (!id) return fail("invalid", "Order id is required.", 400);
   const order = getSqlite().prepare("SELECT id, store_id as storeId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null } | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
-  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
   const amountPaise = body.amountPaise != null ? Math.round(num(body.amountPaise)) : parseRupees(String(body.amount || "")) ?? 0;
   const key = String(body.idempotencyKey || request.headers.get("idempotency-key") || "").trim();
   const { recordRefund } = await import("../refunds");
@@ -591,7 +592,7 @@ async function orderHandover(user: AdminPrincipal, id: number, body: Record<stri
   if (!id) return fail("invalid", "Order id is required.", 400);
   const order = getSqlite().prepare("SELECT id, store_id as storeId, delivery_rider_id as riderId FROM orders WHERE id = ?").get(id) as { id: number; storeId: number | null; riderId: number | null } | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
-  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
   const riderId = num(body.riderId) || order.riderId || 0;
   const { handoverOrder } = await import("../handover");
   const saved = handoverOrder({ orderId: id, riderId, actor: gate.email, staffId: gate.id, staffName: gate.name || gate.email, staffKind: "admin" });
@@ -627,6 +628,7 @@ function orderRefunds(user: AdminPrincipal, id: number) {
   const gate = guard(user, "orders.read");
   if (isResponse(gate)) return gate;
   if (!id) return fail("invalid", "Order id is required.", 400);
+  if (!assertOrderScope(gate, id).ok) return fail("forbidden", "That order is outside your store.", 403);
   return ok({ refunds: listRefunds(id) });
 }
 
@@ -637,7 +639,7 @@ function orderAssign(user: AdminPrincipal, id: number, body: Record<string, unkn
   if (!("riderId" in body)) return fail("invalid", "riderId is required.", 400);
   const order = getSqlite().prepare(`SELECT id, store_id as storeId FROM orders WHERE id = ?`).get(id) as { id: number; storeId: number | null } | undefined;
   if (!order) return fail("not_found", "That order was not found.", 404);
-  if (gate.storeId && order.storeId !== gate.storeId) return fail("forbidden", "That order is outside your store.", 403);
+  if (!assertOrderScope(gate, { storeId: order.storeId }).ok) return fail("forbidden", "That order is outside your store.", 403);
   const raw = body.riderId;
   if (raw == null || raw === "" || num(raw) === 0) return unassignRider(gate, id);
   const assigned = assignDeliveryPartner(id, num(raw), gate.email);
@@ -1443,10 +1445,19 @@ function settingsPatch(user: AdminPrincipal, body: Record<string, unknown>) {
       ["minOrderPaise", "min_order_paise"],
     ];
     for (const [key, column] of map) {
+      if (key === "freeDeliveryAbovePaise") {
+        sets.push(`${column} = ?`);
+        values.push(null);
+        continue;
+      }
       if (key in row) {
         sets.push(`${column} = ?`);
         values.push(row[key] == null || row[key] === "" ? null : Math.round(num(row[key])));
       }
+    }
+    if (!("freeDeliveryAbovePaise" in row)) {
+      sets.push("free_delivery_above_paise = ?");
+      values.push(null);
     }
     if (sets.length) {
       values.push(scope.cityId);

@@ -6,6 +6,8 @@ import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { ensureAdditive } from "../additive-migrate";
 import { rewriteDeliveryRadiusCopy } from "../delivery-copy-migrate";
+import { migrateTimingCopy } from "../timing-copy-migrate";
+import { clearFreeDeliveryThresholds } from "../free-delivery-migrate";
 import { ensurePhase2 } from "../phase2-migrate";
 import * as schema from "./schema";
 
@@ -84,6 +86,8 @@ export function getDb(): DB {
     console.error("pod security migrate", error instanceof Error ? error.message : "error");
   }
   rewriteDeliveryRadiusCopy(sqlite);
+  migrateTimingCopy(sqlite);
+  clearFreeDeliveryThresholds(sqlite);
   wrapCatalogWrites(sqlite);
   globalForDb.conmartSqlite = sqlite;
   globalForDb.conmartDb = db;

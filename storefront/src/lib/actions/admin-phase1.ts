@@ -231,6 +231,8 @@ export async function assignOrderRider(formData: FormData) {
   const user = await requireStaff("orders.assign");
   const id = Number(formData.get("id") || 0);
   const riderId = Number(formData.get("riderId") || 0);
+  const { assertOrderScope } = await import("../order-scope");
+  if (!assertOrderScope(user, id).ok) fail(`/admin/orders/${id}`, "That order is outside your store.");
   const result = assignDeliveryPartner(id, riderId, user.email);
   if (!result.ok) fail(`/admin/orders/${id}`, result.error);
   audit(user.id, "order.assign", "order", String(id), result.riderName);

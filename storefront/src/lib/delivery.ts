@@ -15,6 +15,8 @@ import { loadRider } from "./rider-auth";
 import { guardOrderPickup } from "./phase23-hooks";
 import { loadOrderCard } from "./order-display";
 import { ACTIVE_DELIVERY_SQL, syncFromDelivery } from "./order-status-sync";
+import { assignmentPoint } from "./gps";
+import { intSetting } from "./settings";
 
 export const DELIVERY_FLOW = ["ASSIGNED", "ACCEPTED", "AT_WAREHOUSE", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"] as const;
 export type DeliveryStatus = (typeof DELIVERY_FLOW)[number];
@@ -251,13 +253,14 @@ function distanceForRider(riderId: number, warehouseId: number | null): number |
   const sqlite = getSqlite();
   const rider = sqlite
     .prepare(
-      `SELECT r.last_lat as lat, r.last_lon as lon, w.lat as baseLat, w.lon as baseLon
+      `SELECT r.last_lat as lat, r.last_lon as lon, r.last_ping_at as ping, w.lat as baseLat, w.lon as baseLon
        FROM riders r LEFT JOIN warehouses w ON w.id = r.warehouse_id WHERE r.id = ?`,
     )
-    .get(riderId) as { lat: number | null; lon: number | null; baseLat: number | null; baseLon: number | null } | undefined;
+    .get(riderId) as { lat: number | null; lon: number | null; ping: string | null; baseLat: number | null; baseLon: number | null } | undefined;
   const warehouse = sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(warehouseId) as { lat: number | null; lon: number | null } | undefined;
-  const lat = rider?.lat ?? rider?.baseLat;
-  const lon = rider?.lon ?? rider?.baseLon;
+  const pointNow = assignmentPoint(rider?.lat, rider?.lon, rider?.ping, rider?.baseLat, rider?.baseLon);
+  const lat = pointNow?.lat ?? null;
+  const lon = pointNow?.lon ?? null;
   if (lat == null || lon == null || warehouse?.lat == null || warehouse.lon == null) return null;
   return Math.round(haversineKm(lat, lon, warehouse.lat, warehouse.lon) * 1000) / 1000;
 }
@@ -358,10 +361,10 @@ function offerNextByRule(orderId: number, actor: string, rule: DispatchRule): { 
   const exclude = excludedRiders(orderId);
   const riders = sqlite
     .prepare(
-      `SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon, is_test as isTest
+      `SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon, last_ping_at as ping, is_test as isTest
        FROM riders WHERE city_id = ? AND active = 1`,
     )
-    .all(order.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; lat: number | null; lon: number | null; isTest: number }[];
+    .all(order.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; lat: number | null; lon: number | null; ping: string | null; isTest: number }[];
   const choice = rankAutoAssign({
     loadKg: plan.kg,
     pickup: pickup?.lat != null && pickup.lon != null ? { lat: pickup.lat, lon: pickup.lon } : null,
@@ -378,8 +381,8 @@ function offerNextByRule(orderId: number, actor: string, rule: DispatchRule): { 
         active: Boolean(rider.active),
         vehicleType: rider.vehicleType,
         maxLoadKg: rider.maxLoadKg,
-        lat: rider.lat,
-        lon: rider.lon,
+        lat: assignmentPoint(rider.lat, rider.lon, rider.ping, null, null)?.lat ?? null,
+        lon: assignmentPoint(rider.lat, rider.lon, rider.ping, null, null)?.lon ?? null,
         activeOrders: riderActiveCount(rider.id),
       })),
   });
@@ -566,6 +569,7 @@ export function transitionDelivery(
   }
   addEvent(orderId, next, next === "FAILED" ? reason : "", input.actor, riderId);
   if (next === "FAILED" && order.deliveryStatus === "ASSIGNED") scheduleRiderHooterStop(orderId, riderId, "rejected");
+  if (next === "FAILED") stampTrackingExpiry(orderId);
   mirrorCommerce(orderId, input.actor);
   refreshEtaForRider(riderId);
   return { ok: true };
@@ -632,6 +636,7 @@ export async function completePod(input: {
     });
   }
   mirrorCommerce(input.orderId, input.actor);
+  stampTrackingExpiry(input.orderId);
   const paid = getSqlite().prepare("SELECT payment_status as paymentStatus FROM orders WHERE id = ?").get(input.orderId) as { paymentStatus: string } | undefined;
   return { ok: true, paymentStatus: paid?.paymentStatus || (order.paymentMethod === "cod" ? "collected" : "paid"), collectedPaise: cash.collectedPaise, mismatch: cash.mismatch };
 }
@@ -715,15 +720,18 @@ export function setRiderShift(input: {
   maxLoadKg?: number;
   cityId?: number | null;
   warehouseId?: number | null;
+  actor?: "rider" | "admin";
+  staffId?: number | null;
 }): { ok: true } | { ok: false; error: string } {
   const rider = loadRider(input.riderId);
   if (!rider) return { ok: false, error: "Rider not found." };
-  const vehicle = input.vehicleType ?? rider.vehicleType;
+  const admin = input.actor === "admin";
+  const vehicle = admin ? (input.vehicleType ?? rider.vehicleType) : rider.vehicleType;
   if (!isVehicle(vehicle)) return { ok: false, error: "Choose a vehicle type." };
-  const maxLoadKg = input.maxLoadKg ?? rider.maxLoadKg;
+  const maxLoadKg = admin ? (input.maxLoadKg ?? rider.maxLoadKg) : rider.maxLoadKg;
   if (!Number.isFinite(maxLoadKg) || maxLoadKg < 1 || maxLoadKg > 20000) return { ok: false, error: "Max load must be between 1 and 20000 kg." };
-  const cityId = input.cityId === undefined ? rider.cityId : input.cityId;
-  const warehouseId = input.warehouseId === undefined ? rider.warehouseId : input.warehouseId;
+  const cityId = admin ? (input.cityId === undefined ? rider.cityId : input.cityId) : rider.cityId;
+  const warehouseId = admin ? (input.warehouseId === undefined ? rider.warehouseId : input.warehouseId) : rider.warehouseId;
   const sqlite = getSqlite();
   if (cityId) {
     const city = sqlite.prepare("SELECT id FROM cities WHERE id = ?").get(cityId);
@@ -737,6 +745,10 @@ export function setRiderShift(input: {
   sqlite
     .prepare("UPDATE riders SET online = ?, vehicle_type = ?, max_load_kg = ?, city_id = ?, warehouse_id = ? WHERE id = ?")
     .run(input.online === undefined ? (rider.online ? 1 : 0) : input.online ? 1 : 0, vehicle, Math.round(maxLoadKg), cityId, warehouseId, input.riderId);
+  if (admin && (input.vehicleType || input.maxLoadKg != null || input.cityId !== undefined)) {
+    const { audit } = require("./notify") as typeof import("./notify");
+    audit(input.staffId ?? null, "rider.shift", "rider", String(input.riderId), `vehicle ${vehicle} city ${cityId ?? ""} load ${Math.round(maxLoadKg)}`);
+  }
   return { ok: true };
 }
 
@@ -915,7 +927,8 @@ export type TrackPayload = {
   riderLocation: { lat: number; lon: number; at: string } | null;
   warehouse: { id: number; code: string; name: string; address: string; lat: number | null; lon: number | null } | null;
   drop: { lat: number | null; lon: number | null; address: string; approximate: boolean };
-  rider: { id: number; name: string; phone: string; vehicleType: string } | null;
+  rider: { id: number; name: string; phone: string | null; vehicleType: string } | null;
+  locationVisible: boolean;
   assignment: { mode: string; attempt: number; distanceKm: number | null; offeredAt: string | null; acceptedAt: string | null } | null;
   timeline: { status: string; note: string; at: string }[];
   pod: { recipient: string; note: string; photoUrl: string; verifiedAt: string } | null;
@@ -937,6 +950,7 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
               o.pod_otp as podOtp, o.delivery_rider_id as riderId, o.city_id as cityId,
               o.address_line as address, o.area, o.landmark, o.pincode,
               o.drop_lat as dropLat, o.drop_lon as dropLon, o.drop_approximate as dropApproximate,
+              o.public_token_expires_at as tokenExpiresAt, o.delivered_at as deliveredAt, o.updated_at as updatedAt,
               o.assignment_mode as assignmentMode, o.assignment_attempt as assignmentAttempt,
               o.assignment_distance_km as distanceKm, o.offered_at as offeredAt, o.accepted_at as acceptedAt,
               c.name as cityName, c.slug as citySlug,
@@ -971,6 +985,9 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
         dropLat: number | null;
         dropLon: number | null;
         dropApproximate: number;
+        tokenExpiresAt: string | null;
+        deliveredAt: string | null;
+        updatedAt: string;
         assignmentMode: string;
         assignmentAttempt: number;
         distanceKm: number | null;
@@ -987,7 +1004,15 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
       }
     | undefined;
   if (!order) return { ok: false, code: "not_found", error: "We could not find that delivery." };
-  const allowed = Boolean(auth.staff) || (auth.token && auth.token === order.publicToken) || (auth.customerId && order.customerId === auth.customerId);
+  const closed =
+    order.status === "delivered" ||
+    order.status === "cancelled" ||
+    order.deliveryStatus === "DELIVERED" ||
+    order.deliveryStatus === "CANCELLED" ||
+    order.deliveryStatus === "FAILED";
+  if (closed) stampTrackingExpiry(order.id, order.tokenExpiresAt, order.deliveredAt || order.updatedAt);
+  const tokenOk = Boolean(auth.token && auth.token === order.publicToken && !guestTokenExpired(order.id, closed, order.tokenExpiresAt, order.deliveredAt || order.updatedAt));
+  const allowed = Boolean(auth.staff) || tokenOk || (auth.customerId && order.customerId === auth.customerId);
   if (!allowed) return { ok: false, code: "not_found", error: "We could not find that delivery." };
   const rider = order.riderId
     ? (sqlite
@@ -1010,7 +1035,8 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
     vehicle: order.vehicleClass || rider?.vehicleType || "bike",
     cityId: order.cityId,
   });
-  const riderLocation = rider?.lat != null && rider.lon != null && rider.ping ? { lat: rider.lat, lon: rider.lon, at: rider.ping } : null;
+  const locationVisible = !closed;
+  const riderLocation = locationVisible && rider?.lat != null && rider.lon != null && rider.ping ? { lat: rider.lat, lon: rider.lon, at: rider.ping } : null;
   const customerOwns = Boolean(auth.customerId && order.customerId && auth.customerId === order.customerId);
   const card = loadOrderCard(order.id, { absoluteImages: true });
   const data: TrackPayload = {
@@ -1035,6 +1061,7 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
     vehicleType: rider?.vehicleType || "",
     location: riderLocation ? { lat: riderLocation.lat, lon: riderLocation.lon, updatedAt: riderLocation.at } : null,
     riderLocation,
+    locationVisible,
     warehouse: order.warehouseId
       ? {
           id: order.warehouseId,
@@ -1051,7 +1078,7 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
       address: [order.address, order.area, order.landmark, order.pincode].filter(Boolean).join(", "),
       approximate: order.dropApproximate !== 0,
     },
-    rider: rider ? { id: rider.id, name: rider.name, phone: rider.phone, vehicleType: rider.vehicleType } : null,
+    rider: rider ? { id: rider.id, name: rider.name, phone: locationVisible ? rider.phone : null, vehicleType: rider.vehicleType } : null,
     assignment: order.assignmentMode
       ? {
           mode: order.assignmentMode,
@@ -1073,6 +1100,27 @@ export function trackingPayload(orderId: number, auth: { token?: string; custome
     if (otp) data.deliveryOtp = otp;
   }
   return { ok: true, data };
+}
+
+export function trackingTokenDays(): number {
+  const value = intSetting("tracking_token_days_after_close", 7);
+  return value > 0 ? value : 7;
+}
+
+export function stampTrackingExpiry(orderId: number, existing?: string | null, closedAt?: string | null): void {
+  const cols = new Set((getSqlite().pragma("table_info(orders)") as { name: string }[]).map((row) => row.name));
+  if (!cols.has("public_token_expires_at")) return;
+  if (existing) return;
+  const start = closedAt && Number.isFinite(Date.parse(closedAt)) ? Date.parse(closedAt) : Date.now();
+  const expires = new Date(start + trackingTokenDays() * 24 * 60 * 60 * 1000).toISOString();
+  getSqlite().prepare("UPDATE orders SET public_token_expires_at = ? WHERE id = ? AND (public_token_expires_at IS NULL OR public_token_expires_at = '')").run(expires, orderId);
+}
+
+function guestTokenExpired(orderId: number, closed: boolean, expiresAt: string | null, closedAt: string | null): boolean {
+  if (!closed) return false;
+  stampTrackingExpiry(orderId, expiresAt, closedAt);
+  const row = getSqlite().prepare("SELECT public_token_expires_at as expiresAt FROM orders WHERE id = ?").get(orderId) as { expiresAt: string | null } | undefined;
+  return Boolean(row?.expiresAt && row.expiresAt <= nowIso());
 }
 
 export function deliveryTimeline(orderId: number): { status: string; note: string; actor: string; at: string }[] {

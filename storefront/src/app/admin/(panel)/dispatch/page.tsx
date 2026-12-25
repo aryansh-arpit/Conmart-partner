@@ -11,19 +11,19 @@ import { revealPodOtp } from "@/lib/pod-security";
 export const dynamic = "force-dynamic";
 
 export default async function DispatchPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
-  await requireStaff("orders.assign");
+  const user = await requireStaff("orders.assign");
   const query = await searchParams;
   const sqlite = getSqlite();
   const orders = sqlite.prepare(
     `SELECT o.id, o.number, o.status, o.is_test as isTest, o.delivery_status as deliveryStatus, o.guest_name as name, o.address_line as address,
             o.pincode, o.load_grams as loadGrams, o.vehicle_class as vehicleClass, o.failure_reason as failureReason,
             o.pod_photo_url as podPhoto, o.pod_recipient as podRecipient, o.pod_otp as podOtp, o.pod_verified_at as podAt,
-            o.total_paise as total, o.city_id as cityId, c.name as cityName, w.name as warehouseName
+            o.total_paise as total, o.city_id as cityId, o.store_id as storeId, c.name as cityName, w.name as warehouseName
      FROM orders o JOIN cities c ON c.id = o.city_id
      LEFT JOIN warehouses w ON w.id = o.warehouse_id
-     WHERE o.status NOT IN ('cancelled')
+     WHERE o.status NOT IN ('cancelled') AND (? = 0 OR o.store_id = ?)
      ORDER BY o.id DESC LIMIT 40`,
-  ).all() as Record<string, string | number | null>[];
+  ).all(user.storeId || 0, user.storeId || 0) as Record<string, string | number | null>[];
   const riders = sqlite.prepare(
     `SELECT r.id, r.name, r.vehicle_type as vehicleType, r.max_load_kg as maxLoadKg, r.online, r.is_test as isTest, r.city_id as cityId, c.name as city
      FROM riders r LEFT JOIN cities c ON c.id = r.city_id WHERE r.active = 1 ORDER BY c.name, r.name`,

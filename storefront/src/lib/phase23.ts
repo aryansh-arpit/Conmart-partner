@@ -84,8 +84,6 @@ export function deliveryCharge(input: {
   } else {
     fee = Math.round((fee * (100 + Math.max(0, input.city.surgePercent))) / 100);
   }
-  const freeAt = input.city.freeDeliveryAbovePaise;
-  if (freeAt != null && freeAt > 0 && input.subtotalPaise >= freeAt && input.city.surgePercent === 0) return 0;
   return Math.max(0, fee + slot);
 }
 
@@ -341,13 +339,17 @@ export function sellerLegal(input: { store: Partial<LegalBits> | null; city: Par
   };
 }
 
+export function razorpayKeysPresent(): boolean {
+  return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+}
+
 export function resolvePaymentFlags(
   site: { cod: boolean; online: boolean } | null,
   city: { cod: boolean; online: boolean } | null,
+  razorpayReady = razorpayKeysPresent(),
 ): { cod: boolean; online: boolean } {
-  if (city) return { cod: city.cod, online: city.online };
-  if (site) return { cod: site.cod, online: site.online };
-  return { cod: true, online: true };
+  const flags = city ? { cod: city.cod, online: city.online } : site ? { cod: site.cod, online: site.online } : { cod: true, online: true };
+  return { cod: flags.cod, online: Boolean(flags.online && razorpayReady) };
 }
 
 export function maintenanceFrom(value: string | undefined, message: string | undefined): { on: boolean; message: string } {

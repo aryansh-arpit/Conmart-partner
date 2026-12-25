@@ -954,6 +954,12 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
       const updated = sqlite.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = ?`).run(trimmed, now, orderId, order.status);
       if (updated.changes !== 1) return { ok: false as const, error: "That order changed. Refresh and try again." };
       closePendingRiderOffers(orderId, now);
+      try {
+        const { stampTrackingExpiry } = require("./delivery") as typeof import("./delivery");
+        stampTrackingExpiry(orderId);
+      } catch {
+        /* tracking expiry is additive */
+      }
       sqlite.prepare(`INSERT INTO order_events (order_id, status, note, actor, created_at) VALUES (?, 'cancelled', ?, ?, ?)`).run(orderId, trimmed, actor.slice(0, 120), now);
       syncFromCommerce(orderId, { actor, note: trimmed, source: "commerce" });
       try {
@@ -1165,7 +1171,7 @@ export function loadInvoice(orderId: number) {
       `SELECT o.id, o.number, o.invoice_number as invoiceNumber, o.invoice_issued_at as issuedAt, o.guest_name as guestName, o.guest_phone as guestPhone,
               o.gstin, o.address_line as addressLine, o.area, o.landmark, o.pincode, o.subtotal_paise as subtotalPaise, o.discount_paise as discountPaise,
               o.delivery_paise as deliveryPaise, o.total_paise as totalPaise, o.created_at as createdAt, o.is_test as isTest, o.payment_method as paymentMethod,
-              c.name as cityName, c.state_code as stateCode
+              c.name as cityName, c.state_code as stateCode, o.store_id as storeId
        FROM orders o JOIN cities c ON c.id = o.city_id WHERE o.id = ?`,
     )
     .get(orderId) as
@@ -1190,6 +1196,7 @@ export function loadInvoice(orderId: number) {
         paymentMethod: string;
         cityName: string;
         stateCode: string | null;
+        storeId: number | null;
       }
     | undefined;
   if (!order) return null;

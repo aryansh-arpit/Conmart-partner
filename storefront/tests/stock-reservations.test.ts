@@ -179,6 +179,8 @@ test("backfill skips orders that already deducted stock", async () => {
 test("unpaid razorpay orders expire after 30 minutes and release the reservation", async () => {
   const { sqlite, store, variant, lucknow } = await fixture();
   sqlite.prepare("UPDATE payment_toggles SET online_enabled = 1 WHERE city_id = ? OR city_id IS NULL").run(lucknow.id);
+  process.env.RAZORPAY_KEY_ID = "rzp_test_key";
+  process.env.RAZORPAY_KEY_SECRET = "rzp_test_secret";
   const { createApiOrder } = await import("../src/lib/api-orders");
   const placed = await createApiOrder({
     name: "Pay Later",

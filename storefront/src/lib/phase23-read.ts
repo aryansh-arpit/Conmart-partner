@@ -2,6 +2,8 @@ import { getSqlite } from "./db";
 import { can, type Role } from "./permissions";
 import { maintenanceFrom, resolvePaymentFlags, type FeeSlab } from "./phase23";
 import { getSetting } from "./settings";
+import { SLOT_INVALID } from "./api-messages";
+import type { LangMessages } from "./api-errors";
 
 export function loadSlabs(cityId: number): FeeSlab[] {
   return getSqlite()
@@ -12,13 +14,51 @@ export function loadSlabs(cityId: number): FeeSlab[] {
     .all(cityId) as FeeSlab[];
 }
 
-export function slotFeePaise(slotId: number | null | undefined): number {
-  if (!slotId) return 0;
+function istToday(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function istMinutesNow(): number {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+  const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value || 0);
+  return hour * 60 + minute;
+}
+
+function clockMinutes(value: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((value || "").trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function resolveSlotFee(
+  slotId: number | null | undefined,
+  cityId: number,
+  date?: string | null,
+): { ok: true; fee: number } | { ok: false; code: "SLOT_INVALID"; messages: LangMessages } {
+  if (!slotId) return { ok: true, fee: 0 };
   const row = getSqlite()
-    .prepare("SELECT fee_paise as fee, enabled FROM delivery_slots WHERE id = ?")
-    .get(slotId) as { fee: number; enabled: number } | undefined;
-  if (!row || !row.enabled) return 0;
-  return row.fee;
+    .prepare("SELECT city_id as cityId, fee_paise as fee, enabled, start_time as startTime, end_time as endTime FROM delivery_slots WHERE id = ?")
+    .get(slotId) as { cityId: number; fee: number; enabled: number; startTime: string; endTime: string } | undefined;
+  const day = (date || istToday()).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < istToday()) return { ok: false, code: "SLOT_INVALID", messages: SLOT_INVALID };
+  if (!row || !row.enabled || row.cityId !== cityId) return { ok: false, code: "SLOT_INVALID", messages: SLOT_INVALID };
+  const cutoff = clockMinutes(row.endTime) ?? clockMinutes(row.startTime);
+  if (day === istToday() && cutoff != null && istMinutesNow() >= cutoff) return { ok: false, code: "SLOT_INVALID", messages: SLOT_INVALID };
+  return { ok: true, fee: row.fee };
+}
+
+export function slotFeePaise(slotId: number | null | undefined, cityId?: number, date?: string | null): number {
+  if (!slotId) return 0;
+  if (cityId == null) {
+    const row = getSqlite()
+      .prepare("SELECT fee_paise as fee, enabled FROM delivery_slots WHERE id = ?")
+      .get(slotId) as { fee: number; enabled: number } | undefined;
+    if (!row || !row.enabled) return 0;
+    return row.fee;
+  }
+  const resolved = resolveSlotFee(slotId, cityId, date);
+  return resolved.ok ? resolved.fee : 0;
 }
 
 export function customerCouponUses(customerId: number, code: string): number {

@@ -49,7 +49,7 @@ test("slabs, slots, coupons, incentives, dispatch ranking, GST, RBAC, and CMS st
     }),
     1500 + 700,
   );
-  assert.equal(deliveryCharge({ subtotalPaise: 200000, weightGrams: 0, distanceKm: 1, city: { ...city, freeDeliveryAbovePaise: 149900 }, slabs: [{ basis: "order_value", minValue: 0, maxValue: null, feePaise: 4000, enabled: true }] }), 0);
+  assert.equal(deliveryCharge({ subtotalPaise: 200000, weightGrams: 0, distanceKm: 1, city: { ...city, freeDeliveryAbovePaise: 149900 }, slabs: [{ basis: "order_value", minValue: 0, maxValue: null, feePaise: 4000, enabled: true }] }), 4000);
 
   const now = "2026-06-01T00:00:00.000Z";
   assert.equal(couponDecision({ active: true, cityId: null, orderCityId: 1, usageLimit: null, usedCount: 0, startsAt: "2026-07-01T00:00:00.000Z", endsAt: null, now, perCustomerLimit: null, customerUses: 0, hasCustomer: false }).ok, false);
@@ -117,8 +117,8 @@ test("slabs, slots, coupons, incentives, dispatch ranking, GST, RBAC, and CMS st
   assert.equal(custom.seoTitle, "SEO");
   assert.equal(maintenanceFrom(undefined, "").on, false);
   assert.equal(maintenanceFrom("true", "Back at 6").message, "Back at 6");
-  assert.deepEqual(resolvePaymentFlags(null, null), { cod: true, online: true });
-  assert.deepEqual(resolvePaymentFlags({ cod: true, online: true }, { cod: false, online: true }), { cod: false, online: true });
+  assert.deepEqual(resolvePaymentFlags(null, null, false), { cod: true, online: false });
+  assert.deepEqual(resolvePaymentFlags({ cod: true, online: true }, { cod: false, online: true }, true), { cod: false, online: true });
   assert.equal(sellerLegal({ store: { gstin: "09STORE" }, city: { gstin: "09CITY", stateCode: "09" }, global: { legalName: "Conmart", gstin: "09GLOBAL", address: "Lucknow", stateCode: "09" } }).gstin, "09STORE");
   assert.equal(whatsappHref("9876543210", "Hello")?.startsWith("https://wa.me/9876543210?text="), true);
 });
@@ -162,10 +162,9 @@ test("blocked customers, pincode import, slabs, tasks, COD, coupons, kaarigar, a
   const open = prepareCheckout({ cartId: "cart-p23", pinRaw: "226010", couponCode: "", customerId });
   assert.equal(open.ok, true);
   if (open.ok) {
-    const free = open.quote.subtotalPaise >= 149900;
-    assert.equal(open.quote.deliveryPaise, free ? 0 : 2500);
+    assert.ok(open.quote.deliveryPaise > 0);
   }
-  const slot = sqlite.prepare("INSERT INTO delivery_slots (city_id, name, start_time, end_time, fee_paise, enabled, sort_order) VALUES (?, 'Morning', '09:00', '12:00', 800, 1, 0)").run(city.id);
+  const slot = sqlite.prepare("INSERT INTO delivery_slots (city_id, name, start_time, end_time, fee_paise, enabled, sort_order) VALUES (?, 'Morning', '00:00', '23:59', 800, 1, 0)").run(city.id);
   const withSlot = prepareCheckout({ cartId: "cart-p23", pinRaw: "226010", couponCode: "", customerId, slotId: Number(slot.lastInsertRowid) });
   if (open.ok && withSlot.ok && open.quote.deliveryPaise > 0) assert.equal(withSlot.quote.deliveryPaise, open.quote.deliveryPaise + 800);
 

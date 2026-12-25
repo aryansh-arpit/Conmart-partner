@@ -47,18 +47,29 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
   const cod = facts.codOn
     ? "Cash on delivery is on: the customer pays the rider in cash at delivery, and the rider records the amount."
     : "Cash on delivery is currently switched off for this city.";
-  const online = facts.onlineOn ? "Online payment is switched on." : "Online payment shows only when it is switched on.";
+  const online = facts.onlineOn ? "Online payment is switched on." : "Payment is cash on delivery for now.";
+  let timing = "Fast delivery";
+  try {
+    const { getSetting } = require("./settings") as typeof import("./settings");
+    timing = getSetting("delivery_timing") || timing;
+  } catch {
+    /* chat can still answer if settings are not open */
+  }
   return [
     "Customer operations facts. Answer in the customer's language: English, Hindi, or Hinglish.",
+    "Payment is cash on delivery for now.",
+    "For your security, the rider's live location is shown only while your order is on the way.",
+    `Delivery timing is ${timing}.`,
+    "Every order pays the delivery fee. There is no free-delivery threshold.",
     cod,
     online,
     `At delivery the customer must share the delivery OTP with the rider. After ${facts.attempts} wrong tries the delivery OTP locks for ${facts.lockMinutes} minutes.`,
     "Delivery photos are private. Only the customer can see them in their order.",
     `Double tapping Place order does not create two orders. The same checkout is reused for ${facts.checkoutWindowSeconds} seconds.`,
     "A refund is never more than what was paid.",
-    "Hindi: COD पर डिलीवरी के समय राइडर को नकद दें, राइडर राशि दर्ज करता है। डिलीवरी OTP राइडर को दें। गलत OTP " +
+    "Hindi: अभी भुगतान कैश ऑन डिलीवरी है। आपकी सुरक्षा के लिए राइडर की लाइव लोकेशन केवल तब दिखती है जब ऑर्डर रास्ते में हो। हर ऑर्डर पर डिलीवरी शुल्क लगता है। COD पर डिलीवरी के समय राइडर को नकद दें, राइडर राशि दर्ज करता है। डिलीवरी OTP राइडर को दें। गलत OTP " +
       `${facts.attempts} बार के बाद ${facts.lockMinutes} मिनट लॉक होता है। डिलीवरी फ़ोटो निजी हैं, केवल ग्राहक अपने ऑर्डर में देख सकता है। Place order दो बार दबाने से दो ऑर्डर नहीं बनते। रिफंड भुगतान से अधिक नहीं होता।`,
-    "Hinglish: COD par delivery ke time rider ko cash do, rider amount record karta hai. Delivery OTP rider ko do. Galat OTP " +
+    "Hinglish: Payment is cash on delivery for now. Aapki security ke liye rider ki live location sirf tab dikhti hai jab order raaste mein ho. Har order par delivery fee lagti hai. COD par delivery ke time rider ko cash do, rider amount record karta hai. Delivery OTP rider ko do. Galat OTP " +
       `${facts.attempts} baar ke baad ${facts.lockMinutes} minute lock hota hai. Delivery photo private hai, sirf customer apne order mein dekh sakta hai. Place order double tap se do order nahi bante. Refund paid amount se zyada nahi hota.`,
   ].join(" ");
 }
@@ -67,10 +78,12 @@ const OTP_QUESTION = /delivery otp|otp.*(deliver|rider|door)|deliver.*otp|डि
 const PHOTO_QUESTION = /delivery photo|pod photo|proof of delivery|delivery picture|डिलीवरी.{0,12}(फ़ोटो|फोटो)|photo.*(private|order)|delivery pic/i;
 const DOUBLE_ORDER = /double tap|double-tap|place.?order twice|two orders|duplicate order|do baar.*(order|place)|दो बार.{0,12}ऑर्डर|place order.*(again|twice)/i;
 const REFUND_CAP = /refund|wapas|रिफंड|वापस/i;
-const COD_QUESTION = /cash on delivery|\bcod\b|pay.*(rider|cash)|cash.*(rider|delivery)|नकद|कैश ऑन|rider ko cash|cod pe/i;
+const COD_QUESTION = /cash on delivery|\bcod\b|pay.*(rider|cash)|cash.*(rider|delivery)|नकद|कैश ऑन|rider ko cash|cod pe|payment|pay\b|upi|razorpay|online pay|पेमेंट|भुगतान|कैसे करें/i;
+const LOCATION_QUESTION = /live location|rider location|rider.?s location|where is the rider|rider kahan|लाइव लोकेशन|राइडर.{0,12}लोकेशन|location of the rider/i;
+const FREE_DELIVERY_QUESTION = /free delivery|delivery free|muft delivery|मुफ्त डिलीवरी|1499|1,499/i;
 
 export function isOpsSupportQuestion(question: string): boolean {
-  return OTP_QUESTION.test(question) || PHOTO_QUESTION.test(question) || DOUBLE_ORDER.test(question) || REFUND_CAP.test(question) || COD_QUESTION.test(question);
+  return OTP_QUESTION.test(question) || PHOTO_QUESTION.test(question) || DOUBLE_ORDER.test(question) || REFUND_CAP.test(question) || COD_QUESTION.test(question) || LOCATION_QUESTION.test(question) || FREE_DELIVERY_QUESTION.test(question);
 }
 
 export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lucknow"): string | null {
@@ -95,27 +108,30 @@ export function opsSupportReply(question: string, lang: ChatLang, citySlug = "lu
     if (lang === "hinglish") return "Refund kabhi bhi paid amount se zyada nahi hota. Damaged ya galat material usi din bata sakte ho.";
     return "A refund is never more than what was paid. Damaged or wrong material can be reported the same day.";
   }
+  if (LOCATION_QUESTION.test(question)) {
+    if (lang === "hi") return "आपकी सुरक्षा के लिए राइडर की लाइव लोकेशन केवल तब दिखती है जब आपका ऑर्डर रास्ते में हो।";
+    if (lang === "hinglish") return "Aapki security ke liye rider ki live location sirf tab dikhti hai jab aapka order raaste mein ho.";
+    return "For your security, the rider's live location is shown only while your order is on the way.";
+  }
+  if (FREE_DELIVERY_QUESTION.test(question)) {
+    if (lang === "hi") return "हर ऑर्डर पर डिलीवरी शुल्क लगता है। फ्री डिलीवरी की कोई सीमा नहीं है।";
+    if (lang === "hinglish") return "Har order par delivery fee lagti hai. Free delivery ki koi limit nahi hai.";
+    return "Every order pays the delivery fee. There is no free-delivery threshold.";
+  }
   if (COD_QUESTION.test(question)) {
     if (!facts.codOn) {
       if (lang === "hi") return "इस शहर में कैश ऑन डिलीवरी अभी बंद है।";
       if (lang === "hinglish") return "Is city mein cash on delivery abhi band hai.";
       return "Cash on delivery is currently switched off for this city.";
     }
-    const online =
-      facts.onlineOn
-        ? lang === "hi"
-          ? " ऑनलाइन भुगतान चालू है।"
-          : lang === "hinglish"
-            ? " Online payment on hai."
-            : " Online payment is switched on."
-        : lang === "hi"
-          ? " ऑनलाइन भुगतान तभी दिखता है जब वह चालू हो।"
-          : lang === "hinglish"
-            ? " Online payment tabhi dikhta hai jab woh on ho."
-            : " Online payment shows only when it is switched on.";
-    if (lang === "hi") return `कैश ऑन डिलीवरी पर डिलीवरी के समय राइडर को नकद दें। राइडर ली गई राशि दर्ज करता है।${online}`;
-    if (lang === "hinglish") return `Cash on delivery par delivery ke time rider ko cash do. Rider li gayi amount record karta hai.${online}`;
-    return `For cash on delivery, pay the rider in cash at delivery. The rider records the amount.${online}`;
+    if (!facts.onlineOn) {
+      if (lang === "hi") return "अभी भुगतान कैश ऑन डिलीवरी है। डिलीवरी के समय राइडर को नकद दें। राइडर ली गई राशि दर्ज करता है।";
+      if (lang === "hinglish") return "Payment is cash on delivery for now. Delivery ke time rider ko cash do. Rider li gayi amount record karta hai.";
+      return "Payment is cash on delivery for now.";
+    }
+    if (lang === "hi") return "कैश ऑन डिलीवरी पर डिलीवरी के समय राइडर को नकद दें। राइडर ली गई राशि दर्ज करता है। ऑनलाइन भुगतान चालू है।";
+    if (lang === "hinglish") return "Cash on delivery par delivery ke time rider ko cash do. Rider li gayi amount record karta hai. Online payment on hai.";
+    return "For cash on delivery, pay the rider in cash at delivery. The rider records the amount. Online payment is switched on.";
   }
   return null;
 }

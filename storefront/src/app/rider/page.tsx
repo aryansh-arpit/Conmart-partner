@@ -11,7 +11,6 @@ import { OrderHooter } from "@/components/order-hooter";
 import { bootstrap } from "@/lib/bootstrap";
 import { getSqlite } from "@/lib/db";
 import { listRiderJobs } from "@/lib/delivery";
-import { VEHICLE_LABELS, VEHICLES } from "@/lib/fleet";
 import { riderFromToken } from "@/lib/rider-auth";
 import { formatInr } from "@/lib/money";
 
@@ -79,8 +78,6 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
     lat: number | null;
     lon: number | null;
   };
-  const cities = sqlite.prepare("SELECT id, name FROM cities ORDER BY name").all() as { id: number; name: string }[];
-  const warehouses = sqlite.prepare("SELECT id, name, city_id as cityId FROM warehouses WHERE active = 1 ORDER BY name").all() as { id: number; name: string; cityId: number }[];
   const jobs = listRiderJobs(riderId);
   return (
     <div className="mt-4 space-y-4">
@@ -92,29 +89,7 @@ function Home({ riderId, dev }: { riderId: number; dev: boolean }) {
         <input type="hidden" name="online" value={rider.online ? "0" : "1"} />
         <button className={`h-12 w-full rounded-xl text-base font-semibold text-white ${rider.online ? "bg-navy" : "bg-coral"}`}>{rider.online ? "You are online · Go offline" : "Go online"}</button>
       </form>
-      <form action={riderShift} className="space-y-2 rounded-2xl border border-line bg-white p-3">
-        <input type="hidden" name="online" value={rider.online ? "1" : "0"} />
-        <label className="block text-sm font-semibold">City
-          <select name="cityId" defaultValue={String(rider.cityId || "")} className={`mt-1 ${inputClass}`}>
-            {cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm font-semibold">Home warehouse
-          <select name="warehouseId" defaultValue={String(rider.warehouseId || "")} className={`mt-1 ${inputClass}`}>
-            <option value="">None</option>
-            {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm font-semibold">Vehicle
-          <select name="vehicleType" defaultValue={rider.vehicleType} className={`mt-1 ${inputClass}`}>
-            {VEHICLES.map((vehicle) => <option key={vehicle} value={vehicle}>{VEHICLE_LABELS[vehicle]}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm font-semibold">Max load kg
-          <input name="maxLoadKg" defaultValue={rider.maxLoadKg} inputMode="numeric" className={`mt-1 ${inputClass}`} />
-        </label>
-        <button className="h-12 w-full rounded-xl bg-navy text-base font-semibold text-white">Save shift</button>
-      </form>
+      <p className="rounded-2xl border border-line bg-white p-3 text-sm text-steel">Vehicle, city, warehouse and load are set by the store. You can only go online or offline.</p>
       <RiderLocate dev={dev} lat={rider.lat ?? 0} lon={rider.lon ?? 0} />
       {rider.ping ? <p className="text-xs text-steel">Last ping {rider.ping}</p> : null}
       <RiderAssignedJobs jobs={jobs} />

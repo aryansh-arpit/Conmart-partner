@@ -193,6 +193,8 @@ export async function handoverOrderAction(formData: FormData) {
   const user = await requireStaff("orders.update");
   const id = Number(formData.get("id"));
   const riderId = Number(formData.get("riderId"));
+  const { assertOrderScope } = await import("../order-scope");
+  if (!assertOrderScope(user, id).ok) redirect(`/admin/orders/${id}?error=scope`);
   const { handoverOrder } = await import("../handover");
   const saved = handoverOrder({ orderId: id, riderId, actor: user.email, staffId: user.id, staffName: user.name || user.email, staffKind: "admin" });
   if (!saved.ok) redirect(`/admin/orders/${id}?error=${encodeURIComponent(saved.error)}`);
@@ -202,6 +204,8 @@ export async function handoverOrderAction(formData: FormData) {
 export async function refundOrder(formData: FormData) {
   const user = await requireStaff("orders.refund");
   const id = Number(formData.get("id"));
+  const { assertOrderScope } = await import("../order-scope");
+  if (!assertOrderScope(user, id).ok) redirect(`/admin/orders/${id}?error=scope`);
   const amount = parseRupees(String(formData.get("amount") || ""));
   if (!id || amount == null) redirect(`/admin/orders/${id}?error=refund`);
   const { recordRefund } = await import("../refunds");
@@ -452,7 +456,7 @@ export async function saveCity(formData: FormData) {
       enabled: formData.get("enabled") === "on",
       minOrderPaise: rupee("min_order"),
       deliveryBasePaise: rupee("delivery_base"),
-      freeDeliveryAbovePaise: String(formData.get("free_above") || "").trim() ? rupee("free_above") : null,
+      freeDeliveryAbovePaise: null,
       perKmPaise: rupee("per_km"),
       includedKm: Number(formData.get("included_km") || 0) || 0,
       perKgPaise: rupee("per_kg"),

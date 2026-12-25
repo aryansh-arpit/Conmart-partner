@@ -76,6 +76,10 @@ import { handleOpsApi } from "./ops";
 import { alertsJson, listRiderAlerts, readAlertCursor } from "../order-alerts";
 import { normalizeFcmToken, parseDeviceId, parseRegisterBody, removeFcmToken, saveFcmToken } from "../fcm-tokens";
 import { requestLang } from "../api-lang";
+import { apiLangError } from "../api-errors";
+import { CART_NOT_FOUND, LOGIN_REQUIRED, PAYMENT_METHOD_UNAVAILABLE, SLOT_INVALID } from "../api-messages";
+import { getSetting } from "../settings";
+import { assertOrderScope } from "../order-scope";
 import {
   guestTrackLookup,
   listActiveOrders,
@@ -266,12 +270,18 @@ function apiSuggestProduct(product: SuggestProduct) {
 async function cartContext(request: Request, body: Record<string, unknown>) {
   const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
   const jar = await cookieJar();
-  const cartId = ensureApiCart({
+  const cart = ensureApiCart({
     cartId: String(body.cartId || new URL(request.url).searchParams.get("cartId") || jar?.get("cm_cart")?.value || ""),
     customerId: customer?.id ?? null,
   });
-  jar?.set("cm_cart", cartId, cookieBase(60 * 60 * 24 * 30));
-  return { customer, cartId };
+  if (!cart.ok) return { ok: false as const, customer, code: cart.code, messages: cart.messages };
+  jar?.set("cm_cart", cart.cartId, cookieBase(60 * 60 * 24 * 30));
+  return { ok: true as const, customer, cartId: cart.cartId };
+}
+
+async function cartDenied(request: Request) {
+  const lang = await requestLang(request);
+  return apiLangError("CART_NOT_FOUND", CART_NOT_FOUND, 404, lang);
 }
 
 export async function handleV1(request: Request, parts: string[]): Promise<Response> {
@@ -589,7 +599,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
 
     if (key === "GET cart" || key === "POST cart/items" || key === "PATCH cart/items" || (method === "DELETE" && parts[0] === "cart" && parts[1] === "items")) {
       const body = method === "GET" || method === "DELETE" ? {} : await readJson(request);
-      const { cartId } = await cartContext(request, body);
+      const cart = await cartContext(request, body);
+      if (!cart.ok) return cartDenied(request);
+      const { cartId } = cart;
       const requested = (url.searchParams.get("city") || String(body.city || "")).replace(/[^a-z0-9-]/gi, "").slice(0, 40);
       const city = cityBySlug(requested || null, key === "GET cart");
       if (key === "POST cart/items") {
@@ -619,8 +631,11 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       if (!pinCheck.ok) return apiValidation(pinCheck.error, pinCheck.fieldErrors);
       const judged = lookupPin(pinCheck.pincode);
       if (judged.status !== "ok") return apiPinBlocked(pinNotServiceableMessage(pinCheck.pincode, lang));
-      const { cartId, customer } = await cartContext(request, body);
-      const prepared = prepareCheckout({ cartId, pinRaw: pinCheck.pincode, couponCode: String(body.coupon || ""), customerId: customer?.id });
+      const cart = await cartContext(request, body);
+      if (!cart.ok) return cartDenied(request);
+      const { cartId, customer } = cart;
+      const prepared = prepareCheckout({ cartId, pinRaw: pinCheck.pincode, couponCode: String(body.coupon || ""), customerId: customer?.id, slotId: num(body.slotId || body.slot) || null, slotDate: String(body.slotDate || body.date || "") });
+      if (!prepared.ok && prepared.code === "SLOT_INVALID") return apiLangError("SLOT_INVALID", SLOT_INVALID, 400, lang);
       const acceptOrders = ordersAccepted();
       const prefill = customer ? { profile: customerProfile(customer.id), addresses: listAddressDtos(customer.id) } : { profile: null, addresses: [] };
       return apiOk({
@@ -691,6 +706,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
       const body = await readJson(request);
       const lang = await requestLang(request);
+      if (!customer && getSetting("api_guest_checkout") !== "true") {
+        return apiLangError("LOGIN_REQUIRED", LOGIN_REQUIRED, 401, lang);
+      }
       let name = String(body.name || customer?.name || "");
       let phone = String(body.phone || customer?.phone || "");
       let address = String(body.address || "");
@@ -720,7 +738,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       if (judged.status !== "ok") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
       const saveAddress = customer ? body.saveAddress !== false && body.saveAddress !== "false" : false;
       if (body.cartId || (!body.lines && customer)) {
-        const { cartId } = await cartContext(request, body);
+        const cart = await cartContext(request, body);
+        if (!cart.ok) return cartDenied(request);
+        const { cartId } = cart;
         const placed = await placeCartOrder({
           cartId,
           customerId: customer?.id,
@@ -739,9 +759,13 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           dropLon,
           saveAddress,
           idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
+          slotId: num(body.slotId || body.slot) || null,
+          slotDate: String(body.slotDate || body.date || ""),
         });
         if (!placed.ok) {
           if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
+          if (placed.code === "PAYMENT_METHOD_UNAVAILABLE") return apiLangError(placed.code, PAYMENT_METHOD_UNAVAILABLE, 400, lang);
+          if (placed.code === "SLOT_INVALID") return apiLangError(placed.code, SLOT_INVALID, 400, lang);
           return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
         }
         return apiOk(placed, 201);
@@ -763,6 +787,9 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         dropLon,
         saveAddress,
         idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
+        coupon: checked.data.coupon,
+        slotId: num(body.slotId || body.slot) || null,
+        slotDate: String(body.slotDate || body.date || ""),
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
           return {
@@ -777,6 +804,8 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
       });
       if (!placed.ok) {
         if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
+        if (placed.code === "PAYMENT_METHOD_UNAVAILABLE") return apiLangError(placed.code, PAYMENT_METHOD_UNAVAILABLE, 400, lang);
+        if (placed.code === "SLOT_INVALID") return apiLangError(placed.code, SLOT_INVALID, 400, lang);
         return apiError(placed.code, placed.error, placed.code === "orders_closed" ? 403 : 400);
       }
       return apiOk(placed, 201);
@@ -885,10 +914,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         const saved = setRiderShift({
           riderId: rider.id,
           online: typeof body.online === "boolean" ? body.online : undefined,
-          vehicleType: body.vehicleType ? String(body.vehicleType) : undefined,
-          maxLoadKg: body.maxLoadKg == null ? undefined : num(body.maxLoadKg),
-          cityId: body.cityId == null ? undefined : num(body.cityId) || null,
-          warehouseId: body.warehouseId == null ? undefined : num(body.warehouseId) || null,
+          actor: "rider",
         });
         if (!saved.ok) return apiError("invalid", saved.error, 400);
         return apiOk({ rider: loadRider(rider.id) });
@@ -1150,10 +1176,10 @@ async function readPod(request: Request): Promise<{ otp: string; recipient: stri
 async function servePodPhoto(request: Request, orderId: number, url: URL): Promise<Response> {
   if (!orderId) return apiError("not_found", "That photo was not found.", 404);
   const order = getSqlite()
-    .prepare("SELECT id, customer_id as customerId, delivery_rider_id as riderId, public_token as publicToken, pod_photo_url as photo FROM orders WHERE id = ?")
-    .get(orderId) as { id: number; customerId: number | null; riderId: number | null; publicToken: string; photo: string } | undefined;
+    .prepare("SELECT id, customer_id as customerId, delivery_rider_id as riderId, public_token as publicToken, pod_photo_url as photo, store_id as storeId FROM orders WHERE id = ?")
+    .get(orderId) as { id: number; customerId: number | null; riderId: number | null; publicToken: string; photo: string; storeId: number | null } | undefined;
   if (!order?.photo) return apiError("not_found", "That photo was not found.", 404);
-  let staff: { id: number } | null = adminFromBearer(request);
+  let staff: { id: number; storeId?: number | null } | null = adminFromBearer(request);
   if (!staff) {
     try {
       staff = await currentStaff();
@@ -1164,8 +1190,9 @@ async function servePodPhoto(request: Request, orderId: number, url: URL): Promi
   const rider = riderFromToken(await tokenFrom(request, "cm_rider"));
   const customer = customerFromToken(await tokenFrom(request, "cm_customer"));
   const token = url.searchParams.get("token") || url.searchParams.get("t") || "";
+  const staffOk = Boolean(staff) && assertOrderScope(staff, { id: order.id, storeId: order.storeId }).ok;
   const allowed =
-    Boolean(staff) ||
+    staffOk ||
     Boolean(rider && order.riderId === rider.id) ||
     Boolean(customer && order.customerId === customer.id) ||
     Boolean(token && token === order.publicToken);

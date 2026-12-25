@@ -35,7 +35,7 @@ test("percent coupon matches the partner 1.5 percent example", () => {
   assert.equal(result.totalPaise, 1_000_000 - 15000 + 4900);
 });
 
-test("flat coupon, free delivery, min order and surge", () => {
+test("flat coupon, delivery fee above the old threshold, min order and surge", () => {
   const below = quote({
     lines: [{ unitPaise: 10000, qty: 1, gstRateBps: 1800, weightGrams: 0 }],
     coupon: null,
@@ -55,7 +55,7 @@ test("flat coupon, free delivery, min order and surge", () => {
   assert.equal(free.ok, true);
   if (!free.ok) return;
   assert.equal(free.discountPaise, 5000);
-  assert.equal(free.deliveryPaise, 0);
+  assert.equal(free.deliveryPaise, 4900);
 
   const surged = deliveryFee({
     subtotalPaise: 200000,

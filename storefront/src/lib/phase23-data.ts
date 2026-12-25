@@ -9,6 +9,7 @@ import { markCodSettled } from "./cod-collection";
 import { parseCsv } from "./tabular";
 import { coupons } from "./db/schema";
 import { intSetting } from "./settings";
+import { assignmentPoint } from "./gps";
 import { sendCampaignMessages } from "./push";
 import {
   canAdvanceTask,
@@ -358,10 +359,10 @@ export function runAutoDispatch(orderId: number, actor: string): { ok: boolean; 
     : undefined;
   const riders = sqlite
     .prepare(
-      `SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon, is_test as isTest
+      `SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon, last_ping_at as ping, is_test as isTest
        FROM riders WHERE city_id = ? AND active = 1`,
     )
-    .all(order.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; lat: number | null; lon: number | null; isTest: number }[];
+    .all(order.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; lat: number | null; lon: number | null; ping: string | null; isTest: number }[];
   const choice = rankAutoAssign({
     loadKg: plan.kg,
     pickup: pickup?.lat != null && pickup.lon != null ? { lat: pickup.lat, lon: pickup.lon } : null,
@@ -378,8 +379,8 @@ export function runAutoDispatch(orderId: number, actor: string): { ok: boolean; 
         active: Boolean(rider.active),
         vehicleType: rider.vehicleType,
         maxLoadKg: rider.maxLoadKg,
-        lat: rider.lat,
-        lon: rider.lon,
+        lat: assignmentPoint(rider.lat, rider.lon, rider.ping, null, null)?.lat ?? null,
+        lon: assignmentPoint(rider.lat, rider.lon, rider.ping, null, null)?.lon ?? null,
         activeOrders: activeCount(rider.id),
       })),
   });
@@ -496,8 +497,8 @@ export function autoAssignTask(id: number): { ok: true; detail: string } | { ok:
     ? (sqlite.prepare("SELECT lat, lon FROM warehouses WHERE id = ?").get(task.warehouseId) as { lat: number | null; lon: number | null } | undefined)
     : undefined;
   const riders = sqlite
-    .prepare("SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon FROM riders WHERE city_id = ? AND active = 1 AND COALESCE(is_test,0)=0")
-    .all(task.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; lat: number | null; lon: number | null }[];
+    .prepare("SELECT id, vehicle_type as vehicleType, max_load_kg as maxLoadKg, online, active, last_lat as lat, last_lon as lon, last_ping_at as ping FROM riders WHERE city_id = ? AND active = 1 AND COALESCE(is_test,0)=0")
+    .all(task.cityId) as { id: number; vehicleType: string; maxLoadKg: number; online: number; active: number; lat: number | null; lon: number | null; ping: string | null }[];
   const choice = rankAutoAssign({
     loadKg: task.loadKg,
     pickup: pickup?.lat != null && pickup.lon != null ? { lat: pickup.lat, lon: pickup.lon } : null,
@@ -505,7 +506,14 @@ export function autoAssignTask(id: number): { ok: true; detail: string } | { ok:
     maxActiveOrders: rule.maxActiveOrders,
     matchVehicle: Boolean(rule.matchVehicle),
     cityId: task.cityId,
-    riders: riders.map((rider) => ({ ...rider, online: Boolean(rider.online), active: Boolean(rider.active), activeOrders: activeCount(rider.id) })),
+    riders: riders.map((rider) => ({
+      ...rider,
+      online: Boolean(rider.online),
+      active: Boolean(rider.active),
+      lat: assignmentPoint(rider.lat, rider.lon, rider.ping, null, null)?.lat ?? null,
+      lon: assignmentPoint(rider.lat, rider.lon, rider.ping, null, null)?.lon ?? null,
+      activeOrders: activeCount(rider.id),
+    })),
   });
   if (!choice) return { ok: false, error: "No rider matched." };
   const mode = rule.assignmentMode === "send_request" ? "send_request" : "direct_assign";

@@ -254,13 +254,13 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
   const method = parsed.data.payment === "upi" ? "cod" : parsed.data.payment;
   const dropLat = Number(formData.get("dropLat") || "");
   const dropLon = Number(formData.get("dropLon") || "");
-  if (method === "razorpay" && !razorpayEnabled()) return { error: "Online payment is not switched on." };
+  if ((method === "razorpay" || parsed.data.payment === "upi") && !razorpayEnabled()) return { error: "Online payment is not switched on." };
   const customer = customerEarly;
   if (!customer) return { error: "Order place karne se pehle mobile number se login karein." };
   const { paymentFlags } = await import("../phase23-read");
   const flags = paymentFlags(prepared.pin.cityId);
   if (method === "cod" && !flags.cod) return { error: "Cash on delivery is turned off for this city." };
-  if (method === "razorpay" && !flags.online) return { error: "Online payment is turned off for this city." };
+  if ((method === "razorpay" || parsed.data.payment === "upi") && !flags.online) return { error: "Payment is cash on delivery for now." };
   const phone = normalizePhone(customer.phone);
   if (!canPlaceOrder(phone)) return { error: ORDERS_CLOSED_MESSAGE };
   if (!phone) return { error: "Add a 10-digit mobile number." };

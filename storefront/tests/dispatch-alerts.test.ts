@@ -190,10 +190,10 @@ test("API confirm uses the shared desk dispatch path", async () => {
   const riderId = Number(
     sqlite
       .prepare(
-        `INSERT INTO riders (name, phone, pin_hash, city_id, warehouse_id, vehicle_type, max_load_kg, online, active, demo, created_at, is_test, last_lat, last_lon)
-         VALUES ('Far bike', '919700011101', 'pin', ?, ?, 'bike', 100, 1, 1, 0, ?, 0, ?, ?)`,
+        `INSERT INTO riders (name, phone, pin_hash, city_id, warehouse_id, vehicle_type, max_load_kg, online, active, demo, created_at, is_test, last_lat, last_lon, last_ping_at)
+         VALUES ('Far bike', '919700011101', 'pin', ?, ?, 'bike', 100, 1, 1, 0, ?, 0, ?, ?, ?)`,
       )
-      .run(lucknow.id, warehouse?.id || null, new Date().toISOString(), (warehouse?.lat || 26.85) + 1, (warehouse?.lon || 80.95) + 1).lastInsertRowid,
+      .run(lucknow.id, warehouse?.id || null, new Date().toISOString(), (warehouse?.lat || 26.85) + 1, (warehouse?.lon || 80.95) + 1, new Date().toISOString()).lastInsertRowid,
   );
   auto.saveAutoRule({
     cityId: lucknow.id,

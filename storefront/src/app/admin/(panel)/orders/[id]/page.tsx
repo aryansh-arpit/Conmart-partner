@@ -14,6 +14,7 @@ import { listRefunds } from "@/lib/refunds";
 import { randomId } from "@/lib/passwords";
 import { allowedTargets, can, type OrderStatus } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
+import { assertOrderScope } from "@/lib/order-scope";
 
 export default async function OrderDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const user = await requireStaff("orders.read");
@@ -21,7 +22,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const query = await searchParams;
   const order = getDb().select().from(orders).where(eq(orders.id, Number(id))).get();
   if (!order) notFound();
-  if (user.storeId && order.storeId && user.storeId !== order.storeId && user.role === "store_manager") notFound();
+  if (!assertOrderScope(user, order).ok) notFound();
   const items = getDb().select().from(orderItems).where(eq(orderItems.orderId, order.id)).all();
   const events = orderTimeline(order.id);
   const riders = listDeliveryRiders(order.cityId);

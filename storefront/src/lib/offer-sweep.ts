@@ -2,6 +2,7 @@ import { sweepExpiredOffers } from "./delivery";
 import { sweepUnassignedStaffHooters } from "./fcm-hooter";
 import { sweepExpiredRazorpayOrders } from "./payment-expiry";
 import { sweepTaskOffers } from "./phase23-data";
+import { runRetentionJob } from "./retention";
 
 const SWEEP_MS = 12_000;
 
@@ -29,6 +30,7 @@ export function runOfferSweepTick(): void {
   sweepTaskOffers();
   sweepUnassignedStaffHooters();
   sweepExpiredRazorpayOrders();
+  runRetentionJob();
 }
 
 /**

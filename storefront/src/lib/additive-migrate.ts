@@ -69,6 +69,7 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "handed_over_staff_id", "ALTER TABLE orders ADD COLUMN handed_over_staff_id integer"],
   ["orders", "handed_over_staff_name", "ALTER TABLE orders ADD COLUMN handed_over_staff_name text NOT NULL DEFAULT ''"],
   ["orders", "handed_over_staff_kind", "ALTER TABLE orders ADD COLUMN handed_over_staff_kind text NOT NULL DEFAULT ''"],
+  ["orders", "public_token_expires_at", "ALTER TABLE orders ADD COLUMN public_token_expires_at text"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";

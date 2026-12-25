@@ -61,7 +61,7 @@ test("GST split, amount in words, category tree, and import preview", async () =
       id: 1, number: "CM1", invoiceNumber: "CM2600001", issuedAt: "2026-12-18T00:00:00.000Z", guestName: "Asha", guestPhone: "9811111111",
       gstin: "09AAAAA0000A1Z5", addressLine: "12 Site Road", area: "Gomti", landmark: "", pincode: "226010", subtotalPaise: 10000,
       discountPaise: 0, deliveryPaise: 0, totalPaise: 10000, createdAt: "2026-12-18T00:00:00.000Z", isTest: 0, paymentMethod: "cod",
-      cityName: "Lucknow", stateCode: "09",
+      cityName: "Lucknow", stateCode: "09", storeId: 1,
     },
     items: [],
     invoice: intra,

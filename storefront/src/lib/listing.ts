@@ -1,4 +1,5 @@
 import type { FacetDef } from "./facet-config";
+import { consistentComparePaise } from "./mrp-display";
 
 export const PAGE_SIZE = 24;
 
@@ -176,8 +177,9 @@ export function visibleFacetDefs(defs: FacetDef[], counts: Record<string, { valu
 }
 
 function discountRatio(item: ListingItem): number {
-  if (!item.comparePaise || item.comparePaise <= item.pricePaise) return 0;
-  return (item.comparePaise - item.pricePaise) / item.comparePaise;
+  const compare = consistentComparePaise(item.pricePaise, item.comparePaise);
+  if (!compare || compare <= item.pricePaise) return 0;
+  return (compare - item.pricePaise) / compare;
 }
 
 export function sortListing(items: ListingItem[], sort: SortKey): ListingItem[] {

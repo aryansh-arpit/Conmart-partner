@@ -1,3 +1,4 @@
+import { discountPercent } from "./mrp-display";
 import { sameStorefrontImage, storefrontImageSrc } from "./storefront-image";
 
 export type VariantOptionMap = Record<string, string>;
@@ -325,8 +326,7 @@ export function optionIsOutOfStock(variants: PdpVariant[], selected: VariantOpti
 }
 
 export function savingsPercent(pricePaise: number, comparePaise: number | null | undefined): number {
-  if (!comparePaise || comparePaise <= pricePaise) return 0;
-  return Math.round((1 - pricePaise / comparePaise) * 100);
+  return discountPercent(pricePaise, comparePaise);
 }
 
 export function visualSwatch(value: string, kind: OptionAxisKind, imageUrl?: string | null): VisualSwatch {

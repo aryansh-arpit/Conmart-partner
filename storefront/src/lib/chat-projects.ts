@@ -4,6 +4,7 @@ import { getSqlite } from "./db";
 import { chatAbsoluteImageUrl, chatProductImages } from "./product-image";
 import { getSearchIndexPayload, type SearchIndexProduct } from "./search-index";
 import { catalogSearchPrompt, expandSearchTerms, stripFillerWords } from "./search-synonyms";
+import { consistentComparePaise } from "./mrp-display";
 
 export const PROJECT_CARD_LIMIT = 10;
 
@@ -947,7 +948,7 @@ function cardFromProduct(product: SearchIndexProduct): GuideCard {
     name: product.name,
     brand: product.brand || "",
     pricePaise: Number(product.pricePaise) || 0,
-    comparePaise: product.mrpPaise == null ? null : Number(product.mrpPaise),
+    comparePaise: consistentComparePaise(Number(product.pricePaise) || 0, product.mrpPaise == null ? null : Number(product.mrpPaise)),
     categoryName: product.categoryName || "",
     qty,
     image: chatAbsoluteImageUrl(product.imageUrl || product.image),

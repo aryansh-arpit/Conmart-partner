@@ -18,6 +18,7 @@ import {
   type PdpVariant,
 } from "@/lib/pdp-variants";
 import type { ProductGroupView } from "@/lib/product-group-view";
+import { consistentComparePaise } from "@/lib/mrp-display";
 import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
 import { ShadePicker, type SelectedShade } from "@/components/shade-picker";
@@ -88,6 +89,7 @@ export function PdpInteractive({
     : undefined;
   const shadePrice = shade?.pricePaise || variant?.pricePaise || 0;
   const needsShade = Boolean(shadePicker && shadeRequired && !shade);
+  const displayCompare = variant ? consistentComparePaise(variant.pricePaise, variant.comparePaise) : null;
   const savings = variant ? savingsPercent(variant.pricePaise, variant.comparePaise) : 0;
   const wa = whatsappHref(whatsapp, `${name} ${productUrl}`);
   const optionSummary = group
@@ -133,8 +135,8 @@ export function PdpInteractive({
           {variant && !custom ? (
             <div className="mt-2" data-pdp-price={variant.pricePaise} data-pdp-sku={variant.sku} data-pdp-stock={variant.qty} data-pdp-variant={variant.id}>
               <p className="flex flex-wrap items-baseline gap-2 text-xl font-extrabold">
-                {variant.comparePaise && variant.comparePaise > variant.pricePaise ? (
-                  <span className="text-sm font-medium text-[#9A9E9B] line-through">{formatInr(variant.comparePaise)}</span>
+                {displayCompare && displayCompare > variant.pricePaise ? (
+                  <span className="text-sm font-medium text-[#9A9E9B] line-through">{formatInr(displayCompare)}</span>
                 ) : null}
                 <span>{formatInr(shadePrice)}</span>
                 {savings > 0 ? <span className="rounded-md bg-navy px-1.5 py-0.5 text-[11px] font-extrabold text-white">{savings}% OFF</span> : null}

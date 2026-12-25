@@ -40,9 +40,11 @@ function cardsFromSuggest(products: SuggestProduct[]): ListingCard[] {
     pricePaise: product.pricePaise,
     comparePaise: product.comparePaise,
     image: product.image,
-    variantId: product.id,
-    listing: "priced",
+    variantId: product.variantId || product.id,
+    listing: product.listing || "priced",
     qty: product.qty ?? (product.inStock === false ? 0 : 1),
+    optionCount: product.optionCount,
+    shadeRequired: product.shadeRequired,
     cartQty: 0,
   }));
 }

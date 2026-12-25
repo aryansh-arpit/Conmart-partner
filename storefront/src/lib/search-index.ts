@@ -6,6 +6,7 @@ import { listAllSynonymGroups } from "./search-synonym-store";
 import { absoluteImageUrl } from "./site-url";
 import { prepareSearchIndex, type SearchIndexCategory, type SearchIndexPayload, type SearchIndexProduct } from "./search-index-query";
 import { reservedCitySql, sellableCitySql } from "./sellable";
+import { consistentComparePaise } from "./mrp-display";
 
 export type { SearchIndexCategory, SearchIndexPayload, SearchIndexProduct };
 export { querySearchIndex, suggestFromIndex, planIndexQuery } from "./search-index-query";
@@ -164,7 +165,7 @@ export function buildSearchIndex(citySlug: string): SearchIndexPayload | null {
       categorySlugs: splitList(row.categorySlugs, ","),
       categoryName: row.categoryName || "",
       pricePaise: Number(row.pricePaise) || 0,
-      mrpPaise: row.comparePaise == null ? null : Number(row.comparePaise),
+      mrpPaise: consistentComparePaise(Number(row.pricePaise) || 0, row.comparePaise == null ? null : Number(row.comparePaise)),
       imageUrl: absoluteImageUrl(row.image),
       inStock: qty > 0,
       groupId,

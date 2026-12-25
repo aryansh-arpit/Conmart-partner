@@ -69,6 +69,10 @@ export function suggestFromClientIndex(
       categoryName: product.categoryName,
       inStock: product.inStock,
       qty: product.qty,
+      variantId: product.variantId,
+      shadeRequired: product.shadeRequired,
+      optionCount: product.optionCount,
+      listing: product.listing,
     })),
   };
 }
@@ -93,10 +97,14 @@ function collapseIndexProducts(products: SearchIndexProduct[]): SearchIndexProdu
     const members = grouped.get(product.groupId) || [product];
     const priced = [...members].sort((a, b) => Number(b.qty > 0) - Number(a.qty > 0) || a.pricePaise - b.pricePaise);
     const pick = priced[0];
+    const available = members.filter((member) => member.qty > 0);
+    const pool = available.length ? available : members;
+    const pricedMember = [...pool].sort((a, b) => a.pricePaise - b.pricePaise)[0] || pick;
     collapsed.push({
       ...pick,
       name: pick.groupName || pick.name,
-      pricePaise: Math.min(...members.map((member) => member.pricePaise)),
+      pricePaise: pricedMember.pricePaise,
+      mrpPaise: pricedMember.mrpPaise,
       qty: members.some((member) => member.qty > 0) ? Math.max(...members.map((member) => member.qty)) : 0,
       inStock: members.some((member) => member.inStock),
       optionCount: members.length,

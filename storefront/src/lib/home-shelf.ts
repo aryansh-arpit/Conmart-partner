@@ -1,6 +1,7 @@
 import { categoryAndDescendantIds, listRootCategories, loadListing, type CategoryCard } from "./read";
 import { collapseGroupedListings } from "./product-groups";
 import type { ListingItem } from "./listing";
+import { discountPercent } from "./mrp-display";
 
 export const HOME_CATEGORY_LIMIT = 8;
 export const HOME_DEALS_LIMIT = 12;
@@ -101,8 +102,7 @@ function spotlightCategory(categories: CategoryCard[], spot: (typeof HOME_SPOTLI
 }
 
 function discountPct(item: Pick<ListingItem, "pricePaise" | "comparePaise">): number {
-  if (!item.comparePaise || item.comparePaise <= item.pricePaise) return 0;
-  return Math.round((1 - item.pricePaise / item.comparePaise) * 100);
+  return discountPercent(item.pricePaise, item.comparePaise);
 }
 
 function diverseTake<T extends { categoryId: number }>(items: T[], limit: number): T[] {

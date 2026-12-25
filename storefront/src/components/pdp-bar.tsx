@@ -7,6 +7,7 @@ import { ClearCartButton } from "@/components/clear-cart";
 import { addToCart } from "@/lib/actions/store";
 import { inrFromPaise, trackAddToCart } from "@/lib/analytics";
 import { CART_CLEAR_FAILED_EVENT, CART_CLEARED_EVENT, CART_RESTORED_EVENT, type CartSnapshotLine } from "@/lib/cart-clear";
+import { reportCartError } from "@/lib/cart-feedback";
 import { formatInr } from "@/lib/money";
 import { whatsappHref } from "@/lib/whatsapp";
 import type { SelectedShade } from "@/components/shade-picker";
@@ -117,6 +118,7 @@ export function PdpBuyBar({
                 const result = await addToCart(variantId, 1, shade || undefined);
                 if (!result.ok) {
                   setLocalQty(0);
+                  reportCartError(result.error);
                   return;
                 }
                 if (productId) {

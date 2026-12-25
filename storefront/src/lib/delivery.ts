@@ -609,6 +609,17 @@ export async function completePod(input: {
   const { verifyPodOtp } = await import("./pod-security");
   const otpCheck = verifyPodOtp(input.orderId, input.otp, input.actor);
   if (!otpCheck.ok) return { ok: false, error: otpCheck.messages.en, code: otpCheck.code, messages: otpCheck.messages };
+  try {
+    const { maybeEvaluateLateFee } = await import("./late-fee-waiver");
+    maybeEvaluateLateFee(input.orderId);
+    const refreshed = readOrder(input.orderId);
+    if (refreshed) {
+      order.totalPaise = refreshed.totalPaise;
+      order.walletPaidPaise = refreshed.walletPaidPaise;
+    }
+  } catch {
+    /* collect the current bill if the waiver check fails */
+  }
   const { parseCollectedPaise, recordCodCollection } = await import("./cod-collection");
   const cash = parseCollectedPaise(Math.max(0, order.totalPaise - (order.walletPaidPaise || 0)), order.paymentMethod, {
     collectedPaise: input.collectedPaise,
@@ -792,6 +803,10 @@ export type RiderJob = {
   paymentStatus: string;
   totalPaise: number;
   collectDuePaise: number;
+  deliveryFeeWaivedPaise: number;
+  deliveryFeeWaiverReason: string | null;
+  deliveryFeeWaivedAt: string | null;
+  deliveryFeeNote: string;
   onHold: boolean;
   holdReason: string;
 };
@@ -830,6 +845,17 @@ function mapRiderJob(
   },
 ): RiderJob {
   const sqlite = getSqlite();
+  try {
+    const { maybeEvaluateLateFee } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    maybeEvaluateLateFee(order.id);
+    const fresh = sqlite.prepare("SELECT total_paise as totalPaise, COALESCE(wallet_paid_paise, 0) as walletPaidPaise FROM orders WHERE id = ?").get(order.id) as { totalPaise: number; walletPaidPaise: number } | undefined;
+    if (fresh) {
+      order.totalPaise = fresh.totalPaise;
+      order.walletPaidPaise = fresh.walletPaidPaise;
+    }
+  } catch {
+    /* rider job still lists if the waiver check fails */
+  }
   const items = sqlite.prepare("SELECT name, qty FROM order_items WHERE order_id = ?").all(order.id) as { name: string; qty: number }[];
   const vehicle = isVehicle(order.vehicleClass) ? order.vehicleClass : rider.vehicleType;
   return {
@@ -856,9 +882,27 @@ function mapRiderJob(
     paymentStatus: order.paymentStatus || "",
     totalPaise: order.totalPaise || 0,
     collectDuePaise: order.paymentMethod === "cod" ? Math.max(0, (order.totalPaise || 0) - (order.walletPaidPaise || 0)) : 0,
+    ...riderWaiverFields(order.id),
     onHold: Boolean(order.onHold),
     holdReason: order.holdReason || "",
   };
+}
+
+function riderWaiverFields(orderId: number): { deliveryFeeWaivedPaise: number; deliveryFeeWaiverReason: string | null; deliveryFeeWaivedAt: string | null; deliveryFeeNote: string } {
+  try {
+    const { maybeEvaluateLateFee, waiverView } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    maybeEvaluateLateFee(orderId);
+    const view = waiverView(orderId);
+    const late = view.deliveryFeeWaivedPaise > 0 && view.deliveryFeeWaiverReason === "late";
+    return {
+      deliveryFeeWaivedPaise: view.deliveryFeeWaivedPaise,
+      deliveryFeeWaiverReason: view.deliveryFeeWaiverReason,
+      deliveryFeeWaivedAt: view.deliveryFeeWaivedAt,
+      deliveryFeeNote: late ? "Delivery fee waived (late)" : view.deliveryFeeWaivedPaise > 0 ? "Delivery fee waived" : "",
+    };
+  } catch {
+    return { deliveryFeeWaivedPaise: 0, deliveryFeeWaiverReason: null, deliveryFeeWaivedAt: null, deliveryFeeNote: "" };
+  }
 }
 
 const RIDER_JOB_SQL = `SELECT o.id, o.number, o.status, o.delivery_status as deliveryStatus, o.guest_name as customerName, o.guest_phone as phone,

@@ -225,6 +225,13 @@
       "when": 1795045000000,
       "tag": "0030_conmart_wallet",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1795046000000,
+      "tag": "0031_late_delivery_fee_waiver",
+      "breakpoints": true
     }
   ]
 }

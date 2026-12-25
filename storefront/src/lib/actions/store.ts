@@ -19,6 +19,7 @@ import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
 import { canPlaceOrder, isTestPhone } from "../sandbox";
 import { assertStock, prepareCheckout } from "../checkout";
 import { persistOrderFee } from "../delivery-fee";
+import { capturePromisedEta } from "../late-fee-waiver";
 import { saveOrderPlan } from "../fleet";
 import { customPrice, type CustomMeasure } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
@@ -404,6 +405,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, idempotencyKey, fingerprint);
       persistOrderFee(orderId, prepared.deliveryFee);
+      capturePromisedEta(orderId);
       const walletDebit = debitWalletForOrder({
         customerId,
         orderId,
@@ -624,6 +626,7 @@ export async function placeCustomOrder(formData: FormData) {
     })
     .run();
   const orderId = Number(inserted.lastInsertRowid);
+  capturePromisedEta(orderId);
   db.insert(orderItems)
     .values({
       orderId,

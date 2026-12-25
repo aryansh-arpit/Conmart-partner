@@ -82,6 +82,12 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <p className="flex justify-between"><span>SGST</span><span>{formatInr(invoice.sgstPaise)}</span></p>
           <p className="flex justify-between"><span>IGST</span><span>{formatInr(invoice.igstPaise)}</span></p>
           <p className="flex justify-between"><span>Discount</span><span>{formatInr(invoice.discountPaise)}</span></p>
+          {order.deliveryFeeWaivedPaise ? (
+            <p className="text-sm" data-testid="invoice-fee-waived">
+              Delivery <s>{formatInr(order.deliveryFeeOriginalPaise)}</s> → {formatInr(0)}
+              {order.deliveryFeeWaiverReason === "late" ? ". Delivery fee waived because your order is late. Sorry!" : ". Delivery fee waived."}
+            </p>
+          ) : null}
           <p className="flex justify-between font-semibold"><span>Grand total</span><span>{formatInr(invoice.grandPaise)}</span></p>
           {order.walletPaidPaise ? <p className="flex justify-between"><span>Paid from Conmart Wallet</span><span>{formatInr(order.walletPaidPaise)}</span></p> : null}
           <p className="pt-2 text-xs">{invoice.words}</p>

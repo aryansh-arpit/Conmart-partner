@@ -12,11 +12,15 @@ import { formatInr } from "@/lib/money";
 import { arrivingText, labelText, loadOrderCard, paymentText } from "@/lib/order-display";
 import { claimPurchaseEvent } from "@/lib/purchase-event";
 import { NeedHelp } from "@/components/need-help";
+import { DeliveryFeeBill } from "@/components/delivery-fee-bill";
+import { maybeEvaluateLateFee } from "@/lib/late-fee-waiver";
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ t?: string }> }) {
   const { number } = await params;
   const query = await searchParams;
   const lang = await readCheckoutLang();
+  const found = getDb().select().from(orders).where(eq(orders.number, number)).get();
+  if (found) maybeEvaluateLateFee(found.id);
   const order = getDb().select().from(orders).where(eq(orders.number, number)).get();
   const customer = await currentCustomer();
   const staff = await currentStaff();
@@ -66,6 +70,12 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         <p className="text-xs font-semibold uppercase tracking-wide text-steel">{t(lang, "delivering_to")}</p>
         <p className="font-semibold">{order.guestName}{label ? ` · ${label}` : ""}</p>
         <p className="break-words text-sm text-steel">{address}</p>
+        <DeliveryFeeBill
+          lang={lang}
+          originalPaise={order.deliveryFeeOriginalPaise || order.deliveryPaise}
+          waivedPaise={order.deliveryFeeWaivedPaise || 0}
+          reason={order.deliveryFeeWaiverReason || ""}
+        />
         <div className="flex justify-between gap-3 border-t border-line pt-2 text-sm">
           <span>{t(lang, "bill_total")}</span>
           <span className="font-semibold">{formatInr(order.totalPaise)}</span>

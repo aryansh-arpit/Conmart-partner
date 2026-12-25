@@ -63,6 +63,7 @@ export function opsKnowledgeForPrompt(citySlug = "lucknow"): string {
     `Delivery timing is ${timing}.`,
     feeLine,
     "Every order pays the delivery fee. There is no free-delivery threshold.",
+    lateFeeWaiverChatLine(),
     cod,
     online,
     `At delivery the customer must share the delivery OTP with the rider. After ${facts.attempts} wrong tries the delivery OTP locks for ${facts.lockMinutes} minutes.`,
@@ -95,6 +96,18 @@ const COD_QUESTION = /cash on delivery|\bcod\b|pay.*(rider|cash)|cash.*(rider|de
 const LOCATION_QUESTION = /live location|rider location|rider.?s location|where is the rider|rider kahan|लाइव लोकेशन|राइडर.{0,12}लोकेशन|location of the rider/i;
 const FREE_DELIVERY_QUESTION = /free delivery|delivery free|muft delivery|मुफ्त डिलीवरी|1499|1,499/i;
 const DELIVERY_FEE_QUESTION = /delivery (fee|charge|cost)|how much.*(deliver|fee)|deliver.*(charge|fee|cost)|delivery kitna|डिलीवरी.{0,16}(शुल्क|चार्ज|फीस)|kitna delivery/i;
+
+function lateFeeWaiverChatLine(): string {
+  let enabled = true;
+  try {
+    const { lateFeeWaiverEnabled } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+    enabled = lateFeeWaiverEnabled();
+  } catch {
+    enabled = true;
+  }
+  if (!enabled) return "Late delivery fee waiver is switched off.";
+  return "If an order is late past its promised delivery time, apologise and say the delivery fee has been waived when the live order shows deliveryFeeWaivedPaise greater than zero. Read the live order. Do not share a support phone number. For help, open the order and tap Need help.";
+}
 
 function deliveryFeeChatLine(citySlug: string, lang: ChatLang): string {
   let engineOn = false;

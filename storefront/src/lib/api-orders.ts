@@ -291,6 +291,8 @@ export async function createApiOrder(
       opsAfterOrderPlaced(orderId);
       stampCheckoutGuard(orderId, input.idempotencyKey || "", fingerprint);
       persistOrderFee(orderId, quoted.fee);
+      const { capturePromisedEta } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+      capturePromisedEta(orderId);
       if (customerId) {
         const walletDebit = debitWalletForOrder({
           customerId,
@@ -434,8 +436,27 @@ export function listCustomerOrders(customerId: number) {
         return 0;
       }
     })();
+    let deliveryFeeWaivedPaise = 0;
+    let deliveryFeeWaiverReason: string | null = null;
+    let deliveryFeeWaivedAt: string | null = null;
+    let totalPaise = order.totalPaise;
+    try {
+      const { waiverApiFields } = require("./late-fee-waiver") as typeof import("./late-fee-waiver");
+      const waiver = waiverApiFields(order.id);
+      deliveryFeeWaivedPaise = waiver.deliveryFeeWaivedPaise;
+      deliveryFeeWaiverReason = waiver.deliveryFeeWaiverReason;
+      deliveryFeeWaivedAt = waiver.deliveryFeeWaivedAt;
+      const fresh = sqlite.prepare("SELECT total_paise as totalPaise FROM orders WHERE id = ?").get(order.id) as { totalPaise: number } | undefined;
+      if (fresh) totalPaise = fresh.totalPaise;
+    } catch {
+      /* list stays readable if waiver columns are missing */
+    }
     return {
       ...order,
+      totalPaise,
+      deliveryFeeWaivedPaise,
+      deliveryFeeWaiverReason,
+      deliveryFeeWaivedAt,
       walletPaidPaise,
       itemsSummary: card.itemsSummary,
       etaText: card.etaText,

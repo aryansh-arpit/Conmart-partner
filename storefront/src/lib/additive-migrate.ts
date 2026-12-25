@@ -61,6 +61,11 @@ const COLUMNS: [string, string, string][] = [
   ["orders", "pod_otp_sealed", "ALTER TABLE orders ADD COLUMN pod_otp_sealed text NOT NULL DEFAULT ''"],
   ["orders", "pod_otp_attempts", "ALTER TABLE orders ADD COLUMN pod_otp_attempts integer NOT NULL DEFAULT 0"],
   ["orders", "pod_otp_locked_until", "ALTER TABLE orders ADD COLUMN pod_otp_locked_until text"],
+  ["orders", "handed_over_at", "ALTER TABLE orders ADD COLUMN handed_over_at text"],
+  ["orders", "handed_over_rider_id", "ALTER TABLE orders ADD COLUMN handed_over_rider_id integer"],
+  ["orders", "stock_deducted", "ALTER TABLE orders ADD COLUMN stock_deducted integer NOT NULL DEFAULT 0"],
+  ["orders", "idempotency_key", "ALTER TABLE orders ADD COLUMN idempotency_key text"],
+  ["orders", "checkout_fingerprint", "ALTER TABLE orders ADD COLUMN checkout_fingerprint text NOT NULL DEFAULT ''"],
 ];
 
 const BACKFILL_MARKER = "saved_addresses_backfill_v1";

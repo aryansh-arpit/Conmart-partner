@@ -125,6 +125,8 @@ test("PICKED_UP, OUT_FOR_DELIVERY, and DELIVERED advance commerce and set delive
   assert.equal(delivery.transitionDelivery(orderId, bike, "ACCEPTED", { actor: "rider" }).ok, true);
   assert.equal(delivery.transitionDelivery(orderId, bike, "AT_WAREHOUSE", { actor: "rider" }).ok, true);
   assert.equal(read(sqlite, orderId).status, "dispatched");
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(orderId, bike);
   assert.equal(delivery.transitionDelivery(orderId, bike, "PICKED_UP", { actor: "rider" }).ok, true);
   assert.equal(read(sqlite, orderId).status, "picked_up");
   assert.equal(delivery.transitionDelivery(orderId, bike, "OUT_FOR_DELIVERY", { actor: "rider" }).ok, true);
@@ -166,6 +168,8 @@ test("admin delivered, cancelled, and out_for_delivery sync the delivery side", 
   assert.equal(delivery.assignRider(deliveredId, bike, "test", "manual").ok, true);
   assert.equal(delivery.transitionDelivery(deliveredId, bike, "ACCEPTED", { actor: "rider" }).ok, true);
   assert.equal(delivery.transitionDelivery(deliveredId, bike, "AT_WAREHOUSE", { actor: "rider" }).ok, true);
+  const { handoverForPickup: handoverAdmin } = await import("./handover-helper");
+  await handoverAdmin(deliveredId, bike);
   assert.equal(delivery.transitionDelivery(deliveredId, bike, "PICKED_UP", { actor: "rider" }).ok, true);
   assert.equal(delivery.transitionDelivery(deliveredId, bike, "OUT_FOR_DELIVERY", { actor: "rider" }).ok, true);
   const marked = await status.applyStaffOrderStatus({

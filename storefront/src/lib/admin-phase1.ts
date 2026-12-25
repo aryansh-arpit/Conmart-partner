@@ -938,14 +938,14 @@ export function cancelOrderRecord(orderId: number, actor: string, reason: string
       | { riderId: number | null; attempt: number; deliveryStatus: string; status: string }
       | undefined;
     const result = sqlite.transaction(() => {
-      const order = sqlite.prepare(`SELECT id, status, store_id as storeId, coupon_code as couponCode FROM orders WHERE id = ?`).get(orderId) as
-        | { id: number; status: string; storeId: number | null; couponCode: string | null }
+      const order = sqlite.prepare(`SELECT id, status, store_id as storeId, coupon_code as couponCode, COALESCE(stock_deducted, 1) as stockDeducted FROM orders WHERE id = ?`).get(orderId) as
+        | { id: number; status: string; storeId: number | null; couponCode: string | null; stockDeducted: number }
         | undefined;
       if (!order) return { ok: false as const, error: "Order not found." };
       if (order.status === "cancelled" || order.status === "delivered") return { ok: false as const, error: "That order can no longer be cancelled." };
       const fulfilment = sqlite.prepare(`SELECT status FROM ops_fulfilments WHERE order_id = ?`).get(orderId) as { status: string } | undefined;
       const dispatched = fulfilment?.status === "dispatched";
-      if (!dispatched && order.storeId) {
+      if (!dispatched && order.storeId && order.stockDeducted) {
         const items = sqlite.prepare(`SELECT variant_id as variantId, qty FROM order_items WHERE order_id = ?`).all(orderId) as { variantId: number | null; qty: number }[];
         returnStock(order.storeId, items);
       }

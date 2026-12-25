@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TestTag } from "@/components/test-tag";
 import { eq } from "drizzle-orm";
-import { refundOrder, setOrderStatus } from "@/lib/actions/admin";
+import { handoverOrderAction, refundOrder, setOrderStatus } from "@/lib/actions/admin";
 import { assignOrderRider, saveOrderAddress, saveOrderNote } from "@/lib/actions/admin-phase1";
 import { listDeliveryRiders, orderTimeline } from "@/lib/admin-phase1";
 import { readCheckoutLang, requireStaff } from "@/lib/auth";
@@ -106,6 +106,15 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
         </form>
       ) : null}
       {!riders.length && can(user.role, "orders.assign") ? <p className="text-sm text-steel">No active delivery partners in {city.name}. Add one under Riders.</p> : null}
+      {can(user.role, "orders.update") && delivery.deliveryStatus && !["PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"].includes(delivery.deliveryStatus) ? (
+        <form action={handoverOrderAction} className="flex flex-wrap gap-2 rounded-2xl border border-line bg-white p-3">
+          <input type="hidden" name="id" value={order.id} />
+          <select name="riderId" className="h-11 min-w-48 rounded-lg border border-line bg-white px-2 text-base" aria-label="Handover rider" defaultValue={delivery && "riderId" in delivery ? undefined : undefined}>
+            {riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}</option>)}
+          </select>
+          <button className="h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white">Hand over to rider</button>
+        </form>
+      ) : null}
       {can(user.role, "orders.update") ? (
         <form action={saveOrderAddress} className="grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-2">
           <input type="hidden" name="id" value={order.id} />

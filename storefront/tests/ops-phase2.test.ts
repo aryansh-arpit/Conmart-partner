@@ -125,6 +125,7 @@ async function fixture() {
       txn.insert(schema.orderEvents).values({ orderId, status: "placed", note: payment, actor: "Ramesh", createdAt: now }).run();
       ctx.res.opsAfterOrderPlaced(orderId);
     });
+    sqlite.prepare("UPDATE orders SET stock_deducted = 1 WHERE id = ?").run(orderId);
     return orderId;
   }
 

@@ -120,6 +120,18 @@ export function prepareCheckout(input: { cartId: string | null; pinRaw: string; 
   return { ok: true, pin, lines, store, coupon: loaded.coupon, quote: priced };
 }
 
+export function assertStock(storeId: number, lines: { variantId: number; qty: number }[]) {
+  const db = getDb();
+  for (const line of lines) {
+    const row = db
+      .select({ qty: inventory.qty, inStock: inventory.inStock })
+      .from(inventory)
+      .where(and(eq(inventory.variantId, line.variantId), eq(inventory.storeId, storeId)))
+      .get();
+    if (!row || !row.inStock || row.qty < line.qty) throw new Error("Stock changed while placing the order. Please try again.");
+  }
+}
+
 export function takeStock(storeId: number, lines: { variantId: number; qty: number }[]) {
   const db = getDb();
   for (const line of lines) {

@@ -171,8 +171,8 @@ export function releaseForOrder(orderId: number, staffId: number | null = null, 
  * Picked units stay deducted. Call this before consumeForOrder, while the reservation is still open.
  */
 export function restoreUnpickedToStorefront(orderId: number, picked: Map<number, number>): void {
-  const order = getSqlite().prepare(`SELECT store_id as storeId FROM orders WHERE id = ?`).get(orderId) as { storeId: number | null } | undefined;
-  if (!order?.storeId) return;
+  const order = getSqlite().prepare(`SELECT store_id as storeId, COALESCE(stock_deducted, 1) as stockDeducted FROM orders WHERE id = ?`).get(orderId) as { storeId: number | null; stockDeducted: number } | undefined;
+  if (!order?.storeId || !order.stockDeducted) return;
   for (const row of openReservations(orderId)) {
     const take = Math.min(row.net, Math.max(0, picked.get(row.variantId) || 0));
     const rest = row.net - take;

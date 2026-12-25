@@ -297,6 +297,8 @@ test("sandbox orders are marked, excluded, and delivered by a test rider", async
   assert.equal(refused.ok, false);
   assert.equal(transitionDelivery(orderId, riders[0].id, "ACCEPTED", { actor: "sandbox" }).ok, true);
   assert.equal(transitionDelivery(orderId, riders[0].id, "AT_WAREHOUSE", { actor: "sandbox" }).ok, true);
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(orderId, riders[0].id);
   assert.equal(transitionDelivery(orderId, riders[0].id, "PICKED_UP", { actor: "sandbox" }).ok, true);
   assert.equal(transitionDelivery(orderId, riders[0].id, "OUT_FOR_DELIVERY", { actor: "sandbox" }).ok, true);
   const { revealPodOtp } = await import("../src/lib/pod-security");

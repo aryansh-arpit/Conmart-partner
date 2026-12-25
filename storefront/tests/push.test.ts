@@ -278,6 +278,8 @@ test("expo push tokens, status payloads, and device cleanup", async () => {
     const acceptedMessages = acceptedSends[0].body as Sent[];
     assert.equal(acceptedMessages[0].data.status, "dispatched");
     assert.equal(delivery.transitionDelivery(orderId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+    const { handoverForPickup } = await import("./handover-helper");
+    await handoverForPickup(orderId, rider.id);
     assert.equal(delivery.transitionDelivery(orderId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
     await push.flushPushes();
     calls.length = 0;

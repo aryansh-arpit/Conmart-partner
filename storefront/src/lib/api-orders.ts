@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { ORDERS_CLOSED_MESSAGE } from "./accept-orders";
 import { canPlaceOrder, isTestPhone } from "./sandbox";
-import { fulfillingStore, takeStock } from "./checkout";
+import { assertStock, fulfillingStore } from "./checkout";
 import { getDb, getSqlite, nowIso } from "./db";
 import { setExplicitDrop } from "./drop-point";
 import { customers, khataEntries, orderEvents, orderItems, orders } from "./db/schema";
@@ -35,6 +35,7 @@ export type ApiOrderInput = {
   dropLon?: number;
   saveAddress?: boolean;
   lines: { variantId: number; qty: number; shadeId?: number | null; shadeCode?: string; shadeName?: string; shadeHex?: string }[];
+  idempotencyKey?: string;
 };
 
 function paymentOf(value: string | undefined): ApiPayment | null {
@@ -51,6 +52,9 @@ export async function createApiOrder(
 > {
   const method = paymentOf(input.payment);
   if (!method) return { ok: false, code: "invalid", error: "Payment must be cod, razorpay, upi, or khata." };
+  const { findByIdempotencyKey, findRecentDuplicate, cartFingerprint, stampCheckoutGuard } = await import("./checkout-guard");
+  const replay = findByIdempotencyKey(input.idempotencyKey || "");
+  if (replay) return replayPlacedOrder(replay.orderId);
   if (!canPlaceOrder(input.phone)) return { ok: false, code: "orders_closed", error: ORDERS_CLOSED_MESSAGE };
   const { customerBlocked, maintenanceState, paymentFlags } = await import("./phase23-read");
   const { BLOCKED_MESSAGE } = await import("./phase23");
@@ -129,6 +133,9 @@ export async function createApiOrder(
     pricedLines.map((line) => ({ variantId: line.variantId, qty: line.qty })),
   );
   if (!store) return { ok: false, code: "stock", error: "No single dark store can cover this order." };
+  const fingerprint = cartFingerprint(pricedLines.map((line) => ({ variantId: line.variantId, qty: line.qty, shadeCode: line.shadeCode })));
+  const duplicate = findRecentDuplicate({ phone, fingerprint, payment: method });
+  if (duplicate) return replayPlacedOrder(duplicate.orderId);
   const flags = paymentFlags(pin.cityId);
   if ((method === "cod" || method === "upi") && !flags.cod) return { ok: false, code: "payment", error: "Cash on delivery is turned off for this city." };
   if (method === "razorpay" && !flags.online) return { ok: false, code: "payment", error: "Online payment is turned off for this city." };
@@ -170,7 +177,7 @@ export async function createApiOrder(
   let orderId = 0;
   try {
     db.transaction((tx) => {
-      takeStock(
+      assertStock(
         store.id,
         pricedLines.map((line) => ({ variantId: line.variantId, qty: line.qty })),
       );
@@ -230,6 +237,7 @@ export async function createApiOrder(
       }
       tx.insert(orderEvents).values({ orderId, status: "placed", note: "api", actor: name, createdAt: nowIso() }).run();
       opsAfterOrderPlaced(orderId);
+      stampCheckoutGuard(orderId, input.idempotencyKey || "", fingerprint);
       if (method === "khata" && khataCustomer) {
         const account = tx.select().from(customers).where(eq(customers.id, khataCustomer.id)).get();
         if (account) {
@@ -293,6 +301,30 @@ export async function createApiOrder(
     });
   }
   return { ok: true, orderId, number, token, totalPaise: priced.totalPaise, paymentMethod: method, paymentStatus: method === "khata" ? "credit" : "pending", razorpay, items, itemsSummary: card.itemsSummary, etaText: card.etaText, savedAddressId };
+}
+
+function replayPlacedOrder(orderId: number):
+  | { ok: true; orderId: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpay: RazorpayCheckout | null; items: unknown[]; itemsSummary: string; etaText: string; savedAddressId: number | null }
+  | { ok: false; code: string; error: string } {
+  const order = getSqlite()
+    .prepare("SELECT id, number, public_token as token, total_paise as totalPaise, payment_method as paymentMethod, payment_status as paymentStatus, razorpay_order_id as razorpayOrderId FROM orders WHERE id = ?")
+    .get(orderId) as { id: number; number: string; token: string; totalPaise: number; paymentMethod: ApiPayment; paymentStatus: string; razorpayOrderId: string | null } | undefined;
+  if (!order) return { ok: false, code: "invalid", error: "Could not place the order." };
+  const card = loadOrderCard(order.id, { absoluteImages: true });
+  return {
+    ok: true,
+    orderId: order.id,
+    number: order.number,
+    token: order.token,
+    totalPaise: order.totalPaise,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+    razorpay: order.razorpayOrderId ? razorpayCheckout(order.razorpayOrderId, order.totalPaise) : null,
+    items: card.items,
+    itemsSummary: card.itemsSummary,
+    etaText: card.etaText,
+    savedAddressId: null,
+  };
 }
 
 export function listCustomerOrders(customerId: number) {

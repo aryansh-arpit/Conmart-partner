@@ -83,6 +83,13 @@ export function getDb(): DB {
   } catch (error) {
     console.error("pod security migrate", error instanceof Error ? error.message : "error");
   }
+  try {
+    const { backfillHandoverAndStock } = require("../handover") as typeof import("../handover");
+    backfillHandoverAndStock(sqlite);
+    sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key ON orders (idempotency_key) WHERE idempotency_key IS NOT NULL AND idempotency_key != ''");
+  } catch (error) {
+    console.error("handover migrate", error instanceof Error ? error.message : "error");
+  }
   rewriteDeliveryRadiusCopy(sqlite);
   wrapCatalogWrites(sqlite);
   globalForDb.conmartSqlite = sqlite;

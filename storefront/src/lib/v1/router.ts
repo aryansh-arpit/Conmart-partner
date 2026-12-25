@@ -730,6 +730,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           dropLat,
           dropLon,
           saveAddress,
+          idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
         });
         if (!placed.ok) {
           if (placed.code === "pincode") return apiPinBlocked(pinNotServiceableMessage(checked.data.pincode, lang));
@@ -753,6 +754,7 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
         dropLat,
         dropLon,
         saveAddress,
+        idempotencyKey: String(body.idempotencyKey || request.headers.get("idempotency-key") || ""),
         lines: lines.map((line) => {
           const row = line as { variantId?: unknown; qty?: unknown; shadeId?: unknown; shadeCode?: unknown; shadeName?: unknown; shadeHex?: unknown };
           return {
@@ -927,7 +929,16 @@ export async function dispatchV1(request: Request, parts: string[]): Promise<Res
           actor: `rider:${rider.id}`,
           pickupPhotoUrl,
         });
-        if (!moved.ok) return apiError("invalid", moved.error, 400);
+        if (!moved.ok) {
+          if (moved.messages && moved.code) {
+            const lang = await requestLang(request);
+            return NextResponse.json(
+              { ok: false, error: { code: moved.code, message: moved.messages[lang] || moved.messages.en, messages: moved.messages } },
+              { status: 409 },
+            );
+          }
+          return apiError("invalid", moved.error, 400);
+        }
         return apiOk({ status, pickupPhotoUrl: absoluteImageUrl(pickupPhotoUrl) });
       }
       if (method === "POST" && parts[1] === "orders" && parts[3] === "pod") {

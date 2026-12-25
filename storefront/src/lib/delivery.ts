@@ -487,7 +487,7 @@ export function transitionDelivery(
   riderId: number,
   next: DeliveryStatus,
   input: { reason?: string; actor: string; pickupPhotoUrl?: string },
-): { ok: true } | { ok: false; error: string } {
+): { ok: true } | { ok: false; error: string; code?: string; messages?: { en: string; hi: string; hinglish: string } } {
   if (next === "DELIVERED") return { ok: false, error: "Delivered orders need a photo and the delivery OTP." };
   if (next === "ASSIGNED") return { ok: false, error: "Assignment is done from dispatch." };
   const order = readOrder(orderId);
@@ -502,6 +502,11 @@ export function transitionDelivery(
   if (next === "FAILED" && reason.length < 3) return { ok: false, error: "Add a failure reason." };
   const pickupGuard = guardOrderPickup(orderId, next, input.pickupPhotoUrl);
   if (!pickupGuard.ok) return pickupGuard;
+  if (next === "PICKED_UP") {
+    const { orderHandedOver } = require("./handover") as typeof import("./handover");
+    const handed = orderHandedOver(orderId, riderId);
+    if (!handed.ok) return { ok: false, error: handed.messages.en, code: handed.code, messages: handed.messages };
+  }
   const sqlite = getSqlite();
   const now = nowIso();
   if (next === "OUT_FOR_DELIVERY") {

@@ -169,6 +169,13 @@
       "when": 1795037000000,
       "tag": "0022_pod_security",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795038000000,
+      "tag": "0023_handover_checkout",
+      "breakpoints": true
     }
   ]
 }

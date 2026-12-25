@@ -17,7 +17,7 @@ import {
 } from "../auth";
 import { ordersAccepted, ORDERS_CLOSED_MESSAGE } from "../accept-orders";
 import { canPlaceOrder, isTestPhone } from "../sandbox";
-import { prepareCheckout, takeStock } from "../checkout";
+import { assertStock, prepareCheckout } from "../checkout";
 import { saveOrderPlan } from "../fleet";
 import { customPrice, type CustomMeasure } from "../custom-pricing";
 import type { CustomConfig } from "../catalog-import";
@@ -232,6 +232,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
     return { error: message, fieldErrors: { pincode: message } };
   }
   const slotId = Number(formData.get("slot") || 0) || null;
+  const idempotencyKey = String(formData.get("idempotencyKey") || "");
   const prepared = prepareCheckout({
     cartId: checkoutCartId,
     pinRaw: parsed.data.pincode,
@@ -267,13 +268,39 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
       return { error: "This order would cross the khata limit." };
     }
   }
+  const { findByIdempotencyKey, findRecentDuplicate, cartFingerprint, stampCheckoutGuard } = await import("../checkout-guard");
+  const fingerprint = cartFingerprint(prepared.lines.map((line) => ({ variantId: line.variantId, qty: line.qty, shadeCode: line.shadeCode })));
+  const duplicate = findByIdempotencyKey(idempotencyKey) || findRecentDuplicate({ phone, fingerprint, payment: method });
+  if (duplicate) {
+    const existing = getDb().select().from(orders).where(eq(orders.id, duplicate.orderId)).get();
+    if (existing) {
+      if (existing.paymentMethod === "razorpay" && existing.razorpayOrderId) {
+        return {
+          error: "",
+          razorpay: {
+            key: process.env.RAZORPAY_KEY_ID || "",
+            orderId: existing.razorpayOrderId,
+            amount: existing.totalPaise,
+            currency: "INR",
+            name: getSetting("store_name"),
+            description: existing.number,
+            number: existing.number,
+            token: existing.publicToken,
+            phone: existing.guestPhone,
+            email: existing.guestEmail,
+          },
+        };
+      }
+      redirect(`/order/${existing.number}?t=${existing.publicToken}`);
+    }
+  }
   const db = getDb();
   const number = nextOrderNumber();
   const token = randomId(12);
   let orderId = 0;
   try {
     db.transaction((tx) => {
-      takeStock(prepared.store.id, prepared.lines);
+      assertStock(prepared.store.id, prepared.lines);
       const customerId = customer.id;
       tx.update(customers)
         .set({
@@ -340,6 +367,7 @@ export async function placeOrder(_prev: { error: string; fieldErrors?: Record<st
         .run();
       // Warehouse ops: reserve stock when this store is served by an ops warehouse. No-op otherwise.
       opsAfterOrderPlaced(orderId);
+      stampCheckoutGuard(orderId, idempotencyKey, fingerprint);
       if (prepared.coupon) {
         const row = tx.select().from(coupons).where(eq(coupons.id, prepared.coupon.id)).get();
         if (row) tx.update(coupons).set({ usedCount: row.usedCount + 1 }).where(eq(coupons.id, row.id)).run();

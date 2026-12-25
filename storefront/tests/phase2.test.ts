@@ -117,6 +117,8 @@ test("phase 2 fleet, delivery, sync, media, search and openapi", async () => {
   assert.equal(assigned.riderId, loader.id);
   assert.equal(transitionDelivery(orderId, loader.id, "ACCEPTED", { actor: "test" }).ok, true);
   assert.equal(transitionDelivery(orderId, loader.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(orderId, loader.id);
   assert.equal(transitionDelivery(orderId, loader.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(transitionDelivery(orderId, loader.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
   const { revealPodOtp } = await import("../src/lib/pod-security");

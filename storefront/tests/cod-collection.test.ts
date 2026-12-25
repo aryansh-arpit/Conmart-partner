@@ -40,6 +40,8 @@ test("COD POD records collected cash, flags mismatch, and settlement cannot exce
   assert.equal(delivery.assignRider(orderId, rider.id, "test", "manual").ok, true);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "ACCEPTED", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "AT_WAREHOUSE", { actor: "test" }).ok, true);
+  const { handoverForPickup } = await import("./handover-helper");
+  await handoverForPickup(orderId, rider.id);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "PICKED_UP", { actor: "test" }).ok, true);
   assert.equal(delivery.transitionDelivery(orderId, rider.id, "OUT_FOR_DELIVERY", { actor: "test" }).ok, true);
   const { revealPodOtp } = await import("../src/lib/pod-security");

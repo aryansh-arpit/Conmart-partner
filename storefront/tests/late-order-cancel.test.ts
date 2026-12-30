@@ -99,6 +99,33 @@ test("late cancel after handover sets COD collect to 0 and alerts return to ware
   assert.equal(job?.cancelled, true);
 });
 
+test("late confirmed and packed orders without promised_eta_at can keep, and cancelled orders reject keep and cancel", async () => {
+  const { sqlite } = await ready;
+  const { keepLateOrder, orderIsLate, customerCancelOrder } = await import("../src/lib/customer-cancel");
+  const customerId = customer(sqlite, "919800022207");
+  const confirmed = place(sqlite, { number: "CM-LC-8", customerId, promisedEtaAt: null, handedOver: false, status: "confirmed", deliveryStatus: "" });
+  sqlite.prepare("UPDATE orders SET created_at = ?, promised_eta_at = NULL WHERE id = ?").run(new Date(Date.now() - 6 * 60 * 60_000).toISOString(), confirmed);
+  sqlite.prepare("UPDATE order_events SET created_at = ? WHERE order_id = ?").run(new Date(Date.now() - 6 * 60 * 60_000).toISOString(), confirmed);
+  assert.equal(orderIsLate(confirmed), true);
+  const kept = keepLateOrder(confirmed);
+  assert.equal(kept.ok, true);
+  if (kept.ok) assert.equal(kept.waivedPaise, 4900);
+
+  const packed = place(sqlite, { number: "CM-LC-9", customerId, promisedEtaAt: null, handedOver: false, status: "packed", deliveryStatus: "AT_WAREHOUSE" });
+  sqlite.prepare("UPDATE orders SET created_at = ?, promised_eta_at = NULL WHERE id = ?").run(new Date(Date.now() - 6 * 60 * 60_000).toISOString(), packed);
+  assert.equal(orderIsLate(packed), true);
+
+  const cancelled = customerCancelOrder(packed, `customer:${customerId}`, { reasonCode: "late" });
+  assert.equal(cancelled.ok, true);
+  const keepClosed = keepLateOrder(packed);
+  assert.equal(keepClosed.ok, false);
+  if (!keepClosed.ok) assert.equal(keepClosed.status, 409);
+  const cancelClosed = customerCancelOrder(packed, `customer:${customerId}`, { reasonCode: "plan_change" });
+  assert.equal(cancelClosed.ok, false);
+  if (!cancelClosed.ok) assert.equal(cancelClosed.status, 409);
+  assert.equal((sqlite.prepare("SELECT status FROM orders WHERE id = ?").get(packed) as { status: string }).status, "cancelled");
+});
+
 test("late waiver option is idempotent", async () => {
   const { sqlite } = await ready;
   const { keepLateOrder } = await import("../src/lib/customer-cancel");

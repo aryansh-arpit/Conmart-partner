@@ -17,7 +17,7 @@ export function asChatLang(value: string | undefined | null): ChatLang | null {
 export function detectChatLang(question: string, siteLang?: string | null, historyLang?: ChatLang | null): ChatLang {
   const text = question.trim();
   if (/[\u0900-\u097F]/.test(text)) return "hi";
-  if (/^(?:(?:track|cancel|return|status)\s+)?cm[a-z0-9]+$/i.test(text) || /^(cm[a-z0-9]+|\d+|yes|no|haan|han|nahi|nahin|\?+|ok|okay|skip|damaged|damaged\/toota-phoota|defective\/kaam nahi kar raha|pasand nahi aaya \/ kuch aur chahiye|other \(likho\)|other \(write\)|wrong item|galat item|quality issue|extra \/ not needed|other|kharab)$/i.test(text)) {
+  if (/^(?:(?:track|cancel|return|status)\s+)?cm[a-z0-9]+$/i.test(text) || /^(cm[a-z0-9]+|\d+|yes|no|haan|han|nahi|nahin|\?+|ok|okay|skip|skip karein|skip karo|स्किप करें|damaged|damaged\/toota-phoota|defective\/kaam nahi kar raha|pasand nahi aaya \/ kuch aur chahiye|other \(likho\)|other \(write\)|wrong item|galat item|quality issue|extra \/ not needed|other|kharab)$/i.test(text)) {
     return historyLang || asChatLang(siteLang) || "en";
   }
   if (HINGLISH_STRONG.test(text) || (HINGLISH.test(text) && /\b(hai|hain|kar|karo|kya|kab|mera|mere)\b/i.test(text))) return "hinglish";

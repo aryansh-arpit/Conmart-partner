@@ -411,7 +411,7 @@ test("openapi ChatAction schema lists prompt, category, and view_all", async () 
     components: { schemas: { ChatAction: { properties: { type: { enum: string[] } }; required: string[] } } };
     paths: { "/chat": { get: { summary: string }; post: { summary: string } } };
   };
-  assert.deepEqual(spec.components.schemas.ChatAction.properties.type.enum, ["prompt", "category", "view_all", "select_order", "confirm_cancel", "decline_cancel", "need_help", "select_return_item", "set_return_qty", "select_return_reason", "confirm_return", "decline_return"]);
+  assert.deepEqual(spec.components.schemas.ChatAction.properties.type.enum, ["prompt", "category", "view_all", "select_order", "confirm_cancel", "decline_cancel", "need_help", "select_return_item", "set_return_qty", "select_return_reason", "confirm_return", "decline_return", "select_cancel_reason", "keep_late_order", "cancel_late_order", "skip_cancel_comment"]);
   assert.deepEqual(spec.components.schemas.ChatAction.required, ["type", "label"]);
   assert.match(spec.paths["/chat"].get.summary, /ChatAction/);
   assert.match(spec.paths["/chat"].post.summary, /Plywood & HDHMR/);

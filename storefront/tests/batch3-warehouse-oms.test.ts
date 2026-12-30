@@ -233,7 +233,8 @@ test("customer cancel before handover releases the reservation once", async () =
   assert.equal(cancel.status, 200);
   assert.equal(sellableForStore(store.storeId, variant.id), before);
   const again = await handleV1(new Request(`http://127.0.0.1/api/v1/orders/${orderId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ reasonCode: "plan_change" }) }), ["orders", String(orderId), "cancel"]);
-  assert.equal(again.status, 200);
+  assert.equal(again.status, 409);
+  assert.equal((sqlite.prepare("SELECT status FROM orders WHERE id = ?").get(orderId) as { status: string }).status, "cancelled");
   assert.equal(sellableForStore(store.storeId, variant.id), before);
   const placed2 = await handleV1(
     new Request("http://127.0.0.1/api/v1/orders", {

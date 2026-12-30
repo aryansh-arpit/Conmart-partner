@@ -24,7 +24,7 @@ function copy(lang: UiLang, en: string, hi: string, hinglish: string) {
 
 export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lang: UiLang; late: boolean }) {
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<"reason" | "comment" | "confirm" | "address" | "guidance">("reason");
+  const [step, setStep] = useState<"reason" | "late_choice" | "comment" | "confirm" | "address" | "guidance">("reason");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reasonCode, setReasonCode] = useState("");
   const [reasonText, setReasonText] = useState("");
@@ -97,7 +97,7 @@ export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lan
                 setStep("reason");
               }}
             >
-              {copy(lang, "Cancel — full refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund")}
+              {copy(lang, "Cancel — full refund", "रद्द करें — पूरा पैसा वापस", "Cancel karein — poora paisa refund")}
             </button>
             <button
               type="button"
@@ -113,7 +113,7 @@ export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lan
                 window.location.reload();
               }}
             >
-              {copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf")}
+              {copy(lang, "Keep order — waive delivery charge", "ऑर्डर रखें — डिलीवरी चार्ज माफ़", "Order rakhein — delivery charge maaf")}
             </button>
           </>
         ) : (
@@ -135,7 +135,8 @@ export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lan
           <div className="max-h-[min(90dvh,calc(100dvh-7rem))] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4">
             {step === "reason" ? (
               <>
-                <p className="font-semibold text-navy">{copy(lang, "Why do you want to cancel?", "रद्द क्यों करना है?", "Cancel kyun karna hai?")}</p>
+                <p className="font-semibold text-navy">{preview?.late && preview.apology ? preview.apology : copy(lang, "Why would you like to cancel?", "आप रद्द क्यों करना चाहेंगे?", "Cancel kyun karna chahoge?")}</p>
+                {preview?.late && preview.apology ? <p className="mt-2 text-sm text-navy">{copy(lang, "Why would you like to cancel?", "आप रद्द क्यों करना चाहेंगे?", "Cancel kyun karna chahoge?")}</p> : null}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(preview?.reasons || []).map((reason) => (
                     <button
@@ -155,16 +156,53 @@ export function OrderCancelSheet({ orderId, lang, late }: { orderId: number; lan
                   type="button"
                   disabled={!reasonCode || (reasonCode === "other" && !reasonText.trim())}
                   className="mt-3 h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white disabled:opacity-50"
-                  onClick={() => setStep("comment")}
+                  onClick={() => setStep(reasonCode === "late" && (preview?.late || late) ? "late_choice" : "comment")}
                 >
                   {copy(lang, "Next", "आगे", "Aage")}
                 </button>
               </>
             ) : null}
+            {step === "late_choice" ? (
+              <div data-testid="late-choice">
+                <p className="font-semibold text-navy">{preview?.apology || copy(lang, "Sorry for the delay.", "देरी के लिए माफ़ कीजिए।", "Delay ke liye sorry.")}</p>
+                <p className="mt-2 text-sm text-navy">{copy(lang, "You can keep the order and we will waive the delivery charge, or cancel for a full refund.", "आप ऑर्डर रख सकते हैं और हम डिलीवरी चार्ज माफ़ कर देंगे, या पूरा पैसा वापस लेकर रद्द कर सकते हैं।", "Order rakh sakte ho aur hum delivery charge maaf kar denge, ya poora refund lekar cancel kar sakte ho.")}</p>
+                <button
+                  type="button"
+                  className="mt-3 h-11 w-full rounded-xl border border-line text-sm font-semibold text-navy"
+                  onClick={async () => {
+                    const token = new URLSearchParams(window.location.search).get("t") || new URLSearchParams(window.location.search).get("token") || "";
+                    await fetch(`/api/v1/orders/${orderId}/late-keep`, {
+                      method: "POST",
+                      credentials: "same-origin",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ token }),
+                    });
+                    window.location.reload();
+                  }}
+                >
+                  {copy(lang, "Keep order — waive delivery charge", "ऑर्डर रखें — डिलीवरी चार्ज माफ़", "Order rakhein — delivery charge maaf")}
+                </button>
+                <button type="button" className="mt-2 h-11 w-full rounded-xl bg-coral text-sm font-semibold text-white" onClick={() => setStep("comment")}>
+                  {copy(lang, "Cancel — full refund", "रद्द करें — पूरा पैसा वापस", "Cancel karein — poora paisa refund")}
+                </button>
+              </div>
+            ) : null}
             {step === "comment" ? (
               <>
-                <p className="font-semibold text-navy">{copy(lang, "Any comment? Optional.", "कोई टिप्पणी? वैकल्पिक।", "Koi comment? Optional.")}</p>
+                <p className="font-semibold text-navy">{copy(lang, "Want to add a quick note? (Optional)", "एक छोटी सी बात लिखना चाहेंगे? (वैकल्पिक)", "Koi chhoti si baat likhna chahoge? (Optional)")}</p>
                 <textarea value={comment} onChange={(event) => setComment(event.target.value)} className="mt-3 min-h-20 w-full rounded-xl border border-line px-3 py-2" />
+                <button
+                  type="button"
+                  className="mt-3 h-11 w-full rounded-xl border border-line text-sm font-semibold text-navy"
+                  data-testid="cancel-skip-comment"
+                  onClick={() => {
+                    setComment("");
+                    if (preview?.dispatchedOnTime) void submit();
+                    else setStep("confirm");
+                  }}
+                >
+                  {copy(lang, "Skip", "स्किप करें", "Skip karein")}
+                </button>
                 <button
                   type="button"
                   className="mt-3 h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white"

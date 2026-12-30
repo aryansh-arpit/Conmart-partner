@@ -74,6 +74,8 @@ export type ChatAction = {
     | "decline_return"
     | "select_cancel_reason"
     | "keep_late_order"
+    | "cancel_late_order"
+    | "skip_cancel_comment"
     | "confirm_exchange"
     | "confirm_address";
   label: string;
@@ -543,7 +545,7 @@ export function readChatState(value: unknown): ChatOrderState | null {
     returnPhotoUrl: typeof row.returnPhotoUrl === "string" ? row.returnPhotoUrl.slice(0, 500) : null,
     pendingReturnItemId: Number.isFinite(pendingReturnItemId) && pendingReturnItemId > 0 ? pendingReturnItemId : null,
     pendingReturnOrderId: Number.isFinite(pendingReturnOrderId) && pendingReturnOrderId > 0 ? pendingReturnOrderId : null,
-    cancelStep: row.cancelStep === "reason" || row.cancelStep === "comment" || row.cancelStep === "confirm" || row.cancelStep === "address" ? row.cancelStep : null,
+    cancelStep: row.cancelStep === "reason" || row.cancelStep === "late_choice" || row.cancelStep === "comment" || row.cancelStep === "confirm" || row.cancelStep === "address" ? row.cancelStep : null,
     cancelReasonCode: typeof row.cancelReasonCode === "string" ? row.cancelReasonCode : null,
     cancelReasonText: typeof row.cancelReasonText === "string" ? row.cancelReasonText : null,
     cancelComment: typeof row.cancelComment === "string" ? row.cancelComment : null,

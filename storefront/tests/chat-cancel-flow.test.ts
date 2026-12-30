@@ -101,6 +101,7 @@ test("late confirmed cancel prompt is short, rider status is not duplicated, and
   const hindi = answerChatQuestion("CM10004 रद्द करो", { lang: "hi", customerId });
   assert.match(hindi.displayText || hindi.reply, /देरी के लिए माफ़ कीजिए। आप रद्द क्यों करना चाहेंगे\?/);
 
+  sqlite.prepare("UPDATE orders SET delivery_fee_waived_paise = 4900, total_paise = 10000 WHERE id = ?").run(orderId);
   const lateTap = answerChatQuestion("It got late", {
     lang: "en",
     customerId,

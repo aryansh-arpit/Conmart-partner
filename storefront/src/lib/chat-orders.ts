@@ -1,5 +1,4 @@
 import { customerCanCancel, customerCancelOrder, customerCanOpenCancelSheet, cancelPreview, keepLateOrder, orderIsLate } from "./customer-cancel";
-import { waiverView } from "./late-fee-waiver";
 import { getSqlite } from "./db";
 import { formatChatWhen, formatInr, istDay } from "./money";
 import { loadOrderCard, shortProductName } from "./order-display";
@@ -862,7 +861,7 @@ export function answerOrderChat(input: {
       const reply = copy(lang, "Write the other reason.", "दूसरा कारण लिखें।", "Other reason likho.");
       return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "cancel", pendingCancelOrderId: orderId, cancelStep: "reason", cancelReasonCode: "other", lang } };
     }
-    if (reasonCode === "late" && orderIsLate(orderId) && waiverView(orderId).deliveryFeeWaivedPaise <= 0) {
+    if (reasonCode === "late" && orderIsLate(orderId)) {
       return lateChoiceResult(lang, order, state);
     }
     return commentStepResult(lang, orderId, state, reasonCode);

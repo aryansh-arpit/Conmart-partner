@@ -1,7 +1,7 @@
 import { getSqlite, nowIso } from "./db";
 import { cancelOrderRecord } from "./admin-phase1";
 import { getSetting, intSetting } from "./settings";
-import { maybeEvaluateLateFee, orderIsLateForWaiver, waiverView } from "./late-fee-waiver";
+import { orderIsLateForCancel, waiveFeeForLateKeep, waiverView } from "./late-fee-waiver";
 import { lookupPin } from "./read";
 import { deliveryFeeEngineOn, quoteCheckoutFee } from "./delivery-fee";
 import { startWarehouseReturn } from "./ops/returns";
@@ -120,8 +120,9 @@ function loadOrder(orderId: number): OrderRow | undefined {
 export function orderIsLate(orderId: number, now = Date.now()): boolean {
   const order = loadOrder(orderId);
   if (!order) return false;
-  if (!(order.promisedEtaAt || "").trim()) return false;
-  return orderIsLateForWaiver(orderId, now);
+  if (order.status === "cancelled" || order.status === "delivered") return false;
+  if (["DELIVERED", "CANCELLED", "FAILED"].includes(order.deliveryStatus.toUpperCase())) return false;
+  return orderIsLateForCancel(orderId, now);
 }
 
 export function orderHandedOver(orderId: number): boolean {
@@ -267,10 +268,10 @@ export function cancelPreview(orderId: number, lang: UiLang = "hinglish") {
     confirmNote: note,
     apology: late
       ? lang === "hi"
-        ? "माफ़ कीजिए, आपका ऑर्डर लेट हो गया। हम सच में शर्मिंदा हैं।"
+        ? `${order.number} में देरी के लिए माफ़ कीजिए।`
         : lang === "en"
-          ? "Sorry, your order is late. We are truly sorry."
-          : "Maaf kijiye, aapka order late ho gaya. Humein sach mein afsos hai."
+          ? `Sorry for the delay on ${order.number}.`
+          : `${order.number} delay ke liye sorry.`
       : "",
     exchangeFeePaise: extraTripFeePaise(order, "exchange"),
     addressChangeFeePaise: extraTripFeePaise(order, "address"),
@@ -313,16 +314,17 @@ function alertRiderAndOps(order: OrderRow) {
 export function keepLateOrder(orderId: number): { ok: true; waivedPaise: number; replayed: boolean; walletCreditedPaise: number } | { ok: false; code: string; messages: LangMessages; status: number } {
   const order = loadOrder(orderId);
   if (!order) return { ok: false, code: "not_found", messages: { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, status: 404 };
-  if (!orderIsLate(orderId) && !(order.promisedEtaAt || "").trim()) {
-    return { ok: false, code: "NOT_LATE", messages: { en: "This order is not late.", hi: "यह ऑर्डर लेट नहीं है।", hinglish: "Yeh order late nahi hai." }, status: 409 };
+  if (order.status === "cancelled" || order.deliveryStatus.toUpperCase() === "CANCELLED") {
+    return { ok: false, code: "CANCEL_NOT_ALLOWED", messages: CANCEL_NOT_ALLOWED, status: 409 };
   }
   if (!orderIsLate(orderId)) {
     return { ok: false, code: "NOT_LATE", messages: { en: "This order is not late.", hi: "यह ऑर्डर लेट नहीं है।", hinglish: "Yeh order late nahi hai." }, status: 409 };
   }
   const before = waiverView(orderId);
-  maybeEvaluateLateFee(orderId);
+  const waived = waiveFeeForLateKeep(orderId);
+  if (!waived.ok) return waived;
   const view = waiverView(orderId);
-  return { ok: true, waivedPaise: view.deliveryFeeWaivedPaise, replayed: before.deliveryFeeWaivedPaise > 0, walletCreditedPaise: 0 };
+  return { ok: true, waivedPaise: view.deliveryFeeWaivedPaise, replayed: before.deliveryFeeWaivedPaise > 0 || waived.replayed, walletCreditedPaise: waived.walletCreditedPaise };
 }
 
 function guidanceFor(reasonCode: CancelReasonCode, lang: UiLang, feePaise: number): LangMessages {
@@ -455,8 +457,8 @@ export function submitCancelRequest(
   if (!parsed.ok) return parsed;
   const order = loadOrder(orderId);
   if (!order) return { ok: false, code: "not_found", messages: { en: "Order not found.", hi: "ऑर्डर नहीं मिला।", hinglish: "Order nahi mila." }, status: 404 };
-  if (order.status === "cancelled") {
-    return { ok: true, replayed: true, cancelled: true, outcome: "cancelled", guidance: { en: "This order is already cancelled.", hi: "यह ऑर्डर पहले से रद्द है।", hinglish: "Yeh order pehle se cancel hai." }, riderFeePaise: 0, walletCreditPaise: 0, codCollectPaise: 0 };
+  if (order.status === "cancelled" || order.deliveryStatus.toUpperCase() === "CANCELLED") {
+    return { ok: false, code: "CANCEL_NOT_ALLOWED", messages: { en: "This order is already cancelled.", hi: "यह ऑर्डर पहले से रद्द है।", hinglish: "Yeh order pehle se cancel hai." }, status: 409 };
   }
   if (getSetting("customer_cancel_before_handover") !== "true" && !orderIsLate(orderId)) {
     return { ok: false, code: "CANCEL_NOT_ALLOWED", messages: CANCEL_DISABLED, status: 409 };

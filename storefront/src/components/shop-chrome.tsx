@@ -391,7 +391,8 @@ type HelpBlock =
   | { type: "confirm_return"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
   | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string }
   | { type: "cancel_reason"; reasons: { id: string; label: string }[]; orderId?: number }
-  | { type: "late_options"; orderId: number; apology: string; cancelLabel: string; keepLabel: string };
+  | { type: "late_options"; orderId: number; apology: string; cancelLabel: string; keepLabel: string }
+  | { type: "cancel_comment"; orderId: number; skipLabel: string };
 type HelpState = {
   intent?: string | null;
   selectedOrderId?: number | null;
@@ -403,7 +404,7 @@ type HelpState = {
   returnReason?: string | null;
   pendingReturnItemId?: number | null;
   pendingReturnOrderId?: number | null;
-  cancelStep?: string | null;
+  cancelStep?: "reason" | "late_choice" | "comment" | "confirm" | "address" | string | null;
   cancelReasonCode?: string | null;
   cancelReasonText?: string | null;
   cancelComment?: string | null;
@@ -493,8 +494,7 @@ function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pen
                 <span className="block font-semibold text-navy">{order.itemsSummary}</span>
                 <span className="block text-steel">{order.number} · {order.placedAtLabel} · {order.amountLabel}</span>
                 <span className="block text-steel">{order.statusLabel}{order.etaText ? ` · ${order.etaText}` : ""}</span>
-                {order.riderStatus ? <span className="block text-steel">{order.riderStatus}</span> : null}
-                {order.riderName && !order.riderStatus?.includes(order.riderName) ? <span className="block text-steel">{order.riderName}</span> : null}
+                {order.riderName ? <span className="block text-steel">{order.riderStatus || order.riderName}</span> : null}
               </span>
             </div>
           );
@@ -548,8 +548,23 @@ function ChatOrderBlocks({ blocks, pending, onPick }: { blocks: HelpBlock[]; pen
           return (
             <div key={`late-options-${index}`} className="space-y-2 rounded-xl border border-line bg-white p-2" data-chat-late-options="1">
               {block.apology ? <p className="text-sm font-medium text-navy">{block.apology}</p> : null}
-              <button type="button" disabled={pending} className="h-10 w-full rounded-xl bg-coral text-xs font-semibold text-white" onClick={() => onPick({ type: "prompt", label: block.cancelLabel, query: `cancel`, orderId: block.orderId })}>{block.cancelLabel}</button>
-              <button type="button" disabled={pending} className="h-10 w-full rounded-xl border border-line text-xs font-semibold text-navy" onClick={() => onPick({ type: "keep_late_order", label: block.keepLabel, query: "order chahiye", orderId: block.orderId })}>{block.keepLabel}</button>
+              <button type="button" disabled={pending} className="h-10 w-full rounded-xl bg-coral text-xs font-semibold text-white" onClick={() => onPick({ type: "cancel_late_order", label: block.cancelLabel, query: block.cancelLabel, orderId: block.orderId })}>{block.cancelLabel}</button>
+              <button type="button" disabled={pending} className="h-10 w-full rounded-xl border border-line text-xs font-semibold text-navy" onClick={() => onPick({ type: "keep_late_order", label: block.keepLabel, query: block.keepLabel, orderId: block.orderId })}>{block.keepLabel}</button>
+            </div>
+          );
+        }
+        if (block.type === "cancel_comment") {
+          return (
+            <div key={`cancel-comment-${index}`} className="flex flex-wrap gap-1.5" data-chat-cancel-comment="1">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => onPick({ type: "skip_cancel_comment", label: block.skipLabel, query: "skip", orderId: block.orderId })}
+                className="rounded-full border border-navy px-3 py-1.5 text-xs font-semibold text-navy"
+                data-chat-skip-comment="1"
+              >
+                {block.skipLabel}
+              </button>
             </div>
           );
         }
@@ -698,7 +713,7 @@ function HelpPanel({ city, rain, lang, voiceEnabled, onClose, onPincode }: { cit
   const flowActive = Boolean(
     chatState?.intent ||
       chatState?.pendingCancelOrderId ||
-      lastBot?.blocks?.some((block) => block.type === "order_choices" || block.type === "confirm_cancel" || block.type === "order_card" || block.type === "return_items" || block.type === "return_reason" || block.type === "confirm_return") ||
+      lastBot?.blocks?.some((block) => block.type === "order_choices" || block.type === "confirm_cancel" || block.type === "order_card" || block.type === "return_items" || block.type === "return_reason" || block.type === "confirm_return" || block.type === "cancel_reason" || block.type === "late_options" || block.type === "cancel_comment") ||
       lastBot?.actions?.some((action) => action.type === "prompt" || action.type === "select_order" || action.type === "confirm_cancel" || action.type === "select_return_item" || action.type === "select_return_reason" || action.type === "confirm_return"),
   );
   return (

@@ -61,7 +61,7 @@ function historyLooksLikeRefund(history: ChatTurn[]): boolean {
 }
 
 export function isRefundAgentQuestion(question: string, history: ChatTurn[] = [], state?: ChatOrderState | null): boolean {
-  if (state?.intent === "return") return false;
+  if (state?.intent === "return" || state?.intent === "cancel" || state?.cancelStep || state?.pendingCancelOrderId) return false;
   if (isReturnPolicyQuestion(question)) return false;
   if (REFUND_ASK.test(question)) return true;
   if ((state?.intent === "refund" || historyLooksLikeRefund(history)) && (FOLLOW_UP.test(question) || /\bCM[A-Z0-9]{3,}\b/i.test(question) || RETURN_START.test(question))) {
@@ -227,6 +227,7 @@ export function answerRefundChat(input: {
 }): ChatOrderResult | null {
   const history = input.history || [];
   const state = input.state || {};
+  if (input.action?.type && /cancel|late_order|skip_cancel/.test(input.action.type)) return null;
   if (!isRefundAgentQuestion(input.question, history, state) && input.action?.type !== "select_order") return null;
   if (input.action?.type === "select_order" && state.intent !== "refund" && !historyLooksLikeRefund(history)) return null;
   if (/\bcancel\b|radd|रद्द/i.test(input.question) && !REFUND_ASK.test(input.question)) return null;

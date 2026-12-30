@@ -79,7 +79,7 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     history: [{ role: "user", text: "pl cancel my order" }, { role: "assistant", text: cancelList.reply }],
     state: cancelList.state,
   });
-  assert.match(named.reply, /Why do you want to cancel|reason/i);
+  assert.match(named.reply, /Why would you like to cancel|reason/i);
   assert.equal(/cancel kar doon/.test(named.displayText || named.reply), false);
   assert.equal(named.displayText?.includes("UltraTech Cement"), false);
   assert.equal(named.blocks?.some((block) => block.type === "cancel_reason"), true);
@@ -119,7 +119,7 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20999'").get() as { status: string }).status, "placed");
 
   const handover = answerChatQuestion("cancel CM20013", { lang: "en", customerId });
-  assert.match(handover.reply, /Why do you want to cancel|reason/i);
+  assert.match(handover.reply, /Why would you like to cancel|reason/i);
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20013'").get() as { status: string }).status, "out_for_delivery");
 
   const live = answerChatQuestion("how many of my orders are live", { lang: "en", customerId });
@@ -162,7 +162,7 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     state: track.state,
   });
   assert.match(late.reply, /Sorry/);
-  assert.match(late.reply, /taking longer than expected/);
+  assert.match(late.reply, /delay on CM20013/);
   assert.equal(/delivery aim/.test(late.reply), false);
   const handoverAfterTrack = answerChatQuestion("cancel CM20013", {
     lang: "en",
@@ -175,7 +175,7 @@ test("order agent handles cancel, live count, language, follow-up, and resolutio
     ],
     state: late.state,
   });
-  assert.match(handoverAfterTrack.reply, /Why do you want to cancel|reason/i);
+  assert.match(handoverAfterTrack.reply, /Why would you like to cancel|reason/i);
   const etaFollow = answerChatQuestion("kab tak aayega?", {
     lang: "en",
     customerId,
@@ -212,7 +212,7 @@ test("single eligible order is offered directly and still needs confirmation", a
   const offer = answerChatQuestion("mera order cancel kar do", { lang: "en", customerId });
   assert.match(offer.displayText || offer.reply, /Kaunsa order cancel karun/);
   const named = answerChatQuestion("CM20100", { lang: "hinglish", customerId, state: offer.state, history: [{ role: "user", text: "mera order cancel kar do" }, { role: "assistant", text: offer.reply }] });
-  assert.match(named.displayText || named.reply, /Cancel kyun karna hai|reason/i);
+  assert.match(named.displayText || named.reply, /Cancel kyun karna chahoge|reason/i);
   assert.equal((sqlite.prepare("SELECT status FROM orders WHERE number = 'CM20100'").get() as { status: string }).status, "placed");
   const reason = answerChatQuestion("Plan change", { lang: "hinglish", customerId, state: named.state, action: { type: "select_cancel_reason", orderId: named.state?.pendingCancelOrderId || undefined, reason: "plan_change" } });
   const skipped = answerChatQuestion("skip", { lang: "hinglish", customerId, state: reason.state });
@@ -273,13 +273,14 @@ test("overdue placed order card shows rider assignment pending instead of a fres
     ["CM20302", "hi", /राइडर असाइन होना बाकी है/],
   ] as const) {
     const picked = answerChatQuestion(number, { lang, customerId, state: { intent: "track" } });
-    assert.match(picked.displayText || picked.reply, /taking longer than expected|expected time se zyada|अपेक्षा से अधिक/);
+    assert.match(picked.displayText || picked.reply, /Sorry for the delay|delay ke liye sorry|देरी के लिए माफ़/);
     const card = picked.blocks?.find((block) => block.type === "order_card");
     assert.equal(card?.type, "order_card");
     if (card?.type === "order_card") {
       assert.equal(/Expected \d+ min|मिनट अपेक्षित/.test(card.order.etaText), false);
       assert.match(card.order.etaText, next);
-      assert.equal(card.order.isLate, false);
+      assert.equal(card.order.riderStatus, "");
+      assert.equal(card.order.riderName, "");
     }
   }
 });

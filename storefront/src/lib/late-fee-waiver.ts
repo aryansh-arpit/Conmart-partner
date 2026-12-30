@@ -189,6 +189,26 @@ export function orderIsLateForWaiver(orderId: number, now = Date.now()): boolean
   return now > deadline;
 }
 
+/** Late for cancel / late-keep: any active order past its promised ETA or the pincode clock. */
+export function orderIsLateForCancel(orderId: number, now = Date.now()): boolean {
+  const order = loadOrder(orderId);
+  if (!order || isCancelled(order) || isDelivered(order)) return false;
+  const dueAt = promisedDueAt(order);
+  if (dueAt == null) return false;
+  const graceMs = lateFeeWaiverGraceMin() * 60_000;
+  return now > dueAt + graceMs;
+}
+
+export function waiveFeeForLateKeep(orderId: number): { ok: true; waivedPaise: number; replayed: boolean; walletCreditedPaise: number } | { ok: false; code: string; messages: LangMessages; status: number } {
+  return applyWaiver({
+    orderId,
+    reason: LATE_FEE_WAIVER_REASON,
+    note: "Customer kept a late order",
+    staffId: null,
+    requireLate: false,
+  });
+}
+
 function paidAlreadyPaise(order: OrderMoney): number {
   const walletPaid = Math.max(0, order.walletPaidPaise || 0);
   if (order.paymentMethod === "razorpay" || order.paymentMethod === "upi" || order.paymentMethod === "wallet") {

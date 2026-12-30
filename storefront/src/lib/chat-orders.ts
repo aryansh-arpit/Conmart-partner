@@ -1,4 +1,5 @@
 import { customerCanCancel, customerCancelOrder, customerCanOpenCancelSheet, cancelPreview, keepLateOrder, orderIsLate } from "./customer-cancel";
+import { waiverView } from "./late-fee-waiver";
 import { getSqlite } from "./db";
 import { formatChatWhen, formatInr, istDay } from "./money";
 import { loadOrderCard, shortProductName } from "./order-display";
@@ -24,6 +25,8 @@ export type ChatAction = {
     | "decline_return"
     | "select_cancel_reason"
     | "keep_late_order"
+    | "cancel_late_order"
+    | "skip_cancel_comment"
     | "confirm_exchange"
     | "confirm_address";
   label: string;
@@ -53,7 +56,7 @@ export type ChatOrderState = {
   returnPhotoUrl?: string | null;
   pendingReturnItemId?: number | null;
   pendingReturnOrderId?: number | null;
-  cancelStep?: "reason" | "comment" | "confirm" | "address" | null;
+  cancelStep?: "reason" | "late_choice" | "comment" | "confirm" | "address" | null;
   cancelReasonCode?: string | null;
   cancelReasonText?: string | null;
   cancelComment?: string | null;
@@ -131,7 +134,8 @@ export type ChatBlock =
   | { type: "confirm_return"; orderId: number; number: string; confirmLabel: string; declineLabel: string }
   | { type: "return_status"; orderId: number; caseId: number; status: string; subject: string }
   | { type: "cancel_reason"; reasons: { id: string; label: string }[]; orderId?: number }
-  | { type: "late_options"; orderId: number; apology: string; cancelLabel: string; keepLabel: string };
+  | { type: "late_options"; orderId: number; apology: string; cancelLabel: string; keepLabel: string }
+  | { type: "cancel_comment"; orderId: number; skipLabel: string };
 
 export type ChatOrderResult = {
   reply: string;
@@ -232,7 +236,7 @@ function riderStatusText(lang: ChatLang, order: OrderRow): { riderStatus: string
   }
   return {
     riderName: "",
-    riderStatus: copy(lang, "Rider not assigned yet", "राइडर अभी असाइन नहीं हुआ", "Rider abhi assign nahi hua"),
+    riderStatus: "",
   };
 }
 
@@ -453,49 +457,91 @@ function selectAction(order: ChatOrderChoice): ChatAction {
   };
 }
 
-function nextStepText(lang: ChatLang, card: ChatOrderCard): string {
-  if (card.isLate) {
-    return card.riderName
-      ? copy(
-          lang,
-          `${card.riderName} is already out for delivery and should arrive soon.`,
-          `${card.riderName} डिलीवरी के लिए निकल चुके हैं और जल्द पहुँचेंगे।`,
-          `${card.riderName} delivery ke liye nikal chuke hain aur jaldi pahunchenge.`,
-        )
-      : copy(lang, "The rider is already out for delivery and should arrive soon.", "राइडर डिलीवरी के लिए निकल चुका है और जल्द पहुँचेगा।", "Rider delivery ke liye nikal chuka hai aur jaldi pahunchega.");
-  }
-  if (card.riderName) {
-    return copy(lang, `Rider ${card.riderName} is assigned.`, `राइडर ${card.riderName} असाइन हैं।`, `Rider ${card.riderName} assigned hain.`);
-  }
-  if (card.statusLabel && /pack/i.test(card.statusLabel + card.status)) {
-    return copy(lang, "The order is packed. A rider will be assigned next.", "ऑर्डर पैक हो चुका है। आगे राइडर असाइन होगा।", "Order pack ho chuka hai. Aage rider assign hoga.");
-  }
-  return copy(
-    lang,
-    "A rider will be assigned after the warehouse hands the order over.",
-    "वेयरहाउस ऑर्डर सौंपने के बाद राइडर असाइन होगा।",
-    "Warehouse order handover karne ke baad rider assign hoga.",
-  );
+function orderLooksLate(card: ChatOrderCard, orderId: number): boolean {
+  return orderIsLate(orderId) || card.isLate || (card.pastAim && isActiveCustomerOrder(card.status, card.deliveryStatus));
 }
 
 function lateApology(lang: ChatLang, card: ChatOrderCard): string {
-  if (card.isLate) {
+  if (card.isLate || (card.pastAim && isActiveCustomerOrder(card.status, card.deliveryStatus))) {
     return copy(
       lang,
-      `Sorry, ${card.number} is taking longer than expected. ${nextStepText(lang, card)} You can open Need help if you want us to check.`,
-      `माफ़ कीजिए, ${card.number} में अपेक्षा से अधिक समय लग रहा है। ${nextStepText(lang, card)} जाँच के लिए Need help खोल सकते हैं।`,
-      `Maaf kijiye, ${card.number} expected time se zyada time lag raha hai. ${nextStepText(lang, card)} Check ke liye Need help khol sakte ho.`,
-    );
-  }
-  if (card.pastAim && isActiveCustomerOrder(card.status, card.deliveryStatus)) {
-    return copy(
-      lang,
-      `Sorry, ${card.number} is taking longer than expected. ${nextStepText(lang, card)} You can open Need help if you want us to check.`,
-      `माफ़ कीजिए, ${card.number} में अपेक्षा से अधिक समय लग रहा है। ${nextStepText(lang, card)} जाँच के लिए Need help खोल सकते हैं।`,
-      `Maaf kijiye, ${card.number} expected time se zyada time lag raha hai. ${nextStepText(lang, card)} Check ke liye Need help khol sakte ho.`,
+      `Sorry for the delay on ${card.number}.`,
+      `${card.number} में देरी के लिए माफ़ कीजिए।`,
+      `${card.number} delay ke liye sorry.`,
     );
   }
   return "";
+}
+
+function cancelPrompt(lang: ChatLang, number: string, late: boolean): string {
+  if (late) {
+    return copy(
+      lang,
+      `Sorry for the delay on ${number}. Why would you like to cancel?`,
+      `${number} में देरी के लिए माफ़ कीजिए। आप रद्द क्यों करना चाहेंगे?`,
+      `${number} delay ke liye sorry. Cancel kyun karna chahoge?`,
+    );
+  }
+  return copy(lang, `Why would you like to cancel ${number}?`, `${number} रद्द क्यों करना चाहेंगे?`, `${number} cancel kyun karna chahoge?`);
+}
+
+function lateChoiceApology(lang: ChatLang, number: string): string {
+  return copy(
+    lang,
+    `Sorry for the delay on ${number}. You can keep the order and we will waive the delivery charge, or cancel for a full refund.`,
+    `${number} में देरी के लिए माफ़ कीजिए। आप ऑर्डर रख सकते हैं और हम डिलीवरी चार्ज माफ़ कर देंगे, या पूरा पैसा वापस लेकर रद्द कर सकते हैं।`,
+    `${number} delay ke liye sorry. Order rakh sakte ho aur hum delivery charge maaf kar denge, ya poora refund lekar cancel kar sakte ho.`,
+  );
+}
+
+function keepLateLabel(lang: ChatLang): string {
+  return copy(lang, "Keep order — waive delivery charge", "ऑर्डर रखें — डिलीवरी चार्ज माफ़", "Order rakhein — delivery charge maaf");
+}
+
+function cancelLateLabel(lang: ChatLang): string {
+  return copy(lang, "Cancel — full refund", "रद्द करें — पूरा पैसा वापस", "Cancel karein — poora paisa refund");
+}
+
+function commentPrompt(lang: ChatLang): string {
+  return copy(lang, "Want to add a quick note? (Optional)", "एक छोटी सी बात लिखना चाहेंगे? (वैकल्पिक)", "Koi chhoti si baat likhna chahoge? (Optional)");
+}
+
+function skipCommentLabel(lang: ChatLang): string {
+  return copy(lang, "Skip", "स्किप करें", "Skip karein");
+}
+
+function isSkipComment(question: string): boolean {
+  return /^(skip|skip karein|skip karo|no|nahi|स्किप करें|नहीं)$/i.test(question.trim());
+}
+
+function commentStepResult(lang: ChatLang, orderId: number, state: ChatOrderState, reasonCode: string, reasonText?: string | null): ChatOrderResult {
+  const reply = commentPrompt(lang);
+  return {
+    reply,
+    displayText: reply,
+    blocks: [{ type: "text", text: reply }, { type: "cancel_comment", orderId, skipLabel: skipCommentLabel(lang) }],
+    actions: [{ type: "skip_cancel_comment", label: skipCommentLabel(lang), query: "skip", orderId }],
+    state: { ...state, intent: "cancel", pendingCancelOrderId: orderId, cancelStep: "comment", cancelReasonCode: reasonCode, cancelReasonText: reasonText ?? state.cancelReasonText ?? null, lang },
+  };
+}
+
+function lateChoiceResult(lang: ChatLang, order: OrderRow, state: ChatOrderState): ChatOrderResult {
+  const apology = lateChoiceApology(lang, order.number);
+  const keepLabel = keepLateLabel(lang);
+  const cancelLabel = cancelLateLabel(lang);
+  return {
+    reply: apology,
+    displayText: apology,
+    blocks: [
+      { type: "text", text: apology },
+      { type: "late_options", orderId: order.id, apology: "", cancelLabel, keepLabel },
+    ],
+    actions: [
+      { type: "keep_late_order", label: keepLabel, orderId: order.id, query: keepLabel },
+      { type: "cancel_late_order", label: cancelLabel, orderId: order.id, query: cancelLabel },
+    ],
+    state: { ...state, intent: "cancel", selectedOrderId: order.id, pendingCancelOrderId: order.id, cancelStep: "late_choice", cancelReasonCode: "late", lang },
+  };
 }
 
 function cancelAsk(lang: ChatLang, number: string): string {
@@ -688,15 +734,9 @@ function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, cus
       return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: { ...nextState, intent: "cancel" } };
     }
     const preview = cancelPreview(order.id, lang);
-    const lateLine = orderIsLate(order.id)
-      ? copy(lang, "Sorry, your order is late. We are truly sorry.", "माफ़ कीजिए, आपका ऑर्डर लेट हो गया। हम सच में शर्मिंदा हैं।", "Maaf kijiye, aapka order late ho gaya. Humein sach mein afsos hai.")
-      : "";
-    displayText = [lateLine || apology, copy(lang, "Why do you want to cancel? Tap a reason.", "रद्द क्यों करना है? कारण टैप करें।", "Cancel kyun karna hai? Reason tap karo.")].filter(Boolean).join(" ");
+    displayText = cancelPrompt(lang, order.number, orderLooksLate(card, order.id));
     const reasons = (preview?.reasons || []).map((row) => ({ id: row.code, label: row.label }));
     blocks.push({ type: "cancel_reason", reasons, orderId: order.id } as ChatBlock);
-    if (orderIsLate(order.id)) {
-      actions.push({ type: "keep_late_order", label: copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"), orderId: order.id, query: "order chahiye" });
-    }
     for (const reason of reasons) {
       actions.push({ type: "select_cancel_reason", label: reason.label, orderId: order.id, reason: reason.id, query: reason.label });
     }
@@ -704,15 +744,14 @@ function showOrder(lang: ChatLang, order: OrderRow, intent: ChatOrderIntent, cus
     return { reply, displayText, blocks: [{ type: "text", text: displayText }, ...blocks], actions, state: { ...nextState, intent: "cancel", pendingCancelOrderId: order.id, cancelStep: "reason" } };
   }
 
-  if (orderIsLate(order.id)) {
-    const lateLine = copy(lang, "Sorry, your order is late. We are truly sorry.", "माफ़ कीजिए, आपका ऑर्डर लेट हो गया। हम सच में शर्मिंदा हैं।", "Maaf kijiye, aapka order late ho gaya. Humein sach mein afsos hai.");
-    displayText = lateLine;
+  if (orderLooksLate(card, order.id) && customerCanCancel(order.id)) {
+    displayText = lateApology(lang, card) || copy(lang, `Sorry for the delay on ${order.number}.`, `${order.number} में देरी के लिए माफ़ कीजिए।`, `${order.number} delay ke liye sorry.`);
     blocks.push({
       type: "late_options",
       orderId: order.id,
       apology: "",
-      cancelLabel: copy(lang, "Cancel — full refund", "रद्द करो — पूरा पैसा वापस", "Cancel karo — poora paisa refund"),
-      keepLabel: copy(lang, "Keep the order — waive delivery charge", "ऑर्डर चाहिए — डिलीवरी चार्ज माफ़", "Order chahiye — delivery charge maaf"),
+      cancelLabel: cancelLateLabel(lang),
+      keepLabel: keepLateLabel(lang),
     });
   }
   if (!displayText) {
@@ -763,7 +802,8 @@ export function answerOrderChat(input: {
   const history = input.history || [];
   const siteLang = input.lang;
   const priorLang = input.state?.lang || null;
-  const lang = detectChatLang(input.question, siteLang, priorLang);
+  const detectedLang = detectChatLang(input.question, siteLang, priorLang);
+  const lang = input.action?.type && priorLang && detectedLang !== "hi" ? priorLang : detectedLang;
   const state = inferState(history, input.state);
   const intentNow = detectOrderIntent(input.question);
   const action = input.action || null;
@@ -795,40 +835,57 @@ export function answerOrderChat(input: {
     const orderId = action.orderId || state.selectedOrderId!;
     const kept = keepLateOrder(orderId);
     const reply = kept.ok
-      ? copy(lang, "Delivery charge is waived on this late order.", "इस लेट ऑर्डर पर डिलीवरी चार्ज माफ़ है।", "Is late order par delivery charge maaf hai.")
+      ? copy(lang, "Done. Delivery charge is waived on this late order.", "हो गया। इस लेट ऑर्डर पर डिलीवरी चार्ज माफ़ है।", "Ho gaya. Is late order par delivery charge maaf hai.")
       : kept.messages[lang] || kept.messages.en;
-    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "track", selectedOrderId: orderId, lang } };
+    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "track", selectedOrderId: orderId, pendingCancelOrderId: null, cancelStep: null, cancelReasonCode: null, lang } };
+  }
+
+  if ((action?.type === "cancel_late_order" || (state.cancelStep === "late_choice" && /cancel/i.test(input.question))) && (state.pendingCancelOrderId || action?.orderId || state.selectedOrderId)) {
+    const orderId = action?.orderId || state.pendingCancelOrderId || state.selectedOrderId!;
+    const order = orders.find((row) => row.id === orderId);
+    if (!order || isClosedOrder(order)) {
+      const reply = copy(lang, "This order is already cancelled.", "यह ऑर्डर पहले से रद्द है।", "Yeh order pehle se cancel hai.");
+      return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", selectedOrderId: orderId, lang } };
+    }
+    return commentStepResult(lang, orderId, state, "late");
   }
 
   if ((action?.type === "select_cancel_reason" || state.cancelStep === "reason") && (state.pendingCancelOrderId || action?.orderId) && (action?.reason || action?.type === "select_cancel_reason")) {
     const orderId = action?.orderId || state.pendingCancelOrderId!;
+    const order = orders.find((row) => row.id === orderId);
+    if (!order || isClosedOrder(order)) {
+      const reply = copy(lang, "This order is already cancelled.", "यह ऑर्डर पहले से रद्द है।", "Yeh order pehle se cancel hai.");
+      return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { intent: "cancel", selectedOrderId: orderId, lang } };
+    }
     const reasonCode = action?.reason || "";
     if (reasonCode === "other") {
       const reply = copy(lang, "Write the other reason.", "दूसरा कारण लिखें।", "Other reason likho.");
       return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "cancel", pendingCancelOrderId: orderId, cancelStep: "reason", cancelReasonCode: "other", lang } };
     }
-    const reply = copy(lang, "Any comment? Optional. Type a comment, or say skip.", "कोई टिप्पणी? वैकल्पिक। टिप्पणी लिखें, या skip कहें।", "Koi comment? Optional. Comment likho, ya skip bolo.");
-    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, intent: "cancel", pendingCancelOrderId: orderId, cancelStep: "comment", cancelReasonCode: reasonCode, lang } };
+    if (reasonCode === "late" && orderIsLate(orderId) && waiverView(orderId).deliveryFeeWaivedPaise <= 0) {
+      return lateChoiceResult(lang, order, state);
+    }
+    return commentStepResult(lang, orderId, state, reasonCode);
   }
 
   if (state.cancelReasonCode === "other" && !state.cancelReasonText && state.pendingCancelOrderId && state.cancelStep === "reason") {
-    const reply = copy(lang, "Any comment? Optional. Type a comment, or say skip.", "कोई टिप्पणी? वैकल्पिक। टिप्पणी लिखें, या skip कहें।", "Koi comment? Optional. Comment likho, ya skip bolo.");
-    return { reply, displayText: reply, blocks: [{ type: "text", text: reply }], actions: [], state: { ...state, cancelReasonText: input.question.trim().slice(0, 300), cancelStep: "comment", lang } };
+    return commentStepResult(lang, state.pendingCancelOrderId, { ...state, cancelReasonText: input.question.trim().slice(0, 300) }, "other", input.question.trim().slice(0, 300));
   }
 
-  if (state.cancelStep === "comment" && state.pendingCancelOrderId && !isConfirmText(input.question)) {
-    const comment = /^(skip|no|nahi|नहीं)$/i.test(input.question.trim()) ? "" : input.question.trim().slice(0, 300);
-    const preview = cancelPreview(state.pendingCancelOrderId, lang);
+  if ((state.cancelStep === "comment" || action?.type === "skip_cancel_comment") && (state.pendingCancelOrderId || action?.orderId) && !isConfirmText(input.question)) {
+    const orderId = action?.orderId || state.pendingCancelOrderId!;
+    const comment = action?.type === "skip_cancel_comment" || isSkipComment(input.question) ? "" : input.question.trim().slice(0, 300);
+    const preview = cancelPreview(orderId, lang);
     const reply = preview?.confirmNote || copy(lang, "Confirm cancel?", "रद्द करना पक्का?", "Cancel confirm?");
     return {
       reply,
       displayText: reply,
-      blocks: [{ type: "text", text: reply }, { type: "confirm_cancel", orderId: state.pendingCancelOrderId, number: "", confirmLabel: copy(lang, "Yes", "हाँ", "Haan"), declineLabel: copy(lang, "No", "नहीं", "Nahi") }],
+      blocks: [{ type: "text", text: reply }, { type: "confirm_cancel", orderId, number: "", confirmLabel: copy(lang, "Yes", "हाँ", "Haan"), declineLabel: copy(lang, "No", "नहीं", "Nahi") }],
       actions: [
-        { type: "confirm_cancel", label: copy(lang, "Yes", "हाँ", "Haan"), query: lang === "hi" ? "हाँ" : "haan", orderId: state.pendingCancelOrderId },
-        { type: "decline_cancel", label: copy(lang, "No", "नहीं", "Nahi"), query: lang === "hi" ? "नहीं" : "nahi", orderId: state.pendingCancelOrderId },
+        { type: "confirm_cancel", label: copy(lang, "Yes", "हाँ", "Haan"), query: lang === "hi" ? "हाँ" : "haan", orderId },
+        { type: "decline_cancel", label: copy(lang, "No", "नहीं", "Nahi"), query: lang === "hi" ? "नहीं" : "nahi", orderId },
       ],
-      state: { ...state, cancelStep: "confirm", cancelComment: comment, lang },
+      state: { ...state, pendingCancelOrderId: orderId, cancelStep: "confirm", cancelComment: comment, lang },
     };
   }
 

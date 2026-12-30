@@ -36,8 +36,8 @@ function place(number: string, status: string, createdAt: string, customerId: nu
   const id = Number(
     sqlite
       .prepare(
-        `INSERT INTO orders (number, public_token, customer_id, guest_name, guest_phone, city_id, store_id, address_line, area, landmark, pincode, status, payment_method, payment_status, subtotal_paise, total_paise, created_at, updated_at)
-         VALUES (?, ?, ?, 'Demo Buyer', '919811122233', ?, ?, '12 Hazratganj Market Road', 'Hazratganj', 'Near park', '226001', ?, 'cod', 'pending', 25000, 25000, ?, ?)`,
+        `INSERT INTO orders (number, public_token, customer_id, guest_name, guest_phone, city_id, store_id, address_line, area, landmark, pincode, status, payment_method, payment_status, subtotal_paise, delivery_paise, total_paise, created_at, updated_at)
+         VALUES (?, ?, ?, 'Demo Buyer', '919811122233', ?, ?, '12 Hazratganj Market Road', 'Hazratganj', 'Near park', '226001', ?, 'cod', 'pending', 25000, 4900, 29900, ?, ?)`,
       )
       .run(number, `tok-${number}`, customerId, lucknow.id, store.id, status, createdAt, createdAt).lastInsertRowid,
   );
@@ -71,6 +71,7 @@ transitionDelivery(deliveredId, rider.id, "PICKED_UP", { actor: "rider:demo" });
 transitionDelivery(deliveredId, rider.id, "OUT_FOR_DELIVERY", { actor: "rider:demo" });
 
 const lateId = place("CM10004", "confirmed", yesterday, demoCustomerId);
+sqlite.prepare("UPDATE orders SET promised_eta_at = ? WHERE id = ?").run(new Date(Date.now() - 20 * 60 * 60_000).toISOString(), lateId);
 
 async function markDelivered() {
   await applyStaffOrderStatus({
